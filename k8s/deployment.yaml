@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: dummy-user-manager
+  namespace: dummy-user-manager
+  labels:
+    app: dummy-user-manager
+spec:
+  # DuckDB is a single-file embedded database — only 1 replica to avoid concurrent write conflicts.
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dummy-user-manager
+  template:
+    metadata:
+      labels:
+        app: dummy-user-manager
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        fsGroup: 1000
+      containers:
+        - name: api
+          image: ghcr.io/nielsencampos/dummy-user-manager:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 8000
+          envFrom:
+            - configMapRef:
+                name: dummy-user-manager-config
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 3
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 8000
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+          volumeMounts:
+            - name: duckdb-data
+              mountPath: /app/data
+            - name: logs-data
+              mountPath: /app/logs
+      volumes:
+        - name: duckdb-data
+          persistentVolumeClaim:
+            claimName: duckdb-data
+        - name: logs-data
+          persistentVolumeClaim:
+            claimName: logs-data

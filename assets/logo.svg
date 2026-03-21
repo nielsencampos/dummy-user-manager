@@ -1,0 +1,229 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="640" viewBox="0 0 1280 640">
+  <defs>
+    <!-- Backgrounds -->
+    <linearGradient id="bgGrad" x1="0" y1="0" x2="1280" y2="640" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#0d1117"/>
+      <stop offset="100%" stop-color="#161c24"/>
+    </linearGradient>
+
+    <!-- Duck body -->
+    <linearGradient id="duckBody" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffe033"/>
+      <stop offset="100%" stop-color="#f5a800"/>
+    </linearGradient>
+
+    <!-- Duck wing shadow -->
+    <linearGradient id="duckWing" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#e69500"/>
+      <stop offset="100%" stop-color="#c97800"/>
+    </linearGradient>
+
+    <!-- Teal glow behind duck -->
+    <radialGradient id="duckGlow" cx="310" cy="340" r="260" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#00d4aa" stop-opacity="0.10"/>
+      <stop offset="100%" stop-color="#00d4aa" stop-opacity="0"/>
+    </radialGradient>
+
+    <!-- Bottom accent bar -->
+    <linearGradient id="accentBar" x1="0" y1="0" x2="1280" y2="0" gradientUnits="userSpaceOnUse">
+      <stop offset="0%"   stop-color="#00d4aa" stop-opacity="0"/>
+      <stop offset="25%"  stop-color="#00d4aa"/>
+      <stop offset="65%"  stop-color="#4a9eff"/>
+      <stop offset="100%" stop-color="#4a9eff" stop-opacity="0"/>
+    </linearGradient>
+
+    <!-- Dot grid pattern -->
+    <pattern id="dots" width="32" height="32" patternUnits="userSpaceOnUse">
+      <circle cx="1" cy="1" r="1" fill="#ffffff" opacity="0.045"/>
+    </pattern>
+
+    <!-- Clip for left panel soft edge -->
+    <clipPath id="leftClip">
+      <rect x="0" y="0" width="570" height="640"/>
+    </clipPath>
+  </defs>
+
+  <!-- ── Background ───────────────────────────────────────────── -->
+  <rect width="1280" height="640" fill="url(#bgGrad)"/>
+  <rect width="1280" height="640" fill="url(#dots)"/>
+
+  <!-- Subtle left-panel divider glow -->
+  <rect x="570" y="0" width="1" height="640" fill="#30363d" opacity="0.6"/>
+
+  <!-- Teal halo behind duck -->
+  <ellipse cx="305" cy="340" rx="270" ry="260" fill="url(#duckGlow)"/>
+
+  <!-- ── Duck Illustration ─────────────────────────────────────── -->
+
+  <!-- Shadow under feet -->
+  <ellipse cx="305" cy="508" rx="110" ry="18" fill="#000000" opacity="0.25"/>
+
+  <!-- Body -->
+  <ellipse cx="295" cy="385" rx="148" ry="118" fill="url(#duckBody)"/>
+
+  <!-- Wing (darker, textured overlay) -->
+  <path d="M 175 370 Q 215 310 295 345 Q 250 400 178 398 Z" fill="url(#duckWing)" opacity="0.75"/>
+
+  <!-- Neck / head join -->
+  <ellipse cx="338" cy="308" rx="58" ry="52" fill="url(#duckBody)"/>
+
+  <!-- Head -->
+  <circle cx="360" cy="238" r="85" fill="url(#duckBody)"/>
+
+  <!-- Beak upper -->
+  <path d="M 435 232 L 498 222 L 494 244 L 435 252 Z" fill="#ff8f00"/>
+  <!-- Beak lower (slight open) -->
+  <path d="M 438 252 L 494 244 L 490 260 L 438 260 Z" fill="#e65c00"/>
+  <!-- Beak nostril -->
+  <ellipse cx="470" cy="236" rx="5" ry="3" fill="#c45500" opacity="0.6"/>
+
+  <!-- Eye -->
+  <circle cx="397" cy="222" r="16" fill="#0d1117"/>
+  <circle cx="397" cy="222" r="10" fill="#1a2535"/>
+  <circle cx="401" cy="218" r="4.5" fill="white"/>
+  <circle cx="402" cy="217" r="2" fill="#ffffff" opacity="0.7"/>
+
+  <!-- Tail feathers -->
+  <path d="M 152 348 Q 118 295 155 265 Q 168 318 162 352 Z" fill="#e69500"/>
+  <path d="M 160 358 Q 122 310 157 282 Q 172 330 165 360 Z" fill="#f5a800" opacity="0.6"/>
+
+  <!-- Left foot -->
+  <ellipse cx="258" cy="490" rx="40" ry="13" fill="#ff8f00" transform="rotate(-12 258 490)"/>
+  <line x1="230" y1="488" x2="210" y2="503" stroke="#ff8f00" stroke-width="9" stroke-linecap="round"/>
+  <line x1="242" y1="493" x2="225" y2="510" stroke="#ff8f00" stroke-width="9" stroke-linecap="round"/>
+  <line x1="253" y1="496" x2="238" y2="513" stroke="#ff8f00" stroke-width="9" stroke-linecap="round"/>
+
+  <!-- Right foot -->
+  <ellipse cx="338" cy="494" rx="40" ry="13" fill="#ff8f00" transform="rotate(8 338 494)"/>
+  <line x1="348" y1="497" x2="368" y2="512" stroke="#ff8f00" stroke-width="9" stroke-linecap="round"/>
+  <line x1="358" y1="494" x2="375" y2="508" stroke="#ff8f00" stroke-width="9" stroke-linecap="round"/>
+  <line x1="343" y1="498" x2="354" y2="515" stroke="#ff8f00" stroke-width="9" stroke-linecap="round"/>
+
+  <!-- Manager badge / tie on duck chest -->
+  <path d="M 310 310 L 295 330 L 305 395 L 315 395 L 325 330 Z" fill="#00d4aa" opacity="0.9"/>
+  <rect x="299" y="307" width="22" height="14" rx="3" fill="#00a884"/>
+
+  <!-- ── User Bubbles ───────────────────────────────────────────── -->
+
+  <!-- Connector lines (dashed, teal) -->
+  <line x1="430" y1="218" x2="506" y2="152" stroke="#00d4aa" stroke-width="1.5" stroke-dasharray="5,4" opacity="0.45"/>
+  <line x1="443" y1="335" x2="524" y2="335" stroke="#00d4aa" stroke-width="1.5" stroke-dasharray="5,4" opacity="0.45"/>
+  <line x1="385" y1="460" x2="418" y2="492" stroke="#00d4aa" stroke-width="1.5" stroke-dasharray="5,4" opacity="0.45"/>
+  <line x1="220" y1="305" x2="175" y2="238" stroke="#00d4aa" stroke-width="1.5" stroke-dasharray="5,4" opacity="0.45"/>
+
+  <!-- Bubble: top-right -->
+  <circle cx="528" cy="133" r="44" fill="#161f2e" stroke="#00d4aa" stroke-width="1.8"/>
+  <circle cx="528" cy="124" r="15" fill="#4a9eff"/>
+  <path d="M 498 158 Q 528 143 558 158 Q 558 171 528 174 Q 498 171 498 158 Z" fill="#4a9eff"/>
+  <!-- Bubble: right -->
+  <circle cx="552" cy="335" r="38" fill="#161f2e" stroke="#7c4dff" stroke-width="1.8"/>
+  <circle cx="552" cy="326" r="13" fill="#7c4dff"/>
+  <path d="M 526 350 Q 552 339 578 350 Q 578 360 552 362 Q 526 360 526 350 Z" fill="#7c4dff"/>
+  <!-- Bubble: bottom -->
+  <circle cx="445" cy="515" r="38" fill="#161f2e" stroke="#ff5252" stroke-width="1.8"/>
+  <circle cx="445" cy="506" r="13" fill="#ff5252"/>
+  <path d="M 419 531 Q 445 520 471 531 Q 471 541 445 543 Q 419 541 419 531 Z" fill="#ff5252"/>
+  <!-- Bubble: top-left -->
+  <circle cx="150" cy="212" r="38" fill="#161f2e" stroke="#00c853" stroke-width="1.8"/>
+  <circle cx="150" cy="203" r="13" fill="#00c853"/>
+  <path d="M 124 228 Q 150 217 176 228 Q 176 238 150 240 Q 124 238 124 228 Z" fill="#00c853"/>
+
+  <!-- ── Right Side — Text & Badges ────────────────────────────── -->
+
+  <!-- Title -->
+  <text
+    x="612" y="222"
+    font-family="'Segoe UI', system-ui, -apple-system, sans-serif"
+    font-size="82" font-weight="800"
+    fill="#ffffff"
+    letter-spacing="-2">Dummy User</text>
+  <text
+    x="612" y="316"
+    font-family="'Segoe UI', system-ui, -apple-system, sans-serif"
+    font-size="82" font-weight="800"
+    fill="#00d4aa"
+    letter-spacing="-2">Manager</text>
+
+  <!-- Tagline -->
+  <text
+    x="614" y="370"
+    font-family="'Segoe UI', system-ui, -apple-system, sans-serif"
+    font-size="23" fill="#8b949e" letter-spacing="0.3">
+    A clean, production-ready CRUD backend for managing users.
+  </text>
+
+  <!-- Separator -->
+  <line x1="612" y1="402" x2="1235" y2="402" stroke="#30363d" stroke-width="1"/>
+
+  <!-- ── Tech badge rows ─ row 1 ── -->
+  <!-- Python 3.13 -->
+  <rect x="612" y="420" width="168" height="40" rx="20" fill="#161f2e" stroke="#30363d" stroke-width="1"/>
+  <circle cx="636" cy="440" r="11" fill="#3776ab"/>
+  <text x="653" y="445" font-family="'Segoe UI', system-ui, sans-serif" font-size="15" fill="#c9d1d9">Python 3.13</text>
+
+  <!-- FastAPI -->
+  <rect x="795" y="420" width="138" height="40" rx="20" fill="#161f2e" stroke="#30363d" stroke-width="1"/>
+  <circle cx="819" cy="440" r="11" fill="#009688"/>
+  <text x="836" y="445" font-family="'Segoe UI', system-ui, sans-serif" font-size="15" fill="#c9d1d9">FastAPI</text>
+
+  <!-- DuckDB -->
+  <rect x="948" y="420" width="138" height="40" rx="20" fill="#161f2e" stroke="#30363d" stroke-width="1"/>
+  <circle cx="972" cy="440" r="11" fill="#f5a800"/>
+  <text x="989" y="445" font-family="'Segoe UI', system-ui, sans-serif" font-size="15" fill="#c9d1d9">DuckDB</text>
+
+  <!-- uv -->
+  <rect x="1101" y="420" width="88" height="40" rx="20" fill="#161f2e" stroke="#30363d" stroke-width="1"/>
+  <circle cx="1125" cy="440" r="11" fill="#de3163"/>
+  <text x="1142" y="445" font-family="'Segoe UI', system-ui, sans-serif" font-size="15" fill="#c9d1d9">uv</text>
+
+  <!-- ── Tech badge rows ─ row 2 ── -->
+  <!-- loguru -->
+  <rect x="612" y="476" width="128" height="40" rx="20" fill="#161f2e" stroke="#30363d" stroke-width="1"/>
+  <circle cx="636" cy="496" r="11" fill="#00d4aa"/>
+  <text x="653" y="501" font-family="'Segoe UI', system-ui, sans-serif" font-size="15" fill="#c9d1d9">loguru</text>
+
+  <!-- Docker -->
+  <rect x="755" y="476" width="128" height="40" rx="20" fill="#161f2e" stroke="#30363d" stroke-width="1"/>
+  <circle cx="779" cy="496" r="11" fill="#2496ed"/>
+  <text x="796" y="501" font-family="'Segoe UI', system-ui, sans-serif" font-size="15" fill="#c9d1d9">Docker</text>
+
+  <!-- Kubernetes -->
+  <rect x="898" y="476" width="155" height="40" rx="20" fill="#161f2e" stroke="#30363d" stroke-width="1"/>
+  <circle cx="922" cy="496" r="11" fill="#326ce5"/>
+  <text x="939" y="501" font-family="'Segoe UI', system-ui, sans-serif" font-size="15" fill="#c9d1d9">Kubernetes</text>
+
+  <!-- pytest -->
+  <rect x="1068" y="476" width="118" height="40" rx="20" fill="#161f2e" stroke="#30363d" stroke-width="1"/>
+  <circle cx="1092" cy="496" r="11" fill="#0a9e6e"/>
+  <text x="1109" y="501" font-family="'Segoe UI', system-ui, sans-serif" font-size="15" fill="#c9d1d9">pytest</text>
+
+  <!-- ── Tech badge rows ─ row 3 ── -->
+  <!-- ruff -->
+  <rect x="612" y="532" width="110" height="40" rx="20" fill="#161f2e" stroke="#30363d" stroke-width="1"/>
+  <circle cx="636" cy="552" r="11" fill="#d7522a"/>
+  <text x="653" y="557" font-family="'Segoe UI', system-ui, sans-serif" font-size="15" fill="#c9d1d9">ruff</text>
+
+  <!-- pyright -->
+  <rect x="737" y="532" width="128" height="40" rx="20" fill="#161f2e" stroke="#30363d" stroke-width="1"/>
+  <circle cx="761" cy="552" r="11" fill="#4a9eff"/>
+  <text x="778" y="557" font-family="'Segoe UI', system-ui, sans-serif" font-size="15" fill="#c9d1d9">pyright</text>
+
+  <!-- pre-commit -->
+  <rect x="880" y="532" width="155" height="40" rx="20" fill="#161f2e" stroke="#30363d" stroke-width="1"/>
+  <circle cx="904" cy="552" r="11" fill="#fab005"/>
+  <text x="921" y="557" font-family="'Segoe UI', system-ui, sans-serif" font-size="15" fill="#c9d1d9">pre-commit</text>
+
+  <!-- GitHub Actions -->
+  <rect x="1050" y="532" width="178" height="40" rx="20" fill="#161f2e" stroke="#30363d" stroke-width="1"/>
+  <circle cx="1074" cy="552" r="11" fill="#2088ff"/>
+  <text x="1091" y="557" font-family="'Segoe UI', system-ui, sans-serif" font-size="15" fill="#c9d1d9">GitHub Actions</text>
+
+  <!-- ── Built with Claude Code ───────────────────────────────── -->
+  <rect x="938" y="596" width="310" height="30" rx="15" fill="#161f2e" stroke="#30363d" stroke-width="1" opacity="0.85"/>
+  <!-- Claude icon: small stylised hexagon -->
+  <polygon points="963,603 971,599 979,603 979,611 971,615 963,611" fill="#cc785c"/>
+  <text x="986" y="617" font-family="'Segoe UI', system-ui, sans-serif" font-size="13" fill="#8b949e">Built with Claude Code · Anthropic</text>
+
+  <!-- ── Bottom accent bar ──────────────────────────────────────── -->
+  <rect x="0" y="633" width="1280" height="5" fill="url(#accentBar)" rx="2"/>
+</svg>

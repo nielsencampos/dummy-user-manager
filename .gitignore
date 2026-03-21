@@ -1,0 +1,42 @@
+# Claude
+.claude/
+
+# Byte-compiled / optimized files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Python build artifacts
+build/
+dist/
+*.egg-info/
+
+# Python tooling caches
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Environment variables
+.env
+
+# IDE
+.vscode/
+.idea/
+
+# Logs
+logs/*.log
+
+# Secrets
+secrets.toml
+
+# OS files
+.DS_Store
+Thumbs.db
+
+# Test output
+pytest_out.txt

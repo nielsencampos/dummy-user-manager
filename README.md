@@ -1,0 +1,340 @@
+# Dummy User Manager
+
+![Dummy User Manager](assets/logo.svg)
+
+> A clean, production-ready CRUD backend for managing users — built with FastAPI, DuckDB, and Python 3.13.
+
+[![CI](https://github.com/nielsencampos/dummy-user-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/nielsencampos/dummy-user-manager/actions/workflows/ci.yml)
+[![Python 3.13](https://img.shields.io/badge/python-3.13-blue.svg)](https://www.python.org/downloads/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com/)
+[![DuckDB](https://img.shields.io/badge/DuckDB-1.1+-yellow.svg)](https://duckdb.org/)
+[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
+[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
+
+---
+
+## What is this?
+
+Dummy User Manager is a fully-featured user management API that covers the essentials of a real backend service: structured layering, input validation, error handling, structured logging, containerisation, and Kubernetes-ready manifests — without the noise of a bloated framework or over-engineered architecture.
+
+It is intentionally small and easy to read. Every layer is explicit: routes delegate to services, services delegate to repositories, repositories talk to DuckDB. There are no magic ORMs, no hidden abstractions.
+
+---
+
+## Features
+
+- **Full CRUD** — create, read, update, inactivate, and delete users
+- **Pagination + filtering** — list users with limit/offset and optional filters on name, email, and status
+- **Input validation** — name requires first + last name (letters only, accents supported), email is unique and normalised to lowercase, password is bcrypt-hashed
+- **Structured logging** — loguru with timestamped file rotation, configurable level via env var
+- **Swagger UI** — interactive API docs out of the box at `/docs`
+- **Docker support** — `Dockerfile` and `docker-compose.yml` ready to go
+- **Kubernetes manifests** — namespace, configmap, PVC, deployment, and service
+- **CI/CD** — GitHub Actions pipeline with lint, type-check, tests, and image push to GHCR
+- **Pre-commit hooks** — ruff, pyright, and standard file hygiene checks
+- **CLI scripts** — `uv run seed` and `uv run clean` registered as project entry points
+
+---
+
+## Tech Stack
+
+| Layer | Technology |
+|---|---|
+| Language | Python 3.13 |
+| Package manager | [uv](https://github.com/astral-sh/uv) |
+| Web framework | FastAPI |
+| Database | DuckDB (embedded, single-file) |
+| Validation | Pydantic v2 |
+| Password hashing | passlib + bcrypt |
+| Logging | loguru |
+| Testing | pytest |
+| Linting | ruff |
+| Type checking | pyright |
+| Container | Docker + Kubernetes |
+
+---
+
+## Project Structure
+
+```
+src/
+  dummy_user_manager/
+    main.py                  # FastAPI app, lifespan, router registration
+    api/
+      routes/
+        users.py             # HTTP route handlers
+    schemas/
+      user.py                # Pydantic request/response models
+    services/
+      user_service.py        # Business logic
+    repositories/
+      user_repository.py     # DuckDB queries
+    db/
+      connection.py          # Connection management and schema init
+    core/
+      exceptions.py          # Domain exceptions
+    utils/
+      setup_logger.py        # loguru configuration
+    _scripts/
+      seed.py                # Seed 26 dummy users (A–Z)
+      clean.py               # Clean caches, logs, and WAL files
+tests/
+  conftest.py
+  test_dummy.py
+  test_schemas.py
+  test_repository.py
+  test_service.py
+docker/
+  Dockerfile
+  docker-compose.yml
+k8s/
+  namespace.yaml
+  configmap.yaml
+  pvc.yaml
+  deployment.yaml
+  service.yaml
+```
+
+---
+
+## Quick Start
+
+### Prerequisites
+
+- Python 3.13+
+- [uv](https://docs.astral.sh/uv/getting-started/installation/)
+
+### Run locally
+
+```bash
+# Clone and install
+git clone https://github.com/nielsencampos/dummy-user-manager.git
+cd dummy-user-manager
+uv sync
+
+# Start the API
+uv run uvicorn dummy_user_manager.main:app --reload
+
+# Seed 26 dummy users (optional)
+uv run seed
+```
+
+The API will be available at `http://localhost:8000`.
+Interactive docs (Swagger UI) at `http://localhost:8000/docs`.
+
+### Run with Docker
+
+```bash
+docker-compose -f docker/docker-compose.yml up --build
+```
+
+### Run on Kubernetes
+
+```bash
+# Build and push the image
+docker build -f docker/Dockerfile -t ghcr.io/nielsencampos/dummy-user-manager:latest .
+docker push ghcr.io/nielsencampos/dummy-user-manager:latest
+
+# Apply all manifests
+kubectl apply -f k8s/
+
+# Port-forward to access locally
+kubectl port-forward -n dummy-user-manager svc/dummy-user-manager 8000:80
+```
+
+---
+
+## API Reference
+
+| Method | Endpoint | Description |
+|--------|----------|-------------|
+| `GET` | `/health` | Health check |
+| `GET` | `/users` | List users (pagination + filters) |
+| `GET` | `/users/{user_id}` | Get user by ID |
+| `POST` | `/users` | Create user |
+| `PUT` | `/users/{user_id}` | Update user |
+| `PATCH` | `/users/{user_id}/inactivate` | Inactivate user |
+| `DELETE` | `/users/{user_id}` | Delete user |
+
+### Create User
+
+```http
+POST /users
+Content-Type: application/json
+
+{
+  "name": "Alice Silva",
+  "email": "alice@example.com",
+  "password": "supersecret123"
+}
+```
+
+**Response** `201 Created`
+
+```json
+{
+  "id": "550e8400-e29b-41d4-a716-446655440000",
+  "name": "Alice Silva",
+  "email": "alice@example.com",
+  "is_active": true,
+  "created_at": "2026-03-20T21:00:00Z",
+  "updated_at": "2026-03-20T21:00:00Z"
+}
+```
+
+### List Users
+
+```http
+GET /users?limit=20&offset=0&name=alice&is_active=true
+```
+
+```json
+{
+  "total": 1,
+  "limit": 20,
+  "offset": 0,
+  "users": [...]
+}
+```
+
+### Query Parameters
+
+| Parameter | Type | Default | Description |
+|-----------|------|---------|-------------|
+| `limit` | int | 20 | Records to return (max: 100) |
+| `offset` | int | 0 | Records to skip |
+| `name` | string | — | Filter by name (partial match) |
+| `email` | string | — | Filter by email (partial match) |
+| `is_active` | bool | — | Filter by active status |
+
+### Validation Rules
+
+| Field | Rules |
+|-------|-------|
+| `name` | Letters and spaces only (accents supported), minimum 2 words |
+| `email` | Valid format, normalised to lowercase, must be unique |
+| `password` | Minimum 6 characters, stored as bcrypt hash |
+
+### Error Responses
+
+| Status | Scenario |
+|--------|----------|
+| `404 Not Found` | User does not exist |
+| `409 Conflict` | Email already registered |
+| `422 Unprocessable Entity` | Invalid request body |
+
+---
+
+## Data Model
+
+```sql
+CREATE TABLE users (
+    id         VARCHAR PRIMARY KEY,
+    name       VARCHAR NOT NULL,
+    email      VARCHAR NOT NULL UNIQUE,
+    password   VARCHAR NOT NULL,
+    is_active  BOOLEAN DEFAULT true,
+    created_at TIMESTAMP,
+    updated_at TIMESTAMP
+);
+```
+
+---
+
+## Configuration
+
+All configuration is done via environment variables:
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DB_PATH` | `data/users.duckdb` | Path to the DuckDB file |
+| `LOG_LEVEL` | `INFO` | Logging level: `DEBUG`, `INFO`, or `WARNING` |
+| `LOGS_PATH` | `logs` | Directory for log files |
+
+---
+
+## Code Quality
+
+```bash
+uv run pytest            # run tests
+uv run ruff check src/   # lint
+uv run pyright           # type check
+```
+
+Tests use an in-memory DuckDB instance — no disk I/O, no cleanup needed.
+
+### Pre-commit
+
+```bash
+uv run pre-commit install
+uv run pre-commit run --all-files
+```
+
+---
+
+## Architecture
+
+```
+HTTP Request
+    │
+    ▼
+[Route Handler]      ← HTTP concerns, maps domain exceptions to status codes
+    │
+    ▼
+[UserService]        ← business rules: validation, hashing, timestamps
+    │
+    ▼
+[UserRepository]     ← raw DuckDB queries, returns plain dicts
+    │
+    ▼
+[DuckDB]             ← single-file embedded database
+```
+
+Each layer has a single responsibility and communicates only with its direct neighbour.
+
+### Design Decisions
+
+**Why DuckDB?**
+DuckDB is an embedded analytical database that requires no server, no connection pooling, and no separate process. For a demo service with a single table and low write volume, it is a perfect fit. The trade-off is that it does not support concurrent writers, so the Kubernetes deployment is locked to `replicas: 1`.
+
+**Why no ORM?**
+SQL is expressive and predictable. Raw queries with `cursor.description`-based row mapping keep the repository layer transparent, easy to test, and free of framework magic.
+
+**Why loguru?**
+loguru has a far simpler API than the standard `logging` module, supports structured output and file rotation with a single `logger.add()` call, and produces colourised terminal output with no extra configuration.
+
+**Why uv?**
+uv resolves and installs dependencies in milliseconds, produces reproducible lockfiles, and doubles as a script runner — replacing pip, virtualenv, and Make targets in one tool.
+
+---
+
+## CLI Scripts
+
+```bash
+# Seed the database with 26 dummy users (one per letter A–Z)
+uv run seed
+
+# Clean Python caches, tool caches, logs, and DuckDB WAL files
+uv run clean
+```
+
+---
+
+## Kubernetes Resource Limits
+
+| Resource | Request | Limit |
+|----------|---------|-------|
+| CPU | 100m | 500m |
+| Memory | 128Mi | 256Mi |
+
+> The deployment runs a single replica (`replicas: 1`) because DuckDB is a single-file embedded database and does not support concurrent writes from multiple processes.
+
+---
+
+## License
+
+MIT
+
+---
+
+Built with [Claude Code](https://claude.ai/code) by [Anthropic](https://anthropic.com).
