@@ -6,6 +6,7 @@ from __future__ import annotations
 
 from datetime import UTC, datetime
 from os import environ
+from pathlib import Path
 from sys import stdout
 
 from loguru import logger
@@ -16,7 +17,7 @@ def setup_logger(level: str = "DEBUG") -> None:
     Configure the logger for the application.
 
     Args:
-        level: The logging level. Must be one of DEBUG, INFO, or WARNING.
+        level (str): The logging level. Must be one of DEBUG, INFO, or WARNING.
 
     Raises:
         ValueError: If the provided level is not a valid option.
@@ -40,7 +41,8 @@ def setup_logger(level: str = "DEBUG") -> None:
         colorize=True,
     )
 
-    logs_dir: str = environ.get("LOGS_PATH", "logs")
+    project_root: Path = Path(__file__).parents[3]
+    logs_dir: str = environ.get("LOGS_PATH") or str(project_root / "logs")
     timestamp: str = datetime.now(UTC).strftime("%Y%m%d%H%M%S")
     logger_file_name: str = f"{logs_dir}/{timestamp}.log"
 

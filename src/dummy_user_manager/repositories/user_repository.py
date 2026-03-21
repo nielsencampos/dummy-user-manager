@@ -6,14 +6,14 @@ Data access layer responsible for all direct interactions with the users table.
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any
 from uuid import uuid4
 
 from duckdb import DuckDBPyConnection
 
-from dummy_user_manager.core.exceptions import (
+from dummy_user_manager.core import (
     EmailAlreadyExistsError,
+    UserEmailNotFoundError,
     UserNotFoundError,
 )
 
@@ -23,13 +23,13 @@ def _row_to_dict(cursor: DuckDBPyConnection, row: tuple[Any, ...]) -> dict[str, 
     Map a DuckDB result row to a dict using the cursor's column descriptions.
 
     Args:
-        cursor: The DuckDB connection after executing a query.
-        row: A single result row from the query.
+        cursor (DuckDBPyConnection): The DuckDB connection after executing a query.
+        row (tuple[Any, ...]): A single result row from the query.
 
     Returns:
         dict[str, Any]: A dict mapping column names to their values.
     """
-    columns: list[str] = [desc[0] for desc in cursor.description]
+    columns: list[str] = [column[0] for column in cursor.description]
 
     return dict(zip(columns, row, strict=True))
 
@@ -39,33 +39,33 @@ class UserRepository:
     Data access layer for the users table.
     """
 
-    def __init__(self, conn: DuckDBPyConnection) -> None:
+    def __init__(self, connection: DuckDBPyConnection) -> None:
         """
         Initialize UserRepository with an active DuckDB connection.
 
         Args:
-            conn: An active DuckDB connection.
+            connection (DuckDBPyConnection): An active DuckDB connection.
         """
-        self.conn: DuckDBPyConnection = conn
+        self.connection: DuckDBPyConnection = connection
 
     def _email_exists(self, email: str, exclude_id: str | None = None) -> bool:
         """
         Return True if the email is already taken, optionally ignoring a specific user ID.
 
         Args:
-            email: The email address to check.
-            exclude_id: Optional user ID to exclude from the check (used on updates).
+            email (str): The email address to check.
+            exclude_id (str | None): Optional user ID to exclude from the check (used on updates).
 
         Returns:
             bool: True if the email is in use by another user, False otherwise.
         """
         if exclude_id is not None:
-            result: tuple[Any, ...] | None = self.conn.execute(
+            result: tuple[Any, ...] | None = self.connection.execute(
                 "SELECT (COUNT(1)) AS quantity FROM users WHERE email = ? AND id != ?",
                 [email, exclude_id],
             ).fetchone()
         else:
-            result = self.conn.execute(
+            result = self.connection.execute(
                 "SELECT (COUNT(1)) AS quantity FROM users WHERE email = ?",
                 [email],
             ).fetchone()
@@ -84,49 +84,64 @@ class UserRepository:
         Return a paginated and optionally filtered list of users alongside the total count.
 
         Args:
-            limit: Maximum number of records to return.
-            offset: Number of records to skip before returning results.
-            name: Optional partial name filter (case-insensitive).
-            email: Optional partial email filter (case-insensitive).
-            is_active: Optional filter by active status.
+            limit (int): Maximum number of records to return.
+            offset (int): Number of records to skip before returning results.
+            name (str | None): Optional partial name filter (case-insensitive).
+            email (str | None): Optional partial email filter (case-insensitive).
+            is_active (bool | None): Optional filter by active status.
 
         Returns:
             tuple[list[dict[str, Any]], int]: A list of user dicts and the total matching count.
         """
         conditions: list[str] = []
-        params: list[Any] = []
+        parameters: list[Any] = []
 
         if name is not None:
             conditions.append("name ILIKE ?")
-            params.append(f"%{name}%")
+            parameters.append(f"%{name}%")
         if email is not None:
             conditions.append("email ILIKE ?")
-            params.append(f"%{email}%")
+            parameters.append(f"%{email}%")
         if is_active is not None:
             conditions.append("is_active = ?")
-            params.append(is_active)
+            parameters.append(is_active)
 
         where_clause: str = f"WHERE {' AND '.join(conditions)}" if conditions else ""
-
-        total_row: tuple[Any, ...] | None = self.conn.execute(
-            f"SELECT (COUNT(1)) AS quantity FROM users {where_clause}", params
+        total_row: tuple[Any, ...] | None = self.connection.execute(
+            f"SELECT (COUNT(1)) AS quantity FROM users {where_clause}", parameters
         ).fetchone()
         total: int = total_row[0] if total_row is not None else 0
-
-        rows: list[tuple[Any, ...]] = self.conn.execute(
-            f"SELECT id, name, email, password, is_active, created_at, updated_at "
-            f"FROM users {where_clause} ORDER BY created_at LIMIT ? OFFSET ?",
-            params + [limit, offset],
+        rows: list[tuple[Any, ...]] = self.connection.execute(
+            f"""
+            SELECT
+                id,
+                name,
+                email,
+                password,
+                is_active,
+                is_blocked,
+                failed_login_attempts,
+                created_at,
+                updated_at
+            FROM
+                users
+            {where_clause}
+            ORDER BY
+                created_at ASC
+            LIMIT ?
+            OFFSET ?
+            """.strip(),
+            parameters + [limit, offset],
         ).fetchall()
 
-        return [_row_to_dict(self.conn, r) for r in rows], total
+        return [_row_to_dict(self.connection, row) for row in rows], total
 
     def get_by_id(self, user_id: str) -> dict[str, Any]:
         """
         Return a single user by ID.
 
         Args:
-            user_id: The UUID of the user to retrieve.
+            user_id (str): The UUID of the user to retrieve.
 
         Returns:
             dict[str, Any]: The user record.
@@ -134,25 +149,38 @@ class UserRepository:
         Raises:
             UserNotFoundError: If no user with the given ID exists.
         """
-        row: tuple[Any, ...] | None = self.conn.execute(
-            "SELECT id, name, email, password, is_active, created_at, updated_at "
-            "FROM users WHERE id = ?",
+        row: tuple[Any, ...] | None = self.connection.execute(
+            """
+            SELECT
+                id,
+                name,
+                email,
+                password,
+                is_active,
+                is_blocked,
+                failed_login_attempts,
+                created_at,
+                updated_at
+            FROM
+                users
+            WHERE id = ?
+            """.strip(),
             [user_id],
         ).fetchone()
 
         if row is None:
             raise UserNotFoundError(user_id)
 
-        return _row_to_dict(self.conn, row)
+        return _row_to_dict(self.connection, row)
 
     def create(self, name: str, email: str, hashed_password: str) -> dict[str, Any]:
         """
         Insert a new user and return the created record.
 
         Args:
-            name: Full name of the user.
-            email: Email address of the user (must be unique).
-            hashed_password: Pre-hashed password string.
+            name (str): Full name of the user.
+            email (str): Email address of the user (must be unique).
+            hashed_password (str): Pre-hashed password string.
 
         Returns:
             dict[str, Any]: The newly created user record.
@@ -164,30 +192,47 @@ class UserRepository:
             raise EmailAlreadyExistsError(email)
 
         user_id: str = str(uuid4())
-        now: datetime = datetime.now(UTC)
-        self.conn.execute(
-            "INSERT INTO users (id, name, email, password, is_active, created_at, updated_at) "
-            "VALUES (?, ?, ?, ?, true, ?, ?)",
-            [user_id, name, email, hashed_password, now, now],
+        self.connection.execute(
+            """
+            INSERT INTO
+                users (id, name, email, password)
+            VALUES
+                (?, ?, ?, ?)
+            """.strip(),
+            [user_id, name, email, hashed_password],
         )
-        row: tuple[Any, ...] | None = self.conn.execute(
-            "SELECT id, name, email, password, is_active, created_at, updated_at "
-            "FROM users WHERE email = ?",
+        row: tuple[Any, ...] | None = self.connection.execute(
+            """
+            SELECT
+                id,
+                name,
+                email,
+                password,
+                is_active,
+                is_blocked,
+                failed_login_attempts,
+                created_at,
+                updated_at
+            FROM
+                users
+            WHERE email = ?
+            """.strip(),
             [email],
         ).fetchone()
 
         if row is None:
             raise RuntimeError(f"Failed to retrieve user after insert (email={email})")
 
-        return _row_to_dict(self.conn, row)
+        return _row_to_dict(self.connection, row)
 
     def update(self, user_id: str, fields: dict[str, Any]) -> dict[str, Any]:
         """
         Apply partial field updates to a user.
 
         Args:
-            user_id: The UUID of the user to update.
-            fields: A dict of column names to new values. Empty dict returns the user unchanged.
+            user_id (str): The UUID of the user to update.
+            fields (dict[str, Any]):
+                A dict of column names to new values. Empty dict returns the user unchanged.
 
         Returns:
             dict[str, Any]: The updated user record.
@@ -198,6 +243,13 @@ class UserRepository:
         """
         self.get_by_id(user_id)
 
+        # Prevent updates to protected fields that are managed by the system
+        fields.pop("is_active", None)
+        fields.pop("is_blocked", None)
+        fields.pop("failed_login_attempts", None)
+        fields.pop("created_at", None)
+        fields.pop("updated_at", None)
+
         if not fields:
             return self.get_by_id(user_id)
 
@@ -205,11 +257,21 @@ class UserRepository:
             if self._email_exists(fields["email"], exclude_id=user_id):
                 raise EmailAlreadyExistsError(fields["email"])
 
-        set_clauses: str = ", ".join(f"{k} = ?" for k in fields)
+        set_clauses: str = ", ".join(f"{key} = ?" for key in fields)
         values: list[Any] = list(fields.values()) + [user_id]
 
-        self.conn.execute(
-            f"UPDATE users SET {set_clauses} WHERE id = ?",
+        self.connection.execute(
+            f"""
+            UPDATE
+                users
+            SET
+                {set_clauses},
+                is_active = TRUE,
+                is_blocked = FALSE,
+                failed_login_attempts = 0,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            """.strip(),
             values,
         )
 
@@ -220,7 +282,7 @@ class UserRepository:
         Set is_active to False for the given user.
 
         Args:
-            user_id: The UUID of the user to inactivate.
+            user_id (str): The UUID of the user to inactivate.
 
         Returns:
             dict[str, Any]: The updated user record with is_active set to False.
@@ -229,45 +291,191 @@ class UserRepository:
             UserNotFoundError: If no user with the given ID exists.
         """
         self.get_by_id(user_id)
-        now: datetime = datetime.now(UTC)
-        self.conn.execute(
-            "UPDATE users SET is_active = false, updated_at = ? WHERE id = ?",
-            [now, user_id],
+
+        self.connection.execute(
+            """
+            UPDATE
+                users
+            SET
+                is_active = FALSE,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            """.strip(),
+            [user_id],
         )
 
         return self.get_by_id(user_id)
 
     def reactivate(self, user_id: str) -> dict[str, Any]:
         """
-        Set is_active to True for the given user.
+        Set is_active to True, is_blocked to False, and reset failed_login_attempts to 0.
 
         Args:
-            user_id: The UUID of the user to reactivate.
+            user_id (str): The UUID of the user to reactivate.
 
         Returns:
-            dict[str, Any]: The updated user record with is_active set to True.
+            dict[str, Any]: The updated user record.
 
         Raises:
             UserNotFoundError: If no user with the given ID exists.
         """
         self.get_by_id(user_id)
-        now: datetime = datetime.now(UTC)
-        self.conn.execute(
-            "UPDATE users SET is_active = true, updated_at = ? WHERE id = ?",
-            [now, user_id],
+
+        self.connection.execute(
+            """
+            UPDATE
+                users
+            SET
+                is_active = TRUE,
+                is_blocked = FALSE,
+                failed_login_attempts = 0,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            """.strip(),
+            [user_id],
         )
 
         return self.get_by_id(user_id)
+
+    def unblock(self, user_id: str) -> dict[str, Any]:
+        """
+        Set is_active to True, is_blocked to False,
+        and reset failed_login_attempts for the given user.
+
+        Args:
+            user_id (str): The UUID of the user to unblock.
+
+        Returns:
+            dict[str, Any]: The updated user record.
+
+        Raises:
+            UserNotFoundError: If no user with the given ID exists.
+        """
+        return self.reactivate(user_id)
+
+    def get_by_email(self, email: str) -> dict[str, Any]:
+        """
+        Return a single user by email address.
+
+        Args:
+            email (str): The email address to look up.
+
+        Returns:
+            dict[str, Any]: The user record.
+
+        Raises:
+            UserEmailNotFoundError: If no user with the given email exists.
+        """
+        row: tuple[Any, ...] | None = self.connection.execute(
+            """
+            SELECT
+                id,
+                name,
+                email,
+                password,
+                is_active,
+                is_blocked,
+                failed_login_attempts,
+                created_at,
+                updated_at
+            FROM
+                users
+            WHERE email = ?
+            """.strip(),
+            [email],
+        ).fetchone()
+
+        if row is None:
+            raise UserEmailNotFoundError(email)
+
+        return _row_to_dict(self.connection, row)
+
+    def increment_failed_attempts(self, user_id: str) -> int:
+        """
+        Increment failed_login_attempts by 1 and return the new value.
+
+        Args:
+            user_id (str): The UUID of the user whose counter should be incremented.
+
+        Returns:
+            int: The updated failed_login_attempts count.
+
+        Raises:
+            UserNotFoundError: If no user with the given ID exists.
+        """
+        self.get_by_id(user_id)
+        self.connection.execute(
+            "UPDATE users SET failed_login_attempts = failed_login_attempts + 1 WHERE id = ?",
+            [user_id],
+        )
+        row: tuple[Any, ...] | None = self.connection.execute(
+            "SELECT failed_login_attempts FROM users WHERE id = ?",
+            [user_id],
+        ).fetchone()
+
+        return row[0] if row is not None else 0
+
+    def block(self, user_id: str) -> None:
+        """
+        Set is_blocked to True for the given user.
+
+        Args:
+            user_id (str): The UUID of the user to block.
+
+        Raises:
+            UserNotFoundError: If no user with the given ID exists.
+        """
+        self.get_by_id(user_id)
+        self.connection.execute(
+            """
+            UPDATE
+                users
+            SET
+                is_blocked = TRUE,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            """.strip(),
+            [user_id],
+        )
+
+    def reset_failed_attempts(self, user_id: str) -> None:
+        """
+        Reset failed_login_attempts to 0 for the given user.
+
+        Args:
+            user_id (str): The UUID of the user whose counter should be reset.
+
+        Raises:
+            UserNotFoundError: If no user with the given ID exists.
+        """
+        self.get_by_id(user_id)
+        self.connection.execute(
+            """
+            UPDATE
+                users
+            SET
+                failed_login_attempts = 0,
+                updated_at = CURRENT_TIMESTAMP
+            WHERE id = ?
+            """.strip(),
+            [user_id],
+        )
 
     def delete(self, user_id: str) -> None:
         """
         Delete the user record from the database.
 
         Args:
-            user_id: The UUID of the user to delete.
+            user_id (str): The UUID of the user to delete.
 
         Raises:
             UserNotFoundError: If no user with the given ID exists.
         """
         self.get_by_id(user_id)
-        self.conn.execute("DELETE FROM users WHERE id = ?", [user_id])
+
+        self.connection.execute(
+            """
+            DELETE FROM users WHERE id = ?
+            """.strip(),
+            [user_id],
+        )

@@ -32,10 +32,10 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 - **Structured logging** — loguru with timestamped file rotation, configurable level via env var
 - **Swagger UI** — interactive API docs out of the box at `/docs`
 - **Docker support** — `Dockerfile` and `docker-compose.yml` ready to go
-- **Kubernetes manifests** — namespace, configmap, PVC, deployment, and service
+- **Kubernetes manifests** — namespace, configmap, deployment with `hostPath` volumes, and service
 - **CI/CD** — GitHub Actions pipeline with lint, type-check, tests, and image push to GHCR
 - **Pre-commit hooks** — ruff, pyright, and standard file hygiene checks
-- **CLI scripts** — `uv run seed` and `uv run clean` registered as project entry points
+- **CLI scripts** — `uv run serve`, `uv run seed`, and `uv run clean` registered as project entry points
 
 ---
 
@@ -65,7 +65,8 @@ src/
     main.py                  # FastAPI app, lifespan, router registration
     api/
       routes/
-        users.py             # HTTP route handlers
+        users.py             # HTTP route handlers for /users
+        auth.py              # HTTP route handlers for /login
     schemas/
       user.py                # Pydantic request/response models
     services/
@@ -79,6 +80,7 @@ src/
     utils/
       setup_logger.py        # loguru configuration
     _scripts/
+      serve.py               # Uvicorn entry point (uv run serve)
       seed.py                # Seed 26 dummy users (A-Z)
       clean.py               # Clean caches, logs, and WAL files
 tests/
@@ -93,7 +95,6 @@ docker/
 k8s/
   namespace.yaml
   configmap.yaml
-  pvc.yaml
   deployment.yaml
   service.yaml
 ```
@@ -116,7 +117,7 @@ cd dummy-user-manager
 uv sync
 
 # Start the API
-uv run uvicorn dummy_user_manager.main:app --reload
+uv run serve
 
 # Seed 26 dummy users (optional)
 uv run seed
@@ -138,9 +139,29 @@ docker-compose -f docker/docker-compose.yml up --build
 docker build -f docker/Dockerfile -t ghcr.io/nielsencampos/dummy-user-manager:latest .
 docker push ghcr.io/nielsencampos/dummy-user-manager:latest
 
-# Apply all manifests
-kubectl apply -f k8s/
+# Apply static manifests
+kubectl apply -f k8s/namespace.yaml -f k8s/configmap.yaml -f k8s/service.yaml
+```
 
+The `deployment.yaml` uses `${LOCAL_PATH}` for `hostPath` volumes — substitute before applying:
+
+**Windows (PowerShell):**
+
+> Docker Desktop exposes Windows drives inside the k8s node at `/run/desktop/mnt/host/{drive}/...`.
+
+```powershell
+(Get-Content .\k8s\deployment.yaml -Raw) `
+  -replace '\$\{LOCAL_PATH\}', '/run/desktop/mnt/host/d/projects/dummy-user-manager' `
+  | kubectl apply -f -
+```
+
+**Mac / Linux:**
+
+```bash
+LOCAL_PATH=$(pwd) envsubst < k8s/deployment.yaml | kubectl apply -f -
+```
+
+```bash
 # Port-forward to access locally
 kubectl port-forward -n dummy-user-manager svc/dummy-user-manager 8000:80
 ```
@@ -158,7 +179,9 @@ kubectl port-forward -n dummy-user-manager svc/dummy-user-manager 8000:80
 | `PUT` | `/users/{user_id}` | Update user |
 | `PATCH` | `/users/{user_id}/inactivate` | Inactivate user |
 | `PATCH` | `/users/{user_id}/reactivate` | Reactivate user |
+| `PATCH` | `/users/{user_id}/unblock` | Unblock user |
 | `DELETE` | `/users/{user_id}` | Delete user |
+| `POST` | `/login` | Authenticate user |
 
 ### Create User
 
@@ -181,6 +204,7 @@ Content-Type: application/json
   "name": "Alice Silva",
   "email": "alice@example.com",
   "is_active": true,
+  "is_blocked": false,
   "created_at": "2026-03-20T21:00:00Z",
   "updated_at": "2026-03-20T21:00:00Z"
 }
@@ -223,6 +247,8 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 
 | Status | Scenario |
 |--------|----------|
+| `401 Unauthorized` | Invalid email or password |
+| `403 Forbidden` | User is blocked or inactive |
 | `404 Not Found` | User does not exist |
 | `409 Conflict` | Email already registered |
 | `422 Unprocessable Entity` | Invalid request body |
@@ -233,13 +259,15 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 
 ```sql
 CREATE TABLE users (
-    id         VARCHAR PRIMARY KEY,
-    name       VARCHAR NOT NULL,
-    email      VARCHAR NOT NULL UNIQUE,
-    password   VARCHAR NOT NULL,
-    is_active  BOOLEAN DEFAULT true,
-    created_at TIMESTAMP,
-    updated_at TIMESTAMP
+    id                    VARCHAR   PRIMARY KEY,
+    name                  VARCHAR   NOT NULL,
+    email                 VARCHAR   NOT NULL UNIQUE,
+    password              VARCHAR   NOT NULL,
+    is_active             BOOLEAN   NOT NULL DEFAULT TRUE,
+    is_blocked            BOOLEAN   NOT NULL DEFAULT FALSE,
+    failed_login_attempts INTEGER   NOT NULL DEFAULT 0,
+    created_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 ```
 
@@ -251,9 +279,13 @@ All configuration is done via environment variables:
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `DB_PATH` | `data/users.duckdb` | Path to the DuckDB file |
+| `DB_PATH` | resolved via `__file__` to `<project-root>/data/users.duckdb` | Path to the DuckDB file |
+| `LOGS_PATH` | resolved via `__file__` to `<project-root>/logs` | Directory for log files |
 | `LOG_LEVEL` | `INFO` | Logging level: `DEBUG`, `INFO`, or `WARNING` |
-| `LOGS_PATH` | `logs` | Directory for log files |
+| `HOST` | `0.0.0.0` | Server host |
+| `PORT` | `8000` | Server port |
+| `RELOAD` | `false` | Enable hot reload (development only) |
+| `MAX_LOGIN_ATTEMPTS` | `5` | Failed attempts before a user is blocked |
 
 ---
 
@@ -315,6 +347,9 @@ uv resolves and installs dependencies in milliseconds, produces reproducible loc
 ## CLI Scripts
 
 ```bash
+# Start the API server
+uv run serve
+
 # Seed the database with 26 dummy users (one per letter A-Z)
 uv run seed
 

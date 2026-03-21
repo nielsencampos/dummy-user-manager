@@ -18,18 +18,27 @@ from dummy_user_manager.services.user_service import UserService
 def db() -> DuckDBPyConnection:
     """
     In-memory DuckDB connection with the users table created.
+
+    Returns:
+        DuckDBPyConnection: An isolated in-memory connection ready for tests.
     """
-    conn: DuckDBPyConnection = connect(":memory:")
+    connection: DuckDBPyConnection = connect(":memory:")
 
-    conn.execute(CREATE_USERS_TABLE)
+    connection.execute(CREATE_USERS_TABLE)
 
-    return conn
+    return connection
 
 
 @fixture()
 def repository(db: DuckDBPyConnection) -> UserRepository:
     """
     UserRepository wired to the in-memory database.
+
+    Args:
+        db (DuckDBPyConnection): Active in-memory DuckDB connection fixture.
+
+    Returns:
+        UserRepository: A repository backed by the in-memory database.
     """
     return UserRepository(db)
 
@@ -38,5 +47,11 @@ def repository(db: DuckDBPyConnection) -> UserRepository:
 def service(repository: UserRepository) -> UserService:
     """
     UserService wired to the in-memory repository.
+
+    Args:
+        repository (UserRepository): In-memory repository fixture.
+
+    Returns:
+        UserService: A service backed by the in-memory repository.
     """
     return UserService(repository)

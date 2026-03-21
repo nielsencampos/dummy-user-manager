@@ -15,7 +15,7 @@ from bcrypt import gensalt, hashpw
 from duckdb import DuckDBPyConnection
 
 from dummy_user_manager.db.connection import get_connection, init_db
-from dummy_user_manager.repositories.user_repository import UserRepository
+from dummy_user_manager.repositories import UserRepository
 
 
 def _hash_password(plain: str) -> str:
@@ -23,7 +23,7 @@ def _hash_password(plain: str) -> str:
     Return the bcrypt hash of a plain-text password.
 
     Args:
-        plain: The plain-text password to hash.
+        plain (str): The plain-text password to hash.
 
     Returns:
         str: The bcrypt-hashed password.
@@ -68,8 +68,8 @@ def main() -> None:
 
     init_db()
 
-    conn: DuckDBPyConnection = get_connection()
-    repo: UserRepository = UserRepository(conn)
+    connection: DuckDBPyConnection = get_connection()
+    repository: UserRepository = UserRepository(connection)
 
     created: int = 0
     skipped: int = 0
@@ -77,7 +77,7 @@ def main() -> None:
     for user in DUMMY_USERS:
         try:
             hashed: str = _hash_password(user["password"])
-            result: dict[str, Any] = repo.create(
+            result: dict[str, Any] = repository.create(
                 name=user["name"],
                 email=user["email"],
                 hashed_password=hashed,
@@ -91,7 +91,7 @@ def main() -> None:
 
             skipped += 1
 
-    conn.close()
+    connection.close()
 
     print(f"\nDone. {created} user(s) created, {skipped} skipped.")
 

@@ -4,6 +4,6 @@ metadata:
   name: dummy-user-manager-config
   namespace: dummy-user-manager
 data:
-  DB_PATH: "data/users.duckdb"
-  LOGS_PATH: "logs"
+  DB_PATH: "/app/data/users.duckdb"
+  LOGS_PATH: "/app/logs"
   LOG_LEVEL: "INFO"

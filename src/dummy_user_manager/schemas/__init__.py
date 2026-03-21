@@ -3,6 +3,7 @@ Schemas package
 """
 
 from .user import (
+    LoginRequest,
     UserCreate,
     UserListResponse,
     UserResponse,
@@ -10,6 +11,7 @@ from .user import (
 )
 
 __all__ = [
+    "LoginRequest",
     "UserCreate",
     "UserListResponse",
     "UserResponse",

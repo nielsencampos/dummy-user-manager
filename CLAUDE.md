@@ -15,18 +15,23 @@ The application must expose API endpoints to:
 - update users
 - delete users
 - inactivate users
+- reactivate users
+- unblock users
+- authenticate users (login with lockout)
 
 ## Data Model
 Use only **one table**: `users`
 
 Fields:
-- `id` — UUID4 (VARCHAR)
+- `id` — VARCHAR PRIMARY KEY (UUID4)
 - `name` — VARCHAR NOT NULL
 - `email` — VARCHAR NOT NULL UNIQUE
 - `password` — VARCHAR NOT NULL (bcrypt hashed)
-- `is_active` — BOOLEAN DEFAULT true
-- `created_at` — TIMESTAMP
-- `updated_at` — TIMESTAMP
+- `is_active` — BOOLEAN NOT NULL DEFAULT TRUE
+- `is_blocked` — BOOLEAN NOT NULL DEFAULT FALSE
+- `failed_login_attempts` — INTEGER NOT NULL DEFAULT 0
+- `created_at` — TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+- `updated_at` — TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 
 ## Tech Stack
 - Python 3.13+
@@ -34,21 +39,23 @@ Fields:
 - FastAPI
 - DuckDB
 - Pydantic v2
-- passlib + bcrypt
+- bcrypt
 - Swagger / OpenAPI docs enabled through FastAPI
 - pytest + ruff + pyright (dev tools)
 
 ## Functional Expectations
 
 ### Endpoints
+- `GET /health` → health check
 - `GET /users` → list users (pagination + filters)
 - `GET /users/{user_id}` → get a user by id
 - `POST /users` → create a user
 - `PUT /users/{user_id}` → update a user
-- `PATCH /users/{user_id}/inactivate` → inactivate a user
-- `PATCH /users/{user_id}/reactivate` → reactivate a user
+- `PATCH /users/{user_id}/inactivate` → inactivate a user (sets `is_active` to `false`)
+- `PATCH /users/{user_id}/reactivate` → reactivate a user (sets `is_active` to `true`, clears `is_blocked`, resets counter)
+- `PATCH /users/{user_id}/unblock` → unblock a user (same behavior as reactivate)
 - `DELETE /users/{user_id}` → delete a user
-- `GET /health` → health check
+- `POST /login` → authenticate a user by email and password
 
 ### Business Rules
 - `email` must be unique
@@ -56,9 +63,15 @@ Fields:
 - `name` must contain at least first and last name, letters only (accents supported)
 - `password` must be 8-32 characters and contain at least one uppercase letter, one lowercase letter, one digit, and one special character
 - `is_active` defaults to `true`
-- `created_at` and `updated_at` are set automatically
+- `is_blocked` defaults to `false`
+- `created_at` and `updated_at` are managed automatically by the database (`DEFAULT CURRENT_TIMESTAMP`)
 - deleting a user removes the record from the database
 - inactivating a user only sets `is_active` to `false`
+- reactivating or unblocking a user sets `is_active` to `true`, `is_blocked` to `false`, and resets `failed_login_attempts` to `0`
+- login with an unknown email or wrong password raises `InvalidCredentialsError` (401) — no email enumeration
+- after `MAX_LOGIN_ATTEMPTS` (default 5, configurable via env) consecutive wrong passwords, the user is blocked
+- login against a blocked user raises `UserBlockedError` (403)
+- login against an inactive user raises `UserInactiveError` (403)
 
 ## Project Structure
 ```text
@@ -68,6 +81,7 @@ src/
     api/
       routes/
         users.py
+        auth.py
     schemas/
       user.py
     services/
@@ -78,21 +92,24 @@ src/
       connection.py
     core/
       exceptions.py
+    utils/
+      setup_logger.py
+    _scripts/
+      serve.py
+      seed.py
+      clean.py
 tests/
   conftest.py
   test_dummy.py
   test_schemas.py
   test_repository.py
   test_service.py
-scripts/
-  seed.py
 docker/
   Dockerfile
   docker-compose.yml
 k8s/
   namespace.yaml
   configmap.yaml
-  pvc.yaml
   deployment.yaml
   service.yaml
 ```
@@ -115,6 +132,7 @@ k8s/
   "name": "Alice Silva",
   "email": "alice@example.com",
   "is_active": true,
+  "is_blocked": false,
   "created_at": "2026-03-20T21:00:00Z",
   "updated_at": "2026-03-20T21:00:00Z"
 }
@@ -130,7 +148,7 @@ docker build -f docker/Dockerfile -t ghcr.io/nielsencampos/dummy-user-manager:la
 docker-compose -f docker/docker-compose.yml up --build
 ```
 - `docker/Dockerfile` — build with `python:3.13-slim`, installs via `uv sync --frozen --no-dev`, runs as non-root user
-- `docker/docker-compose.yml` — dev setup with hot reload, healthcheck, resource limits (CPU 0.5 / Memory 256M), named volume for DuckDB persistence
+- `docker/docker-compose.yml` — dev setup with hot reload, healthcheck, resource limits (CPU 0.5 / Memory 256M), bind mounts for `data/` and `logs/`
 
 ### Kubernetes
 Manifests located in `k8s/`:
@@ -138,9 +156,8 @@ Manifests located in `k8s/`:
 | File | Description |
 |------|-------------|
 | `namespace.yaml` | Namespace `dummy-user-manager` |
-| `configmap.yaml` | Environment variables (`DB_PATH`) |
-| `pvc.yaml` | PersistentVolumeClaim (1Gi) for DuckDB data |
-| `deployment.yaml` | Single replica deployment with resource limits and health probes |
+| `configmap.yaml` | Environment variables (`DB_PATH`, `LOGS_PATH`) |
+| `deployment.yaml` | Single replica deployment with `hostPath` volumes, resource limits and health probes |
 | `service.yaml` | ClusterIP service on port 80 → 8000 |
 
 **Resource limits (Deployment):**
@@ -158,9 +175,26 @@ Manifests located in `k8s/`:
 docker build -f docker/Dockerfile -t ghcr.io/nielsencampos/dummy-user-manager:latest .
 docker push ghcr.io/nielsencampos/dummy-user-manager:latest
 
-# Apply manifests
-kubectl apply -f k8s/
+# Apply static manifests
+kubectl apply -f k8s/namespace.yaml -f k8s/configmap.yaml -f k8s/service.yaml
+```
 
+`deployment.yaml` uses `${LOCAL_PATH}` for hostPath volumes — substitute before applying:
+
+**Windows (PowerShell):**
+> Docker Desktop exposes drives at `/run/desktop/mnt/host/{drive}/...`
+```powershell
+(Get-Content .\k8s\deployment.yaml -Raw) `
+  -replace '\$\{LOCAL_PATH\}', '/run/desktop/mnt/host/d/projects/dummy-user-manager' `
+  | kubectl apply -f -
+```
+
+**Mac / Linux:**
+```bash
+LOCAL_PATH=$(pwd) envsubst < k8s/deployment.yaml | kubectl apply -f -
+```
+
+```bash
 # Port-forward to access locally
 kubectl port-forward -n dummy-user-manager svc/dummy-user-manager 8000:80
 ```
@@ -184,6 +218,9 @@ Tests use an in-memory DuckDB instance — no file I/O required.
 - Blank line before `return` when there is logic above it
 - `description=` on all Pydantic `Field()` definitions
 - `__all__` in every `__init__.py` mirroring its exports
+- Always import via the package `__init__.py` when the symbol is exported there (e.g. `from dummy_user_manager.db import get_connection`, not `from dummy_user_manager.db.connection import get_connection`)
+- Docstring arg format: `arg_name (type): description`
+- No `Returns: None` in docstrings — omit the `Returns` section entirely for void functions
 
 ## Guidelines
 - Keep the project intentionally small and easy to understand

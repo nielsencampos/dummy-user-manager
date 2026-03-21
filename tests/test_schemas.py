@@ -9,7 +9,7 @@ from __future__ import annotations
 from pydantic import ValidationError
 from pytest import raises
 
-from dummy_user_manager.schemas.user import UserCreate, UserUpdate
+from dummy_user_manager.schemas import UserCreate, UserUpdate
 
 
 class TestUserCreateNameValidation:
@@ -23,6 +23,7 @@ class TestUserCreateNameValidation:
         user: UserCreate = UserCreate(
             name="Alice Silva", email="alice@example.com", password="Secret@123"
         )
+
         assert user.name == "Alice Silva"
 
     def test_name_is_stripped(self) -> None:
@@ -32,6 +33,7 @@ class TestUserCreateNameValidation:
         user: UserCreate = UserCreate(
             name="  Alice Silva  ", email="alice@example.com", password="Secret@123"
         )
+
         assert user.name == "Alice Silva"
 
     def test_name_with_accents(self) -> None:
@@ -41,6 +43,7 @@ class TestUserCreateNameValidation:
         user: UserCreate = UserCreate(
             name="João Conceição", email="joao@example.com", password="Secret@123"
         )
+
         assert user.name == "João Conceição"
 
     def test_name_single_word_raises(self) -> None:
@@ -76,6 +79,7 @@ class TestUserCreateEmailValidation:
         user: UserCreate = UserCreate(
             name="Alice Silva", email="ALICE@EXAMPLE.COM", password="Secret@123"
         )
+
         assert user.email == "alice@example.com"
 
     def test_email_stripped(self) -> None:
@@ -85,6 +89,7 @@ class TestUserCreateEmailValidation:
         user: UserCreate = UserCreate(
             name="Alice Silva", email="  alice@example.com  ", password="Secret@123"
         )
+
         assert user.email == "alice@example.com"
 
     def test_invalid_email_raises(self) -> None:
@@ -114,6 +119,7 @@ class TestUserCreatePasswordValidation:
         user: UserCreate = UserCreate(
             name="Alice Silva", email="alice@example.com", password="Secret@123"
         )
+
         assert user.password == "Secret@123"
 
     def test_password_too_short_raises(self) -> None:
@@ -172,6 +178,7 @@ class TestUserUpdateValidation:
         An empty UserUpdate is valid with all fields defaulting to None.
         """
         update: UserUpdate = UserUpdate()
+
         assert update.name is None
         assert update.email is None
         assert update.password is None
@@ -181,6 +188,7 @@ class TestUserUpdateValidation:
         A UserUpdate with only name provided is valid.
         """
         update: UserUpdate = UserUpdate(name="Bob Ferreira")
+
         assert update.name == "Bob Ferreira"
 
     def test_update_name_single_word_raises(self) -> None:
@@ -195,4 +203,5 @@ class TestUserUpdateValidation:
         Uppercase email in UserUpdate is normalized to lowercase.
         """
         update: UserUpdate = UserUpdate(email="BOB@EXAMPLE.COM")
+
         assert update.email == "bob@example.com"

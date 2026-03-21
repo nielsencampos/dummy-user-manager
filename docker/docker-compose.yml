@@ -9,14 +9,15 @@ services:
       - "8000:8000"
     volumes:
       - ..:/app
-      - duckdb_data:/app/data
-      - logs_data:/app/logs
+      - ../data:/app/data
+      - ../logs:/app/logs
     working_dir: /app
     environment:
-      - DB_PATH=data/users.duckdb
-      - LOGS_PATH=logs
+      - DB_PATH=/app/data/users.duckdb
+      - LOGS_PATH=/app/logs
       - LOG_LEVEL=INFO
-    command: uv run uvicorn dummy_user_manager.main:app --host 0.0.0.0 --port 8000 --reload
+      - RELOAD=true
+    command: uv run serve
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s
@@ -32,6 +33,3 @@ services:
           cpus: "0.10"
           memory: 128M
 
-volumes:
-  duckdb_data:
-  logs_data:

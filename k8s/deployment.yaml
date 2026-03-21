@@ -53,14 +53,16 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
           volumeMounts:
-            - name: duckdb-data
+            - name: data
               mountPath: /app/data
-            - name: logs-data
+            - name: logs
               mountPath: /app/logs
       volumes:
-        - name: duckdb-data
-          persistentVolumeClaim:
-            claimName: duckdb-data
-        - name: logs-data
-          persistentVolumeClaim:
-            claimName: logs-data
+        - name: data
+          hostPath:
+            path: ${LOCAL_PATH}/data
+            type: DirectoryOrCreate
+        - name: logs
+          hostPath:
+            path: ${LOCAL_PATH}/logs
+            type: DirectoryOrCreate

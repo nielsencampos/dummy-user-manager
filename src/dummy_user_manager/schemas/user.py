@@ -8,17 +8,18 @@ from __future__ import annotations
 
 from datetime import datetime
 from re import Pattern, compile
-from typing import Final
+from typing import ClassVar, Final
 
 from pydantic import (
     BaseModel,
+    ConfigDict,
     EmailStr,
     Field,
     field_validator,
 )
 
-_NAME_PATTERN: Final[Pattern[str]] = compile(r"^[A-Za-zÀ-ÿ]+( [A-Za-zÀ-ÿ]+)+$")
-_PASSWORD_PATTERN: Final[Pattern[str]] = compile(
+NAME_PATTERN: Final[Pattern[str]] = compile(r"^[A-Za-zÀ-ÿ]+( [A-Za-zÀ-ÿ]+)+$")
+PASSWORD_PATTERN: Final[Pattern[str]] = compile(
     r"^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,32}$"
 )
 
@@ -50,7 +51,7 @@ class UserCreate(BaseModel):
         Strip whitespace and require at least two words with only letters.
 
         Args:
-            value: The raw name value from the request.
+            value (str): The raw name value from the request.
 
         Returns:
             str: The stripped and validated name.
@@ -60,7 +61,7 @@ class UserCreate(BaseModel):
         """
         value = value.strip()
 
-        if not _NAME_PATTERN.match(value):
+        if not NAME_PATTERN.match(value):
             raise ValueError(
                 "Name must contain at least a first and last name, using letters only."
             )
@@ -74,7 +75,7 @@ class UserCreate(BaseModel):
         Strip whitespace and normalize email to lowercase.
 
         Args:
-            value: The raw email value from the request.
+            value (str): The raw email value from the request.
 
         Returns:
             str: The normalized lowercase email.
@@ -91,7 +92,7 @@ class UserCreate(BaseModel):
         uppercase letter, one lowercase letter, one digit, and one special character.
 
         Args:
-            value: The raw password value from the request.
+            value (str): The raw password value from the request.
 
         Returns:
             str: The validated password, unchanged.
@@ -99,7 +100,7 @@ class UserCreate(BaseModel):
         Raises:
             ValueError: If the password does not meet the complexity requirements.
         """
-        if not _PASSWORD_PATTERN.match(value):
+        if not PASSWORD_PATTERN.match(value):
             raise ValueError(
                 "Password must be 8-32 characters and contain at least one uppercase letter, "
                 "one lowercase letter, one digit, and one special character."
@@ -144,7 +145,7 @@ class UserUpdate(BaseModel):
         Strip whitespace and require at least two words with only letters.
 
         Args:
-            value: The raw name value from the request, or None if not provided.
+            value (str | None): The raw name value from the request, or None if not provided.
 
         Returns:
             str | None: The stripped and validated name, or None.
@@ -157,7 +158,7 @@ class UserUpdate(BaseModel):
 
         value = value.strip()
 
-        if not _NAME_PATTERN.match(value):
+        if not NAME_PATTERN.match(value):
             raise ValueError(
                 "Name must contain at least a first and last name, using letters only."
             )
@@ -171,7 +172,7 @@ class UserUpdate(BaseModel):
         Strip whitespace and normalize email to lowercase.
 
         Args:
-            value: The raw email value from the request, or None if not provided.
+            value (str | None): The raw email value from the request, or None if not provided.
 
         Returns:
             str | None: The normalized lowercase email, or None.
@@ -191,7 +192,7 @@ class UserUpdate(BaseModel):
         uppercase letter, one lowercase letter, one digit, and one special character.
 
         Args:
-            value: The raw password value from the request, or None if not provided.
+            value (str | None): The raw password value from the request, or None if not provided.
 
         Returns:
             str | None: The validated password, unchanged, or None.
@@ -202,7 +203,7 @@ class UserUpdate(BaseModel):
         if value is None:
             return value
 
-        if not _PASSWORD_PATTERN.match(value):
+        if not PASSWORD_PATTERN.match(value):
             raise ValueError(
                 "Password must be 8-32 characters and contain at least one uppercase letter, "
                 "one lowercase letter, one digit, and one special character."
@@ -223,6 +224,7 @@ class UserResponse(BaseModel):
     name: str = Field(description="Full name of the user", examples=["Alice Silva"])
     email: str = Field(description="Email address of the user", examples=["alice@example.com"])
     is_active: bool = Field(description="Whether the user account is active", examples=[True])
+    is_blocked: bool = Field(description="Whether the user account is blocked", examples=[False])
     created_at: datetime = Field(
         description="Timestamp when the user was created", examples=["2024-01-01T12:00:00Z"]
     )
@@ -230,7 +232,7 @@ class UserResponse(BaseModel):
         description="Timestamp when the user was last updated", examples=["2024-01-02T15:30:00Z"]
     )
 
-    model_config = {"from_attributes": True}
+    model_config: ClassVar[ConfigDict] = ConfigDict(from_attributes=True)
 
 
 class UserListResponse(BaseModel):
@@ -244,3 +246,18 @@ class UserListResponse(BaseModel):
     )
     offset: int = Field(description="Number of users skipped before this response", examples=[0])
     users: list[UserResponse] = Field(description="List of users in this page of results")
+
+
+class LoginRequest(BaseModel):
+    """
+    Payload for authenticating a user via email and password.
+    """
+
+    email: EmailStr = Field(
+        description="Email address of the user",
+        examples=["alice@example.com"],
+    )
+    password: str = Field(
+        description="Plain-text password to verify against the stored hash",
+        examples=["Secret@123"],
+    )

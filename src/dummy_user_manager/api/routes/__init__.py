@@ -2,8 +2,10 @@
 Routes package
 """
 
-from .users import router
+from .auth import AUTH_ROUTER
+from .users import USERS_ROUTER
 
 __all__ = [
-    "router",
+    "AUTH_ROUTER",
+    "USERS_ROUTER",
 ]
