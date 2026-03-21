@@ -1,7 +1,7 @@
 """
 Seed Script
 
-Inserts 26 dummy users (A–Z) into the database, skipping duplicates.
+Inserts 26 dummy users (A-Z) into the database, skipping duplicates.
 
 Usage:
     uv run seed
@@ -11,41 +11,52 @@ from __future__ import annotations
 
 from typing import Any, Final
 
+from bcrypt import gensalt, hashpw
 from duckdb import DuckDBPyConnection
-from passlib.context import CryptContext
 
 from dummy_user_manager.db.connection import get_connection, init_db
 from dummy_user_manager.repositories.user_repository import UserRepository
 
-PWD_CONTEXT: Final[CryptContext] = CryptContext(schemes=["bcrypt"], deprecated="auto")
+
+def _hash_password(plain: str) -> str:
+    """
+    Return the bcrypt hash of a plain-text password.
+
+    Args:
+        plain: The plain-text password to hash.
+
+    Returns:
+        str: The bcrypt-hashed password.
+    """
+    return hashpw(plain.encode(), gensalt()).decode()
 
 DUMMY_USERS: Final[list[dict[str, str]]] = [
-    {"name": "Alice Silva", "email": "alice@example.com", "password": "alice123"},
-    {"name": "Bob Ferreira", "email": "bob@example.com", "password": "bob12345"},
-    {"name": "Carol Mendes", "email": "carol@example.com", "password": "carol123"},
-    {"name": "David Souza", "email": "david@example.com", "password": "david123"},
-    {"name": "Eva Rodrigues", "email": "eva@example.com", "password": "eva12345"},
-    {"name": "Fernanda Costa", "email": "fernanda@example.com", "password": "fern1234"},
-    {"name": "Gabriel Lima", "email": "gabriel@example.com", "password": "gab12345"},
-    {"name": "Helena Torres", "email": "helena@example.com", "password": "hel12345"},
-    {"name": "Igor Pereira", "email": "igor@example.com", "password": "igor1234"},
-    {"name": "Julia Carvalho", "email": "julia@example.com", "password": "jul12345"},
-    {"name": "Kaio Santana", "email": "kaio@example.com", "password": "kaio1234"},
-    {"name": "Laura Nunes", "email": "laura@example.com", "password": "lau12345"},
-    {"name": "Marcos Almeida", "email": "marcos@example.com", "password": "marc1234"},
-    {"name": "Nina Barbosa", "email": "nina@example.com", "password": "nina1234"},
-    {"name": "Otavio Freitas", "email": "otavio@example.com", "password": "ota12345"},
-    {"name": "Patricia Gomes", "email": "patricia@example.com", "password": "pat12345"},
-    {"name": "Quintino Ramos", "email": "quintino@example.com", "password": "qui12345"},
-    {"name": "Renata Cardoso", "email": "renata@example.com", "password": "ren12345"},
-    {"name": "Samuel Teixeira", "email": "samuel@example.com", "password": "sam12345"},
-    {"name": "Tatiane Vieira", "email": "tatiane@example.com", "password": "tat12345"},
-    {"name": "Ulisses Correia", "email": "ulisses@example.com", "password": "uli12345"},
-    {"name": "Vanessa Pinto", "email": "vanessa@example.com", "password": "van12345"},
-    {"name": "Wagner Rocha", "email": "wagner@example.com", "password": "wag12345"},
-    {"name": "Xenha Oliveira", "email": "xenha@example.com", "password": "xen12345"},
-    {"name": "Yasmin Farias", "email": "yasmin@example.com", "password": "yas12345"},
-    {"name": "Zara Moreira", "email": "zara@example.com", "password": "zara1234"},
+    {"name": "Alice Silva", "email": "alice@example.com", "password": "Alice@1234"},
+    {"name": "Bob Ferreira", "email": "bob@example.com", "password": "Bob@12345"},
+    {"name": "Carol Mendes", "email": "carol@example.com", "password": "Carol@123"},
+    {"name": "David Souza", "email": "david@example.com", "password": "David@123"},
+    {"name": "Eva Rodrigues", "email": "eva@example.com", "password": "Eva@12345"},
+    {"name": "Fernanda Costa", "email": "fernanda@example.com", "password": "Fern@1234"},
+    {"name": "Gabriel Lima", "email": "gabriel@example.com", "password": "Gab@12345"},
+    {"name": "Helena Torres", "email": "helena@example.com", "password": "Hel@12345"},
+    {"name": "Igor Pereira", "email": "igor@example.com", "password": "Igor@1234"},
+    {"name": "Julia Carvalho", "email": "julia@example.com", "password": "Jul@12345"},
+    {"name": "Kaio Santana", "email": "kaio@example.com", "password": "Kaio@1234"},
+    {"name": "Laura Nunes", "email": "laura@example.com", "password": "Lau@12345"},
+    {"name": "Marcos Almeida", "email": "marcos@example.com", "password": "Marc@1234"},
+    {"name": "Nina Barbosa", "email": "nina@example.com", "password": "Nina@1234"},
+    {"name": "Otavio Freitas", "email": "otavio@example.com", "password": "Ota@12345"},
+    {"name": "Patricia Gomes", "email": "patricia@example.com", "password": "Pat@12345"},
+    {"name": "Quintino Ramos", "email": "quintino@example.com", "password": "Qui@12345"},
+    {"name": "Renata Cardoso", "email": "renata@example.com", "password": "Ren@12345"},
+    {"name": "Samuel Teixeira", "email": "samuel@example.com", "password": "Sam@12345"},
+    {"name": "Tatiane Vieira", "email": "tatiane@example.com", "password": "Tat@12345"},
+    {"name": "Ulisses Correia", "email": "ulisses@example.com", "password": "Uli@12345"},
+    {"name": "Vanessa Pinto", "email": "vanessa@example.com", "password": "Van@12345"},
+    {"name": "Wagner Rocha", "email": "wagner@example.com", "password": "Wag@12345"},
+    {"name": "Xenha Oliveira", "email": "xenha@example.com", "password": "Xen@12345"},
+    {"name": "Yasmin Farias", "email": "yasmin@example.com", "password": "Yas@12345"},
+    {"name": "Zara Moreira", "email": "zara@example.com", "password": "Zara@1234"},
 ]
 
 
@@ -65,7 +76,7 @@ def main() -> None:
 
     for user in DUMMY_USERS:
         try:
-            hashed: str = PWD_CONTEXT.hash(user["password"])
+            hashed: str = _hash_password(user["password"])
             result: dict[str, Any] = repo.create(
                 name=user["name"],
                 email=user["email"],

@@ -18,6 +18,9 @@ from pydantic import (
 )
 
 _NAME_PATTERN: Final[Pattern[str]] = compile(r"^[A-Za-zÀ-ÿ]+( [A-Za-zÀ-ÿ]+)+$")
+_PASSWORD_PATTERN: Final[Pattern[str]] = compile(
+    r"^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,32}$"
+)
 
 
 class UserCreate(BaseModel):
@@ -30,7 +33,14 @@ class UserCreate(BaseModel):
     )
     email: EmailStr = Field(description="Email address of the user", examples=["alice@example.com"])
     password: str = Field(
-        description="Password for the user account", min_length=6, examples=["supersecret123"]
+        description=(
+            "Password for the user account. "
+            "Must be 8-32 characters and contain at least one uppercase letter, "
+            "one lowercase letter, one digit, and one special character."
+        ),
+        min_length=8,
+        max_length=32,
+        examples=["Secret@123"],
     )
 
     @field_validator("name")
@@ -71,6 +81,32 @@ class UserCreate(BaseModel):
         """
         return value.strip().lower()
 
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: str) -> str:
+        """
+        Enforce password complexity rules.
+
+        The password must be 8-32 characters long and contain at least one
+        uppercase letter, one lowercase letter, one digit, and one special character.
+
+        Args:
+            value: The raw password value from the request.
+
+        Returns:
+            str: The validated password, unchanged.
+
+        Raises:
+            ValueError: If the password does not meet the complexity requirements.
+        """
+        if not _PASSWORD_PATTERN.match(value):
+            raise ValueError(
+                "Password must be 8-32 characters and contain at least one uppercase letter, "
+                "one lowercase letter, one digit, and one special character."
+            )
+
+        return value
+
 
 class UserUpdate(BaseModel):
     """
@@ -90,10 +126,15 @@ class UserUpdate(BaseModel):
         examples=["alice@example.com"],
     )
     password: str | None = Field(
-        description="Password for the user account",
+        description=(
+            "Password for the user account. "
+            "Must be 8-32 characters and contain at least one uppercase letter, "
+            "one lowercase letter, one digit, and one special character."
+        ),
         default=None,
-        min_length=6,
-        examples=["newsecret456"],
+        min_length=8,
+        max_length=32,
+        examples=["NewSecret@456"],
     )
 
     @field_validator("name")
@@ -139,6 +180,35 @@ class UserUpdate(BaseModel):
             return value
 
         return value.strip().lower()
+
+    @field_validator("password")
+    @classmethod
+    def validate_password(cls, value: str | None) -> str | None:
+        """
+        Enforce password complexity rules when a new password is provided.
+
+        The password must be 8-32 characters long and contain at least one
+        uppercase letter, one lowercase letter, one digit, and one special character.
+
+        Args:
+            value: The raw password value from the request, or None if not provided.
+
+        Returns:
+            str | None: The validated password, unchanged, or None.
+
+        Raises:
+            ValueError: If the password is provided but does not meet the complexity requirements.
+        """
+        if value is None:
+            return value
+
+        if not _PASSWORD_PATTERN.match(value):
+            raise ValueError(
+                "Password must be 8-32 characters and contain at least one uppercase letter, "
+                "one lowercase letter, one digit, and one special character."
+            )
+
+        return value
 
 
 class UserResponse(BaseModel):

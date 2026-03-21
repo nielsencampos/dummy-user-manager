@@ -46,6 +46,7 @@ Fields:
 - `POST /users` → create a user
 - `PUT /users/{user_id}` → update a user
 - `PATCH /users/{user_id}/inactivate` → inactivate a user
+- `PATCH /users/{user_id}/reactivate` → reactivate a user
 - `DELETE /users/{user_id}` → delete a user
 - `GET /health` → health check
 
@@ -53,6 +54,7 @@ Fields:
 - `email` must be unique
 - `email` is normalized to lowercase on input
 - `name` must contain at least first and last name, letters only (accents supported)
+- `password` must be 8-32 characters and contain at least one uppercase letter, one lowercase letter, one digit, and one special character
 - `is_active` defaults to `true`
 - `created_at` and `updated_at` are set automatically
 - deleting a user removes the record from the database

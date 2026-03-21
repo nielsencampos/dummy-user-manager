@@ -237,6 +237,28 @@ class UserRepository:
 
         return self.get_by_id(user_id)
 
+    def reactivate(self, user_id: str) -> dict[str, Any]:
+        """
+        Set is_active to True for the given user.
+
+        Args:
+            user_id: The UUID of the user to reactivate.
+
+        Returns:
+            dict[str, Any]: The updated user record with is_active set to True.
+
+        Raises:
+            UserNotFoundError: If no user with the given ID exists.
+        """
+        self.get_by_id(user_id)
+        now: datetime = datetime.now(UTC)
+        self.conn.execute(
+            "UPDATE users SET is_active = true, updated_at = ? WHERE id = ?",
+            [now, user_id],
+        )
+
+        return self.get_by_id(user_id)
+
     def delete(self, user_id: str) -> None:
         """
         Delete the user record from the database.

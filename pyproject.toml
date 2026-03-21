@@ -37,7 +37,7 @@ packages = ["src/dummy_user_manager"]
 # ---------------------------------------------------------------------------
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-v --tb=short"
+addopts = "-v --tb=short -W error"
 
 # ---------------------------------------------------------------------------
 # Ruff

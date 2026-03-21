@@ -199,6 +199,24 @@ class UserService:
 
         return _to_response(data)
 
+    def reactivate_user(self, user_id: str) -> UserResponse:
+        """
+        Set a user's is_active flag to True.
+
+        Args:
+            user_id: The UUID of the user to reactivate.
+
+        Returns:
+            UserResponse: The updated user record with is_active set to True.
+
+        Raises:
+            UserNotFoundError: If no user with the given ID exists.
+        """
+        data: dict[str, Any] = self.repository.reactivate(user_id)
+        logger.info("User reactivated — id='{}'.", user_id)
+
+        return _to_response(data)
+
     def delete_user(self, user_id: str) -> None:
         """
         Permanently delete a user from the database.

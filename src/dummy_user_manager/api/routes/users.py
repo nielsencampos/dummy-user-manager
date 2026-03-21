@@ -173,6 +173,28 @@ def inactivate_user(user_id: str, service: ServiceDep) -> UserResponse:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
 
 
+@router.patch("/{user_id}/reactivate", response_model=UserResponse, summary="Reactivate user")
+def reactivate_user(user_id: str, service: ServiceDep) -> UserResponse:
+    """
+    Set a user's is_active flag to True without modifying any other fields.
+
+    Args:
+        user_id: The UUID of the user to reactivate.
+        service: Injected UserService instance.
+
+    Returns:
+        UserResponse: The updated user record with is_active set to True.
+
+    Raises:
+        HTTPException: 404 if the user does not exist.
+    """
+    try:
+        return service.reactivate_user(user_id)
+    except UserNotFoundError as exc:
+        logger.warning("User not found on reactivate — id='{}'.", user_id)
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
+
+
 @router.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete user")
 def delete_user(user_id: str, service: ServiceDep) -> None:
     """

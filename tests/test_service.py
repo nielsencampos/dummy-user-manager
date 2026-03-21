@@ -22,7 +22,7 @@ class TestCreateUser:
         Creating a user returns a UserResponse with the correct fields and is_active True.
         """
         payload: UserCreate = UserCreate(
-            name="Alice Silva", email="alice@example.com", password="secret123"
+            name="Alice Silva", email="alice@example.com", password="Secret@123"
         )
         response: UserResponse = service.create_user(payload)
         assert response.name == "Alice Silva"
@@ -34,7 +34,7 @@ class TestCreateUser:
         The password field is never present on the returned UserResponse.
         """
         payload: UserCreate = UserCreate(
-            name="Alice Silva", email="alice@example.com", password="secret123"
+            name="Alice Silva", email="alice@example.com", password="Secret@123"
         )
         response: UserResponse = service.create_user(payload)
         assert not hasattr(response, "password")
@@ -44,7 +44,7 @@ class TestCreateUser:
         Creating two users with the same email raises EmailAlreadyExistsError.
         """
         payload: UserCreate = UserCreate(
-            name="Alice Silva", email="alice@example.com", password="secret123"
+            name="Alice Silva", email="alice@example.com", password="Secret@123"
         )
         service.create_user(payload)
         with raises(EmailAlreadyExistsError):
@@ -60,7 +60,7 @@ class TestGetUser:
         A user can be retrieved by the ID returned at creation.
         """
         created: UserResponse = service.create_user(
-            UserCreate(name="Alice Silva", email="alice@example.com", password="secret123")
+            UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
         )
         found: UserResponse = service.get_user(created.id)
         assert found.id == created.id
@@ -82,7 +82,7 @@ class TestUpdateUser:
         Updating the name field persists the new value in the response.
         """
         created: UserResponse = service.create_user(
-            UserCreate(name="Alice Silva", email="alice@example.com", password="secret123")
+            UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
         )
         updated: UserResponse = service.update_user(created.id, UserUpdate(name="Alice Santos"))
         assert updated.name == "Alice Santos"
@@ -92,7 +92,7 @@ class TestUpdateUser:
         Updating with an empty payload leaves all fields unchanged.
         """
         created: UserResponse = service.create_user(
-            UserCreate(name="Alice Silva", email="alice@example.com", password="secret123")
+            UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
         )
         updated: UserResponse = service.update_user(created.id, UserUpdate())
         assert updated.name == created.name
@@ -108,10 +108,27 @@ class TestInactivateUser:
         Inactivating a user sets is_active to False without deleting the record.
         """
         created: UserResponse = service.create_user(
-            UserCreate(name="Alice Silva", email="alice@example.com", password="secret123")
+            UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
         )
         updated: UserResponse = service.inactivate_user(created.id)
         assert updated.is_active is False
+
+
+class TestReactivateUser:
+    """
+    Tests for UserService.reactivate_user.
+    """
+
+    def test_reactivates_user(self, service: UserService) -> None:
+        """
+        Reactivating an inactive user sets is_active back to True.
+        """
+        created: UserResponse = service.create_user(
+            UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
+        )
+        service.inactivate_user(created.id)
+        updated: UserResponse = service.reactivate_user(created.id)
+        assert updated.is_active is True
 
 
 class TestDeleteUser:
@@ -123,7 +140,7 @@ class TestDeleteUser:
         Deleting a user removes the record so it can no longer be retrieved.
         """
         created: UserResponse = service.create_user(
-            UserCreate(name="Alice Silva", email="alice@example.com", password="secret123")
+            UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
         )
         service.delete_user(created.id)
         with raises(UserNotFoundError):

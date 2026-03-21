@@ -160,6 +160,28 @@ class TestInactivate:
             repository.inactivate("nonexistent-id")
 
 
+class TestReactivate:
+    """
+    Tests for UserRepository.reactivate.
+    """
+
+    def test_sets_is_active_true(self, repository: UserRepository) -> None:
+        """
+        Reactivating an inactive user sets is_active back to True.
+        """
+        created: dict[str, Any] = repository.create("Alice Silva", "alice@example.com", "pw")
+        repository.inactivate(created["id"])
+        updated: dict[str, Any] = repository.reactivate(created["id"])
+        assert updated["is_active"] is True
+
+    def test_reactivate_nonexistent_raises(self, repository: UserRepository) -> None:
+        """
+        Reactivating a non-existent user raises UserNotFoundError.
+        """
+        with raises(UserNotFoundError):
+            repository.reactivate("nonexistent-id")
+
+
 class TestDelete:
     """
     Tests for UserRepository.delete.

@@ -26,7 +26,7 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 
 ## Features
 
-- **Full CRUD** — create, read, update, inactivate, and delete users
+- **Full CRUD** — create, read, update, inactivate, reactivate, and delete users
 - **Pagination + filtering** — list users with limit/offset and optional filters on name, email, and status
 - **Input validation** — name requires first + last name (letters only, accents supported), email is unique and normalised to lowercase, password is bcrypt-hashed
 - **Structured logging** — loguru with timestamped file rotation, configurable level via env var
@@ -79,7 +79,7 @@ src/
     utils/
       setup_logger.py        # loguru configuration
     _scripts/
-      seed.py                # Seed 26 dummy users (A–Z)
+      seed.py                # Seed 26 dummy users (A-Z)
       clean.py               # Clean caches, logs, and WAL files
 tests/
   conftest.py
@@ -157,6 +157,7 @@ kubectl port-forward -n dummy-user-manager svc/dummy-user-manager 8000:80
 | `POST` | `/users` | Create user |
 | `PUT` | `/users/{user_id}` | Update user |
 | `PATCH` | `/users/{user_id}/inactivate` | Inactivate user |
+| `PATCH` | `/users/{user_id}/reactivate` | Reactivate user |
 | `DELETE` | `/users/{user_id}` | Delete user |
 
 ### Create User
@@ -168,7 +169,7 @@ Content-Type: application/json
 {
   "name": "Alice Silva",
   "email": "alice@example.com",
-  "password": "supersecret123"
+  "password": "Secret@123"
 }
 ```
 
@@ -216,7 +217,7 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 |-------|-------|
 | `name` | Letters and spaces only (accents supported), minimum 2 words |
 | `email` | Valid format, normalised to lowercase, must be unique |
-| `password` | Minimum 6 characters, stored as bcrypt hash |
+| `password` | 8-32 characters, must contain at least one uppercase letter, one lowercase letter, one digit, and one special character; stored as bcrypt hash |
 
 ### Error Responses
 
@@ -314,7 +315,7 @@ uv resolves and installs dependencies in milliseconds, produces reproducible loc
 ## CLI Scripts
 
 ```bash
-# Seed the database with 26 dummy users (one per letter A–Z)
+# Seed the database with 26 dummy users (one per letter A-Z)
 uv run seed
 
 # Clean Python caches, tool caches, logs, and DuckDB WAL files
