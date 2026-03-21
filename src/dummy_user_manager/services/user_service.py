@@ -11,13 +11,13 @@ from typing import Any, Final
 
 from bcrypt import checkpw, gensalt, hashpw
 from loguru import logger
+from pydantic import BaseModel
 
 from dummy_user_manager.core import (
     InvalidCredentialsError,
     UserBlockedError,
     UserEmailNotFoundError,
     UserInactiveError,
-    UserNotFoundError,
 )
 from dummy_user_manager.repositories import UserRepository
 from dummy_user_manager.schemas import (

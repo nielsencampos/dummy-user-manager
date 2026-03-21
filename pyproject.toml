@@ -46,6 +46,7 @@ addopts = "-v --tb=short -W error"
 [tool.ruff]
 target-version = "py313"
 line-length = 100
+src = ["src"]
 
 [tool.ruff.lint]
 select = [
