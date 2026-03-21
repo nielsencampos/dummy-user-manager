@@ -7,10 +7,10 @@ Business logic layer that orchestrates operations between routes and the reposit
 from __future__ import annotations
 
 from datetime import UTC, datetime
-from typing import Any, Final
+from typing import Any
 
+import bcrypt
 from loguru import logger
-from passlib.context import CryptContext
 
 from dummy_user_manager.repositories.user_repository import UserRepository
 from dummy_user_manager.schemas.user import (
@@ -19,9 +19,6 @@ from dummy_user_manager.schemas.user import (
     UserResponse,
     UserUpdate,
 )
-
-pwd_context: Final[CryptContext] = CryptContext(schemes=["bcrypt"], deprecated="auto")
-
 
 def _hash_password(plain: str) -> str:
     """
@@ -33,7 +30,7 @@ def _hash_password(plain: str) -> str:
     Returns:
         str: The bcrypt-hashed password.
     """
-    return pwd_context.hash(plain)
+    return bcrypt.hashpw(plain.encode(), bcrypt.gensalt()).decode()
 
 
 def _to_response(data: dict[str, Any]) -> UserResponse:
