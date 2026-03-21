@@ -11,7 +11,6 @@ from typing import Any, Final
 
 from bcrypt import checkpw, gensalt, hashpw
 from loguru import logger
-from pydantic import BaseModel, Field, validator
 
 from dummy_user_manager.core import (
     InvalidCredentialsError,
@@ -26,7 +25,6 @@ from dummy_user_manager.schemas import (
     UserResponse,
     UserUpdate,
 )
-
 
 MAX_LOGIN_ATTEMPTS: Final[int] = int(getenv("MAX_LOGIN_ATTEMPTS", "5"))
 
