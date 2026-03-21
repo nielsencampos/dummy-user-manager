@@ -11,7 +11,7 @@ from typing import Any, Final
 
 from bcrypt import checkpw, gensalt, hashpw
 from loguru import logger
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, validator
 
 from dummy_user_manager.core import (
     InvalidCredentialsError,
