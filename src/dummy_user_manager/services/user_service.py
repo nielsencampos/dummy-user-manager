@@ -20,6 +20,7 @@ from dummy_user_manager.schemas.user import (
     UserUpdate,
 )
 
+
 def _hash_password(plain: str) -> str:
     """
     Return the bcrypt hash of a plain-text password.
