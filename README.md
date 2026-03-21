@@ -10,6 +10,7 @@
 [![DuckDB](https://img.shields.io/badge/DuckDB-1.1+-yellow.svg)](https://duckdb.org/)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
+![Claude](https://img.shields.io/badge/Claude-claude--code-D97757?logo=anthropic&logoColor=white)
 
 ---
 
@@ -18,6 +19,8 @@
 Dummy User Manager is a fully-featured user management API that covers the essentials of a real backend service: structured layering, input validation, error handling, structured logging, containerisation, and Kubernetes-ready manifests — without the noise of a bloated framework or over-engineered architecture.
 
 It is intentionally small and easy to read. Every layer is explicit: routes delegate to services, services delegate to repositories, repositories talk to DuckDB. There are no magic ORMs, no hidden abstractions.
+
+> I intentionally chose a simple domain so the engineering decisions would be easier to inspect. The point of the project is not business complexity, but to demonstrate clean implementation, modern Python API design, containerization, testing, and deployment readiness.
 
 ---
 
@@ -45,7 +48,7 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 | Web framework | FastAPI |
 | Database | DuckDB (embedded, single-file) |
 | Validation | Pydantic v2 |
-| Password hashing | passlib + bcrypt |
+| Password hashing | bcrypt |
 | Logging | loguru |
 | Testing | pytest |
 | Linting | ruff |

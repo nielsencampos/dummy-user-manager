@@ -103,16 +103,6 @@ def clean_tool_caches(root: Path) -> None:
         remove_path(pytest_out)
 
 
-def clean_jupyter(root: Path) -> None:
-    """
-    Cleans up Jupyter checkpoint directories.
-    """
-    print("\n📓 Cleaning Jupyter checkpoints...")
-
-    for path in root.rglob(".ipynb_checkpoints"):
-        remove_path(path)
-
-
 def clean_duckdb_wal(root: Path) -> None:
     """
     Cleans up leftover DuckDB WAL files.
@@ -135,7 +125,6 @@ def main() -> None:
     clean_uv_cache()
     clean_precommit_cache()
     clean_logs(root)
-    clean_jupyter(root)
     clean_duckdb_wal(root)
 
     print("\n✅ Cleanup complete!\n")
