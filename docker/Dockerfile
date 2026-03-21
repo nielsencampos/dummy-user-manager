@@ -8,11 +8,14 @@ WORKDIR /app
 # Copy dependency files first for layer caching
 COPY pyproject.toml uv.lock ./
 
-# Install dependencies (frozen = exact versions from lockfile)
-RUN uv sync --frozen --no-dev
+# Install dependencies only (skip the local project — src/ not copied yet)
+RUN uv sync --frozen --no-dev --no-install-project
 
 # Copy source code
 COPY src/ ./src/
+
+# Install the local project
+RUN uv sync --frozen --no-dev
 
 # Create required directories
 RUN mkdir -p data logs
