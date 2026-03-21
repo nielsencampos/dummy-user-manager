@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any
 
-import bcrypt
+from bcrypt import gensalt, hashpw
 from loguru import logger
 
 from dummy_user_manager.repositories.user_repository import UserRepository
@@ -30,7 +30,7 @@ def _hash_password(plain: str) -> str:
     Returns:
         str: The bcrypt-hashed password.
     """
-    return bcrypt.hashpw(plain.encode(), bcrypt.gensalt()).decode()
+    return hashpw(plain.encode(), gensalt()).decode()
 
 
 def _to_response(data: dict[str, Any]) -> UserResponse:
