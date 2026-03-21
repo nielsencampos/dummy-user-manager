@@ -27,6 +27,7 @@ from dummy_user_manager.schemas import (
     UserUpdate,
 )
 
+
 MAX_LOGIN_ATTEMPTS: Final[int] = int(getenv("MAX_LOGIN_ATTEMPTS", "5"))
 
 
