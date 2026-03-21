@@ -72,6 +72,8 @@ Fields:
 - after `MAX_LOGIN_ATTEMPTS` (default 5, configurable via env) consecutive wrong passwords, the user is blocked
 - login against a blocked user raises `UserBlockedError` (403)
 - login against an inactive user raises `UserInactiveError` (403)
+- `unblock` and `reactivate` are semantically distinct but share the same recovery state — `unblock` delegates to `reactivate` internally by design
+- login checks `is_blocked` before `is_active` — a user that is both blocked and inactive receives `UserBlockedError`, not `UserInactiveError`; this precedence is intentional
 
 ## Project Structure
 ```text
@@ -238,3 +240,7 @@ The `data/` directory is intentionally **not** ignored by git. This allows the D
 - complex domain modeling
 - multiple tables
 - microservices
+- connection pooling or singleton DB connection — per-request connections are intentional for simplicity
+- HTTP route integration tests (TestClient) — service and repository layers are fully tested in isolation
+- manual block endpoint (`POST /users/{id}/block`) — blocking only happens via login lockout; `/unblock` exists as the recovery path
+- `_to_response()` as a class method or schema method — it is a module-level helper by design, consistent with the simplicity goal

@@ -26,9 +26,11 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 
 ## Features
 
-- **Full CRUD** — create, read, update, inactivate, reactivate, and delete users
+- **Full CRUD lifecycle** — create, read, update, inactivate, reactivate, unblock, and delete users
+- **Authentication** — login endpoint with failed attempt tracking and automatic lockout after N consecutive failures
+- **Reactivation and unblock flows** — dedicated endpoints to restore users from either administrative inactivation or login lockout
 - **Pagination + filtering** — list users with limit/offset and optional filters on name, email, and status
-- **Input validation** — name requires first + last name (letters only, accents supported), email is unique and normalised to lowercase, password is bcrypt-hashed
+- **Input validation and error handling** — 409 conflict, 422 validation, 401 unauthorized, 403 forbidden, 404 not found — all covered
 - **Structured logging** — loguru with timestamped file rotation, configurable level via env var
 - **Swagger UI** — interactive API docs out of the box at `/docs`
 - **Docker support** — `Dockerfile` and `docker-compose.yml` ready to go
@@ -342,6 +344,18 @@ loguru has a far simpler API than the standard `logging` module, supports struct
 **Why uv?**
 uv resolves and installs dependencies in milliseconds, produces reproducible lockfiles, and doubles as a script runner — replacing pip, virtualenv, and Make targets in one tool.
 
+**Why a new connection per request?**
+`get_service()` opens a fresh DuckDB connection on every request rather than sharing a singleton. For a single-replica demo service with low write volume this is perfectly adequate — DuckDB handles per-request connections without issue. A production service with higher write throughput would benefit from a connection pool or a shared singleton, but that complexity is out of scope here.
+
+**Why does `unblock` have the same behavior as `reactivate`?**
+Both operations restore a user to a fully operational state: `is_active = true`, `is_blocked = false`, and `failed_login_attempts = 0`. The distinction is semantic — `reactivate` is for administratively inactive users, `unblock` is for users locked out by failed login attempts. Since the recovery state is identical, `unblock` delegates to `reactivate` internally rather than duplicating the SQL.
+
+**Why is there no `POST /users/{id}/block` endpoint?**
+Blocking is not an administrative action — it only happens automatically after `MAX_LOGIN_ATTEMPTS` consecutive failed logins. The `/unblock` endpoint exists as the manual recovery path. This keeps the API intentionally asymmetric: blocking is automated, unblocking is manual.
+
+**Why no HTTP integration tests?**
+The service and repository layers are tested in full isolation using an in-memory DuckDB instance. The HTTP layer (route handlers, status code mapping) is thin by design — it maps domain exceptions to HTTP responses with no business logic of its own. Adding `TestClient` tests would duplicate coverage without adding meaningful confidence for this scope.
+
 ---
 
 ## CLI Scripts
@@ -367,6 +381,20 @@ uv run clean
 | Memory | 128Mi | 256Mi |
 
 > The deployment runs a single replica (`replicas: 1`) because DuckDB is a single-file embedded database and does not support concurrent writes from multiple processes.
+
+---
+
+## QA
+
+![QA Report v1.0.0](docs/qa-v1.0.0.png)
+
+All endpoints were tested programmatically against a live instance, covering both success and failure scenarios:
+
+- **Valid flows** — create, read, update, inactivate, reactivate, unblock, delete
+- **Edge cases** — duplicate email, non-existent IDs, empty update payloads
+- **Error handling** — 409 conflict, 422 validation, 401 unauthorized, 403 forbidden, 404 not found
+- **Authentication lifecycle** — correct credentials, wrong password, unknown email, inactive user, blocked user, login after unblock
+- **Automatic lockout** — 5 consecutive failed attempts trigger blocking; 6th attempt with correct credentials still returns 403
 
 ---
 

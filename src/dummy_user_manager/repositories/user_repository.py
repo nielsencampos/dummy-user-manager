@@ -266,9 +266,6 @@ class UserRepository:
                 users
             SET
                 {set_clauses},
-                is_active = TRUE,
-                is_blocked = FALSE,
-                failed_login_attempts = 0,
                 updated_at = CURRENT_TIMESTAMP
             WHERE id = ?
             """.strip(),
