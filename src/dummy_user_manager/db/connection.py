@@ -14,8 +14,8 @@ from typing import Final
 from duckdb import DuckDBPyConnection, connect
 from loguru import logger
 
-_PROJECT_ROOT: Final[Path] = Path(__file__).parents[3]
-DB_PATH: Final[str] = getenv("DB_PATH") or str(_PROJECT_ROOT / "data" / "users.duckdb")
+PROJECT_ROOT: Final[Path] = Path(__file__).parents[3]
+DB_PATH: Final[str] = getenv("DB_PATH") or str(PROJECT_ROOT / "data" / "users.duckdb")
 
 CREATE_USERS_TABLE: Final[str] = """
 CREATE TABLE IF NOT EXISTS users (

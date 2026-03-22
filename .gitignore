@@ -1,42 +1,52 @@
-# Claude
+# ─── Claude ───────────────────────────────────────────────────────────────────
 .claude/
 
-# Byte-compiled / optimized files
+# ─── Python ───────────────────────────────────────────────────────────────────
 __pycache__/
 *.py[cod]
 *$py.class
 
-# Virtual environments
+# ─── Virtual environments ─────────────────────────────────────────────────────
 .venv/
 venv/
 env/
 
-# Python build artifacts
+# ─── Build artifacts ──────────────────────────────────────────────────────────
 build/
 dist/
 *.egg-info/
 
-# Python tooling caches
+# ─── Tooling caches ───────────────────────────────────────────────────────────
 .pytest_cache/
 .ruff_cache/
 .mypy_cache/
+.pyright/
 
-# Environment variables
+# ─── Test output & coverage ───────────────────────────────────────────────────
+pytest_out.txt
+.coverage
+coverage.xml
+htmlcov/
+
+# ─── Environment variables ────────────────────────────────────────────────────
 .env
+.env.*
 
-# IDE
+# ─── Secrets ──────────────────────────────────────────────────────────────────
+secrets.toml
+
+# ─── Logs ─────────────────────────────────────────────────────────────────────
+logs/*.log
+
+# ─── DuckDB ───────────────────────────────────────────────────────────────────
+*.wal
+
+# ─── IDE ──────────────────────────────────────────────────────────────────────
 .vscode/
 .idea/
 
-# Logs
-logs/*.log
-
-# Secrets
-secrets.toml
-
-# OS files
+# ─── OS files ─────────────────────────────────────────────────────────────────
 .DS_Store
 Thumbs.db
-
-# Test output
-pytest_out.txt
+desktop.ini
+$RECYCLE.BIN/
