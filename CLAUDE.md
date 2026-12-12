@@ -26,7 +26,9 @@ scripts/languagetool.sh --background && uv run python scripts/check_text.py
 ```
 
 CI (`.github/workflows/ci.yml`) runs ruff check, ruff format --check, codespell, pyright, pytest
-and the LanguageTool check, then builds and pushes the image to GHCR on push.
+and the LanguageTool check on every push and pull request. It builds and pushes the image to GHCR
+only on a push to `main` (tag `latest`) and on a push of a `v*` tag (the version, e.g. `2.0.0`),
+plus the commit SHA in both cases; other branches and pull requests never publish.
 
 ## Architecture
 

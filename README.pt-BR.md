@@ -41,7 +41,7 @@ O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: a
 - **Swagger UI**: documentação interativa da API em `/docs`, sem configuração extra
 - **Docker**: `Dockerfile` e `docker-compose.yml` prontos para usar
 - **Manifestos Kubernetes**: namespace, configmap, deployment com volumes `hostPath` e service
-- **CI/CD**: pipeline no GitHub Actions com lint, formatação, ortografia, checagem de tipos, testes, revisão gramatical da documentação e push da imagem para o GHCR
+- **CI/CD**: pipeline no GitHub Actions com lint, formatação, ortografia, checagem de tipos, testes, revisão gramatical da documentação e push da imagem para o GHCR (`latest` a partir da `main`, a versão a partir das tags `v*`)
 - **Hooks de pre-commit**: codespell, ruff, pyright e checagens básicas dos arquivos
 - **Documentação bilíngue**: em inglês e em português do Brasil, revisada com o LanguageTool
 - **Scripts de linha de comando**: `uv run serve`, `uv run seed`, `uv run create-admin` e `uv run clean`, registrados como entry points do projeto
