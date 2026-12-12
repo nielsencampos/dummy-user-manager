@@ -1,6 +1,10 @@
+<p align="center">
+  <img src="assets/logo.svg" alt="Dummy User Manager logo: a yellow duck wearing a tie, surrounded by user avatars, next to the project name and its tech stack" width="640">
+</p>
+
 # Dummy User Manager
 
-![Dummy User Manager](assets/logo.svg)
+**English** · [Português (Brasil)](README.pt-BR.md)
 
 > A clean, production-ready CRUD backend for managing users — built with FastAPI, DuckDB, and Python 3.13.
 
@@ -398,9 +402,16 @@ All endpoints were tested programmatically against a live instance, covering bot
 
 ---
 
+## Support
+
+The project is free and open source. If it helped you, you can support it on GitHub:
+[♥ Sponsor on GitHub](https://github.com/sponsors/nielsencampos)
+
+---
+
 ## License
 
-MIT
+MIT, see [LICENSE](LICENSE).
 
 ---
 
