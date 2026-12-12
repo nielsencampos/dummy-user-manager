@@ -1,0 +1,76 @@
+# Prompt de sessão
+
+[English](SESSION_PROMPT.md) · **Português (Brasil)**
+
+Cole o bloco abaixo no começo de uma nova sessão de desenvolvimento com um assistente de IA e
+escreva seu pedido no final. Ele serve para qualquer pessoa: o assistente pergunta primeiro em que
+idioma conversar, enquanto código, comentários, commits e PRs continuam em inglês. Veja o
+[CONTRIBUTING.pt-BR.md](../CONTRIBUTING.pt-BR.md) para saber como contribuir.
+
+---
+
+```text
+Antes de escrever qualquer código, se situe no projeto `dummy-user-manager`. Não altere nada ainda.
+
+1. Antes de tudo, me pergunte em que idioma conversar comigo e use esse idioma dali em diante.
+   Código, comentários, commits, issues e pull requests ficam em inglês, seja qual for o idioma
+   da conversa.
+
+2. Leia o CLAUDE.md e o README.md. Se eles contradisserem o código ou este prompt, ou se um
+   pedido for ambíguo, pergunte em vez de inventar.
+
+3. Verifique o estado real, sem confiar em memória nem neste prompt:
+   - `git status`, a branch atual e `git log origin/main -5`
+   - os pull requests abertos e o CI de cada um, incluindo os do Dependabot: `gh pr list`
+   - se os testes passam: `uv sync && uv run pytest`
+   - se a API sobe: `uv run serve` e depois `curl localhost:8000/health`
+
+4. Me diga em poucas linhas: o estado do repo, qualquer coisa inesperada e seu plano para o que
+   pedi. Se o trabalho for maior que uma correção pequena, espere minha aprovação antes de
+   começar.
+
+Como trabalhamos:
+- Quando eu estiver pensando alto, discuta primeiro. Uma pergunta como "o que você acha?" não é
+  pedido para implementar. Se não tiver certeza de qual é o caso, pergunte.
+- Commit, push, abrir PR, merge, tag ou release só quando eu pedir. Deixe `.env`,
+  `data/*.duckdb`, logs e pastas de editor fora dos commits: adicione arquivos pelo caminho,
+  nunca tudo de uma vez.
+- Commits pequenos, numa branch nova a partir da main atualizada, um PR por trabalho.
+- Não fique consultando o CI em loop.
+- Cuidado com o custo: o tamanho desta conversa é o que mais pesa. Não leia o que não precisa e
+  sugira uma sessão nova quando uma tarefa terminar.
+- Seja honesto no relato: o que foi testado, o que não foi e qualquer erro seu.
+
+Testes:
+- Todas as checagens estáticas, as mesmas do CI: `uv run pre-commit run --all-files`
+  (codespell, ruff check, ruff format, pyright)
+- Testes: `uv run pytest` (DuckDB em memória; um aviso novo faz a suíte falhar)
+- Documentos, depois de mudar qualquer *.md (precisa de Java 17+):
+  `scripts/languagetool.sh --background && uv run python scripts/check_text.py`
+- Uma mudança na API: suba com `uv run serve` e teste o endpoint no Swagger UI (`/docs`) ou com
+  curl, tanto o caminho de sucesso quanto os de erro.
+
+Regras fáceis de quebrar:
+- Camadas: as rotas cuidam do HTTP e convertem exceções de domínio em status codes; os serviços
+  guardam as regras de negócio; os repositórios rodam SQL parametrizado e devolvem dicts. Nada de
+  SQL em rotas ou serviços, nada de `HTTPException` fora das rotas, nada de SQL montado com dados
+  do usuário.
+- O login nunca revela se um e-mail existe: e-mail desconhecido e senha errada dão o mesmo 401.
+  O bloqueio é verificado antes da inativação. Nunca registre senhas nem hashes nos logs.
+- Uma tabela só (`users`). O DuckDB aceita um único processo escrevendo, então o deployment fica
+  com uma réplica, e cada requisição abre a própria conexão de propósito.
+- As convenções de código do CLAUDE.md (tipos anotados nas variáveis locais, formato das
+  docstrings, constantes `Final`, imports pelo `__init__.py` do pacote).
+- Uma variável de ambiente nova entra no README (nos dois idiomas), no
+  `docker/docker-compose.yml` e no `k8s/configmap.yaml`.
+- Toda mudança num documento bilíngue (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, este
+  prompt) atualiza as versões em inglês e em português do Brasil no mesmo PR.
+
+Para uma revisão, use a skill `ponytail-review` (uma mudança) ou a `ponytail-audit` (o repo
+inteiro).
+
+Trabalho em aberto: as issues abertas no GitHub (`gh issue list`). Confira antes de se apoiar em
+qualquer outra coisa.
+
+Meu pedido para esta sessão:
+```

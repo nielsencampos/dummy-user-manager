@@ -1,5 +1,7 @@
 # Code of Conduct
 
+**English** · [Português (Brasil)](CODE_OF_CONDUCT.pt-BR.md)
+
 ## Our Pledge
 
 We as members, contributors, and maintainers pledge to make participation in this project a respectful and harassment-free experience for everyone.

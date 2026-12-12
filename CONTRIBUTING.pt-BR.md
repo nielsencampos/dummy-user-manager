@@ -1,0 +1,76 @@
+# Como contribuir
+
+[English](CONTRIBUTING.md) · **Português (Brasil)**
+
+Obrigado pelo interesse em contribuir com este projeto!
+
+## Primeiros passos
+
+1. Faça um fork do repositório
+2. Clone o seu fork:
+   ```bash
+   git clone https://github.com/<seu-usuario>/dummy-user-manager.git
+   cd dummy-user-manager
+   ```
+3. Instale o [uv](https://docs.astral.sh/uv/) e sincronize as dependências:
+   ```bash
+   uv sync
+   ```
+4. Instale os hooks de pre-commit, uma única vez:
+   ```bash
+   uv run pre-commit install
+   ```
+5. Suba a API e, se quiser, popule o banco com 26 usuários fictícios:
+   ```bash
+   uv run serve
+   uv run seed
+   ```
+   Veja o [README](README.pt-BR.md) para Docker, Kubernetes e a referência completa da API.
+
+## Trabalhando com um assistente de IA
+
+Se você usa um assistente de programação com IA (Claude Code ou outro), cole o bloco do
+[docs/SESSION_PROMPT.pt-BR.md](docs/SESSION_PROMPT.pt-BR.md) no começo de cada sessão. Ele
+pergunta em que idioma você quer conversar, confere o estado real do repo e lista as regras mais
+fáceis de quebrar. O [CLAUDE.md](CLAUDE.md) reúne as regras do projeto que o assistente segue.
+Para revisões, as skills `ponytail-review` e `ponytail-audit`, em `.claude/skills/`, estão
+ajustadas para este serviço.
+
+## Fazendo mudanças
+
+- Crie uma branch a partir da `main` para a sua mudança e mantenha cada commit focado numa
+  única mudança lógica.
+- Respeite as camadas: as rotas cuidam do HTTP e convertem exceções de domínio em status codes,
+  os serviços guardam as regras de negócio e os repositórios rodam as consultas no DuckDB. O
+  [CLAUDE.md](CLAUDE.md) lista as convenções de código.
+- Rode as checagens antes de abrir um pull request:
+  ```bash
+  uv run pre-commit run --all-files
+  uv run pytest
+  ```
+  Os hooks de pre-commit rodam o codespell (ortografia em inglês), o Ruff (lint e formatação), o
+  Pyright e checagens básicas dos arquivos a cada commit. O CI roda as mesmas checagens.
+- Os testes usam uma instância do DuckDB em memória. Crie ou atualize testes em `tests/` para
+  qualquer mudança nos schemas, no serviço ou no repositório.
+- O arquivo do banco (`data/users.duckdb`) não vai para o Git. Recrie-o com `uv run seed`.
+- A documentação é bilíngue: `README.md` e `README.pt-BR.md`, e o mesmo vale para CONTRIBUTING,
+  CODE_OF_CONDUCT, SECURITY e o prompt de sessão. Mude as duas versões no mesmo pull request.
+- Se mudar qualquer documento, confira com o LanguageTool, em inglês e em português do Brasil
+  (precisa de Java 17+; o script baixa o LanguageTool uma vez em `.cache/`):
+  ```bash
+  scripts/languagetool.sh --background && uv run python scripts/check_text.py
+  ```
+  O CI também roda essa checagem. Se ela apontar algo que não é erro de verdade, como o nome de
+  um produto, libere o termo no `scripts/text_check.toml` com um comentário.
+
+## Enviando um pull request
+
+1. Faça push da sua branch e abra um pull request contra a `main`.
+2. Preencha o template do pull request: o que mudou, o motivo e como você testou.
+3. O CI (lint, formatação, ortografia, checagem de tipos, testes e a checagem do LanguageTool)
+   precisa passar antes do merge.
+
+## Relatando bugs ou sugerindo funcionalidades
+
+Use os templates de issue (Bug report ou Feature request) ao abrir uma issue. Para problemas de
+segurança, siga o [SECURITY.pt-BR.md](SECURITY.pt-BR.md) em vez de abrir uma issue pública.

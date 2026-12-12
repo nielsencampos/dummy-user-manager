@@ -5,6 +5,7 @@ __pycache__
 *.pyo
 .pytest_cache
 .ruff_cache
+.cache
 bin/
 data/
 logs/

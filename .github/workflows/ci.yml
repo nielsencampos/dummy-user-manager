@@ -33,11 +33,46 @@ jobs:
       - name: Check formatting
         run: uv run ruff format --check .
 
+      - name: Check spelling (English)
+        run: uv run codespell
+
       - name: Run type check
         run: uv run pyright
 
       - name: Run tests
         run: uv run pytest
+
+  # Grammar and spelling of the docs, in English and in Brazilian Portuguese. LanguageTool runs
+  # here and not in pre-commit because it needs Java and takes a while to start.
+  text:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Set up Java
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Cache LanguageTool
+        uses: actions/cache@v6
+        with:
+          path: .cache/LanguageTool-*
+          key: languagetool-${{ hashFiles('scripts/languagetool.sh') }}
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Check grammar and spelling of the docs (LanguageTool)
+        run: |
+          scripts/languagetool.sh --background
+          uv run python scripts/check_text.py
 
   build-and-push:
     needs: test

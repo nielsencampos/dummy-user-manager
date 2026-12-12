@@ -34,13 +34,14 @@ O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: a
 - **Autenticação**: endpoint de login que conta as tentativas que falharam e bloqueia o usuário depois de N falhas seguidas
 - **Reativação e desbloqueio**: endpoints próprios para recuperar usuários inativados por um administrador ou bloqueados no login
 - **Paginação e filtros**: listagem com limit/offset e filtros opcionais por nome, e-mail e status
-- **Validação de entrada e tratamento de erros**: 409 conflict, 422 validation, 401 unauthorized, 403 forbidden e 404 not found, todos cobertos
+- **Validação de entrada e tratamento de erros**: 409 (conflito), 422 (validação), 401 (não autorizado), 403 (proibido) e 404 (não encontrado), todos cobertos
 - **Logs estruturados**: loguru com rotação de arquivos por data e hora e nível configurável por variável de ambiente
 - **Swagger UI**: documentação interativa da API em `/docs`, sem configuração extra
 - **Docker**: `Dockerfile` e `docker-compose.yml` prontos para usar
 - **Manifestos Kubernetes**: namespace, configmap, deployment com volumes `hostPath` e service
-- **CI/CD**: pipeline no GitHub Actions com lint, checagem de tipos, testes e push da imagem para o GHCR
-- **Hooks de pre-commit**: ruff, pyright e checagens básicas dos arquivos
+- **CI/CD**: pipeline no GitHub Actions com lint, formatação, ortografia, checagem de tipos, testes, revisão gramatical da documentação e push da imagem para o GHCR
+- **Hooks de pre-commit**: codespell, ruff, pyright e checagens básicas dos arquivos
+- **Documentação bilíngue**: em inglês e em português do Brasil, revisada com o LanguageTool
 - **Scripts de linha de comando**: `uv run serve`, `uv run seed` e `uv run clean`, registrados como entry points do projeto
 
 ---
@@ -103,6 +104,12 @@ k8s/
   configmap.yaml
   deployment.yaml
   service.yaml
+scripts/
+  languagetool.sh            # servidor local do LanguageTool para checar a documentação
+  check_text.py              # gramática e ortografia da documentação (en e pt-BR)
+  text_check.toml            # o que a checagem da documentação aceita
+docs/
+  SESSION_PROMPT.md          # prompt para começar uma sessão com um assistente de IA
 ```
 
 ---
@@ -298,12 +305,20 @@ Toda a configuração é feita por variáveis de ambiente:
 ## Qualidade de código
 
 ```bash
-uv run pytest            # roda os testes
-uv run ruff check src/   # lint
-uv run pyright           # checagem de tipos
+uv run pytest                 # roda os testes
+uv run ruff check .           # lint
+uv run ruff format --check .  # formatação
+uv run codespell              # ortografia em inglês
+uv run pyright                # checagem de tipos
 ```
 
 Os testes usam uma instância do DuckDB em memória: não há I/O em disco nem nada para limpar depois.
+
+A documentação é revisada com o [LanguageTool](https://languagetool.org/), em inglês e em português do Brasil (precisa de Java 17+; o script baixa o LanguageTool uma vez em `.cache/`):
+
+```bash
+scripts/languagetool.sh --background && uv run python scripts/check_text.py
+```
 
 ### Pre-commit
 
@@ -337,7 +352,7 @@ Cada camada tem uma única responsabilidade e só conversa com a camada vizinha.
 ### Decisões de design
 
 **Por que DuckDB?**
-O DuckDB é um banco analítico embutido que dispensa servidor, pool de conexões e processo separado. Para um serviço de demonstração com uma única tabela e poucas escritas, ele cai como uma luva. A contrapartida é não aceitar escritas concorrentes, por isso o deployment no Kubernetes fica travado em `replicas: 1`.
+O DuckDB é um banco analítico embutido que dispensa servidor, pool de conexões e processo separado. Para um serviço de demonstração com uma única tabela e poucas escritas, ele atende muito bem. A contrapartida é não aceitar escritas concorrentes, por isso o deployment no Kubernetes fica travado em `replicas: 1`.
 
 **Por que não usar ORM?**
 SQL é expressivo e previsível. Consultas diretas, com o mapeamento das linhas feito a partir de `cursor.description`, deixam a camada de repositório transparente, fácil de testar e livre da mágica de frameworks.
@@ -390,13 +405,13 @@ uv run clean
 
 ## QA
 
-![Relatório de QA v1.0.0](docs/qa-v1.0.0.png)
+![Relatório de QA da versão 1.0.0](docs/qa-v1.0.0.png)
 
 Todos os endpoints foram testados por script contra uma instância rodando, cobrindo cenários de sucesso e de falha:
 
 - **Fluxos válidos**: criar, consultar, atualizar, inativar, reativar, desbloquear e excluir
 - **Casos de borda**: e-mail duplicado, IDs inexistentes e atualização com corpo vazio
-- **Tratamento de erros**: 409 conflict, 422 validation, 401 unauthorized, 403 forbidden e 404 not found
+- **Tratamento de erros**: 409 (conflito), 422 (validação), 401 (não autorizado), 403 (proibido) e 404 (não encontrado)
 - **Ciclo da autenticação**: credenciais corretas, senha errada, e-mail desconhecido, usuário inativo, usuário bloqueado e login depois do desbloqueio
 - **Bloqueio automático**: 5 falhas seguidas bloqueiam o usuário; a 6ª tentativa, mesmo com as credenciais corretas, ainda retorna 403
 

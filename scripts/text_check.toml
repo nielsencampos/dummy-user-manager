@@ -1,0 +1,65 @@
+# What scripts/check_text.py allows in the docs. Add here only what LanguageTool gets wrong,
+# never a real error. Each table has an `all` list for every language, then one per language.
+
+[allow]
+# Never misspellings: the project, its tools, file names and technical terms that stay in
+# English in both languages.
+all = [
+    # The project and its stack.
+    "Anthropic", "Claude", "Code", "DuckDB", "FastAPI", "Pydantic", "Uvicorn", "uvicorn",
+    "bcrypt", "loguru", "pytest", "Ruff", "ruff", "pyright", "Pyright", "codespell", "uv", "pip",
+    "virtualenv", "curl", "Kubernetes", "kubectl", "k8s", "configmap", "namespace", "hostPath",
+    "GHCR", "Swagger", "OpenAPI", "LanguageTool", "WAL",
+    # Technical terms: types of the query parameters, abbreviations.
+    "int", "bool", "string", "CRUD", "ORM", "ORMs", "QA", "IDs",
+    # File names in prose and the language links.
+    "README", "LICENSE", "CONTRIBUTING", "SECURITY", "English", "Português", "Brasil",
+]
+en-US = [
+    # The API's verbs and terms.
+    "inactivate", "Inactivate", "inactivated", "unblock", "Unblock", "unblocking", "reactivate",
+    "lockout", "healthcheck", "dict", "dicts", "lockfiles", "docstring", "docstrings",
+]
+pt-BR = [
+    # Git and GitHub.
+    "Git", "commit", "Commit", "commits", "Commits", "branch", "branches", "merge", "push", "fork",
+    "main", "repo", "release", "issue", "issues", "PRs", "requests", "pull", "Sponsors",
+    "Actions",
+    # Dev jargon that Brazilian developers write in English.
+    "deploy", "deployment", "lint", "Lint", "hook", "hooks", "Hooks", "skill", "skills", "seed",
+    "token", "tokens", "endpoint", "endpoints", "handlers", "lifespan", "routers", "dicts",
+    "lockfiles", "pool", "reload", "hot", "build", "framework", "frameworks", "entry", "points",
+    "offset", "limit", "request", "codes", "backend", "pipeline", "hash", "Hash", "hashes",
+    "schemas", "format", "imports", "docstrings", "service",
+    # Kubernetes resource fields, in the limits table.
+    "Request", "Limit",
+]
+
+[ignore]
+# Single findings LanguageTool gets wrong: the flagged text and, optionally, its rule.
+en-US = []
+pt-BR = [
+    # The language link at the top of every doc names the language as a proper noun.
+    { text = "Português", rule = "GENTILICOS_LINGUAS" },
+    # "pull requests" is the English plural: "os pull requests" agrees.
+    { text = "os pull", rule = "GENERAL_NUMBER_AGREEMENT_ERRORS" },
+]
+
+[disabled]
+# Rules that do not fit this project's docs.
+all = []
+en-US = [
+    # Ranges such as "8-32 characters" are written with a hyphen, as in the code and the API.
+    "HYPHEN_TO_EN",
+]
+pt-BR = [
+    # Prefers "após" to "depois de"; both are correct Portuguese.
+    "DEPOIS_DE_APÓS",
+    # Loanwords that Brazilian developers use as they are ("status code", "script",
+    # "template"); the suggested "posição", "roteiro" or "modelo" would read wrong here.
+    "PT_BARBARISMS_REPLACE_STATUS",
+    "PT_BARBARISMS_REPLACE_SCRIPT",
+    "PT_BARBARISMS_REPLACE_SCRIPTS",
+    "PT_BARBARISMS_REPLACE_TEMPLATE",
+    "PT_BARBARISMS_REPLACE_TEMPLATES",
+]
