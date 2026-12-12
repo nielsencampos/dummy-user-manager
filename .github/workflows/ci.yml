@@ -74,8 +74,9 @@ jobs:
           scripts/languagetool.sh --background
           uv run python scripts/check_text.py
 
-  # Publishes the image only from main (latest) and from v* tags (the version), so a feature
-  # branch never overwrites latest before it is merged.
+  # Publishes the image only from main (latest) and from v* tags (the version and, through
+  # metadata-action's default latest=auto, latest too), so a feature branch never overwrites latest
+  # before it is merged.
   build-and-push:
     needs: test
     runs-on: ubuntu-latest
