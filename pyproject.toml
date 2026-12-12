@@ -25,6 +25,7 @@ dev = [
     "ruff>=0.9.0",
     "pyright>=1.1.0",
     "pre-commit>=4.5.1",
+    "codespell>=2.4.3",
 ]
 
 [build-system]
@@ -33,6 +34,17 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/dummy_user_manager"]
+
+# ---------------------------------------------------------------------------
+# codespell
+# ---------------------------------------------------------------------------
+[tool.codespell]
+# codespell only knows English, so the Brazilian Portuguese docs (*.pt-BR.*) are skipped
+# instead of flooding it with false positives; LanguageTool checks them.
+skip = "./.git,./.venv,./.cache,./data,./logs,*.lock,*.svg,*.png,*.pt-BR.*"
+# "inactivate" is the domain's verb (PATCH /users/{id}/inactivate); "hel" is part of a seed
+# password ("Hel@12345").
+ignore-words-list = "inactivate,hel"
 
 # ---------------------------------------------------------------------------
 # Pytest
@@ -67,7 +79,7 @@ known-first-party = ["dummy_user_manager"]
 # ---------------------------------------------------------------------------
 [tool.pyright]
 pythonVersion = "3.13"
-include = ["src", "tests"]
+include = ["src", "tests", "scripts"]
 venvPath = "."
 venv = ".venv"
 strict = false

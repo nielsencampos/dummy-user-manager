@@ -15,6 +15,13 @@ repos:
 
   - repo: local
     hooks:
+      - id: codespell
+        name: codespell (English text, code and comments)
+        entry: uv run codespell
+        language: system
+        pass_filenames: false  # the skip list in pyproject.toml applies to the whole tree
+        types: [text]
+
       - id: pyright
         name: pyright
         entry: pyright

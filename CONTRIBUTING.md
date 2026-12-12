@@ -1,5 +1,7 @@
 # Contributing
 
+**English** · [Português (Brasil)](CONTRIBUTING.pt-BR.md)
+
 Thanks for your interest in contributing to this project!
 
 ## Getting Started
@@ -25,6 +27,15 @@ Thanks for your interest in contributing to this project!
    ```
    See the [README](README.md) for Docker, Kubernetes and the full API reference.
 
+## Working with an AI assistant
+
+If you use an AI coding assistant (Claude Code or another), paste the block in
+[docs/SESSION_PROMPT.md](docs/SESSION_PROMPT.md) at the start of each session. It asks which
+language you want to talk in, checks the real state of the repo, and lists the rules that are
+easy to break. [CLAUDE.md](CLAUDE.md) holds the project rules the assistant follows. For a
+review, the `ponytail-review` and `ponytail-audit` skills in `.claude/skills/` are tuned for
+this service.
+
 ## Making Changes
 
 - Branch off `main` for your change; keep commits focused on one logical change each.
@@ -33,21 +44,31 @@ Thanks for your interest in contributing to this project!
   coding conventions.
 - Run the checks before opening a pull request:
   ```bash
-  uv run ruff check . && uv run ruff format --check .
-  uv run pyright
+  uv run pre-commit run --all-files
   uv run pytest
   ```
-  The pre-commit hooks run Ruff, Pyright and basic file hygiene on every commit. CI runs the
-  same checks.
+  The pre-commit hooks run codespell (English spelling), Ruff (lint and format), Pyright and
+  basic file hygiene on every commit. CI runs the same checks.
 - Tests use an in-memory DuckDB instance. Add or update tests in `tests/` for any change to
   the schemas, the service or the repository.
 - The database file (`data/users.duckdb`) is not committed. Recreate it with `uv run seed`.
+- Docs are bilingual: `README.md` and `README.pt-BR.md`, and the same for CONTRIBUTING,
+  CODE_OF_CONDUCT, SECURITY and the session prompt. Change both versions in the same pull
+  request.
+- If you change any doc, check it with LanguageTool, in English and in Brazilian Portuguese
+  (needs Java 17+; the script downloads LanguageTool once into `.cache/`):
+  ```bash
+  scripts/languagetool.sh --background && uv run python scripts/check_text.py
+  ```
+  CI runs it too. If it flags something that is not a real error, such as a product name, allow
+  it in `scripts/text_check.toml` with a comment.
 
 ## Submitting a Pull Request
 
 1. Push your branch and open a pull request against `main`.
 2. Fill in the pull request template: what changed, why, and how you tested it.
-3. CI (lint, format, type check and tests) must pass before a PR is merged.
+3. CI (lint, format, spelling, type check, tests and the LanguageTool check) must pass before a
+   PR is merged.
 
 ## Reporting Bugs or Suggesting Features
 

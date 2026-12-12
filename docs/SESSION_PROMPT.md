@@ -1,0 +1,70 @@
+# Session prompt
+
+**English** · [Português (Brasil)](SESSION_PROMPT.pt-BR.md)
+
+Paste the block below at the start of a new development session with an AI coding assistant, then
+write your request at the end. It works for anyone: the assistant first asks which language to talk
+in, while code, comments, commits and PRs stay in English. See [CONTRIBUTING.md](../CONTRIBUTING.md)
+for how to contribute.
+
+---
+
+```text
+Before writing any code, get your bearings on `dummy-user-manager`. Do not change anything yet.
+
+1. Before anything else, ask me which language to talk to me in, and use it from then on. Code,
+   comments, commits, issues and pull requests are in English whatever language we talk in.
+
+2. Read CLAUDE.md and README.md. If they contradict the code or this prompt, or if a request is
+   ambiguous, ask me instead of inventing.
+
+3. Check the real state, and do not trust memory or this prompt over it:
+   - `git status`, the current branch, and `git log origin/main -5`
+   - open pull requests and their CI, Dependabot's included: `gh pr list`
+   - whether the tests pass: `uv sync && uv run pytest`
+   - whether the API starts: `uv run serve`, then `curl localhost:8000/health`
+
+4. Tell me in a few lines: what state the repo is in, anything unexpected, and your plan for what I
+   asked. If the work is more than a small fix, wait for my approval before starting.
+
+How we work:
+- Discuss first when I am thinking aloud. A question like "what do you think?" is not a request to
+  implement. If you are unsure which it is, ask.
+- Commit, push, open a PR, merge, tag or release only when I ask. Keep `.env`, `data/*.duckdb`,
+  logs and editor folders out of commits: add files by path, never everything.
+- Small commits, on a new branch from an up-to-date main, one PR per piece of work.
+- Do not poll CI.
+- Be careful with cost: this conversation's size is what costs the most. Do not read what you do not
+  need, and suggest a new session when a task is finished.
+- Report honestly: what was tested, what was not, and any mistake of yours.
+
+Testing:
+- All static checks, the same as CI: `uv run pre-commit run --all-files`
+  (codespell, ruff check, ruff format, pyright)
+- Tests: `uv run pytest` (in-memory DuckDB; a new warning fails the suite)
+- Docs, after changing any *.md (needs Java 17+):
+  `scripts/languagetool.sh --background && uv run python scripts/check_text.py`
+- A change to the API: start it with `uv run serve` and try the endpoint in Swagger UI
+  (`/docs`) or with curl, the success and the error paths.
+
+Rules that are easy to break:
+- Layers: routes handle HTTP and map domain exceptions to status codes; services hold the
+  business rules; repositories run parameterized SQL and return dicts. No SQL in routes or
+  services, no `HTTPException` outside routes, no SQL built from user input.
+- Login never reveals whether an email exists: unknown email and wrong password are the same
+  401. Blocked is checked before inactive. Never log passwords or hashes.
+- One table only (`users`). DuckDB allows a single writer, so the deployment stays at one
+  replica, and each request opens its own connection on purpose.
+- The coding conventions in CLAUDE.md (type annotations on locals, docstring format, `Final`
+  constants, imports through the package `__init__.py`).
+- A new environment variable goes into the README (both languages),
+  `docker/docker-compose.yml` and `k8s/configmap.yaml`.
+- Every change to a bilingual doc (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, this prompt)
+  updates the English and the Brazilian Portuguese versions in the same PR.
+
+For a review, use the `ponytail-review` skill (a change) or `ponytail-audit` (the whole repo).
+
+Open work: the open issues on GitHub (`gh issue list`). Check them before relying on anything else.
+
+My request for this session:
+```

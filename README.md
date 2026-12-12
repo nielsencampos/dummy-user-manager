@@ -20,11 +20,11 @@
 
 ## What is this?
 
-Dummy User Manager is a fully-featured user management API that covers the essentials of a real backend service: structured layering, input validation, error handling, structured logging, containerisation, and Kubernetes-ready manifests — without the noise of a bloated framework or over-engineered architecture.
+Dummy User Manager is a fully-featured user management API that covers the essentials of a real backend service: structured layering, input validation, error handling, structured logging, containerization, and Kubernetes-ready manifests — without the noise of a bloated framework or over-engineered architecture.
 
 It is intentionally small and easy to read. Every layer is explicit: routes delegate to services, services delegate to repositories, repositories talk to DuckDB. There are no magic ORMs, no hidden abstractions.
 
-> I intentionally chose a simple domain so the engineering decisions would be easier to inspect. The point of the project is not business complexity, but to demonstrate clean implementation, modern Python API design, containerization, testing, and deployment readiness.
+> I intentionally chose a simple domain so that the engineering decisions would be easier to inspect. The point of the project is not business complexity, but to demonstrate clean implementation, modern Python API design, containerization, testing, and deployment readiness.
 
 ---
 
@@ -39,8 +39,9 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 - **Swagger UI** — interactive API docs out of the box at `/docs`
 - **Docker support** — `Dockerfile` and `docker-compose.yml` ready to go
 - **Kubernetes manifests** — namespace, configmap, deployment with `hostPath` volumes, and service
-- **CI/CD** — GitHub Actions pipeline with lint, type-check, tests, and image push to GHCR
-- **Pre-commit hooks** — ruff, pyright, and standard file hygiene checks
+- **CI/CD** — GitHub Actions pipeline with lint, format, spelling, type-check, tests, a grammar check of the docs, and image push to GHCR
+- **Pre-commit hooks** — codespell, ruff, pyright, and standard file hygiene checks
+- **Bilingual docs** — English and Brazilian Portuguese, checked with LanguageTool
 - **CLI scripts** — `uv run serve`, `uv run seed`, and `uv run clean` registered as project entry points
 
 ---
@@ -103,6 +104,12 @@ k8s/
   configmap.yaml
   deployment.yaml
   service.yaml
+scripts/
+  languagetool.sh            # local LanguageTool server for the docs check
+  check_text.py              # grammar and spelling of the docs (en and pt-BR)
+  text_check.toml            # what the docs check allows
+docs/
+  SESSION_PROMPT.md          # prompt to start a session with an AI assistant
 ```
 
 ---
@@ -246,7 +253,7 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 | Field | Rules |
 |-------|-------|
 | `name` | Letters and spaces only (accents supported), minimum 2 words |
-| `email` | Valid format, normalised to lowercase, must be unique |
+| `email` | Valid format, normalized to lowercase, must be unique |
 | `password` | 8-32 characters, must contain at least one uppercase letter, one lowercase letter, one digit, and one special character; stored as bcrypt hash |
 
 ### Error Responses
@@ -298,12 +305,20 @@ All configuration is done via environment variables:
 ## Code Quality
 
 ```bash
-uv run pytest            # run tests
-uv run ruff check src/   # lint
-uv run pyright           # type check
+uv run pytest                 # run tests
+uv run ruff check .           # lint
+uv run ruff format --check .  # format
+uv run codespell              # English spelling
+uv run pyright                # type check
 ```
 
 Tests use an in-memory DuckDB instance — no disk I/O, no cleanup needed.
+
+The docs are checked with [LanguageTool](https://languagetool.org/), in English and in Brazilian Portuguese (needs Java 17+; the script downloads LanguageTool once into `.cache/`):
+
+```bash
+scripts/languagetool.sh --background && uv run python scripts/check_text.py
+```
 
 ### Pre-commit
 
@@ -332,7 +347,7 @@ HTTP Request
 [DuckDB]             ← single-file embedded database
 ```
 
-Each layer has a single responsibility and communicates only with its direct neighbour.
+Each layer has a single responsibility and communicates only with its direct neighbor.
 
 ### Design Decisions
 
@@ -343,7 +358,7 @@ DuckDB is an embedded analytical database that requires no server, no connection
 SQL is expressive and predictable. Raw queries with `cursor.description`-based row mapping keep the repository layer transparent, easy to test, and free of framework magic.
 
 **Why loguru?**
-loguru has a far simpler API than the standard `logging` module, supports structured output and file rotation with a single `logger.add()` call, and produces colourised terminal output with no extra configuration.
+loguru has a far simpler API than the standard `logging` module, supports structured output and file rotation with a single `logger.add()` call, and produces colorized terminal output with no extra configuration.
 
 **Why uv?**
 uv resolves and installs dependencies in milliseconds, produces reproducible lockfiles, and doubles as a script runner — replacing pip, virtualenv, and Make targets in one tool.
