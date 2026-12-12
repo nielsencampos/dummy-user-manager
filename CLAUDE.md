@@ -232,7 +232,7 @@ Tests use an in-memory DuckDB instance — no file I/O required.
 - Include basic error handling for: user not found, duplicated email, invalid payloads
 
 ## Database Persistence
-The `data/` directory is intentionally **not** ignored by git. This allows the DuckDB file (`data/users.duckdb`) to be committed and kept as an incremental snapshot alongside the codebase if desired.
+The DuckDB file (`data/users.duckdb`) is **not** committed: `*.duckdb` is ignored by git and only `data/.gitkeep` is tracked. The app creates the table on startup, and `uv run seed` recreates the 26 dummy users from scratch (it skips the ones that already exist).
 
 ## Non-Goals
 - authentication/authorization

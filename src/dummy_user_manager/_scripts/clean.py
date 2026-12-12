@@ -121,6 +121,7 @@ def clean_tool_caches(root: Path) -> None:
     for pytest_out in root.rglob("pytest_out.txt"):
         remove_path(pytest_out)
 
+
 def clean_duckdb_wal(root: Path) -> None:
     """
     Remove leftover DuckDB WAL files under root.

@@ -12,9 +12,9 @@ Please include a summary of the changes and the related issue (if applicable).
 
 ## Changes Made
 
-- 
-- 
-- 
+-
+-
+-
 
 ## How to Test
 

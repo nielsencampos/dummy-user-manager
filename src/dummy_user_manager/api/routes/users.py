@@ -154,9 +154,7 @@ def update_user(user_id: str, payload: UserUpdate, service: ServiceDep) -> UserR
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exception)
         ) from exception
     except EmailAlreadyExistsError as exception:
-        logger.warning(
-            "Duplicate email on update — id='{}', email='{}'.", user_id, payload.email
-        )
+        logger.warning("Duplicate email on update — id='{}', email='{}'.", user_id, payload.email)
 
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=str(exception)
