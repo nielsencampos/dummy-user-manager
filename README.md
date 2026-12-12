@@ -41,7 +41,7 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 - **Swagger UI** — interactive API docs out of the box at `/docs`
 - **Docker support** — `Dockerfile` and `docker-compose.yml` ready to go
 - **Kubernetes manifests** — namespace, configmap, deployment with `hostPath` volumes, and service
-- **CI/CD** — GitHub Actions pipeline with lint, format, spelling, type-check, tests, a grammar check of the docs, and image push to GHCR
+- **CI/CD** — GitHub Actions pipeline with lint, format, spelling, type-check, tests, a grammar check of the docs, and image push to GHCR (`latest` from `main`; the version and `latest` from `v*` tags)
 - **Pre-commit hooks** — codespell, ruff, pyright, and standard file hygiene checks
 - **Bilingual docs** — English and Brazilian Portuguese, checked with LanguageTool
 - **CLI scripts** — `uv run serve`, `uv run seed`, `uv run create-admin`, and `uv run clean` registered as project entry points
