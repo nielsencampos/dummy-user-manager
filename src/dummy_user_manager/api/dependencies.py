@@ -1,0 +1,159 @@
+"""
+API Dependencies
+
+Wires a request's DuckDB connection, repositories and services, and resolves the current user
+from the bearer token.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterator
+from functools import cache
+from typing import Annotated, Final
+
+from duckdb import DuckDBPyConnection
+from fastapi import Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordBearer
+from loguru import logger
+
+from dummy_user_manager.core import (
+    AuthSettings,
+    InvalidTokenError,
+    UserBlockedError,
+    UserInactiveError,
+    load_auth_settings,
+)
+from dummy_user_manager.db import get_connection
+from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
+from dummy_user_manager.schemas import Role, UserResponse
+from dummy_user_manager.services import AuthService, TokenService, UserService
+
+BEARER_CHALLENGE: Final[dict[str, str]] = {"WWW-Authenticate": "Bearer"}
+
+OAUTH2_SCHEME: Final[OAuth2PasswordBearer] = OAuth2PasswordBearer(tokenUrl="/auth/token")
+
+
+def get_db() -> Iterator[DuckDBPyConnection]:
+    """
+    Open a DuckDB connection for one request and close it afterwards.
+
+    Yields:
+        DuckDBPyConnection: The request's connection.
+    """
+    connection: DuckDBPyConnection = get_connection()
+
+    try:
+        yield connection
+    finally:
+        connection.close()
+
+
+@cache
+def get_auth_settings() -> AuthSettings:
+    """
+    Read the token settings once; they were already validated at startup.
+
+    Returns:
+        AuthSettings: The signing key and token lifetimes.
+    """
+    return load_auth_settings()
+
+
+DbDep = Annotated[DuckDBPyConnection, Depends(get_db)]
+SettingsDep = Annotated[AuthSettings, Depends(get_auth_settings)]
+
+
+def get_user_service(db: DbDep) -> UserService:
+    """
+    Wire a UserService to the request's connection.
+
+    Args:
+        db (DbDep): The request's DuckDB connection.
+
+    Returns:
+        UserService: The service.
+    """
+    return UserService(UserRepository(db), RefreshTokenRepository(db))
+
+
+UserServiceDep = Annotated[UserService, Depends(get_user_service)]
+
+
+def get_auth_service(db: DbDep, settings: SettingsDep, users: UserServiceDep) -> AuthService:
+    """
+    Wire an AuthService to the request's connection.
+
+    Args:
+        db (DbDep): The request's DuckDB connection.
+        settings (SettingsDep): The token settings.
+        users (UserServiceDep): The request's UserService.
+
+    Returns:
+        AuthService: The service.
+    """
+    return AuthService(users, TokenService(settings, RefreshTokenRepository(db)))
+
+
+AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
+
+def get_current_user(
+    token: Annotated[str, Depends(OAUTH2_SCHEME)], auth: AuthServiceDep
+) -> UserResponse:
+    """
+    Resolve the user behind the request's bearer token.
+
+    Args:
+        token (str): The access token from the Authorization header.
+        auth (AuthServiceDep): The request's AuthService.
+
+    Returns:
+        UserResponse: The current user.
+
+    Raises:
+        HTTPException: 401 if the token is invalid or expired.
+        HTTPException: 403 if the user is blocked or inactive.
+    """
+    try:
+        return auth.authenticate(token)
+    except InvalidTokenError as exception:
+        logger.warning("Rejected access token — reason='{}'.", exception.reason)
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exception),
+            headers=BEARER_CHALLENGE,
+        ) from exception
+    except (UserBlockedError, UserInactiveError) as exception:
+        logger.warning("Access denied — id='{}': {}", exception.user_id, exception)
+
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exception)
+        ) from exception
+
+
+CurrentUser = Annotated[UserResponse, Depends(get_current_user)]
+
+
+def require_admin(user: CurrentUser) -> UserResponse:
+    """
+    Let only admins through.
+
+    Args:
+        user (CurrentUser): The current user.
+
+    Returns:
+        UserResponse: The current user, an admin.
+
+    Raises:
+        HTTPException: 403 if the user is not an admin.
+    """
+    if user.role != Role.ADMIN:
+        logger.warning("Admin route denied — id='{}'.", user.id)
+
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Admin role required.")
+
+    return user
+
+
+AdminUser = Annotated[UserResponse, Depends(require_admin)]

@@ -26,8 +26,8 @@ give it in full.
   new DuckDB connection per request, a few users at once. Judge scale against
   that, and say which load you assumed.
 - Trace the main flows end to end: each endpoint from the Pydantic schema
-  through the route, `UserService` and `UserRepository` to DuckDB and back;
-  login and lockout; startup (`lifespan`, `init_db`, `setup_logger`); the
+  through the route, its token and role check, the services and
+  repositories to DuckDB and back; login, lockout, refresh and logout; startup (`lifespan`, `init_db`, `setup_logger`); the
   `seed` and `clean` scripts; the container and Kubernetes configuration.
 - Read fully what costs the most when wrong: authentication, password
   handling, input validation, SQL, data writes and deletes, configuration
@@ -45,8 +45,9 @@ give it in full.
    than written, a convention from CLAUDE.md broken across the code.
 3. **Risk:** SQL built from request data instead of `?` parameters, a
    password or hash returned or logged, login that reveals whether an email
-   exists, missing validation on input, secrets in code, the repo or the
-   image, a container running as root, errors swallowed, connections never
+   exists, missing validation on input, a route without its token or role
+   check, a token accepted after it expired or was revoked, a refresh token
+   stored in plain text, secrets in code, the repo or the image, a container running as root, errors swallowed, connections never
    closed.
 4. **Scale:** check-then-write races, a query per item, a list without a
    bound, per-process state that must be shared, settings that only work
@@ -76,9 +77,9 @@ give it in full.
   test or a request against `uv run serve`.
 - Before calling code unused, grep the whole tree for it, including tests,
   scripts, docs, Docker, Kubernetes and CI.
-- The non-goals in CLAUDE.md (per-request connections, no TestClient tests,
-  no block endpoint, module-level `_to_response()`) are decisions, not
-  findings.
+- The non-goals in CLAUDE.md (per-request connections, no public sign-up,
+  no block endpoint, module-level `_to_response()`, no foreign key on
+  `refresh_tokens`) are decisions, not findings.
 - A shortcut marked with a `shortcut:` comment that names its limit is a
   decision, not a finding, unless the expected load already crosses it.
 - Propose the smallest fix that works. Prefer fixes that delete code. Never

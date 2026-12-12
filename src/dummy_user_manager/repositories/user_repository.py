@@ -6,7 +6,7 @@ Data access layer responsible for all direct interactions with the users table.
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Final
 from uuid import uuid4
 
 from duckdb import DuckDBPyConnection
@@ -15,6 +15,11 @@ from dummy_user_manager.core import (
     EmailAlreadyExistsError,
     UserEmailNotFoundError,
     UserNotFoundError,
+)
+
+USER_COLUMNS: Final[str] = (
+    "id, name, email, password, role, is_active, is_blocked, failed_login_attempts, "
+    "created_at, updated_at"
 )
 
 
@@ -114,15 +119,7 @@ class UserRepository:
         rows: list[tuple[Any, ...]] = self.connection.execute(
             f"""
             SELECT
-                id,
-                name,
-                email,
-                password,
-                is_active,
-                is_blocked,
-                failed_login_attempts,
-                created_at,
-                updated_at
+                {USER_COLUMNS}
             FROM
                 users
             {where_clause}
@@ -150,17 +147,9 @@ class UserRepository:
             UserNotFoundError: If no user with the given ID exists.
         """
         row: tuple[Any, ...] | None = self.connection.execute(
-            """
+            f"""
             SELECT
-                id,
-                name,
-                email,
-                password,
-                is_active,
-                is_blocked,
-                failed_login_attempts,
-                created_at,
-                updated_at
+                {USER_COLUMNS}
             FROM
                 users
             WHERE id = ?
@@ -173,7 +162,9 @@ class UserRepository:
 
         return _row_to_dict(self.connection, row)
 
-    def create(self, name: str, email: str, hashed_password: str) -> dict[str, Any]:
+    def create(
+        self, name: str, email: str, hashed_password: str, role: str = "user"
+    ) -> dict[str, Any]:
         """
         Insert a new user and return the created record.
 
@@ -181,6 +172,7 @@ class UserRepository:
             name (str): Full name of the user.
             email (str): Email address of the user (must be unique).
             hashed_password (str): Pre-hashed password string.
+            role (str): The user's role, `admin` or `user`.
 
         Returns:
             dict[str, Any]: The newly created user record.
@@ -195,24 +187,16 @@ class UserRepository:
         self.connection.execute(
             """
             INSERT INTO
-                users (id, name, email, password)
+                users (id, name, email, password, role)
             VALUES
-                (?, ?, ?, ?)
+                (?, ?, ?, ?, ?)
             """.strip(),
-            [user_id, name, email, hashed_password],
+            [user_id, name, email, hashed_password, role],
         )
         row: tuple[Any, ...] | None = self.connection.execute(
-            """
+            f"""
             SELECT
-                id,
-                name,
-                email,
-                password,
-                is_active,
-                is_blocked,
-                failed_login_attempts,
-                created_at,
-                updated_at
+                {USER_COLUMNS}
             FROM
                 users
             WHERE email = ?
@@ -364,17 +348,9 @@ class UserRepository:
             UserEmailNotFoundError: If no user with the given email exists.
         """
         row: tuple[Any, ...] | None = self.connection.execute(
-            """
+            f"""
             SELECT
-                id,
-                name,
-                email,
-                password,
-                is_active,
-                is_blocked,
-                failed_login_attempts,
-                created_at,
-                updated_at
+                {USER_COLUMNS}
             FROM
                 users
             WHERE email = ?
@@ -386,6 +362,23 @@ class UserRepository:
             raise UserEmailNotFoundError(email)
 
         return _row_to_dict(self.connection, row)
+
+    def count_admins(self, active_only: bool = False) -> int:
+        """
+        Return how many admins exist.
+
+        Args:
+            active_only (bool): Count only admins whose is_active is True.
+
+        Returns:
+            int: The number of matching admins.
+        """
+        condition: str = " AND is_active = TRUE" if active_only else ""
+        row: tuple[Any, ...] | None = self.connection.execute(
+            f"SELECT COUNT(1) FROM users WHERE role = 'admin'{condition}"
+        ).fetchone()
+
+        return row[0] if row is not None else 0
 
     def increment_failed_attempts(self, user_id: str) -> int:
         """

@@ -1,7 +1,8 @@
 """
 Seed Script
 
-Inserts 26 dummy users (A-Z) into the database, skipping duplicates.
+Inserts 26 dummy users (A-Z), all with the `user` role, into the database, skipping
+duplicates. It never creates an admin: use `uv run create-admin` for that.
 
 Usage:
     uv run seed
@@ -14,7 +15,7 @@ from typing import Any, Final
 from bcrypt import gensalt, hashpw
 from duckdb import DuckDBPyConnection
 
-from dummy_user_manager.db.connection import get_connection, init_db
+from dummy_user_manager.db import get_connection, init_db
 from dummy_user_manager.repositories import UserRepository
 
 

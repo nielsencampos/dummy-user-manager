@@ -34,6 +34,10 @@ htmlcov/
 .env
 .env.*
 !.env.example
+k8s/secret.yaml
+
+# QA report output (the release screenshot goes to docs/)
+qa/output/
 
 # ─── Secrets ──────────────────────────────────────────────────────────────────
 secrets.toml

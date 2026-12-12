@@ -52,6 +52,8 @@ ajustadas para este serviço.
   Pyright e checagens básicas dos arquivos a cada commit. O CI roda as mesmas checagens.
 - Os testes usam uma instância do DuckDB em memória. Crie ou atualize testes em `tests/` para
   qualquer mudança nos schemas, no serviço ou no repositório.
+- Antes de uma release, rode a suíte de QA do Playwright contra a API no ar (`uv run pytest qa`;
+  veja a seção de QA do README).
 - O arquivo do banco (`data/users.duckdb`) não vai para o Git. Recrie-o com `uv run seed`.
 - A documentação é bilíngue: `README.md` e `README.pt-BR.md`, e o mesmo vale para CONTRIBUTING,
   CODE_OF_CONDUCT, SECURITY e o prompt de sessão. Mude as duas versões no mesmo pull request.

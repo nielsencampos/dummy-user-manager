@@ -10,6 +10,12 @@ all = [
     "bcrypt", "loguru", "pytest", "Ruff", "ruff", "pyright", "Pyright", "codespell", "uv", "pip",
     "virtualenv", "curl", "Kubernetes", "kubectl", "k8s", "configmap", "namespace", "hostPath",
     "GHCR", "Swagger", "OpenAPI", "LanguageTool", "WAL",
+    # Authentication: the library, token terms and the Swagger UI button, kept in English.
+    "PyJWT", "JWT", "JWTs", "OAuth2", "HS256", "SHA", "Authorize", "refresh", "bearer",
+    # Docker Compose and the Kubernetes Secret resource.
+    "Compose", "Secret", "secret",
+    # The QA suite: the browser automation library, its headless mode and the CDN Swagger UI uses.
+    "Playwright", "headless", "CDN",
     # Technical terms: types of the query parameters, abbreviations.
     "int", "bool", "string", "CRUD", "ORM", "ORMs", "QA", "IDs",
     # File names in prose and the language links.
@@ -43,6 +49,9 @@ pt-BR = [
     { text = "Português", rule = "GENTILICOS_LINGUAS" },
     # "pull requests" is the English plural: "os pull requests" agrees.
     { text = "os pull", rule = "GENERAL_NUMBER_AGREEMENT_ERRORS" },
+    # The version number in the release notes title.
+    { text = "v2.0", rule = "MORFOLOGIK_RULE_PT_BR" },
+    { text = "v1.0", rule = "MORFOLOGIK_RULE_PT_BR" },
 ]
 
 [disabled]

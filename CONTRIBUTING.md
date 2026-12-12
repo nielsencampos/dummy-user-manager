@@ -51,6 +51,8 @@ this service.
   basic file hygiene on every commit. CI runs the same checks.
 - Tests use an in-memory DuckDB instance. Add or update tests in `tests/` for any change to
   the schemas, the service or the repository.
+- Before a release, run the Playwright QA suite against the live API (`uv run pytest qa`; see
+  the QA section of the README).
 - The database file (`data/users.duckdb`) is not committed. Recreate it with `uv run seed`.
 - Docs are bilingual: `README.md` and `README.pt-BR.md`, and the same for CONTRIBUTING,
   CODE_OF_CONDUCT, SECURITY and the session prompt. Change both versions in the same pull

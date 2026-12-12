@@ -47,7 +47,9 @@ fixed later. This is a report the user asked for, so give it in full.
 3. **Risk:** SQL built from request data instead of `?` parameters, a
    password or hash returned or logged, login that reveals whether an email
    exists (different status, message or timing path), missing validation on
-   input, secrets in code, errors swallowed, a connection that is never
+   input, a route without its token or role check, a token accepted after it
+   expired or was revoked, a refresh token stored in plain text, secrets in
+   code, errors swallowed, a connection that is never
    closed, writes in the wrong order.
 4. **Scale:** fine for one user, wrong for many: check-then-write races
    (unique email checked in Python but not enforced), a query per item, a
@@ -75,9 +77,9 @@ fixed later. This is a report the user asked for, so give it in full.
   request against `uv run serve`.
 - Re-read the lines and confirm: the caller exists, the value can really be
   `None`, the code really is unused.
-- The non-goals in CLAUDE.md (per-request connections, no TestClient tests,
-  no block endpoint, module-level `_to_response()`) are decisions, not
-  findings.
+- The non-goals in CLAUDE.md (per-request connections, no public sign-up,
+  no block endpoint, module-level `_to_response()`, no foreign key on
+  `refresh_tokens`) are decisions, not findings.
 - A shortcut marked with a `shortcut:` comment that names its limit is a
   decision, not a finding, unless the expected load already crosses it.
 - Propose the smallest fix that works. Prefer fixes that delete code. Never

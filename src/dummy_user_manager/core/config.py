@@ -1,0 +1,110 @@
+"""
+Configuration
+
+Settings read from environment variables: the token signing key and lifetimes, and the optional
+first admin.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from os import getenv
+from typing import Final
+
+from .exceptions import ConfigurationError
+
+MIN_SECRET_KEY_LENGTH: Final[int] = 32
+ADMIN_VARIABLES: Final[tuple[str, ...]] = ("ADMIN_NAME", "ADMIN_EMAIL", "ADMIN_PASSWORD")
+
+
+@dataclass(frozen=True)
+class AuthSettings:
+    """
+    Settings for signing and expiring tokens.
+
+    Attributes:
+        secret_key (str): Key used to sign access tokens (HS256).
+        access_token_minutes (int): Lifetime of an access token, in minutes.
+        refresh_token_days (int): Lifetime of a refresh token, in days.
+    """
+
+    secret_key: str
+    access_token_minutes: int
+    refresh_token_days: int
+
+
+def _positive_int(name: str, default: str) -> int:
+    """
+    Read a positive integer from the environment.
+
+    Args:
+        name (str): The environment variable.
+        default (str): The value used when the variable is not set.
+
+    Returns:
+        int: The parsed value.
+
+    Raises:
+        ConfigurationError: If the value is not a positive integer.
+    """
+    raw: str = getenv(name, default)
+
+    if not raw.isdigit() or int(raw) <= 0:
+        raise ConfigurationError(f"{name} must be a positive integer, got '{raw}'.")
+
+    return int(raw)
+
+
+def load_auth_settings() -> AuthSettings:
+    """
+    Read the token settings from the environment.
+
+    Returns:
+        AuthSettings: The validated settings.
+
+    Raises:
+        ConfigurationError: If JWT_SECRET_KEY is missing or too short, or a lifetime is invalid.
+    """
+    secret_key: str = getenv("JWT_SECRET_KEY", "")
+
+    if len(secret_key) < MIN_SECRET_KEY_LENGTH:
+        raise ConfigurationError(
+            f"JWT_SECRET_KEY must be set to at least {MIN_SECRET_KEY_LENGTH} characters. "
+            'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
+        )
+
+    return AuthSettings(
+        secret_key=secret_key,
+        access_token_minutes=_positive_int("ACCESS_TOKEN_EXPIRE_MINUTES", "15"),
+        refresh_token_days=_positive_int("REFRESH_TOKEN_EXPIRE_DAYS", "7"),
+    )
+
+
+def admin_from_env() -> dict[str, str] | None:
+    """
+    Read the first admin's name, email and password from the environment.
+
+    Returns:
+        dict[str, str] | None: The values keyed by `name`, `email` and `password`, or None
+            when none of the ADMIN_* variables is set.
+
+    Raises:
+        ConfigurationError: If only some of the ADMIN_* variables are set.
+    """
+    values: dict[str, str] = {name: getenv(name, "") for name in ADMIN_VARIABLES}
+    missing: list[str] = [name for name, value in values.items() if not value]
+
+    if len(missing) == len(ADMIN_VARIABLES):
+        return None
+
+    if missing:
+        raise ConfigurationError(
+            f"Set all of {', '.join(ADMIN_VARIABLES)} to create the first admin; "
+            f"missing: {', '.join(missing)}."
+        )
+
+    return {
+        "name": values["ADMIN_NAME"],
+        "email": values["ADMIN_EMAIL"],
+        "password": values["ADMIN_PASSWORD"],
+    }

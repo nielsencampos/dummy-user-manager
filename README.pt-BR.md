@@ -31,10 +31,12 @@ O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: a
 ## Funcionalidades
 
 - **Ciclo CRUD completo**: criar, consultar, atualizar, inativar, reativar, desbloquear e excluir usuários
-- **Autenticação**: endpoint de login que conta as tentativas que falharam e bloqueia o usuário depois de N falhas seguidas
+- **OAuth2 + JWT**: fluxo de senha em `/auth/token` (funciona com o botão **Authorize** do Swagger), access tokens de vida curta, refresh tokens rotativos com detecção de reuso, e logout
+- **Papéis**: o `admin` gerencia todos os usuários; o `user` só consulta e edita o próprio perfil e troca a própria senha
+- **Bloqueio por tentativas**: conta as tentativas de login que falharam e bloqueia o usuário depois de N falhas seguidas
 - **Reativação e desbloqueio**: endpoints próprios para recuperar usuários inativados por um administrador ou bloqueados no login
 - **Paginação e filtros**: listagem com limit/offset e filtros opcionais por nome, e-mail e status
-- **Validação de entrada e tratamento de erros**: 409 (conflito), 422 (validação), 401 (não autorizado), 403 (proibido) e 404 (não encontrado), todos cobertos
+- **Validação de entrada e tratamento de erros**: 400, 401, 403, 404, 409 e 422, todos cobertos
 - **Logs estruturados**: loguru com rotação de arquivos por data e hora e nível configurável por variável de ambiente
 - **Swagger UI**: documentação interativa da API em `/docs`, sem configuração extra
 - **Docker**: `Dockerfile` e `docker-compose.yml` prontos para usar
@@ -42,7 +44,7 @@ O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: a
 - **CI/CD**: pipeline no GitHub Actions com lint, formatação, ortografia, checagem de tipos, testes, revisão gramatical da documentação e push da imagem para o GHCR
 - **Hooks de pre-commit**: codespell, ruff, pyright e checagens básicas dos arquivos
 - **Documentação bilíngue**: em inglês e em português do Brasil, revisada com o LanguageTool
-- **Scripts de linha de comando**: `uv run serve`, `uv run seed` e `uv run clean`, registrados como entry points do projeto
+- **Scripts de linha de comando**: `uv run serve`, `uv run seed`, `uv run create-admin` e `uv run clean`, registrados como entry points do projeto
 
 ---
 
@@ -56,6 +58,7 @@ O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: a
 | Banco de dados | DuckDB (embutido, arquivo único) |
 | Validação | Pydantic v2 |
 | Hash de senhas | bcrypt |
+| Tokens | PyJWT (HS256) |
 | Logs | loguru |
 | Testes | pytest |
 | Lint | ruff |
@@ -69,26 +72,32 @@ O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: a
 ```
 src/
   dummy_user_manager/
-    main.py                  # app FastAPI, lifespan e registro dos routers
+    main.py                  # app FastAPI, lifespan (checa a config, cria o schema e o primeiro admin)
     api/
+      dependencies.py        # conexão por requisição, serviços, usuário atual e guarda de admin
       routes/
         users.py             # handlers HTTP de /users
-        auth.py              # handlers HTTP de /login
+        auth.py              # handlers HTTP de /auth
     schemas/
       user.py                # modelos Pydantic de requisição e resposta
     services/
-      user_service.py        # regras de negócio
+      user_service.py        # regras de usuário: hash, bloqueio, papéis, último admin
+      token_service.py       # access tokens JWT, rotação e revogação dos refresh tokens
+      auth_service.py        # login, refresh, logout e usuário atual
     repositories/
-      user_repository.py     # consultas ao DuckDB
+      user_repository.py     # consultas ao DuckDB na tabela users
+      token_repository.py    # consultas ao DuckDB na tabela refresh_tokens
     db/
       connection.py          # conexão e criação do schema
     core/
+      config.py              # configuração dos tokens e primeiro admin, lidos do ambiente
       exceptions.py          # exceções de domínio
     utils/
       setup_logger.py        # configuração do loguru
     _scripts/
       serve.py               # entry point do Uvicorn (uv run serve)
       seed.py                # cria 26 usuários fictícios (A-Z)
+      create_admin.py        # cria um admin (uv run create-admin)
       clean.py               # limpa caches, logs e arquivos WAL
 tests/
   conftest.py
@@ -96,12 +105,21 @@ tests/
   test_schemas.py
   test_repository.py
   test_service.py
+  test_service_roles.py
+  test_tokens.py
+  test_api.py
+qa/
+  conftest.py                # sobe a API num banco descartável e grava o relatório
+  report.py                  # monta o relatório de QA (HTML e PNG)
+  test_api_qa.py             # checagens de ponta a ponta por HTTP
+  test_swagger_qa.py         # fluxo do Authorize do Swagger UI num navegador
 docker/
   Dockerfile
   docker-compose.yml
 k8s/
   namespace.yaml
   configmap.yaml
+  secret.example.yaml
   deployment.yaml
   service.yaml
 scripts/
@@ -110,6 +128,7 @@ scripts/
   text_check.toml            # o que a checagem da documentação aceita
 docs/
   SESSION_PROMPT.md          # prompt para começar uma sessão com um assistente de IA
+  releases/                  # notas de versão
 ```
 
 ---
@@ -129,6 +148,13 @@ git clone https://github.com/nielsencampos/dummy-user-manager.git
 cd dummy-user-manager
 uv sync
 
+# Configure: copie o exemplo e defina o JWT_SECRET_KEY
+cp .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(48))"   # cole a saída no .env
+
+# Crie o primeiro admin (pede nome, e-mail e senha)
+uv run create-admin
+
 # Suba a API
 uv run serve
 
@@ -137,11 +163,17 @@ uv run seed
 ```
 
 A API fica disponível em `http://localhost:8000`.
-A documentação interativa (Swagger UI) fica em `http://localhost:8000/docs`.
+A documentação interativa (Swagger UI) fica em `http://localhost:8000/docs`: clique em
+**Authorize** e entre com o e-mail do admin (no campo `username`) e a senha.
+
+A API não sobe sem um `JWT_SECRET_KEY` de pelo menos 32 caracteres. Em vez do
+`uv run create-admin`, você pode definir `ADMIN_NAME`, `ADMIN_EMAIL` e `ADMIN_PASSWORD`: o admin é
+criado na subida da API quando ainda não existe nenhum.
 
 ### Rodando com Docker
 
 ```bash
+cp .env.example .env   # defina o JWT_SECRET_KEY e as variáveis ADMIN_*
 docker-compose -f docker/docker-compose.yml up --build
 ```
 
@@ -154,6 +186,10 @@ docker push ghcr.io/nielsencampos/dummy-user-manager:latest
 
 # Aplique os manifestos estáticos
 kubectl apply -f k8s/namespace.yaml -f k8s/configmap.yaml -f k8s/service.yaml
+
+# Crie o secret com o JWT_SECRET_KEY (e, se quiser, as variáveis ADMIN_*)
+cp k8s/secret.example.yaml k8s/secret.yaml   # preencha; o k8s/secret.yaml é ignorado pelo git
+kubectl apply -f k8s/secret.yaml
 ```
 
 O `deployment.yaml` usa `${LOCAL_PATH}` nos volumes `hostPath`. Substitua o valor antes de aplicar:
@@ -183,31 +219,85 @@ kubectl port-forward -n dummy-user-manager svc/dummy-user-manager 8000:80
 
 ## Referência da API
 
-| Método | Endpoint | Descrição |
-|--------|----------|-----------|
-| `GET` | `/health` | Verifica se o serviço está no ar |
-| `GET` | `/users` | Lista usuários (paginação e filtros) |
-| `GET` | `/users/{user_id}` | Busca um usuário pelo ID |
-| `POST` | `/users` | Cria um usuário |
-| `PUT` | `/users/{user_id}` | Atualiza um usuário |
-| `PATCH` | `/users/{user_id}/inactivate` | Inativa um usuário |
-| `PATCH` | `/users/{user_id}/reactivate` | Reativa um usuário |
-| `PATCH` | `/users/{user_id}/unblock` | Desbloqueia um usuário |
-| `DELETE` | `/users/{user_id}` | Exclui um usuário |
-| `POST` | `/login` | Autentica um usuário |
+| Método | Endpoint | Acesso | Descrição |
+|--------|----------|--------|-----------|
+| `GET` | `/health` | público | Verifica se o serviço está no ar |
+| `POST` | `/auth/token` | público | Faz login (formulário de senha do OAuth2) e devolve um par de tokens |
+| `POST` | `/auth/refresh` | refresh token | Troca um refresh token por um par novo |
+| `POST` | `/auth/logout` | refresh token | Revoga um refresh token |
+| `GET` | `/users/me` | qualquer usuário | Consulta o próprio perfil |
+| `PUT` | `/users/me` | qualquer usuário | Atualiza o próprio nome e e-mail |
+| `PUT` | `/users/me/password` | qualquer usuário | Troca a própria senha |
+| `GET` | `/users` | admin | Lista usuários (paginação e filtros) |
+| `GET` | `/users/{user_id}` | admin | Busca um usuário pelo ID |
+| `POST` | `/users` | admin | Cria um usuário (com papel) |
+| `PUT` | `/users/{user_id}` | admin | Atualiza um usuário, inclusive papel e senha |
+| `PATCH` | `/users/{user_id}/inactivate` | admin | Inativa um usuário |
+| `PATCH` | `/users/{user_id}/reactivate` | admin | Reativa um usuário |
+| `PATCH` | `/users/{user_id}/unblock` | admin | Desbloqueia um usuário |
+| `DELETE` | `/users/{user_id}` | admin | Exclui um usuário |
+
+Não existe cadastro público: só um admin cria usuários.
+
+### Autenticação
+
+O login usa o fluxo de senha do OAuth2: um formulário com o e-mail no campo `username`.
+
+```bash
+curl -X POST http://localhost:8000/auth/token \
+  -d "username=admin@example.com" -d "password=Admin@1234"
+```
+
+```json
+{
+  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refresh_token": "kq3L...",
+  "token_type": "bearer",
+  "expires_in": 900
+}
+```
+
+Mande o access token em toda rota protegida:
+
+```bash
+curl http://localhost:8000/users/me -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+Quando ele expirar (`ACCESS_TOKEN_EXPIRE_MINUTES`), troque o refresh token por um par novo. Cada
+refresh token vale uma vez só: o par que volta substitui o anterior.
+
+```bash
+curl -X POST http://localhost:8000/auth/refresh \
+  -H "Content-Type: application/json" -d "{\"refresh_token\": \"$REFRESH_TOKEN\"}"
+```
+
+O logout revoga o refresh token (`POST /auth/logout` com o mesmo corpo, responde `204`). O access
+token continua válido até expirar, por isso a vida dele é curta.
+
+- Os refresh tokens são strings aleatórias guardadas só como hash SHA-256 e expiram depois de
+  `REFRESH_TOKEN_EXPIRE_DAYS`.
+- Reusar um refresh token que já foi trocado revoga todos os refresh tokens daquele usuário: é
+  sinal de que o token vazou.
+- Trocar a senha, inativar ou excluir um usuário revoga os refresh tokens dele.
+- Toda requisição lê o usuário de novo, então um usuário bloqueado, inativo ou excluído perde o
+  acesso na hora, mesmo com um access token válido.
 
 ### Criar usuário
 
 ```http
 POST /users
+Authorization: Bearer <access token de um admin>
 Content-Type: application/json
 
 {
   "name": "Alice Silva",
   "email": "alice@example.com",
-  "password": "Secret@123"
+  "password": "Secret@123",
+  "role": "user"
 }
 ```
+
+O `role` é `admin` ou `user` (padrão `user`).
 
 **Resposta** `201 Created`
 
@@ -216,6 +306,7 @@ Content-Type: application/json
   "id": "550e8400-e29b-41d4-a716-446655440000",
   "name": "Alice Silva",
   "email": "alice@example.com",
+  "role": "user",
   "is_active": true,
   "is_blocked": false,
   "created_at": "2026-03-20T21:00:00Z",
@@ -255,15 +346,17 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 | `name` | Só letras e espaços (acentos são aceitos), com pelo menos 2 palavras |
 | `email` | Formato válido, convertido para minúsculas e único |
 | `password` | De 8 a 32 caracteres, com pelo menos uma letra maiúscula, uma minúscula, um dígito e um caractere especial; guardada como hash bcrypt |
+| `role` | `admin` ou `user` |
 
 ### Respostas de erro
 
 | Status | Situação |
 |--------|----------|
-| `401 Unauthorized` | E-mail ou senha inválidos |
-| `403 Forbidden` | Usuário bloqueado ou inativo |
+| `400 Bad Request` | Senha atual errada na troca de senha |
+| `401 Unauthorized` | E-mail ou senha inválidos; token ausente, inválido ou expirado |
+| `403 Forbidden` | Usuário bloqueado ou inativo; rota só para admins |
 | `404 Not Found` | O usuário não existe |
-| `409 Conflict` | E-mail já cadastrado |
+| `409 Conflict` | E-mail já cadastrado; a ação deixaria o sistema sem nenhum admin ativo |
 | `422 Unprocessable Entity` | Corpo da requisição inválido |
 
 ---
@@ -276,22 +369,40 @@ CREATE TABLE users (
     name                  VARCHAR   NOT NULL,
     email                 VARCHAR   NOT NULL UNIQUE,
     password              VARCHAR   NOT NULL,
+    role                  VARCHAR   NOT NULL DEFAULT 'user',
     is_active             BOOLEAN   NOT NULL DEFAULT TRUE,
     is_blocked            BOOLEAN   NOT NULL DEFAULT FALSE,
     failed_login_attempts INTEGER   NOT NULL DEFAULT 0,
     created_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE refresh_tokens (
+    token_hash VARCHAR   PRIMARY KEY,  -- SHA-256 do token, nunca o token em si
+    user_id    VARCHAR   NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    revoked_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 ```
+
+Um banco da v1 é atualizado na subida da API: a coluna `role` é criada, com `user` para todos os
+usuários que já existem. Não há chave estrangeira entre as tabelas (o DuckDB não faz exclusão em
+cascata); o serviço apaga os tokens do usuário antes de apagar o usuário.
 
 ---
 
 ## Configuração
 
-Toda a configuração é feita por variáveis de ambiente:
+Toda a configuração é feita por variáveis de ambiente. O `uv run serve` e o Docker Compose também
+leem um arquivo `.env` (veja o `.env.example`); no Kubernetes, elas vêm do configmap e do secret.
 
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
+| `JWT_SECRET_KEY` | **obrigatória** | Chave que assina os access tokens, com pelo menos 32 caracteres |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Tempo de vida do access token |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Tempo de vida do refresh token |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | — | Opcionais: criam esse admin na subida da API quando não existe nenhum |
 | `DB_PATH` | resolvido via `__file__` para `<raiz-do-projeto>/data/users.duckdb` | Caminho do arquivo DuckDB |
 | `LOGS_PATH` | resolvido via `__file__` para `<raiz-do-projeto>/logs` | Pasta dos arquivos de log |
 | `LOG_LEVEL` | `INFO` | Nível de log: `DEBUG`, `INFO` ou `WARNING` |
@@ -313,12 +424,29 @@ uv run pyright                # checagem de tipos
 ```
 
 Os testes usam uma instância do DuckDB em memória: não há I/O em disco nem nada para limpar depois.
+Eles cobrem os schemas, o repositório, os serviços (bloqueio, papéis, tokens) e a camada HTTP com
+`TestClient` (login, refresh, logout, tokens expirados e forjados, e todas as rotas para cada papel).
 
 A documentação é revisada com o [LanguageTool](https://languagetool.org/), em inglês e em português do Brasil (precisa de Java 17+; o script baixa o LanguageTool uma vez em `.cache/`):
 
 ```bash
 scripts/languagetool.sh --background && uv run python scripts/check_text.py
 ```
+
+### QA
+
+Antes de cada release, uma suíte do [Playwright](https://playwright.dev/python/) em `qa/` testa a
+API rodando, de ponta a ponta: sobe a API num banco descartável, com chave e admin aleatórios,
+percorre todos os fluxos por HTTP, faz login pelo botão **Authorize** do Swagger UI num navegador
+headless e grava um relatório. Ela não faz parte do `uv run pytest`, que roda só a pasta `tests/`.
+
+```bash
+uv run playwright install chromium   # uma vez; sem ele, a suíte usa o Google Chrome instalado
+uv run pytest qa                                     # relatório em qa/output/
+uv run pytest qa --qa-report docs/qa-v2.0.0.png      # o print da release
+```
+
+O Swagger UI carrega os scripts de uma CDN, então a checagem no navegador precisa de internet.
 
 ### Pre-commit
 
@@ -335,13 +463,13 @@ uv run pre-commit run --all-files
 Requisição HTTP
     │
     ▼
-[Route Handler]      ← questões de HTTP, converte exceções de domínio em status codes
+[Route Handler]      ← questões de HTTP, checagem de token e papel, converte exceções em status codes
     │
     ▼
-[UserService]        ← regras de negócio: validação, hash de senha, timestamps
+[Services]           ← regras de negócio: hash de senha, bloqueio, papéis, tokens
     │
     ▼
-[UserRepository]     ← consultas SQL diretas ao DuckDB, retorna dicts simples
+[Repositories]       ← consultas SQL diretas ao DuckDB, retornam dicts simples
     │
     ▼
 [DuckDB]             ← banco embutido em um único arquivo
@@ -364,7 +492,7 @@ O loguru tem uma API bem mais simples que o módulo `logging` padrão, aceita sa
 O uv resolve e instala dependências em milissegundos, gera lockfiles reproduzíveis e ainda roda scripts, substituindo pip, virtualenv e alvos de Make com uma só ferramenta.
 
 **Por que uma conexão nova a cada requisição?**
-O `get_service()` abre uma conexão nova com o DuckDB a cada requisição, em vez de compartilhar uma instância única. Para um serviço de demonstração com uma réplica e poucas escritas, isso basta: o DuckDB lida bem com uma conexão por requisição. Um serviço de produção com mais escritas ganharia com um pool de conexões ou uma conexão compartilhada, mas essa complexidade está fora do escopo.
+A dependência `get_db()` abre uma conexão nova com o DuckDB a cada requisição, e a fecha depois da resposta, em vez de compartilhar uma instância única. Para um serviço de demonstração com uma réplica e poucas escritas, isso basta: o DuckDB lida bem com uma conexão por requisição. Um serviço de produção com mais escritas ganharia com um pool de conexões ou uma conexão compartilhada, mas essa complexidade está fora do escopo.
 
 **Por que `unblock` se comporta igual a `reactivate`?**
 As duas operações devolvem o usuário a um estado totalmente operacional: `is_active = true`, `is_blocked = false` e `failed_login_attempts = 0`. A diferença é de significado: `reactivate` serve para usuários inativados por um administrador, e `unblock`, para usuários bloqueados por errar a senha. Como o estado final é o mesmo, `unblock` delega para `reactivate` internamente, em vez de duplicar o SQL.
@@ -372,8 +500,17 @@ As duas operações devolvem o usuário a um estado totalmente operacional: `is_
 **Por que não existe um endpoint `POST /users/{id}/block`?**
 Bloquear não é uma ação administrativa: só acontece automaticamente depois de `MAX_LOGIN_ATTEMPTS` falhas seguidas no login. O endpoint `/unblock` existe como caminho manual de recuperação. A API é assimétrica de propósito: o bloqueio é automático e o desbloqueio é manual.
 
-**Por que não há testes de integração HTTP?**
-As camadas de serviço e de repositório são testadas de forma totalmente isolada, com uma instância do DuckDB em memória. A camada HTTP (handlers das rotas e mapeamento de status codes) é fina por design: só converte exceções de domínio em respostas HTTP, sem nenhuma regra de negócio própria. Testes com `TestClient` repetiriam a cobertura sem trazer confiança a mais para este escopo.
+**Por que access tokens JWT e refresh tokens guardados no banco?**
+Os access tokens têm vida curta e são verificados pela assinatura, então a maioria das requisições não precisa consultar token nenhum. Os refresh tokens ficam guardados (como hash) para poderem ser revogados: no logout, na troca de senha, quando o usuário é inativado ou excluído e quando um token vazado é reusado.
+
+**Por que não existe cadastro público?**
+Esta é uma API de gestão de usuários operada por admins. O `POST /users` é só para admins, e o primeiro admin vem do `uv run create-admin` ou das variáveis `ADMIN_*`, nunca de uma senha fixa no código.
+
+**Por que o último admin não pode ser removido?**
+Inativar, excluir ou rebaixar o único admin ativo deixaria ninguém capaz de gerenciar os usuários, então a ação é recusada com `409`.
+
+**Por que agora há testes HTTP?**
+A v1 não tinha autorização, então as rotas só convertiam exceções. Com tokens e papéis, a camada HTTP decide quem pode chamar o quê, e os testes com `TestClient` verificam isso diretamente.
 
 ---
 
@@ -383,8 +520,11 @@ As camadas de serviço e de repositório são testadas de forma totalmente isola
 # Sobe o servidor da API
 uv run serve
 
-# Popula o banco com 26 usuários fictícios (um para cada letra de A a Z)
+# Popula o banco com 26 usuários fictícios (um para cada letra de A a Z), todos com o papel user
 uv run seed
+
+# Cria um admin (lê as variáveis ADMIN_* do ambiente e pergunta o que faltar)
+uv run create-admin
 
 # Limpa caches do Python e das ferramentas, logs e arquivos WAL do DuckDB
 uv run clean
@@ -405,15 +545,19 @@ uv run clean
 
 ## QA
 
-![Relatório de QA da versão 1.0.0](docs/qa-v1.0.0.png)
+![Relatório de QA da versão 2.0.0](docs/qa-v2.0.0.png)
 
-Todos os endpoints foram testados por script contra uma instância rodando, cobrindo cenários de sucesso e de falha:
+O relatório da v2.0.0 vem da suíte do Playwright em `qa/` (veja [Qualidade de código](#qa)), rodada contra uma instância no ar, cobrindo cenários de sucesso e de falha:
 
-- **Fluxos válidos**: criar, consultar, atualizar, inativar, reativar, desbloquear e excluir
-- **Casos de borda**: e-mail duplicado, IDs inexistentes e atualização com corpo vazio
-- **Tratamento de erros**: 409 (conflito), 422 (validação), 401 (não autorizado), 403 (proibido) e 404 (não encontrado)
-- **Ciclo da autenticação**: credenciais corretas, senha errada, e-mail desconhecido, usuário inativo, usuário bloqueado e login depois do desbloqueio
-- **Bloqueio automático**: 5 falhas seguidas bloqueiam o usuário; a 6ª tentativa, mesmo com as credenciais corretas, ainda retorna 403
+- **Login**: formulário do OAuth2, senha errada e e-mail desconhecido com a mesma resposta, corpo JSON recusado e o `/login` da v1 removido
+- **Tokens**: rotação no refresh, reuso de um refresh token já trocado revogando todas as sessões, logout, e bearer tokens ausentes, malformados, adulterados ou do tipo errado
+- **Papéis**: um usuário recebe 403 em todas as rotas de admin, mesmo no próprio ID; não existe cadastro público
+- **Próprio perfil**: `/users/me`, papel enviado ali é ignorado, troca de senha com a senha atual e sessões antigas revogadas
+- **Estado do usuário**: a inativação corta o acesso na hora, mesmo com um token emitido antes; reativação, bloqueio depois de 5 falhas e desbloqueio
+- **Último admin**: não pode ser inativado, excluído nem rebaixado
+- **Swagger UI**: o botão **Authorize** faz o login e as rotas protegidas passam a funcionar no navegador
+
+O [relatório da v1.0.0](docs/qa-v1.0.0.png) continua no repo como referência.
 
 ---
 

@@ -13,18 +13,25 @@ from bcrypt import checkpw, gensalt, hashpw
 from loguru import logger
 
 from dummy_user_manager.core import (
+    IncorrectPasswordError,
     InvalidCredentialsError,
+    LastAdminError,
     UserBlockedError,
     UserEmailNotFoundError,
     UserInactiveError,
 )
-from dummy_user_manager.repositories import UserRepository
+from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import (
+    PasswordChange,
+    ProfileUpdate,
+    Role,
     UserCreate,
     UserListResponse,
     UserResponse,
     UserUpdate,
 )
+
+from .token_service import utc_now
 
 MAX_LOGIN_ATTEMPTS: Final[int] = int(getenv("MAX_LOGIN_ATTEMPTS", "5"))
 
@@ -56,6 +63,7 @@ def _to_response(data: dict[str, Any]) -> UserResponse:
         id=data["id"],
         name=data["name"],
         email=data["email"],
+        role=Role(data["role"]),
         is_active=data["is_active"],
         is_blocked=data["is_blocked"],
         created_at=data["created_at"],
@@ -68,14 +76,42 @@ class UserService:
     Business logic layer for user operations.
     """
 
-    def __init__(self, repository: UserRepository) -> None:
+    def __init__(self, repository: UserRepository, tokens: RefreshTokenRepository) -> None:
         """
-        Initialize UserService with a UserRepository instance.
+        Initialize UserService with its repositories.
 
         Args:
-            repository (UserRepository): The repository instance used for data access.
+            repository (UserRepository): The repository instance used for user data.
+            tokens (RefreshTokenRepository): Storage of refresh tokens, revoked when a user loses
+                access or changes password.
         """
         self.repository: UserRepository = repository
+        self.tokens: RefreshTokenRepository = tokens
+
+    def _ensure_not_last_admin(self, data: dict[str, Any]) -> None:
+        """
+        Refuse an action that would leave the system without an active admin.
+
+        Args:
+            data (dict[str, Any]): The user about to be inactivated, deleted or demoted.
+
+        Raises:
+            LastAdminError: If the user is the only active admin.
+        """
+        if data["role"] != Role.ADMIN or not data["is_active"]:
+            return
+
+        if self.repository.count_admins(active_only=True) <= 1:
+            raise LastAdminError(data["id"])
+
+    def _revoke_tokens(self, user_id: str) -> None:
+        """
+        Revoke every refresh token of a user, so their sessions cannot be refreshed.
+
+        Args:
+            user_id (str): The UUID of the user.
+        """
+        self.tokens.revoke_all_for_user(user_id, utc_now())
 
     def list_users(
         self,
@@ -142,7 +178,7 @@ class UserService:
         Create a new user, hashing the password before persisting.
 
         Args:
-            payload (UserCreate): Validated request data with name, email, and password.
+            payload (UserCreate): Validated request data with name, email, password and role.
 
         Returns:
             UserResponse: The newly created user record.
@@ -155,15 +191,48 @@ class UserService:
             name=payload.name,
             email=payload.email,
             hashed_password=hashed,
+            role=payload.role.value,
         )
 
-        logger.info("User created — id='{}', email='{}'.", data["id"], data["email"])
+        logger.info(
+            "User created — id='{}', email='{}', role='{}'.",
+            data["id"],
+            data["email"],
+            data["role"],
+        )
 
         return _to_response(data)
+
+    def has_admin(self) -> bool:
+        """
+        Tell whether any admin exists, active or not.
+
+        Returns:
+            bool: True when at least one admin exists.
+        """
+        return self.repository.count_admins() > 0
+
+    def create_admin(self, payload: UserCreate) -> UserResponse:
+        """
+        Create a user with the admin role, whatever role the payload carries.
+
+        Args:
+            payload (UserCreate): Validated name, email and password of the admin.
+
+        Returns:
+            UserResponse: The newly created admin.
+
+        Raises:
+            EmailAlreadyExistsError: If the email is already registered.
+        """
+        return self.create_user(payload.model_copy(update={"role": Role.ADMIN}))
 
     def update_user(self, user_id: str, payload: UserUpdate) -> UserResponse:
         """
         Apply partial updates to a user, hashing the password if provided.
+
+        A new password revokes the user's refresh tokens. Demoting the last active admin is
+        refused.
 
         Args:
             user_id (str): The UUID of the user to update.
@@ -175,7 +244,9 @@ class UserService:
         Raises:
             UserNotFoundError: If no user with the given ID exists.
             EmailAlreadyExistsError: If the new email is already in use.
+            LastAdminError: If the update would demote the last active admin.
         """
+        current: dict[str, Any] = self.repository.get_by_id(user_id)
         fields: dict[str, Any] = {}
 
         if payload.name is not None:
@@ -187,15 +258,64 @@ class UserService:
         if payload.password is not None:
             fields["password"] = _hash_password(payload.password)
 
+        if payload.role is not None and payload.role != current["role"]:
+            if payload.role == Role.USER:
+                self._ensure_not_last_admin(current)
+
+            fields["role"] = payload.role.value
+
         data: dict[str, Any] = self.repository.update(user_id, fields)
+
+        if "password" in fields:
+            self._revoke_tokens(user_id)
 
         logger.info("User updated — id='{}', fields={}.", user_id, list(fields.keys()))
 
         return _to_response(data)
 
+    def update_profile(self, user_id: str, payload: ProfileUpdate) -> UserResponse:
+        """
+        Update a user's own name and email.
+
+        Args:
+            user_id (str): The UUID of the user updating their profile.
+            payload (ProfileUpdate): Partial update data; only non-None fields are applied.
+
+        Returns:
+            UserResponse: The updated user record.
+
+        Raises:
+            UserNotFoundError: If no user with the given ID exists.
+            EmailAlreadyExistsError: If the new email is already in use.
+        """
+        return self.update_user(user_id, UserUpdate(name=payload.name, email=payload.email))
+
+    def change_password(self, user_id: str, payload: PasswordChange) -> None:
+        """
+        Change a user's own password after checking the current one, and revoke their refresh
+        tokens.
+
+        Args:
+            user_id (str): The UUID of the user changing their password.
+            payload (PasswordChange): The current and the new password.
+
+        Raises:
+            UserNotFoundError: If no user with the given ID exists.
+            IncorrectPasswordError: If the current password does not match.
+        """
+        data: dict[str, Any] = self.repository.get_by_id(user_id)
+
+        if not checkpw(payload.current_password.encode(), data["password"].encode()):
+            raise IncorrectPasswordError()
+
+        self.repository.update(user_id, {"password": _hash_password(payload.new_password)})
+        self._revoke_tokens(user_id)
+
+        logger.info("Password changed — id='{}'.", user_id)
+
     def inactivate_user(self, user_id: str) -> UserResponse:
         """
-        Set a user's is_active flag to False.
+        Set a user's is_active flag to False and revoke their refresh tokens.
 
         Args:
             user_id (str): The UUID of the user to inactivate.
@@ -205,8 +325,13 @@ class UserService:
 
         Raises:
             UserNotFoundError: If no user with the given ID exists.
+            LastAdminError: If the user is the last active admin.
         """
+        self._ensure_not_last_admin(self.repository.get_by_id(user_id))
+
         data: dict[str, Any] = self.repository.inactivate(user_id)
+
+        self._revoke_tokens(user_id)
 
         logger.info("User inactivated — id='{}'.", user_id)
 
@@ -270,7 +395,7 @@ class UserService:
             UserInactiveError: If the user account is inactive.
         """
         try:
-            data: dict[str, Any] = self.repository.get_by_email(email)
+            data: dict[str, Any] = self.repository.get_by_email(email.strip().lower())
         except UserEmailNotFoundError:
             raise InvalidCredentialsError() from None
 
@@ -303,14 +428,17 @@ class UserService:
 
     def delete_user(self, user_id: str) -> None:
         """
-        Permanently delete a user from the database.
+        Permanently delete a user and their refresh tokens.
 
         Args:
             user_id (str): The UUID of the user to delete.
 
         Raises:
             UserNotFoundError: If no user with the given ID exists.
+            LastAdminError: If the user is the last active admin.
         """
+        self._ensure_not_last_admin(self.repository.get_by_id(user_id))
+        self.tokens.delete_all_for_user(user_id)
         self.repository.delete(user_id)
 
         logger.info("User deleted — id='{}'.", user_id)
