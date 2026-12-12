@@ -16,6 +16,7 @@ class TestUserCreateNameValidation:
     """
     Tests for the name field validator on UserCreate.
     """
+
     def test_valid_name(self) -> None:
         """
         A name with first and last name passes validation unchanged.
@@ -72,6 +73,7 @@ class TestUserCreateEmailValidation:
     """
     Tests for the email field validator on UserCreate.
     """
+
     def test_email_normalized_to_lowercase(self) -> None:
         """
         Uppercase email input is normalized to lowercase.
@@ -173,6 +175,7 @@ class TestUserUpdateValidation:
     """
     Tests for field validators on UserUpdate.
     """
+
     def test_all_fields_optional(self) -> None:
         """
         An empty UserUpdate is valid with all fields defaulting to None.

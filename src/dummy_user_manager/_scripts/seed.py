@@ -30,6 +30,7 @@ def _hash_password(plain: str) -> str:
     """
     return hashpw(plain.encode(), gensalt()).decode()
 
+
 DUMMY_USERS: Final[list[dict[str, str]]] = [
     {"name": "Alice Silva", "email": "alice@example.com", "password": "Alice@1234"},
     {"name": "Bob Ferreira", "email": "bob@example.com", "password": "Bob@12345"},

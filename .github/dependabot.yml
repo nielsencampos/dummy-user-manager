@@ -1,0 +1,21 @@
+version: 2
+
+updates:
+  # Python dependencies (pyproject.toml / uv.lock). The "uv" ecosystem updates
+  # the lockfile too.
+  - package-ecosystem: "uv"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # GitHub Actions used in .github/workflows/
+  - package-ecosystem: "github-actions"
+    directory: "/"
+    schedule:
+      interval: "weekly"
+
+  # Base images in docker/Dockerfile
+  - package-ecosystem: "docker"
+    directory: "/docker"
+    schedule:
+      interval: "weekly"

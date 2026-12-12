@@ -42,7 +42,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app: FastAPI = FastAPI(
     title="Dummy User Manager",
     description="A simple CRUD backend for managing users, built with FastAPI and DuckDB.",
-    version="0.9.0",
+    version="1.0.1",
     lifespan=lifespan,
 )
 

@@ -23,9 +23,7 @@ def setup_logger(level: str = "DEBUG") -> None:
         ValueError: If the provided level is not a valid option.
     """
     if level not in {"DEBUG", "INFO", "WARNING"}:
-        raise ValueError(
-            f"Invalid logging level: {level}. Valid levels are: DEBUG, INFO, WARNING."
-        )
+        raise ValueError(f"Invalid logging level: {level}. Valid levels are: DEBUG, INFO, WARNING.")
 
     logger.remove()
 

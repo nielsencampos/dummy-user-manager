@@ -102,4 +102,3 @@ class UserNotFoundError(Exception):
         self.user_id: str = user_id
 
         super().__init__(f"User with id {user_id} not found.")
-
