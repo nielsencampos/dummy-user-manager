@@ -7,8 +7,9 @@ Pydantic models used for request validation and API response serialization.
 from __future__ import annotations
 
 from datetime import datetime
+from enum import StrEnum
 from re import Pattern, compile
-from typing import ClassVar, Final
+from typing import ClassVar, Final, Literal
 
 from pydantic import (
     BaseModel,
@@ -22,11 +23,68 @@ NAME_PATTERN: Final[Pattern[str]] = compile(r"^[A-Za-zÀ-ÿ]+( [A-Za-zÀ-ÿ]+)+$
 PASSWORD_PATTERN: Final[Pattern[str]] = compile(
     r"^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,32}$"
 )
+PASSWORD_RULES: Final[str] = (
+    "Password must be 8-32 characters and contain at least one uppercase letter, "
+    "one lowercase letter, one digit, and one special character."
+)
+PASSWORD_DESCRIPTION: Final[str] = (
+    "Password for the user account. Must be 8-32 characters and contain at least one "
+    "uppercase letter, one lowercase letter, one digit, and one special character."
+)
+
+
+class Role(StrEnum):
+    """
+    What a user may do: an admin manages every user, a user only their own profile.
+    """
+
+    ADMIN = "admin"
+    USER = "user"
+
+
+def check_name(value: str) -> str:
+    """
+    Strip whitespace and require at least a first and last name, letters only.
+
+    Args:
+        value (str): The raw name.
+
+    Returns:
+        str: The stripped name.
+
+    Raises:
+        ValueError: If the name does not match the required pattern.
+    """
+    value = value.strip()
+
+    if not NAME_PATTERN.match(value):
+        raise ValueError("Name must contain at least a first and last name, using letters only.")
+
+    return value
+
+
+def check_password(value: str) -> str:
+    """
+    Enforce the password complexity rules.
+
+    Args:
+        value (str): The plain-text password.
+
+    Returns:
+        str: The password, unchanged.
+
+    Raises:
+        ValueError: If the password does not meet the complexity requirements.
+    """
+    if not PASSWORD_PATTERN.match(value):
+        raise ValueError(PASSWORD_RULES)
+
+    return value
 
 
 class UserCreate(BaseModel):
     """
-    Payload for creating a new user.
+    Payload for creating a new user (admin only).
     """
 
     name: str = Field(
@@ -34,15 +92,9 @@ class UserCreate(BaseModel):
     )
     email: EmailStr = Field(description="Email address of the user", examples=["alice@example.com"])
     password: str = Field(
-        description=(
-            "Password for the user account. "
-            "Must be 8-32 characters and contain at least one uppercase letter, "
-            "one lowercase letter, one digit, and one special character."
-        ),
-        min_length=8,
-        max_length=32,
-        examples=["Secret@123"],
+        description=PASSWORD_DESCRIPTION, min_length=8, max_length=32, examples=["Secret@123"]
     )
+    role: Role = Field(description="Role of the user", default=Role.USER, examples=["user"])
 
     @field_validator("name")
     @classmethod
@@ -59,14 +111,7 @@ class UserCreate(BaseModel):
         Raises:
             ValueError: If the name does not match the required pattern.
         """
-        value = value.strip()
-
-        if not NAME_PATTERN.match(value):
-            raise ValueError(
-                "Name must contain at least a first and last name, using letters only."
-            )
-
-        return value
+        return check_name(value)
 
     @field_validator("email")
     @classmethod
@@ -88,9 +133,6 @@ class UserCreate(BaseModel):
         """
         Enforce password complexity rules.
 
-        The password must be 8-32 characters long and contain at least one
-        uppercase letter, one lowercase letter, one digit, and one special character.
-
         Args:
             value (str): The raw password value from the request.
 
@@ -100,18 +142,12 @@ class UserCreate(BaseModel):
         Raises:
             ValueError: If the password does not meet the complexity requirements.
         """
-        if not PASSWORD_PATTERN.match(value):
-            raise ValueError(
-                "Password must be 8-32 characters and contain at least one uppercase letter, "
-                "one lowercase letter, one digit, and one special character."
-            )
-
-        return value
+        return check_password(value)
 
 
-class UserUpdate(BaseModel):
+class ProfileUpdate(BaseModel):
     """
-    Payload for updating an existing user. All fields are optional.
+    Payload for a user updating their own profile. All fields are optional.
     """
 
     name: str | None = Field(
@@ -125,17 +161,6 @@ class UserUpdate(BaseModel):
         description="Email address of the user",
         default=None,
         examples=["alice@example.com"],
-    )
-    password: str | None = Field(
-        description=(
-            "Password for the user account. "
-            "Must be 8-32 characters and contain at least one uppercase letter, "
-            "one lowercase letter, one digit, and one special character."
-        ),
-        default=None,
-        min_length=8,
-        max_length=32,
-        examples=["NewSecret@456"],
     )
 
     @field_validator("name")
@@ -153,17 +178,7 @@ class UserUpdate(BaseModel):
         Raises:
             ValueError: If the name is provided but does not match the required pattern.
         """
-        if value is None:
-            return value
-
-        value = value.strip()
-
-        if not NAME_PATTERN.match(value):
-            raise ValueError(
-                "Name must contain at least a first and last name, using letters only."
-            )
-
-        return value
+        return None if value is None else check_name(value)
 
     @field_validator("email")
     @classmethod
@@ -177,19 +192,28 @@ class UserUpdate(BaseModel):
         Returns:
             str | None: The normalized lowercase email, or None.
         """
-        if value is None:
-            return value
+        return None if value is None else value.strip().lower()
 
-        return value.strip().lower()
+
+class UserUpdate(ProfileUpdate):
+    """
+    Payload for an admin updating any user. All fields are optional.
+    """
+
+    password: str | None = Field(
+        description=PASSWORD_DESCRIPTION,
+        default=None,
+        min_length=8,
+        max_length=32,
+        examples=["NewSecret@456"],
+    )
+    role: Role | None = Field(description="Role of the user", default=None, examples=["admin"])
 
     @field_validator("password")
     @classmethod
     def validate_password(cls, value: str | None) -> str | None:
         """
         Enforce password complexity rules when a new password is provided.
-
-        The password must be 8-32 characters long and contain at least one
-        uppercase letter, one lowercase letter, one digit, and one special character.
 
         Args:
             value (str | None): The raw password value from the request, or None if not provided.
@@ -200,16 +224,37 @@ class UserUpdate(BaseModel):
         Raises:
             ValueError: If the password is provided but does not meet the complexity requirements.
         """
-        if value is None:
-            return value
+        return None if value is None else check_password(value)
 
-        if not PASSWORD_PATTERN.match(value):
-            raise ValueError(
-                "Password must be 8-32 characters and contain at least one uppercase letter, "
-                "one lowercase letter, one digit, and one special character."
-            )
 
-        return value
+class PasswordChange(BaseModel):
+    """
+    Payload for a user changing their own password.
+    """
+
+    current_password: str = Field(
+        description="The user's current password", examples=["Secret@123"]
+    )
+    new_password: str = Field(
+        description=PASSWORD_DESCRIPTION, min_length=8, max_length=32, examples=["NewSecret@456"]
+    )
+
+    @field_validator("new_password")
+    @classmethod
+    def validate_new_password(cls, value: str) -> str:
+        """
+        Enforce password complexity rules on the new password.
+
+        Args:
+            value (str): The new plain-text password.
+
+        Returns:
+            str: The validated password, unchanged.
+
+        Raises:
+            ValueError: If the password does not meet the complexity requirements.
+        """
+        return check_password(value)
 
 
 class UserResponse(BaseModel):
@@ -223,6 +268,7 @@ class UserResponse(BaseModel):
     )
     name: str = Field(description="Full name of the user", examples=["Alice Silva"])
     email: str = Field(description="Email address of the user", examples=["alice@example.com"])
+    role: Role = Field(description="Role of the user", examples=["user"])
     is_active: bool = Field(description="Whether the user account is active", examples=[True])
     is_blocked: bool = Field(description="Whether the user account is blocked", examples=[False])
     created_at: datetime = Field(
@@ -248,16 +294,20 @@ class UserListResponse(BaseModel):
     users: list[UserResponse] = Field(description="List of users in this page of results")
 
 
-class LoginRequest(BaseModel):
+class TokenResponse(BaseModel):
     """
-    Payload for authenticating a user via email and password.
+    Tokens issued at login and on refresh.
     """
 
-    email: EmailStr = Field(
-        description="Email address of the user",
-        examples=["alice@example.com"],
-    )
-    password: str = Field(
-        description="Plain-text password to verify against the stored hash",
-        examples=["Secret@123"],
-    )
+    access_token: str = Field(description="Short-lived JWT to send as `Authorization: Bearer`")
+    refresh_token: str = Field(description="Long-lived token to get a new pair at /auth/refresh")
+    token_type: Literal["bearer"] = Field(description="Always `bearer`", default="bearer")
+    expires_in: int = Field(description="Lifetime of the access token, in seconds", examples=[900])
+
+
+class RefreshTokenRequest(BaseModel):
+    """
+    Payload carrying a refresh token, for /auth/refresh and /auth/logout.
+    """
+
+    refresh_token: str = Field(description="The refresh token received at login or last refresh")

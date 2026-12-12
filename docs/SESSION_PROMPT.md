@@ -52,9 +52,12 @@ Rules that are easy to break:
   business rules; repositories run parameterized SQL and return dicts. No SQL in routes or
   services, no `HTTPException` outside routes, no SQL built from user input.
 - Login never reveals whether an email exists: unknown email and wrong password are the same
-  401. Blocked is checked before inactive. Never log passwords or hashes.
-- One table only (`users`). DuckDB allows a single writer, so the deployment stays at one
-  replica, and each request opens its own connection on purpose.
+  401. Blocked is checked before inactive. Never log passwords, hashes or tokens.
+- Every `/users` route needs a token: `/users/me` for any user, the rest for admins only
+  (`CurrentUser` / `AdminUser` in `api/dependencies.py`). The last active admin cannot be
+  inactivated, deleted or demoted. Secrets come from the environment, never from the code.
+- Two tables (`users`, `refresh_tokens`). DuckDB allows a single writer, so the deployment
+  stays at one replica, and each request opens its own connection on purpose.
 - The coding conventions in CLAUDE.md (type annotations on locals, docstring format, `Final`
   constants, imports through the package `__init__.py`).
 - A new environment variable goes into the README (both languages),

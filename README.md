@@ -31,10 +31,12 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 ## Features
 
 - **Full CRUD lifecycle** — create, read, update, inactivate, reactivate, unblock, and delete users
-- **Authentication** — login endpoint with failed attempt tracking and automatic lockout after N consecutive failures
+- **OAuth2 + JWT** — password flow at `/auth/token` (works with Swagger's **Authorize** button), short-lived access tokens, rotating refresh tokens with reuse detection, and logout
+- **Roles** — `admin` manages every user; `user` reads and edits only their own profile and changes their own password
+- **Lockout** — failed attempt tracking and automatic lockout after N consecutive failures
 - **Reactivation and unblock flows** — dedicated endpoints to restore users from either administrative inactivation or login lockout
 - **Pagination + filtering** — list users with limit/offset and optional filters on name, email, and status
-- **Input validation and error handling** — 409 conflict, 422 validation, 401 unauthorized, 403 forbidden, 404 not found — all covered
+- **Input validation and error handling** — 400, 401, 403, 404, 409 and 422, all covered
 - **Structured logging** — loguru with timestamped file rotation, configurable level via env var
 - **Swagger UI** — interactive API docs out of the box at `/docs`
 - **Docker support** — `Dockerfile` and `docker-compose.yml` ready to go
@@ -42,7 +44,7 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 - **CI/CD** — GitHub Actions pipeline with lint, format, spelling, type-check, tests, a grammar check of the docs, and image push to GHCR
 - **Pre-commit hooks** — codespell, ruff, pyright, and standard file hygiene checks
 - **Bilingual docs** — English and Brazilian Portuguese, checked with LanguageTool
-- **CLI scripts** — `uv run serve`, `uv run seed`, and `uv run clean` registered as project entry points
+- **CLI scripts** — `uv run serve`, `uv run seed`, `uv run create-admin`, and `uv run clean` registered as project entry points
 
 ---
 
@@ -56,6 +58,7 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 | Database | DuckDB (embedded, single-file) |
 | Validation | Pydantic v2 |
 | Password hashing | bcrypt |
+| Tokens | PyJWT (HS256) |
 | Logging | loguru |
 | Testing | pytest |
 | Linting | ruff |
@@ -69,26 +72,32 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 ```
 src/
   dummy_user_manager/
-    main.py                  # FastAPI app, lifespan, router registration
+    main.py                  # FastAPI app, lifespan (settings check, schema, first admin)
     api/
+      dependencies.py        # per-request connection, services, current user, admin guard
       routes/
         users.py             # HTTP route handlers for /users
-        auth.py              # HTTP route handlers for /login
+        auth.py              # HTTP route handlers for /auth
     schemas/
       user.py                # Pydantic request/response models
     services/
-      user_service.py        # Business logic
+      user_service.py        # User rules: hashing, lockout, roles, last admin
+      token_service.py       # JWT access tokens, refresh token rotation and revocation
+      auth_service.py        # login, refresh, logout, current user
     repositories/
-      user_repository.py     # DuckDB queries
+      user_repository.py     # DuckDB queries on users
+      token_repository.py    # DuckDB queries on refresh_tokens
     db/
       connection.py          # Connection management and schema init
     core/
+      config.py              # token settings and first admin, from the environment
       exceptions.py          # Domain exceptions
     utils/
       setup_logger.py        # loguru configuration
     _scripts/
       serve.py               # Uvicorn entry point (uv run serve)
       seed.py                # Seed 26 dummy users (A-Z)
+      create_admin.py        # Create an admin (uv run create-admin)
       clean.py               # Clean caches, logs, and WAL files
 tests/
   conftest.py
@@ -96,12 +105,21 @@ tests/
   test_schemas.py
   test_repository.py
   test_service.py
+  test_service_roles.py
+  test_tokens.py
+  test_api.py
+qa/
+  conftest.py                # starts the API on a throwaway database, writes the report
+  report.py                  # renders the QA report (HTML and PNG)
+  test_api_qa.py             # end-to-end checks over HTTP
+  test_swagger_qa.py         # Swagger UI's Authorize flow in a browser
 docker/
   Dockerfile
   docker-compose.yml
 k8s/
   namespace.yaml
   configmap.yaml
+  secret.example.yaml
   deployment.yaml
   service.yaml
 scripts/
@@ -110,6 +128,7 @@ scripts/
   text_check.toml            # what the docs check allows
 docs/
   SESSION_PROMPT.md          # prompt to start a session with an AI assistant
+  releases/                  # release notes
 ```
 
 ---
@@ -129,6 +148,13 @@ git clone https://github.com/nielsencampos/dummy-user-manager.git
 cd dummy-user-manager
 uv sync
 
+# Configure: copy the example and set JWT_SECRET_KEY
+cp .env.example .env
+python -c "import secrets; print(secrets.token_urlsafe(48))"   # paste the output into .env
+
+# Create the first admin (asks for name, email and password)
+uv run create-admin
+
 # Start the API
 uv run serve
 
@@ -137,11 +163,17 @@ uv run seed
 ```
 
 The API will be available at `http://localhost:8000`.
-Interactive docs (Swagger UI) at `http://localhost:8000/docs`.
+Interactive docs (Swagger UI) at `http://localhost:8000/docs`: click **Authorize** and log in with
+the admin's email (in the `username` field) and password.
+
+The API refuses to start unless `JWT_SECRET_KEY` has at least 32 characters. Instead of
+`uv run create-admin`, you can set `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`: the admin is
+created on startup when no admin exists yet.
 
 ### Run with Docker
 
 ```bash
+cp .env.example .env   # set JWT_SECRET_KEY and the ADMIN_* variables
 docker-compose -f docker/docker-compose.yml up --build
 ```
 
@@ -154,6 +186,10 @@ docker push ghcr.io/nielsencampos/dummy-user-manager:latest
 
 # Apply static manifests
 kubectl apply -f k8s/namespace.yaml -f k8s/configmap.yaml -f k8s/service.yaml
+
+# Create the secret with JWT_SECRET_KEY (and, optionally, the ADMIN_* variables)
+cp k8s/secret.example.yaml k8s/secret.yaml   # fill it in; k8s/secret.yaml is ignored by git
+kubectl apply -f k8s/secret.yaml
 ```
 
 The `deployment.yaml` uses `${LOCAL_PATH}` for `hostPath` volumes — substitute before applying:
@@ -183,31 +219,85 @@ kubectl port-forward -n dummy-user-manager svc/dummy-user-manager 8000:80
 
 ## API Reference
 
-| Method | Endpoint | Description |
-|--------|----------|-------------|
-| `GET` | `/health` | Health check |
-| `GET` | `/users` | List users (pagination + filters) |
-| `GET` | `/users/{user_id}` | Get user by ID |
-| `POST` | `/users` | Create user |
-| `PUT` | `/users/{user_id}` | Update user |
-| `PATCH` | `/users/{user_id}/inactivate` | Inactivate user |
-| `PATCH` | `/users/{user_id}/reactivate` | Reactivate user |
-| `PATCH` | `/users/{user_id}/unblock` | Unblock user |
-| `DELETE` | `/users/{user_id}` | Delete user |
-| `POST` | `/login` | Authenticate user |
+| Method | Endpoint | Access | Description |
+|--------|----------|--------|-------------|
+| `GET` | `/health` | public | Health check |
+| `POST` | `/auth/token` | public | Log in (OAuth2 password form), get a token pair |
+| `POST` | `/auth/refresh` | refresh token | Exchange a refresh token for a new pair |
+| `POST` | `/auth/logout` | refresh token | Revoke a refresh token |
+| `GET` | `/users/me` | any user | Get my profile |
+| `PUT` | `/users/me` | any user | Update my name and email |
+| `PUT` | `/users/me/password` | any user | Change my password |
+| `GET` | `/users` | admin | List users (pagination + filters) |
+| `GET` | `/users/{user_id}` | admin | Get user by ID |
+| `POST` | `/users` | admin | Create user (with a role) |
+| `PUT` | `/users/{user_id}` | admin | Update user, role and password included |
+| `PATCH` | `/users/{user_id}/inactivate` | admin | Inactivate user |
+| `PATCH` | `/users/{user_id}/reactivate` | admin | Reactivate user |
+| `PATCH` | `/users/{user_id}/unblock` | admin | Unblock user |
+| `DELETE` | `/users/{user_id}` | admin | Delete user |
+
+There is no public sign-up: only an admin creates users.
+
+### Authentication
+
+Log in with the OAuth2 password flow: a form with the email in `username`.
+
+```bash
+curl -X POST http://localhost:8000/auth/token \
+  -d "username=admin@example.com" -d "password=Admin@1234"
+```
+
+```json
+{
+  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "refresh_token": "kq3L...",
+  "token_type": "bearer",
+  "expires_in": 900
+}
+```
+
+Send the access token on every protected route:
+
+```bash
+curl http://localhost:8000/users/me -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+When it expires (`ACCESS_TOKEN_EXPIRE_MINUTES`), exchange the refresh token for a new pair. Each
+refresh token works once: the pair you get back replaces it.
+
+```bash
+curl -X POST http://localhost:8000/auth/refresh \
+  -H "Content-Type: application/json" -d "{\"refresh_token\": \"$REFRESH_TOKEN\"}"
+```
+
+Logout revokes the refresh token (`POST /auth/logout` with the same body, answers `204`). The
+access token stays valid until it expires, so keep its lifetime short.
+
+- Refresh tokens are random strings stored only as SHA-256 hashes, and expire after
+  `REFRESH_TOKEN_EXPIRE_DAYS`.
+- Reusing a refresh token that was already exchanged revokes every refresh token of that user:
+  it means the token leaked.
+- Changing a password, inactivating and deleting a user revoke their refresh tokens.
+- Every request reads the user again, so a blocked, inactive or deleted user loses access at once,
+  even with a valid access token.
 
 ### Create User
 
 ```http
 POST /users
+Authorization: Bearer <admin access token>
 Content-Type: application/json
 
 {
   "name": "Alice Silva",
   "email": "alice@example.com",
-  "password": "Secret@123"
+  "password": "Secret@123",
+  "role": "user"
 }
 ```
+
+`role` is `admin` or `user` (default `user`).
 
 **Response** `201 Created`
 
@@ -216,6 +306,7 @@ Content-Type: application/json
   "id": "550e8400-e29b-41d4-a716-446655440000",
   "name": "Alice Silva",
   "email": "alice@example.com",
+  "role": "user",
   "is_active": true,
   "is_blocked": false,
   "created_at": "2026-03-20T21:00:00Z",
@@ -255,15 +346,17 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 | `name` | Letters and spaces only (accents supported), minimum 2 words |
 | `email` | Valid format, normalized to lowercase, must be unique |
 | `password` | 8-32 characters, must contain at least one uppercase letter, one lowercase letter, one digit, and one special character; stored as bcrypt hash |
+| `role` | `admin` or `user` |
 
 ### Error Responses
 
 | Status | Scenario |
 |--------|----------|
-| `401 Unauthorized` | Invalid email or password |
-| `403 Forbidden` | User is blocked or inactive |
+| `400 Bad Request` | Wrong current password on a password change |
+| `401 Unauthorized` | Invalid email or password; missing, invalid or expired token |
+| `403 Forbidden` | User is blocked or inactive; route is for admins only |
 | `404 Not Found` | User does not exist |
-| `409 Conflict` | Email already registered |
+| `409 Conflict` | Email already registered; the action would leave no active admin |
 | `422 Unprocessable Entity` | Invalid request body |
 
 ---
@@ -276,22 +369,40 @@ CREATE TABLE users (
     name                  VARCHAR   NOT NULL,
     email                 VARCHAR   NOT NULL UNIQUE,
     password              VARCHAR   NOT NULL,
+    role                  VARCHAR   NOT NULL DEFAULT 'user',
     is_active             BOOLEAN   NOT NULL DEFAULT TRUE,
     is_blocked            BOOLEAN   NOT NULL DEFAULT FALSE,
     failed_login_attempts INTEGER   NOT NULL DEFAULT 0,
     created_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
+
+CREATE TABLE refresh_tokens (
+    token_hash VARCHAR   PRIMARY KEY,  -- SHA-256 of the token, never the token itself
+    user_id    VARCHAR   NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    revoked_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
 ```
+
+A v1 database is upgraded on startup: the `role` column is added, with `user` for every existing
+user. There is no foreign key between the tables (DuckDB cannot cascade deletes); the service
+deletes a user's tokens before the user.
 
 ---
 
 ## Configuration
 
-All configuration is done via environment variables:
+All configuration is done via environment variables. `uv run serve` and Docker Compose also read
+the `.env` file when there is one (see `.env.example`); Kubernetes takes them from the configmap and the secret.
 
 | Variable | Default | Description |
 |----------|---------|-------------|
+| `JWT_SECRET_KEY` | **required** | Key that signs the access tokens, at least 32 characters |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Access token lifetime |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Refresh token lifetime |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | — | Optional: create this admin on startup when no admin exists |
 | `DB_PATH` | resolved via `__file__` to `<project-root>/data/users.duckdb` | Path to the DuckDB file |
 | `LOGS_PATH` | resolved via `__file__` to `<project-root>/logs` | Directory for log files |
 | `LOG_LEVEL` | `INFO` | Logging level: `DEBUG`, `INFO`, or `WARNING` |
@@ -312,13 +423,30 @@ uv run codespell              # English spelling
 uv run pyright                # type check
 ```
 
-Tests use an in-memory DuckDB instance — no disk I/O, no cleanup needed.
+Tests use an in-memory DuckDB instance — no disk I/O, no cleanup needed. They cover the schemas,
+the repository, the services (lockout, roles, tokens) and the HTTP layer with `TestClient`
+(login, refresh, logout, expired and forged tokens, and every route for each role).
 
 The docs are checked with [LanguageTool](https://languagetool.org/), in English and in Brazilian Portuguese (needs Java 17+; the script downloads LanguageTool once into `.cache/`):
 
 ```bash
 scripts/languagetool.sh --background && uv run python scripts/check_text.py
 ```
+
+### QA
+
+Before a release, a [Playwright](https://playwright.dev/python/) suite in `qa/` tests the live API
+end to end: it starts the API on a throwaway database with a random key and admin, walks every
+flow over HTTP, logs in through Swagger UI's **Authorize** button in a headless browser, and
+writes a report. It is not part of `uv run pytest`, which runs only `tests/`.
+
+```bash
+uv run playwright install chromium   # once; without it, the suite uses an installed Google Chrome
+uv run pytest qa                                     # report in qa/output/
+uv run pytest qa --qa-report docs/qa-v2.0.0.png      # the release screenshot
+```
+
+Swagger UI loads its scripts from a CDN, so the browser check needs internet access.
 
 ### Pre-commit
 
@@ -335,13 +463,13 @@ uv run pre-commit run --all-files
 HTTP Request
     │
     ▼
-[Route Handler]      ← HTTP concerns, maps domain exceptions to status codes
+[Route Handler]      ← HTTP concerns, token and role checks, maps domain exceptions to status codes
     │
     ▼
-[UserService]        ← business rules: validation, hashing, timestamps
+[Services]           ← business rules: hashing, lockout, roles, tokens
     │
     ▼
-[UserRepository]     ← raw DuckDB queries, returns plain dicts
+[Repositories]       ← raw DuckDB queries, return plain dicts
     │
     ▼
 [DuckDB]             ← single-file embedded database
@@ -364,7 +492,7 @@ loguru has a far simpler API than the standard `logging` module, supports struct
 uv resolves and installs dependencies in milliseconds, produces reproducible lockfiles, and doubles as a script runner — replacing pip, virtualenv, and Make targets in one tool.
 
 **Why a new connection per request?**
-`get_service()` opens a fresh DuckDB connection on every request rather than sharing a singleton. For a single-replica demo service with low write volume this is perfectly adequate — DuckDB handles per-request connections without issue. A production service with higher write throughput would benefit from a connection pool or a shared singleton, but that complexity is out of scope here.
+The `get_db()` dependency opens a fresh DuckDB connection on every request, and closes it after the response, rather than sharing a singleton. For a single-replica demo service with low write volume this is perfectly adequate — DuckDB handles per-request connections without issue. A production service with higher write throughput would benefit from a connection pool or a shared singleton, but that complexity is out of scope here.
 
 **Why does `unblock` have the same behavior as `reactivate`?**
 Both operations restore a user to a fully operational state: `is_active = true`, `is_blocked = false`, and `failed_login_attempts = 0`. The distinction is semantic — `reactivate` is for administratively inactive users, `unblock` is for users locked out by failed login attempts. Since the recovery state is identical, `unblock` delegates to `reactivate` internally rather than duplicating the SQL.
@@ -372,8 +500,17 @@ Both operations restore a user to a fully operational state: `is_active = true`,
 **Why is there no `POST /users/{id}/block` endpoint?**
 Blocking is not an administrative action — it only happens automatically after `MAX_LOGIN_ATTEMPTS` consecutive failed logins. The `/unblock` endpoint exists as the manual recovery path. This keeps the API intentionally asymmetric: blocking is automated, unblocking is manual.
 
-**Why no HTTP integration tests?**
-The service and repository layers are tested in full isolation using an in-memory DuckDB instance. The HTTP layer (route handlers, status code mapping) is thin by design — it maps domain exceptions to HTTP responses with no business logic of its own. Adding `TestClient` tests would duplicate coverage without adding meaningful confidence for this scope.
+**Why JWT access tokens plus stored refresh tokens?**
+Access tokens are short-lived and checked by signature, so most requests need no token lookup. Refresh tokens are stored (as hashes) so they can be revoked: on logout, on a password change, when a user is inactivated or deleted, and when a leaked token is reused.
+
+**Why is there no public sign-up?**
+This is a user management API run by admins. `POST /users` is admin-only, and the first admin comes from `uv run create-admin` or the `ADMIN_*` variables, never from a password in the code.
+
+**Why can't the last admin be removed?**
+Inactivating, deleting or demoting the only active admin would leave nobody able to manage users, so it is refused with `409`.
+
+**Why HTTP tests now?**
+v1 had no authorization, so its routes were a thin mapping of exceptions. With tokens and roles, the HTTP layer decides who may call what, so `TestClient` tests check it directly.
 
 ---
 
@@ -383,8 +520,11 @@ The service and repository layers are tested in full isolation using an in-memor
 # Start the API server
 uv run serve
 
-# Seed the database with 26 dummy users (one per letter A-Z)
+# Seed the database with 26 dummy users (one per letter A-Z), all with the user role
 uv run seed
+
+# Create an admin (reads ADMIN_* from the environment, asks for anything missing)
+uv run create-admin
 
 # Clean Python caches, tool caches, logs, and DuckDB WAL files
 uv run clean
@@ -405,15 +545,19 @@ uv run clean
 
 ## QA
 
-![QA Report v1.0.0](docs/qa-v1.0.0.png)
+![QA Report v2.0.0](docs/qa-v2.0.0.png)
 
-All endpoints were tested programmatically against a live instance, covering both success and failure scenarios:
+The v2.0.0 report comes from the Playwright suite in `qa/` (see [Code Quality](#qa)), run against a live instance, covering both success and failure scenarios:
 
-- **Valid flows** — create, read, update, inactivate, reactivate, unblock, delete
-- **Edge cases** — duplicate email, non-existent IDs, empty update payloads
-- **Error handling** — 409 conflict, 422 validation, 401 unauthorized, 403 forbidden, 404 not found
-- **Authentication lifecycle** — correct credentials, wrong password, unknown email, inactive user, blocked user, login after unblock
-- **Automatic lockout** — 5 consecutive failed attempts trigger blocking; 6th attempt with correct credentials still returns 403
+- **Login** — OAuth2 form, wrong password and unknown email with the same answer, JSON body refused, the v1 `/login` gone
+- **Tokens** — refresh rotation, reuse of a spent refresh token revoking every session, logout, and missing, malformed, tampered or wrong-type bearer tokens
+- **Roles** — a user gets 403 on every admin route, even on their own ID; no public sign-up
+- **Own profile** — `/users/me`, a role sent there is ignored, password change with the current password, old sessions revoked
+- **User state** — inactivation cuts access at once, even for a token issued before; reactivation, lockout after 5 failures, unblock
+- **Last admin** — cannot be inactivated, deleted or demoted
+- **Swagger UI** — the **Authorize** button logs in and protected routes then work in the browser
+
+The [v1.0.0 report](docs/qa-v1.0.0.png) is kept for reference.
 
 ---
 

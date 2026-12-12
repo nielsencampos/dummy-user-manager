@@ -2,52 +2,142 @@
 User Routes
 
 HTTP route handlers for the /users endpoints. Delegates business logic to UserService.
+
+Every route needs a bearer token. The /users/me routes serve any user; the others are for
+admins only.
 """
 
 from __future__ import annotations
 
-from typing import Annotated
-
-from duckdb import DuckDBPyConnection
-from fastapi import APIRouter, Depends, HTTPException, Query, status
+from fastapi import APIRouter, HTTPException, Query, status
 from loguru import logger
 
+from dummy_user_manager.api.dependencies import AdminUser, CurrentUser, UserServiceDep
 from dummy_user_manager.core import (
     EmailAlreadyExistsError,
+    IncorrectPasswordError,
+    LastAdminError,
     UserNotFoundError,
 )
-from dummy_user_manager.db import get_connection
-from dummy_user_manager.repositories import UserRepository
 from dummy_user_manager.schemas import (
+    PasswordChange,
+    ProfileUpdate,
     UserCreate,
     UserListResponse,
     UserResponse,
     UserUpdate,
 )
-from dummy_user_manager.services import UserService
 
 USERS_ROUTER: APIRouter = APIRouter(prefix="/users", tags=["Users"])
 
 
-def get_service() -> UserService:
+def _not_found(exception: UserNotFoundError, action: str) -> HTTPException:
     """
-    Dependency that wires together the DB connection, repository, and service.
+    Log a missing user and build the 404 response.
+
+    Args:
+        exception (UserNotFoundError): The domain exception.
+        action (str): What was attempted, for the log.
 
     Returns:
-        UserService: A fully wired service instance ready to handle requests.
+        HTTPException: The 404 to raise.
     """
-    connection: DuckDBPyConnection = get_connection()
-    repository: UserRepository = UserRepository(connection)
+    logger.warning("User not found on {} — id='{}'.", action, exception.user_id)
 
-    return UserService(repository)
+    return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exception))
 
 
-ServiceDep = Annotated[UserService, Depends(get_service)]
+def _conflict(exception: EmailAlreadyExistsError | LastAdminError, action: str) -> HTTPException:
+    """
+    Log a conflict (duplicate email or last admin) and build the 409 response.
+
+    Args:
+        exception (EmailAlreadyExistsError | LastAdminError): The domain exception.
+        action (str): What was attempted, for the log.
+
+    Returns:
+        HTTPException: The 409 to raise.
+    """
+    logger.warning("Conflict on {} — {}", action, exception)
+
+    return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exception))
+
+
+# ---------------------------------------------------------------------------
+# The current user (any role). Declared before /{user_id} so "me" is not read as an id.
+# ---------------------------------------------------------------------------
+
+
+@USERS_ROUTER.get("/me", response_model=UserResponse, summary="Get my profile")
+def get_me(user: CurrentUser) -> UserResponse:
+    """
+    Return the current user's profile.
+
+    Args:
+        user (CurrentUser): The user behind the bearer token.
+
+    Returns:
+        UserResponse: The current user.
+    """
+    return user
+
+
+@USERS_ROUTER.put("/me", response_model=UserResponse, summary="Update my profile")
+def update_me(payload: ProfileUpdate, user: CurrentUser, service: UserServiceDep) -> UserResponse:
+    """
+    Update the current user's name and email.
+
+    Args:
+        payload (ProfileUpdate): Partial update body; only provided fields are applied.
+        user (CurrentUser): The user behind the bearer token.
+        service (UserServiceDep): Injected UserService instance.
+
+    Returns:
+        UserResponse: The updated profile.
+
+    Raises:
+        HTTPException: 409 if the new email is already in use.
+    """
+    try:
+        return service.update_profile(user.id, payload)
+    except EmailAlreadyExistsError as exception:
+        raise _conflict(exception, "profile update") from exception
+
+
+@USERS_ROUTER.put(
+    "/me/password", status_code=status.HTTP_204_NO_CONTENT, summary="Change my password"
+)
+def change_my_password(payload: PasswordChange, user: CurrentUser, service: UserServiceDep) -> None:
+    """
+    Change the current user's password. Every refresh token of the user is revoked.
+
+    Args:
+        payload (PasswordChange): The current and the new password.
+        user (CurrentUser): The user behind the bearer token.
+        service (UserServiceDep): Injected UserService instance.
+
+    Raises:
+        HTTPException: 400 if the current password is wrong.
+    """
+    try:
+        service.change_password(user.id, payload)
+    except IncorrectPasswordError as exception:
+        logger.warning("Wrong current password on password change — id='{}'.", user.id)
+
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST, detail=str(exception)
+        ) from exception
+
+
+# ---------------------------------------------------------------------------
+# Admin only.
+# ---------------------------------------------------------------------------
 
 
 @USERS_ROUTER.get("", response_model=UserListResponse, summary="List users")
 def list_users(
-    service: ServiceDep,
+    _: AdminUser,
+    service: UserServiceDep,
     limit: int = Query(default=20, ge=1, le=100, description="Number of records to return"),
     offset: int = Query(default=0, ge=0, description="Number of records to skip"),
     name: str | None = Query(default=None, description="Filter by name (partial match)"),
@@ -58,7 +148,8 @@ def list_users(
     Return a paginated list of users with optional filters.
 
     Args:
-        service (ServiceDep): Injected UserService instance.
+        _ (AdminUser): The current user, required to be an admin.
+        service (UserServiceDep): Injected UserService instance.
         limit (int): Maximum number of records to return (1-100).
         offset (int): Number of records to skip before returning results.
         name (str | None): Optional partial name filter.
@@ -74,13 +165,14 @@ def list_users(
 
 
 @USERS_ROUTER.get("/{user_id}", response_model=UserResponse, summary="Get user by ID")
-def get_user(user_id: str, service: ServiceDep) -> UserResponse:
+def get_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserResponse:
     """
     Return a single user by their UUID.
 
     Args:
         user_id (str): The UUID of the user to retrieve.
-        service (ServiceDep): Injected UserService instance.
+        _ (AdminUser): The current user, required to be an admin.
+        service (UserServiceDep): Injected UserService instance.
 
     Returns:
         UserResponse: The matching user record.
@@ -91,11 +183,7 @@ def get_user(user_id: str, service: ServiceDep) -> UserResponse:
     try:
         return service.get_user(user_id)
     except UserNotFoundError as exception:
-        logger.warning("User not found — id='{}'.", user_id)
-
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exception)
-        ) from exception
+        raise _not_found(exception, "get") from exception
 
 
 @USERS_ROUTER.post(
@@ -104,13 +192,14 @@ def get_user(user_id: str, service: ServiceDep) -> UserResponse:
     status_code=status.HTTP_201_CREATED,
     summary="Create user",
 )
-def create_user(payload: UserCreate, service: ServiceDep) -> UserResponse:
+def create_user(payload: UserCreate, _: AdminUser, service: UserServiceDep) -> UserResponse:
     """
     Create a new user. Returns 409 if the email is already in use.
 
     Args:
-        payload (UserCreate): Validated request body with name, email, and password.
-        service (ServiceDep): Injected UserService instance.
+        payload (UserCreate): Validated request body with name, email, password and role.
+        _ (AdminUser): The current user, required to be an admin.
+        service (UserServiceDep): Injected UserService instance.
 
     Returns:
         UserResponse: The newly created user record.
@@ -121,82 +210,75 @@ def create_user(payload: UserCreate, service: ServiceDep) -> UserResponse:
     try:
         return service.create_user(payload)
     except EmailAlreadyExistsError as exception:
-        logger.warning("Duplicate email on create — email='{}'.", payload.email)
-
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail=str(exception)
-        ) from exception
+        raise _conflict(exception, "create") from exception
 
 
 @USERS_ROUTER.put("/{user_id}", response_model=UserResponse, summary="Update user")
-def update_user(user_id: str, payload: UserUpdate, service: ServiceDep) -> UserResponse:
+def update_user(
+    user_id: str, payload: UserUpdate, _: AdminUser, service: UserServiceDep
+) -> UserResponse:
     """
-    Update one or more fields of an existing user.
+    Update one or more fields of an existing user, role included.
 
     Args:
         user_id (str): The UUID of the user to update.
         payload (UserUpdate): Partial update body; only provided fields are applied.
-        service (ServiceDep): Injected UserService instance.
+        _ (AdminUser): The current user, required to be an admin.
+        service (UserServiceDep): Injected UserService instance.
 
     Returns:
         UserResponse: The updated user record.
 
     Raises:
         HTTPException: 404 if the user does not exist.
-        HTTPException: 409 if the new email is already in use.
+        HTTPException: 409 if the new email is already in use, or the update would demote the
+            last active admin.
     """
     try:
         return service.update_user(user_id, payload)
     except UserNotFoundError as exception:
-        logger.warning("User not found on update — id='{}'.", user_id)
-
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exception)
-        ) from exception
-    except EmailAlreadyExistsError as exception:
-        logger.warning("Duplicate email on update — id='{}', email='{}'.", user_id, payload.email)
-
-        raise HTTPException(
-            status_code=status.HTTP_409_CONFLICT, detail=str(exception)
-        ) from exception
+        raise _not_found(exception, "update") from exception
+    except (EmailAlreadyExistsError, LastAdminError) as exception:
+        raise _conflict(exception, "update") from exception
 
 
 @USERS_ROUTER.patch("/{user_id}/inactivate", response_model=UserResponse, summary="Inactivate user")
-def inactivate_user(user_id: str, service: ServiceDep) -> UserResponse:
+def inactivate_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserResponse:
     """
     Set a user's is_active flag to False without deleting the record.
 
     Args:
         user_id (str): The UUID of the user to inactivate.
-        service (ServiceDep): Injected UserService instance.
+        _ (AdminUser): The current user, required to be an admin.
+        service (UserServiceDep): Injected UserService instance.
 
     Returns:
         UserResponse: The updated user record with is_active set to False.
 
     Raises:
         HTTPException: 404 if the user does not exist.
+        HTTPException: 409 if the user is the last active admin.
     """
     try:
         return service.inactivate_user(user_id)
     except UserNotFoundError as exception:
-        logger.warning("User not found on inactivate — id='{}'.", user_id)
-
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exception)
-        ) from exception
+        raise _not_found(exception, "inactivate") from exception
+    except LastAdminError as exception:
+        raise _conflict(exception, "inactivate") from exception
 
 
 @USERS_ROUTER.patch("/{user_id}/reactivate", response_model=UserResponse, summary="Reactivate user")
-def reactivate_user(user_id: str, service: ServiceDep) -> UserResponse:
+def reactivate_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserResponse:
     """
-    Set a user's is_active flag to True without modifying any other fields.
+    Set a user's is_active to True, is_blocked to False, and reset failed_login_attempts.
 
     Args:
         user_id (str): The UUID of the user to reactivate.
-        service (ServiceDep): Injected UserService instance.
+        _ (AdminUser): The current user, required to be an admin.
+        service (UserServiceDep): Injected UserService instance.
 
     Returns:
-        UserResponse: The updated user record with is_active set to True.
+        UserResponse: The updated user record.
 
     Raises:
         HTTPException: 404 if the user does not exist.
@@ -204,21 +286,18 @@ def reactivate_user(user_id: str, service: ServiceDep) -> UserResponse:
     try:
         return service.reactivate_user(user_id)
     except UserNotFoundError as exception:
-        logger.warning("User not found on reactivate — id='{}'.", user_id)
-
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exception)
-        ) from exception
+        raise _not_found(exception, "reactivate") from exception
 
 
 @USERS_ROUTER.patch("/{user_id}/unblock", response_model=UserResponse, summary="Unblock user")
-def unblock_user(user_id: str, service: ServiceDep) -> UserResponse:
+def unblock_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserResponse:
     """
     Set a user's is_active to True, is_blocked to False, and reset failed_login_attempts.
 
     Args:
         user_id (str): The UUID of the user to unblock.
-        service (ServiceDep): Injected UserService instance.
+        _ (AdminUser): The current user, required to be an admin.
+        service (UserServiceDep): Injected UserService instance.
 
     Returns:
         UserResponse: The updated user record.
@@ -229,30 +308,26 @@ def unblock_user(user_id: str, service: ServiceDep) -> UserResponse:
     try:
         return service.unblock_user(user_id)
     except UserNotFoundError as exception:
-        logger.warning("User not found on unblock — id='{}'.", user_id)
-
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exception)
-        ) from exception
+        raise _not_found(exception, "unblock") from exception
 
 
 @USERS_ROUTER.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete user")
-def delete_user(user_id: str, service: ServiceDep) -> None:
+def delete_user(user_id: str, _: AdminUser, service: UserServiceDep) -> None:
     """
-    Permanently remove a user from the database.
+    Permanently remove a user and their refresh tokens from the database.
 
     Args:
         user_id (str): The UUID of the user to delete.
-        service (ServiceDep): Injected UserService instance.
+        _ (AdminUser): The current user, required to be an admin.
+        service (UserServiceDep): Injected UserService instance.
 
     Raises:
         HTTPException: 404 if the user does not exist.
+        HTTPException: 409 if the user is the last active admin.
     """
     try:
         service.delete_user(user_id)
     except UserNotFoundError as exception:
-        logger.warning("User not found on delete — id='{}'.", user_id)
-
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND, detail=str(exception)
-        ) from exception
+        raise _not_found(exception, "delete") from exception
+    except LastAdminError as exception:
+        raise _conflict(exception, "delete") from exception

@@ -12,6 +12,9 @@ services:
       - ../data:/app/data
       - ../logs:/app/logs
     working_dir: /app
+    env_file:
+      - path: ../.env # JWT_SECRET_KEY and the optional ADMIN_* (copy .env.example)
+        required: false
     environment:
       - DB_PATH=/app/data/users.duckdb
       - LOGS_PATH=/app/logs

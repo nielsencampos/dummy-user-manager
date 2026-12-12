@@ -2,7 +2,8 @@
 Serve Script
 
 Starts the Dummy User Manager API with Uvicorn.
-Configuration is read from environment variables with sensible defaults.
+Configuration is read from environment variables with sensible defaults, and from a `.env`
+file in the current directory when there is one.
 
 Usage:
     uv run serve
@@ -11,6 +12,7 @@ Usage:
 from __future__ import annotations
 
 from os import getenv
+from pathlib import Path
 
 from uvicorn import run
 
@@ -23,6 +25,7 @@ def main() -> None:
     port: int = int(getenv("PORT", "8000"))
     log_level: str = getenv("LOG_LEVEL", "info").lower()
     reload: bool = getenv("RELOAD", "false").lower() == "true"
+    env_file: Path = Path.cwd() / ".env"
 
     run(
         "dummy_user_manager.main:app",
@@ -30,6 +33,7 @@ def main() -> None:
         port=port,
         log_level=log_level,
         reload=reload,
+        env_file=env_file if env_file.is_file() else None,
     )
 
 

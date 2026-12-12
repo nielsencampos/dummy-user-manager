@@ -56,9 +56,12 @@ Regras fáceis de quebrar:
   SQL em rotas ou serviços, nada de `HTTPException` fora das rotas, nada de SQL montado com dados
   do usuário.
 - O login nunca revela se um e-mail existe: e-mail desconhecido e senha errada dão o mesmo 401.
-  O bloqueio é verificado antes da inativação. Nunca registre senhas nem hashes nos logs.
-- Uma tabela só (`users`). O DuckDB aceita um único processo escrevendo, então o deployment fica
-  com uma réplica, e cada requisição abre a própria conexão de propósito.
+  O bloqueio é verificado antes da inativação. Nunca registre senhas, hashes nem tokens nos logs.
+- Toda rota de `/users` exige token: `/users/me` para qualquer usuário, as demais só para admins
+  (`CurrentUser` / `AdminUser` em `api/dependencies.py`). O último admin ativo não pode ser
+  inativado, excluído nem rebaixado. Segredos vêm do ambiente, nunca do código.
+- Duas tabelas (`users` e `refresh_tokens`). O DuckDB aceita um único processo escrevendo, então
+  o deployment fica com uma réplica, e cada requisição abre a própria conexão de propósito.
 - As convenções de código do CLAUDE.md (tipos anotados nas variáveis locais, formato das
   docstrings, constantes `Final`, imports pelo `__init__.py` do pacote).
 - Uma variável de ambiente nova entra no README (nos dois idiomas), no

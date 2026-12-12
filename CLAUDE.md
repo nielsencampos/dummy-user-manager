@@ -14,10 +14,12 @@ assistant, paste [docs/SESSION_PROMPT.md](docs/SESSION_PROMPT.md).
 uv sync                          # install everything, dev tools included
 uv run serve                     # API on http://localhost:8000, Swagger UI at /docs
 uv run seed                      # create the 26 dummy users (skips existing ones)
+uv run create-admin              # create an admin (ADMIN_* env vars, or asks)
 uv run clean                     # remove caches, logs and DuckDB WAL files
 
 uv run pre-commit run --all-files   # codespell, ruff check, ruff format, pyright, file hygiene
 uv run pytest                       # tests (in-memory DuckDB, no file I/O)
+uv run pytest qa                    # QA: Playwright against a live API, report in qa/output/
 
 # Docs grammar and spelling, en and pt-BR (needs Java 17+; downloads LanguageTool once)
 scripts/languagetool.sh --background && uv run python scripts/check_text.py
@@ -34,34 +36,54 @@ HTTP request → api/routes → services → repositories → db (DuckDB)
 
 Each layer talks only to its direct neighbor:
 
-- **`api/routes/`** (`users.py`, `auth.py`): HTTP only. Declare the route, inject the service
-  through `get_service()` / `ServiceDep`, call one service method, and map domain exceptions to
-  `HTTPException` with the right status code. No business logic, no SQL.
-- **`services/`** (`UserService`): business rules: password hashing (bcrypt), login and
-  lockout, conversion of repository dicts into response schemas through the module-level
-  `_to_response()` helper.
-- **`repositories/`** (`UserRepository`): raw parameterized SQL against DuckDB; rows come back
+- **`api/dependencies.py`**: the FastAPI dependencies. `get_db()` opens a connection per request
+  and closes it after the response; `UserServiceDep` and `AuthServiceDep` wire the services to
+  it; `CurrentUser` resolves the bearer token (401, or 403 for a blocked or inactive user) and
+  `AdminUser` also requires the admin role (403).
+- **`api/routes/`** (`users.py`, `auth.py`): HTTP only. Declare the route, require `CurrentUser`
+  or `AdminUser`, inject the service, call one service method, and map domain exceptions to
+  `HTTPException` with the right status code. No business logic, no SQL. `/users/me` routes are
+  declared before `/users/{user_id}`.
+- **`services/`**: business rules.
+  - `UserService`: password hashing (bcrypt), login and lockout, roles, the last admin
+    protection, refresh token revocation when a user changes password, is inactivated or
+    deleted, and conversion of repository dicts into response schemas through the
+    module-level `_to_response()` helper.
+  - `TokenService`: signs and checks the JWT access tokens (HS256) and issues, rotates and
+    revokes refresh tokens. Its clock is injectable, so tests move time instead of waiting.
+  - `AuthService`: login, refresh, logout, and `authenticate()`, which reads the user again on
+    every request.
+- **`repositories/`** (`UserRepository`, `RefreshTokenRepository`): raw parameterized SQL
+  against DuckDB; rows come back
   as plain `dict[str, Any]` built from `cursor.description`. No HTTP, no hashing. Never build
   SQL from user input: values always go through `?` parameters (column names in `update()` come
   from the service, never from the request).
-- **`db/`** (`connection.py`): `get_connection()` opens a new connection per request (intentional,
-  no pool) and `init_db()` creates the `users` table on startup. `DB_PATH` comes from the
-  environment.
+- **`db/`** (`connection.py`): `get_connection()` opens a new connection (one per request,
+  intentional, no pool) and `init_db()` runs `create_schema()` on startup: both tables, plus the
+  `role` column on a v1 database. `DB_PATH` comes from the environment.
 - **`schemas/`**: Pydantic v2 request/response models and their validators.
 - **`core/exceptions.py`**: domain exceptions.
+- **`core/config.py`**: `load_auth_settings()` (the JWT key and token lifetimes, checked on
+  startup) and `admin_from_env()` (the optional first admin).
 - **`utils/setup_logger.py`**: loguru setup (stdout plus a rotating file in `LOGS_PATH`).
-- **`_scripts/`**: the `serve`, `seed` and `clean` entry points from `[project.scripts]`.
+- **`_scripts/`**: the `serve`, `seed`, `create-admin` and `clean` entry points from
+  `[project.scripts]`.
 
 ### Exceptions
 
 - Domain errors are plain `Exception` subclasses in `core/exceptions.py`, one per situation
   (`UserNotFoundError`, `EmailAlreadyExistsError`, `InvalidCredentialsError`,
-  `UserBlockedError`, `UserInactiveError`, `UserEmailNotFoundError`). Each takes the identifying
-  value (`user_id` or `email`), keeps it as an attribute and builds its own message.
+  `UserBlockedError`, `UserInactiveError`, `UserEmailNotFoundError`, `InvalidTokenError`,
+  `IncorrectPasswordError`, `LastAdminError`, `ConfigurationError`). Each takes the identifying
+  value (`user_id`, `email` or, for `InvalidTokenError`, a `reason` for the log), keeps it as an
+  attribute and builds its own message.
 - Repositories and services raise them; only routes translate them, with
   `raise HTTPException(status_code=..., detail=str(exception)) from exception`.
-- Status codes: 401 invalid credentials, 403 blocked or inactive, 404 not found, 409 duplicated
-  email, 422 invalid payload (Pydantic).
+- Status codes: 400 wrong current password, 401 invalid credentials or token (with
+  `WWW-Authenticate: Bearer`), 403 blocked, inactive or not an admin, 404 not found, 409
+  duplicated email or last admin, 422 invalid payload (Pydantic).
+- `InvalidTokenError` always has the same message ("Invalid or expired token."); the reason goes
+  only to the log.
 - `UserEmailNotFoundError` never reaches HTTP: login turns it into `InvalidCredentialsError` so
   the API does not reveal which emails exist.
 
@@ -72,14 +94,14 @@ Each layer talks only to its direct neighbor:
 - Levels: `debug` for reads (list, get), `info` for successful writes and logins, `warning` for
   expected client errors logged in routes (not found, duplicate email, failed login) and for a
   lockout.
-- Never log passwords or hashes. Identify users by `id`; log the email only where it is the
+- Never log passwords, hashes or tokens. Identify users by `id`; log the email only where it is the
   subject of the error (duplicate email, failed login).
 - `setup_logger()` is called once, in the app lifespan, with `LOG_LEVEL` (`DEBUG`, `INFO` or
   `WARNING`).
 
 ## Data Model
 
-One table only, `users`:
+Two tables. `users`:
 
 | Column | Type | Notes |
 |---|---|---|
@@ -87,30 +109,59 @@ One table only, `users`:
 | `name` | VARCHAR NOT NULL | |
 | `email` | VARCHAR NOT NULL UNIQUE | lowercase |
 | `password` | VARCHAR NOT NULL | bcrypt hash |
+| `role` | VARCHAR NOT NULL DEFAULT 'user' | `admin` or `user` |
 | `is_active` | BOOLEAN NOT NULL DEFAULT TRUE | |
 | `is_blocked` | BOOLEAN NOT NULL DEFAULT FALSE | |
 | `failed_login_attempts` | INTEGER NOT NULL DEFAULT 0 | |
 | `created_at` | TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP | |
 | `updated_at` | TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP | |
 
+`refresh_tokens`:
+
+| Column | Type | Notes |
+|---|---|---|
+| `token_hash` | VARCHAR PRIMARY KEY | SHA-256 hex of the token; the token itself is never stored |
+| `user_id` | VARCHAR NOT NULL | no foreign key (see below) |
+| `expires_at` | TIMESTAMP NOT NULL | naive UTC |
+| `revoked_at` | TIMESTAMP | `NULL` while the token is usable |
+| `created_at` | TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP | |
+
+DuckDB cannot cascade deletes nor add a column with a constraint, so: there is no foreign key
+(`UserService.delete_user()` deletes the tokens first), and a v1 database gets `role` through
+`ADD COLUMN IF NOT EXISTS ... DEFAULT 'user'` without `NOT NULL`.
+
 The DuckDB file (`data/users.duckdb`) is **not** committed: `*.duckdb` is ignored by git and only
-`data/.gitkeep` is tracked. The app creates the table on startup, and `uv run seed` recreates the
+`data/.gitkeep` is tracked. The app creates the tables on startup, and `uv run seed` recreates the
 26 dummy users from scratch (it skips the ones that already exist).
 
 ## Endpoints
 
+Public:
+
 - `GET /health`: health check
+- `POST /auth/token`: OAuth2 password form (`username` is the email); returns an access and a
+  refresh token
+- `POST /auth/refresh`: exchange a refresh token for a new pair (rotation)
+- `POST /auth/logout`: revoke a refresh token; always 204
+
+Any authenticated user:
+
+- `GET /users/me`, `PUT /users/me` (name and email only), `PUT /users/me/password` (needs the
+  current password)
+
+Admin only:
+
 - `GET /users`: list users (pagination with `limit`/`offset`, filters on `name`, `email`,
   `is_active`)
 - `GET /users/{user_id}`: get a user by id
-- `POST /users`: create a user
-- `PUT /users/{user_id}`: update a user (partial: only the fields sent)
+- `POST /users`: create a user, with a role (there is no public sign-up)
+- `PUT /users/{user_id}`: update a user (partial: only the fields sent), role and password
+  included
 - `PATCH /users/{user_id}/inactivate`: set `is_active` to `false`
 - `PATCH /users/{user_id}/reactivate`: set `is_active` to `true`, clear `is_blocked`, reset the
   counter
 - `PATCH /users/{user_id}/unblock`: same behavior as reactivate
 - `DELETE /users/{user_id}`: delete a user
-- `POST /login`: authenticate a user by email and password
 
 ## Business Rules
 
@@ -131,13 +182,36 @@ The DuckDB file (`data/users.duckdb`) is **not** committed: `*.duckdb` is ignore
 - Login against a blocked user raises `UserBlockedError` (403); against an inactive user,
   `UserInactiveError` (403). `is_blocked` is checked before `is_active`, so a user that is both
   gets `UserBlockedError`. This precedence is intentional.
+- Roles: `admin` manages every user; `user` only reads and edits their own profile and changes
+  their own password. `role` defaults to `user`, and `uv run seed` only creates users.
+- The last active admin cannot be inactivated, deleted or demoted (`LastAdminError`, 409).
+- The first admin comes from `uv run create-admin` or from `ADMIN_NAME`, `ADMIN_EMAIL` and
+  `ADMIN_PASSWORD` on startup (only when no admin exists). Never a password in the code.
+- Access tokens are JWT (HS256) with `sub`, `role`, `type="access"`, `jti`, `iat` and `exp`,
+  valid for `ACCESS_TOKEN_EXPIRE_MINUTES` (default 15). The user is read again on every request,
+  so blocking, inactivating or deleting a user cuts access at once.
+- Refresh tokens are random (`secrets.token_urlsafe`), stored as SHA-256 hashes, valid for
+  `REFRESH_TOKEN_EXPIRE_DAYS` (default 7), and work once: refresh revokes the old one and issues
+  a new pair. Reusing a revoked refresh token revokes every refresh token of that user.
+- Changing a password (own or by an admin), inactivating and deleting a user revoke their
+  refresh tokens.
 
 ## Configuration
 
 All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG_LEVEL`,
-`HOST`, `PORT`, `RELOAD`, `MAX_LOGIN_ATTEMPTS` (defaults in the README). Docker Compose sets
-them in `docker/docker-compose.yml`; Kubernetes in `k8s/configmap.yaml`. When you add a
-variable, update the README (both languages), the compose file and the configmap.
+`HOST`, `PORT`, `RELOAD`, `MAX_LOGIN_ATTEMPTS`, `ACCESS_TOKEN_EXPIRE_MINUTES`,
+`REFRESH_TOKEN_EXPIRE_DAYS` (defaults in the README), and the secrets `JWT_SECRET_KEY`
+(required, at least 32 characters; the app does not start without it) and the optional
+`ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
+
+- Locally, `uv run serve` reads a `.env` file when there is one; `.env.example` lists every
+  variable. `.env` is never committed.
+- Docker Compose sets the plain settings in `docker/docker-compose.yml` and reads the secrets
+  from `../.env`.
+- Kubernetes: plain settings in `k8s/configmap.yaml`, secrets in the `dummy-user-manager-secrets`
+  Secret (`k8s/secret.example.yaml` is the template; `k8s/secret.yaml` is ignored by git).
+- When you add a variable, update the README (both languages), `.env.example`, the compose file
+  and the configmap (or the secret example, for a secret).
 
 ## Docker and Kubernetes
 
@@ -153,12 +227,25 @@ variable, update the README (both languages), the compose file and the configmap
 
 ## Tests
 
-- `tests/conftest.py` provides `db` (in-memory DuckDB with the table), `repository` and
-  `service` fixtures. Tests never touch `data/`.
+- `tests/conftest.py` provides `db` (in-memory DuckDB with both tables), the repositories and
+  services, a movable `clock` for the token service, `admin` and `user` fixtures, and `client`:
+  a `TestClient` whose `get_db` and `get_auth_settings` are overridden to use the same in-memory
+  connection and a test key. The lifespan does not run in tests. Tests never touch `data/`.
 - `test_schemas.py` covers validators, `test_repository.py` the SQL layer, `test_service.py` the
-  business rules (lockout, precedence, recovery).
-- Any change to schemas, the service or the repository comes with a test that fails without it.
+  business rules (lockout, precedence, recovery), `test_service_roles.py` roles, the last admin
+  and token revocation, `test_tokens.py` the token and auth services, and `test_api.py` the HTTP
+  layer: login, refresh, logout, bad tokens, and every route for each role.
+- Any change to schemas, a service, a repository or a route's access comes with a test that
+  fails without it.
 - `pytest` runs with `-W error`: a new warning fails the suite.
+- `qa/` is the release QA, outside `testpaths` and outside CI. `qa/conftest.py` starts the API
+  in a subprocess (throwaway database, random `JWT_SECRET_KEY` and admin password), and the
+  tests walk the flows in file order, each section building on the previous one, through
+  Playwright's request context and, for Swagger UI's Authorize flow, a headless browser (its
+  own Chromium, or the installed Google Chrome). Every check goes through `report.check()`, which
+  records it and then asserts; the run writes an HTML report and a PNG
+  (`--qa-report docs/qa-vX.Y.Z.png` for a release). A change to an endpoint, its access or a
+  flow updates the QA suite too.
 
 ## Coding Conventions
 
@@ -211,11 +298,13 @@ only report; they never change code.
 ## Non-Goals
 
 - frontend
-- complex domain modeling or multiple tables
+- complex domain modeling: two tables, `users` and `refresh_tokens`, are enough
 - microservices
 - connection pooling or a singleton DB connection: per-request connections are intentional
-- HTTP route integration tests (TestClient): service and repository layers are fully tested in
-  isolation
+- public sign-up: only an admin creates users
+- a foreign key from `refresh_tokens` to `users`: DuckDB cannot cascade, so the service deletes
+  the tokens
+- an access token denylist: logout revokes the refresh token, and access tokens are short-lived
 - a manual block endpoint (`POST /users/{id}/block`): blocking only happens through login
   lockout; `/unblock` is the recovery path
 - `_to_response()` as a class or schema method: it is a module-level helper by design

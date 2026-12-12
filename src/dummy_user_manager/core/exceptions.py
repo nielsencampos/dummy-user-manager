@@ -7,6 +7,21 @@ Domain-level exceptions raised by the service and repository layers.
 from __future__ import annotations
 
 
+class ConfigurationError(Exception):
+    """
+    Raised when a required setting is missing or invalid at startup.
+    """
+
+    def __init__(self, message: str) -> None:
+        """
+        Initialize ConfigurationError with a message that says how to fix the setting.
+
+        Args:
+            message (str): What is wrong and how to fix it.
+        """
+        super().__init__(message)
+
+
 class EmailAlreadyExistsError(Exception):
     """
     Raised when a user attempts to register or update to an email already in use.
@@ -24,6 +39,18 @@ class EmailAlreadyExistsError(Exception):
         super().__init__(f"Email '{email}' is already in use.")
 
 
+class IncorrectPasswordError(Exception):
+    """
+    Raised when the current password given to change a password does not match.
+    """
+
+    def __init__(self) -> None:
+        """
+        Initialize IncorrectPasswordError.
+        """
+        super().__init__("Current password is incorrect.")
+
+
 class InvalidCredentialsError(Exception):
     """
     Raised when email or password does not match any active user.
@@ -34,6 +61,41 @@ class InvalidCredentialsError(Exception):
         Initialize InvalidCredentialsError.
         """
         super().__init__("Invalid credentials.")
+
+
+class InvalidTokenError(Exception):
+    """
+    Raised when an access or refresh token is missing, malformed, expired, revoked or of the
+    wrong type.
+    """
+
+    def __init__(self, reason: str) -> None:
+        """
+        Initialize InvalidTokenError with the reason, kept for the logs.
+
+        Args:
+            reason (str): Why the token was rejected; not sent to the client.
+        """
+        self.reason: str = reason
+
+        super().__init__("Invalid or expired token.")
+
+
+class LastAdminError(Exception):
+    """
+    Raised when an action would leave the system without an active admin.
+    """
+
+    def __init__(self, user_id: str) -> None:
+        """
+        Initialize LastAdminError with the admin's user ID.
+
+        Args:
+            user_id (str): The UUID of the last active admin.
+        """
+        self.user_id: str = user_id
+
+        super().__init__(f"User with id {user_id} is the last active admin.")
 
 
 class UserBlockedError(Exception):

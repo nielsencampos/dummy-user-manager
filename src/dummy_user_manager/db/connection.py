@@ -23,11 +23,30 @@ CREATE TABLE IF NOT EXISTS users (
     name                  VARCHAR   NOT NULL,
     email                 VARCHAR   NOT NULL UNIQUE,
     password              VARCHAR   NOT NULL,
+    role                  VARCHAR   NOT NULL DEFAULT 'user',
     is_active             BOOLEAN   NOT NULL DEFAULT TRUE,
     is_blocked            BOOLEAN   NOT NULL DEFAULT FALSE,
     failed_login_attempts INTEGER   NOT NULL DEFAULT 0,
     created_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+"""
+
+# A users table created by v1 has no role column. DuckDB cannot add a column with NOT NULL,
+# so this one only has the default; the application only ever writes 'admin' or 'user'.
+ADD_ROLE_COLUMN: Final[str] = """
+ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR DEFAULT 'user';
+"""
+
+# No foreign key to users: DuckDB has no ON DELETE CASCADE, so the service deletes a user's
+# tokens before deleting the user.
+CREATE_REFRESH_TOKENS_TABLE: Final[str] = """
+CREATE TABLE IF NOT EXISTS refresh_tokens (
+    token_hash VARCHAR   PRIMARY KEY,
+    user_id    VARCHAR   NOT NULL,
+    expires_at TIMESTAMP NOT NULL,
+    revoked_at TIMESTAMP,
+    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 """
 
@@ -44,13 +63,25 @@ def get_connection() -> DuckDBPyConnection:
     return connect(DB_PATH)
 
 
+def create_schema(connection: DuckDBPyConnection) -> None:
+    """
+    Create the tables, and add the columns a database from an older version lacks.
+
+    Args:
+        connection (DuckDBPyConnection): The connection to create the schema on.
+    """
+    connection.execute(CREATE_USERS_TABLE)
+    connection.execute(ADD_ROLE_COLUMN)
+    connection.execute(CREATE_REFRESH_TOKENS_TABLE)
+
+
 def init_db() -> None:
     """
-    Create the users table if it does not already exist.
+    Create the database schema if it does not already exist.
     """
     connection: DuckDBPyConnection = get_connection()
 
-    connection.execute(CREATE_USERS_TABLE)
+    create_schema(connection)
 
     connection.close()
 

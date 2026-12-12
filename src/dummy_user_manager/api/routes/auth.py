@@ -1,72 +1,59 @@
 """
 Auth Routes
 
-HTTP route handlers for authentication endpoints. Delegates logic to UserService.
+HTTP route handlers for login (OAuth2 password flow), token refresh and logout. Delegates logic
+to AuthService.
 """
 
 from __future__ import annotations
 
 from typing import Annotated
 
-from duckdb import DuckDBPyConnection
 from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi.security import OAuth2PasswordRequestForm
 from loguru import logger
 
+from dummy_user_manager.api.dependencies import BEARER_CHALLENGE, AuthServiceDep
 from dummy_user_manager.core import (
     InvalidCredentialsError,
+    InvalidTokenError,
     UserBlockedError,
     UserInactiveError,
 )
-from dummy_user_manager.db import get_connection
-from dummy_user_manager.repositories import UserRepository
-from dummy_user_manager.schemas import LoginRequest, UserResponse
-from dummy_user_manager.services import UserService
+from dummy_user_manager.schemas import RefreshTokenRequest, TokenResponse
 
-AUTH_ROUTER: APIRouter = APIRouter(tags=["Auth"])
+AUTH_ROUTER: APIRouter = APIRouter(prefix="/auth", tags=["Auth"])
 
 
-def get_service() -> UserService:
+@AUTH_ROUTER.post("/token", response_model=TokenResponse, summary="Login")
+def login(
+    form: Annotated[OAuth2PasswordRequestForm, Depends()], auth: AuthServiceDep
+) -> TokenResponse:
     """
-    Dependency that wires together the DB connection, repository, and service.
+    Authenticate with email (as `username`) and password, and get an access and a refresh token.
 
-    Returns:
-        UserService: A fully wired service instance ready to handle requests.
-    """
-    connection: DuckDBPyConnection = get_connection()
-    repository: UserRepository = UserRepository(connection)
-
-    return UserService(repository)
-
-
-ServiceDep = Annotated[UserService, Depends(get_service)]
-
-
-@AUTH_ROUTER.post("/login", response_model=UserResponse, summary="Login")
-def login(payload: LoginRequest, service: ServiceDep) -> UserResponse:
-    """
-    Authenticate a user by email and password.
-
-    Returns the user record on success. Blocks the user after MAX_LOGIN_ATTEMPTS
-    consecutive wrong passwords.
+    Blocks the user after MAX_LOGIN_ATTEMPTS consecutive wrong passwords.
 
     Args:
-        payload (LoginRequest): Login request body with email and password.
-        service (ServiceDep): Injected UserService instance.
+        form (OAuth2PasswordRequestForm): Form fields `username` (the email) and `password`.
+        auth (AuthServiceDep): Injected AuthService instance.
 
     Returns:
-        UserResponse: The authenticated user record.
+        TokenResponse: The access token, the refresh token and the access token lifetime.
 
     Raises:
         HTTPException: 401 if the credentials are invalid.
         HTTPException: 403 if the user is blocked or inactive.
     """
     try:
-        return service.login(payload.email, payload.password)
+        return auth.login(form.username, form.password)
     except InvalidCredentialsError as exception:
-        logger.warning("Failed login attempt — email='{}'.", payload.email)
+        logger.warning("Failed login attempt — email='{}'.", form.username)
 
         raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED, detail=str(exception)
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exception),
+            headers=BEARER_CHALLENGE,
         ) from exception
     except UserBlockedError as exception:
         logger.warning("Login blocked — id='{}'.", exception.user_id)
@@ -80,3 +67,49 @@ def login(payload: LoginRequest, service: ServiceDep) -> UserResponse:
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN, detail=str(exception)
         ) from exception
+
+
+@AUTH_ROUTER.post("/refresh", response_model=TokenResponse, summary="Refresh tokens")
+def refresh(payload: RefreshTokenRequest, auth: AuthServiceDep) -> TokenResponse:
+    """
+    Exchange a refresh token for a new pair. The refresh token sent stops working.
+
+    Args:
+        payload (RefreshTokenRequest): Body with the refresh token.
+        auth (AuthServiceDep): Injected AuthService instance.
+
+    Returns:
+        TokenResponse: The new access and refresh tokens.
+
+    Raises:
+        HTTPException: 401 if the refresh token is unknown, revoked, reused or expired.
+        HTTPException: 403 if the user is blocked or inactive.
+    """
+    try:
+        return auth.refresh(payload.refresh_token)
+    except InvalidTokenError as exception:
+        logger.warning("Rejected refresh token — reason='{}'.", exception.reason)
+
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exception),
+            headers=BEARER_CHALLENGE,
+        ) from exception
+    except (UserBlockedError, UserInactiveError) as exception:
+        logger.warning("Refresh denied — id='{}': {}", exception.user_id, exception)
+
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exception)
+        ) from exception
+
+
+@AUTH_ROUTER.post("/logout", status_code=status.HTTP_204_NO_CONTENT, summary="Logout")
+def logout(payload: RefreshTokenRequest, auth: AuthServiceDep) -> None:
+    """
+    Revoke a refresh token. Always answers 204, whether or not the token was valid.
+
+    Args:
+        payload (RefreshTokenRequest): Body with the refresh token.
+        auth (AuthServiceDep): Injected AuthService instance.
+    """
+    auth.logout(payload.refresh_token)

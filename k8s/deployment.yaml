@@ -29,6 +29,8 @@ spec:
           envFrom:
             - configMapRef:
                 name: dummy-user-manager-config
+            - secretRef:
+                name: dummy-user-manager-secrets
           resources:
             requests:
               cpu: "100m"
