@@ -1,0 +1,24 @@
+# Storage for the DuckDB file and the logs, from the cluster's default StorageClass (local-path on
+# kind and k3s, hostpath on Docker Desktop). These provisioners create volumes the app's UID 1000
+# can write to, and a PVC is allowed by the Pod Security "restricted" profile; a hostPath is not.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dummy-user-manager-data
+  namespace: dummy-user-manager
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: dummy-user-manager-logs
+  namespace: dummy-user-manager
+spec:
+  accessModes: ["ReadWriteOnce"]
+  resources:
+    requests:
+      storage: 1Gi

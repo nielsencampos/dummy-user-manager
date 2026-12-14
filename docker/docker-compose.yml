@@ -1,5 +1,3 @@
-version: "3.9"
-
 services:
   api:
     build:
@@ -7,11 +5,13 @@ services:
       dockerfile: docker/Dockerfile
     ports:
       - "8000:8000"
+    # Dev setup: only src/ is mounted, for hot reload (the image installs the project in editable
+    # mode, and its own .venv stays in place, so nothing is synced at startup). A change to the
+    # dependencies needs `up --build`. data/ and logs/ are mounted to keep them on the host.
     volumes:
-      - ..:/app
+      - ../src:/app/src
       - ../data:/app/data
       - ../logs:/app/logs
-    working_dir: /app
     env_file:
       - path: ../.env # JWT_SECRET_KEY and the optional ADMIN_* (copy .env.example)
         required: false
@@ -19,8 +19,8 @@ services:
       - DB_PATH=/app/data/users.duckdb
       - LOGS_PATH=/app/logs
       - LOG_LEVEL=INFO
+      - HOST=0.0.0.0 # listen on every interface inside the container
       - RELOAD=true
-    command: uv run serve
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s

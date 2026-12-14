@@ -2,3 +2,7 @@ apiVersion: v1
 kind: Namespace
 metadata:
   name: dummy-user-manager
+  labels:
+    # Refuse any pod that breaks the Pod Security "restricted" profile.
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/warn: restricted

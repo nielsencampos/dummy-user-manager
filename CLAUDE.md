@@ -26,14 +26,15 @@ scripts/languagetool.sh --background && uv run python scripts/check_text.py
 ```
 
 CI (`.github/workflows/ci.yml`) runs on every push and pull request, with a read-only token by
-default: ruff check, ruff format --check, codespell and pyright once (`lint`), the LanguageTool
-check (`text`), and pytest (`test`) on a Python matrix that a `python-versions` job reads from the
-files: the floor in `requires-python` and the minor in `docker/Dockerfile`'s `FROM python:X.Y-slim`
-(one entry when they match), set through `UV_PYTHON`. So a Dependabot bump of the image is tested
-on the new Python with no edit to the workflow. It builds and pushes the image to GHCR
-only on a push to `main` (`latest` and the commit SHA) and on a push of a `v*` tag (the version,
-e.g. `2.0.0`, the commit SHA and, unless it is a pre-release, `latest` as well); other branches and
-pull requests never publish.
+default and every action pinned to a full commit SHA (the version in a trailing comment;
+Dependabot updates both): ruff check, ruff format --check, codespell and pyright once (`lint`), the
+LanguageTool check (`text`), and pytest (`test`) on a Python matrix that a `python-versions` job
+reads from the files: the floor in `requires-python` and the minor in `docker/Dockerfile`'s
+`FROM python:X.Y-slim` (one entry when they match), set through `UV_PYTHON`. So a Dependabot bump
+of the image is tested on the new Python with no edit to the workflow. It builds and pushes the
+image to GHCR only on a push to `main` (`latest` and the commit SHA) and on a push of a `v*` tag
+(the version, e.g. `2.0.0`, the commit SHA and, unless it is a pre-release, `latest` as well); other
+branches and pull requests never publish.
 
 ## Architecture
 
@@ -47,6 +48,11 @@ Each layer talks only to its direct neighbor:
   and closes it after the response; `UserServiceDep` and `AuthServiceDep` wire the services to
   it; `CurrentUser` resolves the bearer token (401, or 403 for a blocked or inactive user) and
   `AdminUser` also requires the admin role (403).
+- **`api/middleware.py`**: `SecurityHeadersMiddleware`, a pure ASGI middleware that adds
+  `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` to every response, a
+  `Content-Security-Policy: default-src 'none'` to non-HTML responses (Swagger UI and ReDoc load
+  their assets from a CDN, so HTML gets none), and `Cache-Control: no-store` under `/auth/` and
+  `/users`. HSTS, rate limiting and the body size limit belong at the ingress, not in the app.
 - **`api/routes/`** (`users.py`, `auth.py`): HTTP only. Declare the route, require `CurrentUser`
   or `AdminUser`, inject the service, call one service method, and map domain exceptions to
   `HTTPException` with the right status code. No business logic, no SQL. `/users/me` routes are
@@ -217,6 +223,8 @@ All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG
   from `../.env`.
 - Kubernetes: plain settings in `k8s/configmap.yaml`, secrets in the `dummy-user-manager-secrets`
   Secret (`k8s/secret.example.yaml` is the template; `k8s/secret.yaml` is ignored by git).
+- `HOST` defaults to `127.0.0.1`, so `uv run serve` is reachable only from the machine; the
+  Docker image (`ENV HOST=0.0.0.0`), the compose file and the configmap set `0.0.0.0`.
 - When you add a variable, update the README (both languages), `.env.example`, the compose file
   and the configmap (or the secret example, for a secret).
 
@@ -224,12 +232,27 @@ All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG
 
 - Build context is always the project root:
   `docker build -f docker/Dockerfile -t ghcr.io/nielsencampos/dummy-user-manager:latest .`
-- `docker/Dockerfile`: `python:X.Y-slim` (Dependabot bumps the minor; CI tests it),
-  `uv sync --frozen --no-dev`, non-root user.
+- `docker/Dockerfile`: `python:X.Y-slim@sha256:...` and the uv image, both pinned by tag and
+  digest (Dependabot bumps both; the uv image is a `FROM ... AS uv` stage so Dependabot sees it,
+  and CI reads the Python minor from the `FROM python:X.Y-slim` line, so keep that shape),
+  `uv sync --frozen --no-dev`, non-root `appuser` with UID/GID 1000, and `CMD ["serve"]` from
+  `/app/.venv/bin` (no `uv run` at runtime, so a read-only root works).
 - `docker/docker-compose.yml`: dev setup with hot reload, healthcheck, resource limits (CPU 0.5,
-  memory 256M), bind mounts for `data/` and `logs/`.
-- `k8s/`: namespace, configmap, deployment (`hostPath` volumes through `${LOCAL_PATH}`, limits
-  100m/500m CPU and 128Mi/256Mi memory, health probes) and a ClusterIP service on port 80 → 8000.
+  memory 256M) and bind mounts for `src/`, `data/` and `logs/` only. It runs the image's `serve`
+  from its own `.venv`; never mount the whole repo or use `uv run` there: uv would sync the dev
+  dependencies into the mounted `.venv` and exceed the memory limit. A dependency change needs
+  `up --build`.
+- `k8s/`: namespace (enforces Pod Security `restricted`), configmap, two PersistentVolumeClaims
+  (`pvc.yaml`: data and logs, 1Gi each, default StorageClass, `ReadWriteOnce`), deployment
+  (`strategy: Recreate`, limits 100m/500m CPU and 128Mi/256Mi memory, health probes), a ClusterIP
+  service on port 80 → 8000 and a NetworkPolicy (no egress at all, ingress only on 8000). No
+  `hostPath`: Pod Security `baseline` and `restricted` refuse it, and on a Linux node it creates
+  root-owned directories the app cannot write to.
+- The deployment follows the Pod Security "restricted" profile: UID/GID 1000 (the image's
+  `appuser`), `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `seccompProfile:
+  RuntimeDefault`, `readOnlyRootFilesystem: true` with the two claims and an `emptyDir` on `/tmp`
+  as the only writable paths, `automountServiceAccountToken: false`, and
+  `command: ["/app/.venv/bin/serve"]`. A new path the app writes to needs a volume.
   The deployment pins the image to the release version CI publishes (`:2.0.0`, not `latest`);
   each release bumps that tag in `k8s/deployment.yaml` and in the README (both languages).
 - The deployment stays at `replicas: 1`: DuckDB is a single-file embedded database and does not
@@ -243,8 +266,9 @@ All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG
   connection and a test key. The lifespan does not run in tests. Tests never touch `data/`.
 - `test_schemas.py` covers validators, `test_repository.py` the SQL layer, `test_service.py` the
   business rules (lockout, precedence, recovery), `test_service_roles.py` roles, the last admin
-  and token revocation, `test_tokens.py` the token and auth services, and `test_api.py` the HTTP
-  layer: login, refresh, logout, bad tokens, and every route for each role.
+  and token revocation, `test_tokens.py` the token and auth services, `test_api.py` the HTTP
+  layer: login, refresh, logout, bad tokens, and every route for each role, and
+  `test_middleware.py` the security headers.
 - Any change to schemas, a service, a repository or a route's access comes with a test that
   fails without it.
 - `pytest` runs with `-W error`: a new warning fails the suite.

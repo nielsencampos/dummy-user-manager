@@ -7,6 +7,7 @@ data:
   DB_PATH: "/app/data/users.duckdb"
   LOGS_PATH: "/app/logs"
   LOG_LEVEL: "INFO"
+  HOST: "0.0.0.0"
   MAX_LOGIN_ATTEMPTS: "5"
   ACCESS_TOKEN_EXPIRE_MINUTES: "15"
   REFRESH_TOKEN_EXPIRE_DAYS: "7"

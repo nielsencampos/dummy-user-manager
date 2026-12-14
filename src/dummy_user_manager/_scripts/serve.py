@@ -21,7 +21,7 @@ def main() -> None:
     """
     Start the Uvicorn server with settings from environment variables.
     """
-    host: str = getenv("HOST", "0.0.0.0")
+    host: str = getenv("HOST", "127.0.0.1")
     port: int = int(getenv("PORT", "8000"))
     log_level: str = getenv("LOG_LEVEL", "info").lower()
     reload: bool = getenv("RELOAD", "false").lower() == "true"

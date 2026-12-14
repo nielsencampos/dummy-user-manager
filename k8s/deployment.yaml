@@ -8,6 +8,10 @@ metadata:
 spec:
   # DuckDB is a single-file embedded database — only 1 replica to avoid concurrent write conflicts.
   replicas: 1
+  # Stop the old pod before starting the new one: the volumes are ReadWriteOnce and DuckDB takes
+  # one writer at a time.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: dummy-user-manager
@@ -16,15 +20,29 @@ spec:
       labels:
         app: dummy-user-manager
     spec:
+      # The app never calls the Kubernetes API, so the Pod gets no service account token.
+      automountServiceAccountToken: false
+      # What the Pod Security "restricted" profile asks for. 1000 is appuser in docker/Dockerfile.
       securityContext:
         runAsNonRoot: true
         runAsUser: 1000
+        runAsGroup: 1000
         fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: api
           # The image CI publishes for the release; bump the tag with each new version.
           image: ghcr.io/nielsencampos/dummy-user-manager:2.0.0
           imagePullPolicy: Always
+          # Straight from the virtual environment: `uv run` may write at startup, and the root
+          # filesystem is read-only.
+          command: ["/app/.venv/bin/serve"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true # only data, logs and /tmp below are writable
+            capabilities:
+              drop: ["ALL"]
           ports:
             - containerPort: 8000
           envFrom:
@@ -60,12 +78,15 @@ spec:
               mountPath: /app/data
             - name: logs
               mountPath: /app/logs
+            - name: tmp
+              mountPath: /tmp
       volumes:
         - name: data
-          hostPath:
-            path: ${LOCAL_PATH}/data
-            type: DirectoryOrCreate
+          persistentVolumeClaim:
+            claimName: dummy-user-manager-data
         - name: logs
-          hostPath:
-            path: ${LOCAL_PATH}/logs
-            type: DirectoryOrCreate
+          persistentVolumeClaim:
+            claimName: dummy-user-manager-logs
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

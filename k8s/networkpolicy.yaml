@@ -1,0 +1,20 @@
+# The API makes no outbound calls (DuckDB is a local file; no SMTP, no identity provider, not even
+# DNS), so all egress is denied, and ingress is allowed only on the API port. Enforced only when the
+# cluster's network plugin supports NetworkPolicy; otherwise the cluster ignores it.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dummy-user-manager
+  namespace: dummy-user-manager
+spec:
+  podSelector:
+    matchLabels:
+      app: dummy-user-manager
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8000
+  egress: []
