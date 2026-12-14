@@ -225,6 +225,8 @@ All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG
   memory 256M), bind mounts for `data/` and `logs/`.
 - `k8s/`: namespace, configmap, deployment (`hostPath` volumes through `${LOCAL_PATH}`, limits
   100m/500m CPU and 128Mi/256Mi memory, health probes) and a ClusterIP service on port 80 → 8000.
+  The deployment pins the image to the release version CI publishes (`:2.0.0`, not `latest`);
+  each release bumps that tag in `k8s/deployment.yaml` and in the README (both languages).
 - The deployment stays at `replicas: 1`: DuckDB is a single-file embedded database and does not
   support concurrent writes from several pods.
 
