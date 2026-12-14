@@ -4,22 +4,48 @@ on:
   push:
   pull_request:
 
+# Read-only by default; only build-and-push gets more (packages: write, to push to GHCR).
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
 
 jobs:
-  test:
+  # The Python minors to test on: the floor from requires-python and the one in the Docker image,
+  # read from the files so a Dependabot bump of docker/Dockerfile is tested on the new version with
+  # no edit here. One entry when both are the same.
+  python-versions:
     runs-on: ubuntu-latest
+    outputs:
+      versions: ${{ steps.versions.outputs.versions }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
 
-      - name: Set up Python
-        uses: actions/setup-python@v7
-        with:
-          python-version: "3.13"
+      - name: Read the Python versions
+        id: versions
+        run: |
+          floor=$(sed -nE 's/^requires-python = ">=([0-9]+\.[0-9]+).*/\1/p' pyproject.toml)
+          image=$(sed -nE 's/^FROM python:([0-9]+\.[0-9]+).*/\1/p' docker/Dockerfile)
+          if [ -z "$floor" ] || [ -z "$image" ]; then
+            echo "::error::Could not read the Python version (requires-python='$floor', image='$image')"
+            exit 1
+          fi
+          versions=$(printf '%s\n' "$floor" "$image" | sort -uV | jq -Rnc '[inputs]')
+          echo "Python versions: $versions"
+          echo "versions=$versions" >> "$GITHUB_OUTPUT"
+
+  # Lint, format, spelling and types do not depend on the interpreter: run them once, on the
+  # version pinned in .python-version.
+  lint:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
 
       - name: Install uv
         uses: astral-sh/setup-uv@v10.4.2
@@ -38,6 +64,31 @@ jobs:
 
       - name: Run type check
         run: uv run pyright
+
+  test:
+    needs: python-versions
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ${{ fromJSON(needs.python-versions.outputs.versions) }}
+    name: test (Python ${{ matrix.python }})
+    env:
+      # Overrides .python-version, so uv syncs and runs on the matrix interpreter
+      UV_PYTHON: ${{ matrix.python }}
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Show the Python version
+        run: uv run python --version
 
       - name: Run tests
         run: uv run pytest
@@ -78,7 +129,7 @@ jobs:
   # metadata-action's default latest=auto, latest too), so a feature branch never overwrites latest
   # before it is merged.
   build-and-push:
-    needs: test
+    needs: [lint, test]
     runs-on: ubuntu-latest
     if: >-
       github.event_name == 'push' &&

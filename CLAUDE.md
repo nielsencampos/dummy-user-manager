@@ -25,8 +25,12 @@ uv run pytest qa                    # QA: Playwright against a live API, report 
 scripts/languagetool.sh --background && uv run python scripts/check_text.py
 ```
 
-CI (`.github/workflows/ci.yml`) runs ruff check, ruff format --check, codespell, pyright, pytest
-and the LanguageTool check on every push and pull request. It builds and pushes the image to GHCR
+CI (`.github/workflows/ci.yml`) runs on every push and pull request, with a read-only token by
+default: ruff check, ruff format --check, codespell and pyright once (`lint`), the LanguageTool
+check (`text`), and pytest (`test`) on a Python matrix that a `python-versions` job reads from the
+files: the floor in `requires-python` and the minor in `docker/Dockerfile`'s `FROM python:X.Y-slim`
+(one entry when they match), set through `UV_PYTHON`. So a Dependabot bump of the image is tested
+on the new Python with no edit to the workflow. It builds and pushes the image to GHCR
 only on a push to `main` (`latest` and the commit SHA) and on a push of a `v*` tag (the version,
 e.g. `2.0.0`, the commit SHA and, unless it is a pre-release, `latest` as well); other branches and
 pull requests never publish.
@@ -220,7 +224,8 @@ All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG
 
 - Build context is always the project root:
   `docker build -f docker/Dockerfile -t ghcr.io/nielsencampos/dummy-user-manager:latest .`
-- `docker/Dockerfile`: `python:3.13-slim`, `uv sync --frozen --no-dev`, non-root user.
+- `docker/Dockerfile`: `python:X.Y-slim` (Dependabot bumps the minor; CI tests it),
+  `uv sync --frozen --no-dev`, non-root user.
 - `docker/docker-compose.yml`: dev setup with hot reload, healthcheck, resource limits (CPU 0.5,
   memory 256M), bind mounts for `data/` and `logs/`.
 - `k8s/`: namespace, configmap, deployment (`hostPath` volumes through `${LOCAL_PATH}`, limits
