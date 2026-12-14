@@ -7,6 +7,8 @@ services:
       dockerfile: docker/Dockerfile
     ports:
       - "8000:8000"
+    # Dev only: the whole repo (.env included) is mounted for hot reload. For anything else, run
+    # the image without this mount (see k8s/ for a hardened setup).
     volumes:
       - ..:/app
       - ../data:/app/data
@@ -19,6 +21,7 @@ services:
       - DB_PATH=/app/data/users.duckdb
       - LOGS_PATH=/app/logs
       - LOG_LEVEL=INFO
+      - HOST=0.0.0.0 # listen on every interface inside the container
       - RELOAD=true
     command: uv run serve
     healthcheck:
