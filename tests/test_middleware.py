@@ -1,0 +1,100 @@
+"""
+Middleware Tests
+
+The security headers on JSON responses, on token responses, on errors, and on the Swagger UI
+pages, which must still load their assets from the CDN.
+"""
+
+from __future__ import annotations
+
+from typing import Final
+
+from fastapi.testclient import TestClient
+from httpx2 import Response
+from pytest import mark
+
+from dummy_user_manager.api.middleware import API_CONTENT_SECURITY_POLICY
+from dummy_user_manager.schemas import UserResponse
+
+from .conftest import USER_PASSWORD
+
+COMMON_HEADERS: Final[dict[str, str]] = {
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+}
+
+
+def assert_common_headers(response: Response) -> None:
+    """
+    Assert the headers every response must carry.
+
+    Args:
+        response (Response): The HTTP response.
+    """
+    for name, value in COMMON_HEADERS.items():
+        assert response.headers[name] == value
+
+
+def test_health_gets_headers_and_csp_but_may_be_cached(client: TestClient) -> None:
+    """
+    A public JSON response gets the common headers and the strict CSP, and no `no-store`.
+    """
+    response: Response = client.get("/health")
+
+    assert response.status_code == 200
+    assert_common_headers(response)
+    assert response.headers["content-security-policy"] == API_CONTENT_SECURITY_POLICY
+    assert "cache-control" not in response.headers
+
+
+def test_token_response_is_not_stored(client: TestClient, user: UserResponse) -> None:
+    """
+    The login response carries tokens, so it gets `Cache-Control: no-store`.
+    """
+    response: Response = client.post(
+        "/auth/token", data={"username": user.email, "password": USER_PASSWORD}
+    )
+
+    assert response.status_code == 200
+    assert_common_headers(response)
+    assert response.headers["cache-control"] == "no-store"
+
+
+@mark.parametrize("path", ["/users", "/users/me", "/auth/refresh"])
+def test_errors_get_headers_too(client: TestClient, path: str) -> None:
+    """
+    Error responses (401 and 422 here) under /users and /auth get every header as well.
+    """
+    response: Response = (
+        client.post(path, json={}) if path.startswith("/auth/") else client.get(path)
+    )
+
+    assert response.status_code in (401, 422)
+    assert_common_headers(response)
+    assert response.headers["content-security-policy"] == API_CONTENT_SECURITY_POLICY
+    assert response.headers["cache-control"] == "no-store"
+
+
+@mark.parametrize("path", ["/docs", "/redoc", "/docs/oauth2-redirect"])
+def test_html_docs_have_no_csp(client: TestClient, path: str) -> None:
+    """
+    Swagger UI and ReDoc load JS and CSS from a CDN: they get no CSP, but the other headers.
+    """
+    response: Response = client.get(path)
+
+    assert response.status_code == 200
+    assert response.headers["content-type"].startswith("text/html")
+    assert_common_headers(response)
+    assert "content-security-policy" not in response.headers
+
+
+def test_openapi_schema_gets_headers(client: TestClient) -> None:
+    """
+    The OpenAPI schema is JSON, so the strict CSP does not affect Swagger UI fetching it.
+    """
+    response: Response = client.get("/openapi.json")
+
+    assert response.status_code == 200
+    assert_common_headers(response)
+    assert response.headers["content-security-policy"] == API_CONTENT_SECURITY_POLICY

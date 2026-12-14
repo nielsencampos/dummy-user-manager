@@ -14,6 +14,7 @@ from duckdb import DuckDBPyConnection
 from fastapi import FastAPI
 from loguru import logger
 
+from dummy_user_manager.api.middleware import SecurityHeadersMiddleware
 from dummy_user_manager.api.routes import AUTH_ROUTER, USERS_ROUTER
 from dummy_user_manager.core import admin_from_env, load_auth_settings
 from dummy_user_manager.db import get_connection, init_db
@@ -96,6 +97,7 @@ app: FastAPI = FastAPI(
     lifespan=lifespan,
 )
 
+app.add_middleware(SecurityHeadersMiddleware)
 app.include_router(AUTH_ROUTER)
 app.include_router(USERS_ROUTER)
 
