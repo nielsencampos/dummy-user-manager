@@ -3,6 +3,7 @@ Schemas package
 """
 
 from .user import (
+    MAX_PASSWORD_BYTES,
     PasswordChange,
     ProfileUpdate,
     RefreshTokenRequest,
@@ -15,6 +16,7 @@ from .user import (
 )
 
 __all__ = [
+    "MAX_PASSWORD_BYTES",
     "PasswordChange",
     "ProfileUpdate",
     "RefreshTokenRequest",
