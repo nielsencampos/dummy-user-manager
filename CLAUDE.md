@@ -58,14 +58,21 @@ Each layer talks only to its direct neighbor:
   `HTTPException` with the right status code. No business logic, no SQL. `/users/me` routes are
   declared before `/users/{user_id}`.
 - **`services/`**: business rules.
-  - `UserService`: password hashing (bcrypt), login and lockout, roles, the last admin
-    protection, refresh token revocation when a user changes password, is inactivated or
+  - `UserService`: password hashing (bcrypt), the breached password check, login and lockout,
+    roles, the last admin protection, refresh token revocation when a user changes password, is inactivated or
     deleted, and conversion of repository dicts into response schemas through the
     module-level `_to_response()` helper.
   - `TokenService`: signs and checks the JWT access tokens (HS256) and issues, rotates and
     revokes refresh tokens. Its clock is injectable, so tests move time instead of waiting.
   - `AuthService`: login, refresh, logout, and `authenticate()`, which reads the user again on
     every request.
+- **`clients/`** (`PwnedPasswordsClient`): the one outbound call. It SHA-1s a password, sends
+  only the first 5 hex characters to the HIBP range API (`Add-Padding: true`, a User-Agent with
+  no personal data, a 3-second timeout, httpx2), matches the suffix locally (a padded entry has a
+  count of 0) and raises `BreachCheckUnavailableError` on a network error, timeout or non-200.
+  Its transport is injectable, so tests pass a mocked one. `api/dependencies.py` builds one shared
+  instance (`get_pwned_passwords_client()`) and hands it, with `get_breach_check_mode()`, to
+  `UserService`; the lifespan closes it on shutdown. No business rule lives there.
 - **`repositories/`** (`UserRepository`, `RefreshTokenRepository`): raw parameterized SQL
   against DuckDB; rows come back
   as plain `dict[str, Any]` built from `cursor.description`. No HTTP, no hashing. Never build
@@ -77,7 +84,8 @@ Each layer talks only to its direct neighbor:
 - **`schemas/`**: Pydantic v2 request/response models and their validators.
 - **`core/exceptions.py`**: domain exceptions.
 - **`core/config.py`**: `load_auth_settings()` (the JWT key and token lifetimes, checked on
-  startup) and `admin_from_env()` (the optional first admin).
+  startup), `load_breach_check_mode()` (`BreachCheckMode`, from `BREACHED_PASSWORD_CHECK`, checked
+  on startup) and `admin_from_env()` (the optional first admin).
 - **`utils/setup_logger.py`**: loguru setup (stdout plus a rotating file in `LOGS_PATH`).
 - **`_scripts/`**: the `serve`, `seed`, `create-admin` and `clean` entry points from
   `[project.scripts]`.
@@ -87,15 +95,20 @@ Each layer talks only to its direct neighbor:
 - Domain errors are plain `Exception` subclasses in `core/exceptions.py`, one per situation
   (`UserNotFoundError`, `EmailAlreadyExistsError`, `InvalidCredentialsError`,
   `UserBlockedError`, `UserInactiveError`, `UserEmailNotFoundError`, `InvalidTokenError`,
-  `IncorrectPasswordError`, `LastAdminError`, `ConfigurationError`). Each takes the identifying
-  value (`user_id`, `email` or, for `InvalidTokenError`, a `reason` for the log), keeps it as an
-  attribute and builds its own message.
+  `IncorrectPasswordError`, `LastAdminError`, `BreachedPasswordError`,
+  `BreachCheckUnavailableError`, `ConfigurationError`). Each takes the identifying value
+  (`user_id`, `email` or, for `InvalidTokenError` and `BreachCheckUnavailableError`, a `reason`
+  for the log), keeps it as an attribute and builds its own message.
+- `BreachCheckUnavailableError` never reaches HTTP: `UserService` catches it, logs a warning and
+  lets the password through (fail-open). Its `reason` is the exception class or the status code,
+  never the exception's message, which may carry the URL and so the prefix.
 - Repositories and services raise them; only routes translate them, with
   `raise HTTPException(status_code=..., detail=str(exception)) from exception`.
 - Status codes: 400 wrong current password, 401 invalid credentials or token (with
   `WWW-Authenticate: Bearer`), 403 blocked, inactive (at login, only after the right password) or
   not an admin, 404 not found, 409
-  duplicated email or last admin, 422 invalid payload (Pydantic).
+  duplicated email or last admin, 422 invalid payload (Pydantic) or a breached password
+  (`BreachedPasswordError`).
 - `InvalidTokenError` always has the same message ("Invalid or expired token."); the reason goes
   only to the log.
 - `UserEmailNotFoundError` never reaches HTTP: login turns it into `InvalidCredentialsError` so
@@ -110,7 +123,7 @@ Each layer talks only to its direct neighbor:
 - Levels: `debug` for reads (list, get), `info` for successful writes and logins, `warning` for
   expected client errors logged in routes (not found, duplicate email, failed login) and for a
   lockout.
-- Never log passwords, hashes or tokens. Identify users by `id`; log the email only where it is the
+- Never log passwords, hashes, tokens, or the SHA-1 prefix sent to Pwned Passwords. Identify users by `id`; log the email only where it is the
   subject of the error (duplicate email, failed login).
 - A value that did not pass validation (the login `username`) is logged through `repr()` and
   truncated, so a line break in it cannot forge a log line.
@@ -219,12 +232,21 @@ Admin only:
   a new pair. Reusing a revoked refresh token revokes every refresh token of that user.
 - Changing a password (own or by an admin), inactivating and deleting a user revoke their
   refresh tokens.
+- Breached passwords: every new password (admin create, admin update with a password, own
+  password change, `create-admin` and the first admin from the environment) is checked against
+  HIBP Pwned Passwords with k-anonymity. `BREACHED_PASSWORD_CHECK`: `enforce` (default) refuses a
+  breached password with `BreachedPasswordError` (422), `warn` logs a warning and accepts it, `off`
+  sends nothing. On a network error, timeout or non-200 the password is accepted with a warning
+  (fail-open). Own password change checks the current password first, so a wrong one sends
+  nothing. Login never checks. `uv run seed` writes through the repository and never checks; the
+  QA server runs with `off`. `UserService` defaults to no check (`pwned=None`, `OFF`), so only
+  callers wired to the setting reach the network.
 
 ## Configuration
 
 All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG_LEVEL`,
 `HOST`, `PORT`, `RELOAD`, `MAX_LOGIN_ATTEMPTS`, `ACCESS_TOKEN_EXPIRE_MINUTES`,
-`REFRESH_TOKEN_EXPIRE_DAYS` (defaults in the README), and the secrets `JWT_SECRET_KEY`
+`REFRESH_TOKEN_EXPIRE_DAYS`, `BREACHED_PASSWORD_CHECK` (defaults in the README), and the secrets `JWT_SECRET_KEY`
 (required, at least 32 characters; the app does not start without it) and the optional
 `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
 
@@ -256,7 +278,11 @@ All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG
 - `k8s/`: namespace (enforces Pod Security `restricted`), configmap, two PersistentVolumeClaims
   (`pvc.yaml`: data and logs, 1Gi each, default StorageClass, `ReadWriteOnce`), deployment
   (`strategy: Recreate`, limits 100m/500m CPU and 128Mi/256Mi memory, health probes), a ClusterIP
-  service on port 80 → 8000 and a NetworkPolicy (no egress at all, ingress only on 8000). No
+  service on port 80 → 8000 and a NetworkPolicy (ingress only on 8000; egress only for the
+  breached password check: DNS to kube-dns pods in `kube-system`, and TCP 443 to `0.0.0.0/0`
+  except the private ranges and `169.254.0.0/16`). A vanilla NetworkPolicy cannot filter by FQDN;
+  the file has a commented Cilium example for pinning egress to `api.pwnedpasswords.com`. A new
+  outbound call needs its own egress rule. No
   `hostPath`: Pod Security `baseline` and `restricted` refuse it, and on a Linux node it creates
   root-owned directories the app cannot write to.
 - The deployment follows the Pod Security "restricted" profile: UID/GID 1000 (the image's
@@ -274,12 +300,16 @@ All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG
 - `tests/conftest.py` provides `db` (in-memory DuckDB with both tables), the repositories and
   services, a movable `clock` for the token service, `admin` and `user` fixtures, and `client`:
   a `TestClient` whose `get_db` and `get_auth_settings` are overridden to use the same in-memory
-  connection and a test key. The lifespan does not run in tests. Tests never touch `data/`.
+  connection and a test key, and whose breached password check is enforced through `pwned`, a
+  `PwnedPasswordsClient` on a `MockTransport` to `pwned_range` (a fake range API that records
+  requests, pads its answers and can fail on demand; `BREACHED_PASSWORD` is its breached
+  password). The lifespan does not run in tests. Tests never touch `data/` or the network.
 - `test_schemas.py` covers validators, `test_repository.py` the SQL layer, `test_service.py` the
   business rules (lockout, precedence, recovery), `test_service_roles.py` roles, the last admin
   and token revocation, `test_tokens.py` the token and auth services, `test_api.py` the HTTP
-  layer: login, refresh, logout, bad tokens, and every route for each role, and
-  `test_middleware.py` the security headers.
+  layer: login, refresh, logout, bad tokens, and every route for each role,
+  `test_middleware.py` the security headers, and `test_breached_passwords.py` the Pwned Passwords
+  client, the check's modes and the 422 on each route that sets a password.
 - Any change to schemas, a service, a repository or a route's access comes with a test that
   fails without it.
 - `pytest` runs with `-W error`: a new warning fails the suite.
