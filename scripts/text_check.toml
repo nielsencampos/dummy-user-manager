@@ -16,6 +16,8 @@ all = [
     "Compose", "Secret", "secret",
     # The QA suite: the browser automation library, its headless mode and the CDN Swagger UI uses.
     "Playwright", "headless", "CDN",
+    # Security terms: Swagger UI's sibling docs page, the Linux syscall filter, HTTP headers.
+    "ReDoc", "seccomp", "HSTS", "UID",
     # Technical terms: types of the query parameters, abbreviations.
     "int", "bool", "string", "CRUD", "ORM", "ORMs", "QA", "IDs",
     # File names in prose and the language links.
@@ -37,6 +39,8 @@ pt-BR = [
     "lockfiles", "pool", "reload", "hot", "build", "framework", "frameworks", "entry", "points",
     "offset", "limit", "request", "codes", "backend", "pipeline", "hash", "Hash", "hashes",
     "schemas", "format", "imports", "docstrings", "service",
+    # Container and edge jargon kept in English.
+    "root", "digest", "capabilities", "ingress",
     # Kubernetes resource fields, in the limits table.
     "Request", "Limit",
 ]

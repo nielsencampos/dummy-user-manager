@@ -122,6 +122,7 @@ k8s/
   secret.example.yaml
   deployment.yaml
   service.yaml
+  networkpolicy.yaml
 scripts/
   languagetool.sh            # servidor local do LanguageTool para checar a documentação
   check_text.py              # gramática e ortografia da documentação (en e pt-BR)
@@ -184,7 +185,8 @@ docker-compose -f docker/docker-compose.yml up --build
 # (ghcr.io/nielsencampos/dummy-user-manager:2.0.0). A cada release, essa tag sobe junto.
 
 # Aplique os manifestos estáticos
-kubectl apply -f k8s/namespace.yaml -f k8s/configmap.yaml -f k8s/service.yaml
+kubectl apply -f k8s/namespace.yaml -f k8s/configmap.yaml -f k8s/service.yaml \
+  -f k8s/networkpolicy.yaml
 
 # Crie o secret com o JWT_SECRET_KEY (e, se quiser, as variáveis ADMIN_*)
 cp k8s/secret.example.yaml k8s/secret.yaml   # preencha; o k8s/secret.yaml é ignorado pelo git
@@ -405,7 +407,7 @@ leem um arquivo `.env` (veja o `.env.example`); no Kubernetes, elas vêm do conf
 | `DB_PATH` | resolvido via `__file__` para `<raiz-do-projeto>/data/users.duckdb` | Caminho do arquivo DuckDB |
 | `LOGS_PATH` | resolvido via `__file__` para `<raiz-do-projeto>/logs` | Pasta dos arquivos de log |
 | `LOG_LEVEL` | `INFO` | Nível de log: `DEBUG`, `INFO` ou `WARNING` |
-| `HOST` | `0.0.0.0` | Host do servidor |
+| `HOST` | `127.0.0.1` | Host do servidor. O `uv run serve` só escuta nesta máquina; a imagem Docker, o Compose e o configmap usam `0.0.0.0` |
 | `PORT` | `8000` | Porta do servidor |
 | `RELOAD` | `false` | Ativa o hot reload (só em desenvolvimento) |
 | `MAX_LOGIN_ATTEMPTS` | `5` | Tentativas com falha antes de o usuário ser bloqueado |
@@ -539,6 +541,37 @@ uv run clean
 | Memória | 128Mi | 256Mi |
 
 > O deployment roda uma única réplica (`replicas: 1`) porque o DuckDB é um banco embutido em um único arquivo e não aceita escritas concorrentes de vários processos.
+
+---
+
+## Segurança
+
+O que o repo já faz:
+
+- **API:** toda resposta leva `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` e
+  `Referrer-Policy: no-referrer`. As respostas JSON também recebem `Content-Security-Policy:
+  default-src 'none'`; as páginas do Swagger UI e do ReDoc não, porque carregam o JS e o CSS de uma
+  CDN. As respostas em `/auth` e `/users` recebem `Cache-Control: no-store`.
+- **Imagem:** as imagens de origem são fixadas por digest, o usuário não tem privilégios de root
+  (UID 1000) e a API roda direto do ambiente virtual, então o sistema de arquivos raiz pode ser
+  somente leitura.
+- **Kubernetes:** o contêiner roda sem root, sem escalada de privilégios, sem capabilities do
+  Linux, com o perfil seccomp `RuntimeDefault` e com a raiz somente leitura (só `data`, `logs` e
+  `/tmp` aceitam escrita), e sem token de service account. O `k8s/networkpolicy.yaml` bloqueia todo
+  o tráfego de saída e só libera a entrada na porta 8000.
+- **CI:** todas as GitHub Actions estão fixadas pelo SHA do commit.
+
+O que fica na borda (ingress, gateway ou proxy reverso), e não na API:
+
+- **TLS e HSTS.** A API serve HTTP puro.
+- **Rate limiting**, principalmente em `/auth/token` e `/auth/refresh`. Depois de
+  `MAX_LOGIN_ATTEMPTS` senhas erradas, o usuário fica bloqueado até um admin chamar o `/unblock`;
+  um limite por IP ali também impede que alguém bloqueie contas em massa.
+- **Limite de tamanho do corpo da requisição.** A API não limita o tamanho do corpo; um limite
+  pequeno no proxy (poucos kB bastam aqui) barra as requisições grandes demais antes de chegarem
+  à API.
+
+Os 26 usuários do seed têm senhas públicas: nunca rode `uv run seed` num deploy público.
 
 ---
 
