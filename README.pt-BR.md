@@ -280,6 +280,9 @@ token continua válido até expirar, por isso a vida dele é curta.
 - Trocar a senha, inativar ou excluir um usuário revoga os refresh tokens dele.
 - Toda requisição lê o usuário de novo, então um usuário bloqueado, inativo ou excluído perde o
   acesso na hora, mesmo com um access token válido.
+- Uma senha errada recebe o mesmo `401`, seja o e-mail desconhecido, seja o usuário bloqueado ou
+  inativo; o `403` de usuário bloqueado ou inativo só vem com a senha certa. Assim, a API não
+  revela quais contas existem nem o estado delas.
 
 ### Criar usuário
 
@@ -344,7 +347,7 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 |-------|--------|
 | `name` | Só letras e espaços (acentos são aceitos), com pelo menos 2 palavras |
 | `email` | Formato válido, convertido para minúsculas e único |
-| `password` | De 8 a 32 caracteres, com pelo menos uma letra maiúscula, uma minúscula, um dígito e um caractere especial; guardada como hash bcrypt |
+| `password` | De 8 a 32 caracteres e no máximo 72 bytes (uma letra acentuada ocupa 2 bytes, um emoji 4), com pelo menos uma letra maiúscula, uma minúscula, um dígito e um caractere especial; guardada como hash bcrypt |
 | `role` | `admin` ou `user` |
 
 ### Respostas de erro
@@ -353,7 +356,7 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 |--------|----------|
 | `400 Bad Request` | Senha atual errada na troca de senha |
 | `401 Unauthorized` | E-mail ou senha inválidos; token ausente, inválido ou expirado |
-| `403 Forbidden` | Usuário bloqueado ou inativo; rota só para admins |
+| `403 Forbidden` | Usuário bloqueado ou inativo (no login, só com a senha certa); rota só para admins |
 | `404 Not Found` | O usuário não existe |
 | `409 Conflict` | E-mail já cadastrado; a ação deixaria o sistema sem nenhum admin ativo |
 | `422 Unprocessable Entity` | Corpo da requisição inválido |

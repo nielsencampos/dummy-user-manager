@@ -87,12 +87,15 @@ Each layer talks only to its direct neighbor:
 - Repositories and services raise them; only routes translate them, with
   `raise HTTPException(status_code=..., detail=str(exception)) from exception`.
 - Status codes: 400 wrong current password, 401 invalid credentials or token (with
-  `WWW-Authenticate: Bearer`), 403 blocked, inactive or not an admin, 404 not found, 409
+  `WWW-Authenticate: Bearer`), 403 blocked, inactive (at login, only after the right password) or
+  not an admin, 404 not found, 409
   duplicated email or last admin, 422 invalid payload (Pydantic).
 - `InvalidTokenError` always has the same message ("Invalid or expired token."); the reason goes
   only to the log.
 - `UserEmailNotFoundError` never reaches HTTP: login turns it into `InvalidCredentialsError` so
   the API does not reveal which emails exist.
+- `UserBlockedError` and `UserInactiveError` keep the `user_id` for the log, but their messages
+  ("User is blocked.", "User is inactive.") leave it out, so a login 403 does not reveal it.
 
 ### Logging
 
@@ -103,6 +106,8 @@ Each layer talks only to its direct neighbor:
   lockout.
 - Never log passwords, hashes or tokens. Identify users by `id`; log the email only where it is the
   subject of the error (duplicate email, failed login).
+- A value that did not pass validation (the login `username`) is logged through `repr()` and
+  truncated, so a line break in it cannot forge a log line.
 - `setup_logger()` is called once, in the app lifespan, with `LOG_LEVEL` (`DEBUG`, `INFO` or
   `WARNING`).
 
@@ -174,19 +179,25 @@ Admin only:
 
 - `email` must be unique and is normalized to lowercase on input.
 - `name` must contain at least first and last name, letters only (accents supported).
-- `password` must be 8-32 characters with at least one uppercase letter, one lowercase letter,
-  one digit and one special character. It is stored as a bcrypt hash and never returned.
+- `password` must be 8-32 characters, at most 72 bytes in UTF-8 (the bcrypt limit; an accented
+  letter takes 2 bytes, an emoji 4), with at least one uppercase letter, one lowercase letter,
+  one digit and one special character. It is stored as a bcrypt hash and never returned. A login
+  or current password over 72 bytes is a wrong password (counted toward the lockout), not an
+  error.
 - `is_active` defaults to `true`, `is_blocked` to `false`.
 - `created_at` and `updated_at` are managed by the database (`DEFAULT CURRENT_TIMESTAMP`).
 - Deleting a user removes the record. Inactivating only sets `is_active` to `false`.
 - Reactivating or unblocking sets `is_active` to `true`, `is_blocked` to `false` and
   `failed_login_attempts` to `0`. They are semantically distinct but share the same recovery
   state: `unblock` delegates to `reactivate` internally by design.
-- Login with an unknown email or a wrong password raises `InvalidCredentialsError` (401): no
-  email enumeration.
+- Login checks the password first. An unknown email or a wrong password raises
+  `InvalidCredentialsError` (401), for a blocked or inactive user too: no email enumeration, and
+  only someone who knows the password learns the account's state. An unknown email is still
+  checked against a dummy bcrypt hash, so every 401 takes as long as a wrong password.
 - After `MAX_LOGIN_ATTEMPTS` (default 5, env var) consecutive wrong passwords, the user is
-  blocked. A successful login resets the counter.
-- Login against a blocked user raises `UserBlockedError` (403); against an inactive user,
+  blocked; the attempt that blocks still gets 401. A wrong password on a user that is already
+  blocked or inactive changes nothing (no count, no state). A successful login resets the counter.
+- With the right password, a blocked user gets `UserBlockedError` (403) and an inactive user
   `UserInactiveError` (403). `is_blocked` is checked before `is_active`, so a user that is both
   gets `UserBlockedError`. This precedence is intentional.
 - Roles: `admin` manages every user; `user` only reads and edits their own profile and changes
