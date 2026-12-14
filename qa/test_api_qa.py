@@ -136,6 +136,15 @@ def test_login(api: APIRequestContext, server: Server, report: QaReport) -> None
         detail(unknown),
     )
 
+    overlong: APIResponse = login(api, server.admin_email, "A" * 100)
+    report.check(
+        "POST",
+        "Password over bcrypt's 72 bytes — a wrong password, not a 500",
+        overlong.status,
+        401 if overlong.json() == wrong.json() else 0,
+        detail(overlong),
+    )
+
     as_json: APIResponse = api.post(
         "/auth/token", data={"username": server.admin_email, "password": server.admin_password}
     )
@@ -262,6 +271,17 @@ def test_create_users(api: APIRequestContext, server: Server, report: QaReport) 
         headers=headers,
     )
     report.check("POST", "Unknown role (root)", role.status, 422)
+
+    wide: APIResponse = api.post(
+        "/users",
+        data={
+            "name": "Eva Rocha",
+            "email": "eva@example.com",
+            "password": "Aa1!" + "\U0001f600" * 28,
+        },
+        headers=headers,
+    )
+    report.check("POST", "Password of 32 characters but 116 bytes", wide.status, 422)
 
 
 def test_list_and_fetch(api: APIRequestContext, server: Server, report: QaReport) -> None:
@@ -492,8 +512,23 @@ def test_manage_state(api: APIRequestContext, server: Server, report: QaReport) 
         detail(token_after),
     )
 
+    wrong_after: APIResponse = login(api, bob["email"], "Wrong@1234")
+    report.check(
+        "POST",
+        "Inactive user, wrong password — same 401 as an unknown email",
+        wrong_after.status,
+        401,
+        detail(wrong_after),
+    )
+
     login_after: APIResponse = login(api, bob["email"], bob["password"])
-    report.check("POST", "Login of the inactive user", login_after.status, 403, detail(login_after))
+    report.check(
+        "POST",
+        "Inactive user, right password",
+        login_after.status,
+        403,
+        detail(login_after),
+    )
 
     active: APIResponse = api.patch(f"/users/{STATE['bob']}/reactivate", headers=headers)
     report.check(
@@ -510,7 +545,8 @@ def test_manage_state(api: APIRequestContext, server: Server, report: QaReport) 
 
 def test_lockout(api: APIRequestContext, server: Server, report: QaReport) -> None:
     """
-    Five wrong passwords block the user; an admin unblocks them.
+    Five wrong passwords block the user (each one gets 401); only the right password then gets
+    403, and an admin unblocks them.
 
     Args:
         api (APIRequestContext): The HTTP client.
@@ -521,12 +557,21 @@ def test_lockout(api: APIRequestContext, server: Server, report: QaReport) -> No
     carol: dict[str, str] = PEOPLE["carol"]
     statuses: list[int] = [login(api, carol["email"], "Wrong@1234").status for _ in range(5)]
 
-    report.attempts(statuses, [401, 401, 401, 401, 403])
+    report.attempts(statuses, [401, 401, 401, 401, 401])
+
+    wrong: APIResponse = login(api, carol["email"], "Wrong@1234")
+    report.check(
+        "POST",
+        "6th attempt (wrong password, user is now blocked) — still 401",
+        wrong.status,
+        401,
+        detail(wrong),
+    )
 
     blocked: APIResponse = login(api, carol["email"], carol["password"])
     report.check(
         "POST",
-        "6th attempt (correct password, user is now blocked)",
+        "7th attempt (correct password, user is now blocked)",
         blocked.status,
         403,
         detail(blocked),

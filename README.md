@@ -275,6 +275,9 @@ access token stays valid until it expires, so keep its lifetime short.
 - Changing a password, inactivating and deleting a user revoke their refresh tokens.
 - Every request reads the user again, so a blocked, inactive or deleted user loses access at once,
   even with a valid access token.
+- A wrong password gets the same `401` whether the email is unknown or the user is blocked or
+  inactive; the `403` for a blocked or inactive user only comes with the right password. So the
+  API does not reveal which accounts exist, nor their state.
 
 ### Create User
 
@@ -339,7 +342,7 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 |-------|-------|
 | `name` | Letters and spaces only (accents supported), minimum 2 words |
 | `email` | Valid format, normalized to lowercase, must be unique |
-| `password` | 8-32 characters, must contain at least one uppercase letter, one lowercase letter, one digit, and one special character; stored as bcrypt hash |
+| `password` | 8-32 characters and at most 72 bytes (an accented letter takes 2 bytes, an emoji 4), must contain at least one uppercase letter, one lowercase letter, one digit, and one special character; stored as bcrypt hash |
 | `role` | `admin` or `user` |
 
 ### Error Responses
@@ -348,7 +351,7 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 |--------|----------|
 | `400 Bad Request` | Wrong current password on a password change |
 | `401 Unauthorized` | Invalid email or password; missing, invalid or expired token |
-| `403 Forbidden` | User is blocked or inactive; route is for admins only |
+| `403 Forbidden` | User is blocked or inactive (at login, only with the right password); route is for admins only |
 | `404 Not Found` | User does not exist |
 | `409 Conflict` | Email already registered; the action would leave no active admin |
 | `422 Unprocessable Entity` | Invalid request body |

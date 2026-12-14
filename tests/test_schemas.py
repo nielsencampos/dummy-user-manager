@@ -9,7 +9,7 @@ from __future__ import annotations
 from pydantic import ValidationError
 from pytest import raises
 
-from dummy_user_manager.schemas import UserCreate, UserUpdate
+from dummy_user_manager.schemas import PasswordChange, UserCreate, UserUpdate
 
 
 class TestUserCreateNameValidation:
@@ -169,6 +169,34 @@ class TestUserCreatePasswordValidation:
         """
         with raises(ValidationError, match="special"):
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret1234")
+
+    def test_password_over_72_bytes_raises(self) -> None:
+        """
+        A 32-character password that takes more than 72 bytes in UTF-8 raises a validation error,
+        since bcrypt cannot hash it.
+        """
+        with raises(ValidationError, match="72 bytes"):
+            UserCreate(
+                name="Alice Silva", email="alice@example.com", password="Aa1!" + "\U0001f600" * 28
+            )
+
+    def test_accented_password_within_72_bytes(self) -> None:
+        """
+        Accented letters take 2 bytes each, and a 32-character password with them still fits.
+        """
+        password: str = "Aa1!" + "ç" * 28
+        user: UserCreate = UserCreate(
+            name="Alice Silva", email="alice@example.com", password=password
+        )
+
+        assert user.password == password
+
+    def test_new_password_over_72_bytes_raises(self) -> None:
+        """
+        The byte limit also applies to the new password of a password change.
+        """
+        with raises(ValidationError, match="72 bytes"):
+            PasswordChange(current_password="Secret@123", new_password="Aa1!" + "\U0001f600" * 28)
 
 
 class TestUserUpdateValidation:

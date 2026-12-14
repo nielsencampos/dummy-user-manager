@@ -23,13 +23,19 @@ NAME_PATTERN: Final[Pattern[str]] = compile(r"^[A-Za-zÀ-ÿ]+( [A-Za-zÀ-ÿ]+)+$
 PASSWORD_PATTERN: Final[Pattern[str]] = compile(
     r"^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,32}$"
 )
+# bcrypt only reads 72 bytes and bcrypt 5 refuses longer input, so 32 characters must also fit
+# in 72 bytes once encoded (an accented letter takes 2 bytes, an emoji 4).
+MAX_PASSWORD_BYTES: Final[int] = 72
+# Refresh tokens are secrets.token_urlsafe(48): 64 characters. Anything longer is not one.
+REFRESH_TOKEN_MAX_LENGTH: Final[int] = 64
 PASSWORD_RULES: Final[str] = (
-    "Password must be 8-32 characters and contain at least one uppercase letter, "
-    "one lowercase letter, one digit, and one special character."
+    "Password must be 8-32 characters (at most 72 bytes in UTF-8) and contain at least one "
+    "uppercase letter, one lowercase letter, one digit, and one special character."
 )
 PASSWORD_DESCRIPTION: Final[str] = (
-    "Password for the user account. Must be 8-32 characters and contain at least one "
-    "uppercase letter, one lowercase letter, one digit, and one special character."
+    "Password for the user account. Must be 8-32 characters (at most 72 bytes in UTF-8) and "
+    "contain at least one uppercase letter, one lowercase letter, one digit, and one special "
+    "character."
 )
 
 
@@ -65,7 +71,7 @@ def check_name(value: str) -> str:
 
 def check_password(value: str) -> str:
     """
-    Enforce the password complexity rules.
+    Enforce the password complexity rules and the bcrypt limit of 72 bytes.
 
     Args:
         value (str): The plain-text password.
@@ -74,9 +80,10 @@ def check_password(value: str) -> str:
         str: The password, unchanged.
 
     Raises:
-        ValueError: If the password does not meet the complexity requirements.
+        ValueError: If the password does not meet the complexity requirements or is longer than
+            72 bytes in UTF-8.
     """
-    if not PASSWORD_PATTERN.match(value):
+    if not PASSWORD_PATTERN.match(value) or len(value.encode()) > MAX_PASSWORD_BYTES:
         raise ValueError(PASSWORD_RULES)
 
     return value
@@ -310,4 +317,7 @@ class RefreshTokenRequest(BaseModel):
     Payload carrying a refresh token, for /auth/refresh and /auth/logout.
     """
 
-    refresh_token: str = Field(description="The refresh token received at login or last refresh")
+    refresh_token: str = Field(
+        description="The refresh token received at login or last refresh",
+        max_length=REFRESH_TOKEN_MAX_LENGTH,
+    )

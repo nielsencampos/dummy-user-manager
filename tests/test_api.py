@@ -14,10 +14,11 @@ from typing import Any, Final
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from jwt import encode
+from loguru import logger
 from pytest import mark
 
 from dummy_user_manager.repositories import RefreshTokenRepository
-from dummy_user_manager.schemas import UserResponse
+from dummy_user_manager.schemas import UserCreate, UserResponse
 from dummy_user_manager.services import TokenService, UserService, utc_now
 
 from .conftest import ADMIN_PASSWORD, TEST_SETTINGS, USER_PASSWORD
@@ -129,7 +130,8 @@ class TestLogin:
 
     def test_lockout(self, client: TestClient, user: UserResponse) -> None:
         """
-        After 5 wrong passwords the user is blocked, and the right password gets 403.
+        After 5 wrong passwords the user is blocked (each attempt gets 401), and only the right
+        password then gets 403.
 
         Args:
             client (TestClient): Test client fixture on the in-memory database.
@@ -139,8 +141,83 @@ class TestLogin:
             login(client, "bia@example.com", "Wrong@1234").status_code for _ in range(5)
         ]
 
-        assert statuses == [401, 401, 401, 401, 403]
-        assert login(client, "bia@example.com", USER_PASSWORD).status_code == 403
+        assert statuses == [401, 401, 401, 401, 401]
+
+        blocked: Response = login(client, "bia@example.com", USER_PASSWORD)
+
+        assert blocked.status_code == 403
+        assert blocked.json() == {"detail": "User is blocked."}
+        assert user.id not in blocked.text
+
+    def test_blocked_and_inactive_look_unknown_with_a_wrong_password(
+        self, client: TestClient, admin: UserResponse, user: UserResponse, service: UserService
+    ) -> None:
+        """
+        With a wrong password, a blocked and an inactive user get the same 401 as an unknown email;
+        the 403 needs the right password.
+
+        Args:
+            client (TestClient): Test client fixture on the in-memory database.
+            admin (UserResponse): An active admin, so another one can be inactivated.
+            user (UserResponse): An active user with the user role, blocked here.
+            service (UserService): In-memory user service fixture.
+        """
+        inactive: UserResponse = service.create_user(
+            UserCreate(name="Caio Lima", email="caio@example.com", password="Caio@1234")
+        )
+        service.inactivate_user(inactive.id)
+        service.repository.block(user.id)
+
+        unknown: Response = login(client, "nobody@example.com", "Wrong@1234")
+
+        for email, password, detail in (
+            ("bia@example.com", USER_PASSWORD, "User is blocked."),
+            ("caio@example.com", "Caio@1234", "User is inactive."),
+        ):
+            wrong: Response = login(client, email, "Wrong@1234")
+            right: Response = login(client, email, password)
+
+            assert wrong.status_code == unknown.status_code == 401
+            assert wrong.json() == unknown.json()
+            assert right.status_code == 403
+            assert right.json() == {"detail": detail}
+
+    def test_overlong_password_is_a_wrong_password(
+        self, client: TestClient, user: UserResponse
+    ) -> None:
+        """
+        A password longer than bcrypt's 72 bytes gets the same 401 for a real and an unknown email.
+
+        Args:
+            client (TestClient): Test client fixture on the in-memory database.
+            user (UserResponse): An active user with the user role.
+        """
+        known: Response = login(client, "bia@example.com", "A" * 100)
+        unknown: Response = login(client, "nobody@example.com", "A" * 100)
+
+        assert known.status_code == unknown.status_code == 401
+        assert known.json() == unknown.json()
+
+    def test_failed_login_username_cannot_forge_log_lines(self, client: TestClient) -> None:
+        """
+        A line break in the username is escaped in the log, so it cannot start a fake log line.
+
+        Args:
+            client (TestClient): Test client fixture on the in-memory database.
+        """
+        messages: list[str] = []
+        sink_id: int = logger.add(lambda message: messages.append(str(message)), level="WARNING")
+
+        try:
+            login(client, "x@example.com\nINFO fake line", "Wrong@1234")
+        finally:
+            logger.remove(sink_id)
+
+        failed: list[str] = [line for line in messages if "Failed login attempt" in line]
+
+        assert len(failed) == 1
+        assert "\\nINFO fake line" in failed[0]
+        assert failed[0].count("\n") == 1  # only loguru's own line ending
 
     def test_json_body_is_rejected(self, client: TestClient, user: UserResponse) -> None:
         """
@@ -238,6 +315,18 @@ class TestRefreshAndLogout:
         response: Response = client.post("/auth/refresh", json={"refresh_token": "garbage"})
 
         assert response.status_code == 401
+
+    def test_overlong_refresh_token_is_rejected(self, client: TestClient) -> None:
+        """
+        A refresh token longer than an issued one (64 characters) is refused before any lookup.
+
+        Args:
+            client (TestClient): Test client fixture on the in-memory database.
+        """
+        body: dict[str, str] = {"refresh_token": "a" * 65}
+
+        assert client.post("/auth/refresh", json=body).status_code == 422
+        assert client.post("/auth/logout", json=body).status_code == 422
 
     def test_refresh_for_inactivated_user(
         self, client: TestClient, admin: UserResponse, user: UserResponse
