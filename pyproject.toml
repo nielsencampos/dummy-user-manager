@@ -21,6 +21,15 @@ serve = "dummy_user_manager._scripts.serve:main"
 seed  = "dummy_user_manager._scripts.seed:main"
 clean = "dummy_user_manager._scripts.clean:main"
 create-admin = "dummy_user_manager._scripts.create_admin:main"
+mcp-server = "dummy_user_manager._scripts.mcp_server:main"
+
+# The local MCP server (uv run --extra mcp mcp-server). Optional, so the API image
+# (uv sync --no-dev) does not ship it.
+[project.optional-dependencies]
+mcp = [
+    "mcp>=2.3,<3",
+    "httpx2>=2.18.1",
+]
 
 [dependency-groups]
 dev = [
@@ -31,6 +40,7 @@ dev = [
     "pre-commit>=4.5.1",
     "codespell>=2.4.3",
     "playwright>=1.50.0",
+    "dummy-user-manager[mcp]",
 ]
 
 [build-system]

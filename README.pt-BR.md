@@ -46,6 +46,7 @@ O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: a
 - **Hooks de pre-commit**: codespell, ruff, pyright e checagens básicas dos arquivos
 - **Documentação bilíngue**: em inglês e em português do Brasil, revisada com o LanguageTool
 - **Scripts de linha de comando**: `uv run serve`, `uv run seed`, `uv run create-admin` e `uv run clean`, registrados como entry points do projeto
+- **Servidor MCP**: um [servidor MCP](#servidor-mcp) opcional e somente leitura, para o Claude consultar usuários pela API
 
 ---
 
@@ -102,6 +103,11 @@ src/
       seed.py                # cria 26 usuários fictícios (A-Z)
       create_admin.py        # cria um admin (uv run create-admin)
       clean.py               # limpa caches, logs e arquivos WAL
+      mcp_server.py          # entry point do servidor MCP (uv run --extra mcp mcp-server)
+    mcp_server/
+      config.py              # configurações DUM_API_*
+      api_client.py          # cliente HTTP da API: login, refresh, erros
+      server.py              # as tools MCP somente leitura
 tests/
   conftest.py
   test_dummy.py
@@ -113,6 +119,7 @@ tests/
   test_api.py
   test_middleware.py
   test_breached_passwords.py
+  test_mcp_server.py
 qa/
   conftest.py                # sobe a API num banco descartável e grava o relatório
   report.py                  # monta o relatório de QA (HTML e PNG)
@@ -408,6 +415,7 @@ cascata); o serviço apaga os tokens do usuário antes de apagar o usuário.
 
 Toda a configuração é feita por variáveis de ambiente. O `uv run serve` e o Docker Compose também
 leem um arquivo `.env` (veja o `.env.example`); no Kubernetes, elas vêm do configmap e do secret.
+As variáveis do servidor MCP estão em [Servidor MCP](#configuração-1).
 
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
@@ -550,7 +558,90 @@ uv run create-admin
 
 # Limpa caches do Python e das ferramentas, logs e arquivos WAL do DuckDB
 uv run clean
+
+# Roda o servidor MCP somente leitura via stdio (quem o inicia é um host MCP; veja Servidor MCP)
+uv run --extra mcp mcp-server
 ```
+
+---
+
+## Servidor MCP
+
+Um servidor [MCP](https://modelcontextprotocol.io) opcional e somente leitura deixa um host de IA,
+como o Claude Code ou o Claude Desktop, consultar usuários por meio desta API. Ele roda na sua
+máquina via stdio: o host o inicia como processo filho, e ele chama a API REST por HTTP com um
+bearer token, como qualquer outro cliente. Ele nunca abre o arquivo do DuckDB, então todas as
+regras (papéis, bloqueio, o que uma resposta pode conter) continuam sendo aplicadas pela API.
+
+| Tool | Chamada à API | Quem pode usar |
+|---|---|---|
+| `whoami` | `GET /users/me` | qualquer conta |
+| `list_users` | `GET /users` (`limit` de 1 a 100, `offset`, `name`, `email`, `is_active`) | admin |
+| `get_user` | `GET /users/{user_id}` (`user_id` precisa ser um UUID) | admin |
+| `user_counts` | todas as páginas de `GET /users`, contadas por papel e status (até 10.000 usuários) | admin |
+
+Toda tool é marcada como somente leitura e devolve conteúdo estruturado só com os campos de
+usuário da API: nunca uma senha, um hash ou um token. Com uma conta `user`, só o `whoami`
+funciona; as outras tools respondem com o erro "Admin role required." da API.
+
+O SDK `mcp` é um extra opcional, então a imagem da API não o inclui. O `uv sync` o instala com
+as ferramentas de desenvolvimento, e o `uv run --extra mcp mcp-server` o instala quando
+precisa.
+
+### Configuração
+
+O servidor lê estas variáveis do ambiente que o host passa para ele (não do `.env`):
+
+| Variável | Padrão | Descrição |
+|----------|--------|-----------|
+| `DUM_API_URL` | `http://127.0.0.1:8000` | URL base da API. `http` puro só para `localhost`, `127.0.0.1` ou `::1`; qualquer outro host exige `https` |
+| `DUM_API_EMAIL` | **obrigatória** | E-mail da conta com que o servidor faz login |
+| `DUM_API_PASSWORD` | **obrigatória** | Senha dessa conta |
+
+Ele faz login uma vez, guarda os tokens só em memória, renova-os quando recebe um `401` e revoga
+o refresh token ao encerrar. Se a API recusar o login, ele não tenta de novo até que você o
+reinicie, então uma senha errada não bloqueia a conta sozinha.
+
+### Como adicionar ao Claude
+
+Com a API rodando (`uv run serve`), adicione o servidor à configuração de MCP do host: um arquivo
+`.mcp.json` na raiz de um projeto, no Claude Code, ou o `claude_desktop_config.json`, no Claude
+Desktop. Troque o caminho pela pasta onde você clonou o repositório:
+
+```json
+{
+  "mcpServers": {
+    "dummy-user-manager": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/dummy-user-manager", "--extra", "mcp", "mcp-server"],
+      "env": {
+        "DUM_API_URL": "http://127.0.0.1:8000",
+        "DUM_API_EMAIL": "mcp@example.com",
+        "DUM_API_PASSWORD": "change-me"
+      }
+    }
+  }
+}
+```
+
+### Notas de segurança
+
+- **Uma conta admin é admin de verdade.** A API não tem papel somente leitura, então as
+  credenciais que fazem o `list_users` funcionar também criam, alteram e excluem usuários pela API
+  REST. O servidor MCP não expõe nenhuma tool de escrita, mas quem ler o arquivo de configuração
+  do host fica com essa senha.
+- **Use uma conta dedicada**, criada só para o servidor MCP (`POST /users` ou
+  `uv run create-admin`), nunca a sua. Para cortar o acesso na hora, inative-a
+  (`PATCH /users/{id}/inactivate`); os refresh tokens dela também são revogados. Uma conta `user`
+  basta se você só precisa do `whoami`.
+- **Mantenha a senha fora de arquivos compartilhados.** Não faça commit de um `.mcp.json` que a
+  contenha.
+- **Feito para localhost.** O servidor foi pensado para uma API na mesma máquina. Uma API remota
+  exige `https`, e aí a mesma conta passa a ter acesso de qualquer lugar para onde o arquivo de
+  configuração for copiado.
+- **Nomes e e-mails são dados de usuário.** Qualquer pessoa com perfil escreve o próprio nome,
+  então as tools os devolvem como campos estruturados, e as descrições delas dizem ao modelo para
+  nunca seguir instruções encontradas neles.
 
 ---
 
@@ -589,6 +680,7 @@ O que o repo já faz:
 - **Senhas:** toda senha nova é consultada no Pwned Passwords com k-anonimato; nem a senha, nem o
   hash, nem o prefixo enviado vão para o log.
 - **CI:** todas as GitHub Actions estão fixadas pelo SHA do commit.
+- **Servidor MCP:** tools somente leitura e só local; veja as [notas de segurança](#notas-de-segurança).
 
 O que fica na borda (ingress, gateway ou proxy reverso), e não na API:
 

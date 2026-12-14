@@ -18,6 +18,8 @@ all = [
     "Playwright", "headless", "CDN",
     # Security terms: Swagger UI's sibling docs page, the Linux syscall filter, HTTP headers.
     "ReDoc", "seccomp", "HSTS", "UID",
+    # The MCP server: the protocol, its transport and SDK, and the terms around it.
+    "MCP", "stdio", "SDK", "REST", "UUID", "localhost",
     # Kubernetes resource kinds and local clusters.
     "PersistentVolumeClaims", "NetworkPolicy", "StorageClass", "k3s",
     # Network plugins with host name (FQDN) policies, for the egress of the breached password check.
@@ -42,7 +44,7 @@ pt-BR = [
     "token", "tokens", "endpoint", "endpoints", "handlers", "lifespan", "routers", "dicts",
     "lockfiles", "pool", "reload", "hot", "build", "framework", "frameworks", "entry", "points",
     "offset", "limit", "request", "codes", "backend", "pipeline", "hash", "Hash", "hashes",
-    "schemas", "format", "imports", "docstrings", "service",
+    "schemas", "format", "imports", "docstrings", "service", "tool", "tools", "Tool",
     # Container and edge jargon kept in English.
     "root", "digest", "capabilities", "ingress",
     "deploys", "claims", "kind",

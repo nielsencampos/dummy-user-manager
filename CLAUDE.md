@@ -16,6 +16,7 @@ uv run serve                     # API on http://localhost:8000, Swagger UI at /
 uv run seed                      # create the 26 dummy users (skips existing ones)
 uv run create-admin              # create an admin (ADMIN_* env vars, or asks)
 uv run clean                     # remove caches, logs and DuckDB WAL files
+uv run --extra mcp mcp-server    # read-only MCP server over stdio (an MCP host starts it)
 
 uv run pre-commit run --all-files   # codespell, ruff check, ruff format, pyright, file hygiene
 uv run pytest                       # tests (in-memory DuckDB, no file I/O)
@@ -59,14 +60,14 @@ Each layer talks only to its direct neighbor:
   declared before `/users/{user_id}`.
 - **`services/`**: business rules.
   - `UserService`: password hashing (bcrypt), the breached password check, login and lockout,
-    roles, the last admin protection, refresh token revocation when a user changes password, is inactivated or
-    deleted, and conversion of repository dicts into response schemas through the
+    roles, the last admin protection, refresh token revocation when a user changes password, is
+    inactivated or deleted, and conversion of repository dicts into response schemas through the
     module-level `_to_response()` helper.
   - `TokenService`: signs and checks the JWT access tokens (HS256) and issues, rotates and
     revokes refresh tokens. Its clock is injectable, so tests move time instead of waiting.
   - `AuthService`: login, refresh, logout, and `authenticate()`, which reads the user again on
     every request.
-- **`clients/`** (`PwnedPasswordsClient`): the one outbound call. It SHA-1s a password, sends
+- **`clients/`** (`PwnedPasswordsClient`): the API's one outbound call. It SHA-1s a password, sends
   only the first 5 hex characters to the HIBP range API (`Add-Padding: true`, a User-Agent with
   no personal data, a 3-second timeout, httpx2), matches the suffix locally (a padded entry has a
   count of 0) and raises `BreachCheckUnavailableError` on a network error, timeout or non-200.
@@ -87,8 +88,20 @@ Each layer talks only to its direct neighbor:
   startup), `load_breach_check_mode()` (`BreachCheckMode`, from `BREACHED_PASSWORD_CHECK`, checked
   on startup) and `admin_from_env()` (the optional first admin).
 - **`utils/setup_logger.py`**: loguru setup (stdout plus a rotating file in `LOGS_PATH`).
-- **`_scripts/`**: the `serve`, `seed`, `create-admin` and `clean` entry points from
+- **`_scripts/`**: the `serve`, `seed`, `create-admin`, `clean` and `mcp-server` entry points from
   `[project.scripts]`.
+- **`mcp_server/`**: the optional, read-only MCP server (stdio), outside the request path above.
+  It is an HTTP client of the REST API (`ApiClient`, httpx2), never a layer of it: it must not
+  import `api`, `services`, `repositories` or `db`, nor open DuckDB (another process cannot,
+  while the API holds the file). `config.py` reads `DUM_API_*`, `api_client.py` signs in, keeps
+  the tokens in memory, refreshes once on a 401 and never retries a refused sign-in, and
+  `server.py` registers the tools (`whoami`, `list_users`, `get_user`, `user_counts`), all with
+  read-only annotations, validated arguments and outputs built from `UserResponse` and
+  `UserListResponse`, so no password, hash or token can reach the model. An API error becomes a
+  `ToolError` with the API's public `detail` only (a generic message for 5xx and network
+  errors). No write tools: the credential is a full admin, so the server is what stays
+  read-only. The `mcp` SDK is the optional extra `mcp` (also pulled into the dev group), so
+  `uv sync --no-dev` in the image never installs it. Logs go to stderr: stdout is the protocol.
 
 ### Exceptions
 
@@ -260,6 +273,11 @@ All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG
   Docker image (`ENV HOST=0.0.0.0`), the compose file and the configmap set `0.0.0.0`.
 - When you add a variable, update the README (both languages), `.env.example`, the compose file
   and the configmap (or the secret example, for a secret).
+- The MCP server reads its own variables, `DUM_API_URL` (default `http://127.0.0.1:8000`; plain
+  `http` only to a loopback host), `DUM_API_EMAIL` and `DUM_API_PASSWORD`, from the environment
+  its MCP host passes, not from `.env`. It is not deployed, so they stay out of the compose file
+  and the configmap; `.env.example` lists them commented out, and the README's MCP section
+  documents them.
 
 ## Docker and Kubernetes
 
@@ -308,8 +326,10 @@ All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG
   business rules (lockout, precedence, recovery), `test_service_roles.py` roles, the last admin
   and token revocation, `test_tokens.py` the token and auth services, `test_api.py` the HTTP
   layer: login, refresh, logout, bad tokens, and every route for each role,
-  `test_middleware.py` the security headers, and `test_breached_passwords.py` the Pwned Passwords
-  client, the check's modes and the 422 on each route that sets a password.
+  `test_middleware.py` the security headers, `test_breached_passwords.py` the Pwned Passwords
+  client, the check's modes and the 422 on each route that sets a password, and
+  `test_mcp_server.py` the MCP server through the SDK's in-process client, its HTTP calls sent to
+  the app with an ASGI transport (no network).
 - Any change to schemas, a service, a repository or a route's access comes with a test that
   fails without it.
 - `pytest` runs with `-W error`: a new warning fails the suite.
