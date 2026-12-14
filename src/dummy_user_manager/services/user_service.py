@@ -6,7 +6,9 @@ Business logic layer that orchestrates operations between routes and the reposit
 
 from __future__ import annotations
 
+from functools import cache
 from os import getenv
+from secrets import token_urlsafe
 from typing import Any, Final
 
 from bcrypt import checkpw, gensalt, hashpw
@@ -22,6 +24,7 @@ from dummy_user_manager.core import (
 )
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import (
+    MAX_PASSWORD_BYTES,
     PasswordChange,
     ProfileUpdate,
     Role,
@@ -47,6 +50,40 @@ def _hash_password(plain: str) -> str:
         str: The bcrypt-hashed password.
     """
     return hashpw(plain.encode(), gensalt()).decode()
+
+
+@cache
+def _dummy_hash() -> bytes:
+    """
+    Return a bcrypt hash of a random value, made once, to check passwords against when the email
+    is unknown, so that login takes as long as for a real user.
+
+    Returns:
+        bytes: The bcrypt hash.
+    """
+    return hashpw(token_urlsafe(32).encode(), gensalt())
+
+
+def _verify_password(plain: str, hashed: bytes) -> bool:
+    """
+    Check a plain-text password against a bcrypt hash.
+
+    A password longer than MAX_PASSWORD_BYTES can never match, since no stored password is that
+    long, and bcrypt 5 refuses it; it counts as a wrong password instead of raising.
+
+    Args:
+        plain (str): The plain-text password.
+        hashed (bytes): The bcrypt hash.
+
+    Returns:
+        bool: True when the password matches.
+    """
+    encoded: bytes = plain.encode()
+
+    if len(encoded) > MAX_PASSWORD_BYTES:
+        return False
+
+    return checkpw(encoded, hashed)
 
 
 def _to_response(data: dict[str, Any]) -> UserResponse:
@@ -112,6 +149,22 @@ class UserService:
             user_id (str): The UUID of the user.
         """
         self.tokens.revoke_all_for_user(user_id, utc_now())
+
+    def _count_failed_login(self, user_id: str) -> None:
+        """
+        Count a wrong password and block the user once MAX_LOGIN_ATTEMPTS is reached.
+
+        Args:
+            user_id (str): The UUID of the active, unblocked user.
+        """
+        new_count: int = self.repository.increment_failed_attempts(user_id)
+
+        if new_count >= MAX_LOGIN_ATTEMPTS:
+            self.repository.block(user_id)
+
+            logger.warning(
+                "User blocked after {} failed login attempts — id='{}'.", new_count, user_id
+            )
 
     def list_users(
         self,
@@ -305,7 +358,7 @@ class UserService:
         """
         data: dict[str, Any] = self.repository.get_by_id(user_id)
 
-        if not checkpw(payload.current_password.encode(), data["password"].encode()):
+        if not _verify_password(payload.current_password, data["password"].encode()):
             raise IncorrectPasswordError()
 
         self.repository.update(user_id, {"password": _hash_password(payload.new_password)})
@@ -379,8 +432,14 @@ class UserService:
         """
         Authenticate a user by email and password.
 
-        Increments failed_login_attempts on each wrong password. Blocks the user
-        once the count reaches MAX_LOGIN_ATTEMPTS. Resets the counter on success.
+        The password is checked first, so every wrong password gets the same
+        InvalidCredentialsError, whether the email is unknown or the user is blocked or inactive:
+        only someone who knows the password learns the account's state. Every path runs one
+        bcrypt check, so the time taken reveals nothing either.
+
+        A wrong password increments failed_login_attempts and blocks the user once the count
+        reaches MAX_LOGIN_ATTEMPTS. A user that is already blocked or inactive is left unchanged.
+        A successful login resets the counter.
 
         Args:
             email (str): The email address of the user attempting to log in.
@@ -391,35 +450,28 @@ class UserService:
 
         Raises:
             InvalidCredentialsError: If the email is not found or the password is wrong.
-            UserBlockedError: If the user is blocked (before or after this attempt).
-            UserInactiveError: If the user account is inactive.
+            UserBlockedError: If the password is right and the user is blocked.
+            UserInactiveError: If the password is right and the user is inactive.
         """
         try:
             data: dict[str, Any] = self.repository.get_by_email(email.strip().lower())
         except UserEmailNotFoundError:
+            # Same bcrypt cost as a real user, so the time taken does not reveal the email.
+            _verify_password(password, _dummy_hash())
+
             raise InvalidCredentialsError() from None
+
+        if not _verify_password(password, data["password"].encode()):
+            if not data["is_blocked"] and data["is_active"]:
+                self._count_failed_login(data["id"])
+
+            raise InvalidCredentialsError()
 
         if data["is_blocked"]:
             raise UserBlockedError(data["id"])
 
         if not data["is_active"]:
             raise UserInactiveError(data["id"])
-
-        if not checkpw(password.encode(), data["password"].encode()):
-            new_count: int = self.repository.increment_failed_attempts(data["id"])
-
-            if new_count >= MAX_LOGIN_ATTEMPTS:
-                self.repository.block(data["id"])
-
-                logger.warning(
-                    "User blocked after {} failed login attempts — id='{}'.",
-                    new_count,
-                    data["id"],
-                )
-
-                raise UserBlockedError(data["id"])
-
-            raise InvalidCredentialsError() from None
 
         self.repository.reset_failed_attempts(data["id"])
         logger.info("User logged in — id='{}'.", data["id"])

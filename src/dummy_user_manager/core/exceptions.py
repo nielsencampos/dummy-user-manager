@@ -108,11 +108,12 @@ class UserBlockedError(Exception):
         Initialize UserBlockedError with the blocked user ID.
 
         Args:
-            user_id (str): The UUID of the blocked user.
+            user_id (str): The UUID of the blocked user, kept for the log. The message leaves it
+                out, so a failed login does not reveal the account's id.
         """
         self.user_id: str = user_id
 
-        super().__init__(f"User with id {user_id} is blocked.")
+        super().__init__("User is blocked.")
 
 
 class UserEmailNotFoundError(Exception):
@@ -142,11 +143,12 @@ class UserInactiveError(Exception):
         Initialize UserInactiveError with the inactive user ID.
 
         Args:
-            user_id (str): The UUID of the inactive user.
+            user_id (str): The UUID of the inactive user, kept for the log. The message leaves it
+                out, so a failed login does not reveal the account's id.
         """
         self.user_id: str = user_id
 
-        super().__init__(f"User with id {user_id} is inactive.")
+        super().__init__("User is inactive.")
 
 
 class UserNotFoundError(Exception):

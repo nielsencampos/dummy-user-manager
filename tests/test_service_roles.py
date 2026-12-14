@@ -219,6 +219,22 @@ class TestProfileAndPassword:
 
         assert service.login("bia@example.com", USER_PASSWORD).id == user.id
 
+    def test_change_password_overlong_current(
+        self, service: UserService, user: UserResponse
+    ) -> None:
+        """
+        A current password longer than bcrypt's 72 bytes is just wrong: IncorrectPasswordError, not
+        a crash.
+
+        Args:
+            service (UserService): In-memory user service fixture.
+            user (UserResponse): An active user with the user role.
+        """
+        with raises(IncorrectPasswordError):
+            service.change_password(
+                user.id, PasswordChange(current_password="A" * 100, new_password="Novo@12345")
+            )
+
 
 class TestTokenRevocation:
     """

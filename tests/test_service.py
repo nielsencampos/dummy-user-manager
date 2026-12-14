@@ -6,6 +6,9 @@ Tests for UserService business logic using an in-memory DuckDB instance.
 
 from __future__ import annotations
 
+from collections.abc import Callable
+from typing import Any
+
 from pytest import MonkeyPatch, raises
 
 from dummy_user_manager.core import (
@@ -246,11 +249,76 @@ class TestLogin:
         with raises(InvalidCredentialsError):
             service.login("ghost@example.com", "Secret@123")
 
+    def test_password_over_72_bytes_counts_as_wrong(self, service: UserService) -> None:
+        """
+        A login password longer than bcrypt's 72 bytes is a wrong password (counted toward the
+        lockout), not an error.
+
+        Args:
+            service (UserService): In-memory service fixture.
+        """
+        service.create_user(
+            UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
+        )
+
+        with raises(InvalidCredentialsError):
+            service.login("alice@example.com", "A" * 100)
+
+        assert service.repository.get_by_email("alice@example.com")["failed_login_attempts"] == 1
+
+    def test_unknown_email_costs_one_bcrypt_check(
+        self, service: UserService, monkeypatch: MonkeyPatch
+    ) -> None:
+        """
+        An unknown email and a blocked user run one bcrypt check each, like a wrong password, so the
+        response time does not reveal which emails exist or their state.
+
+        Args:
+            service (UserService): In-memory service fixture.
+            monkeypatch (MonkeyPatch): Pytest fixture for patching module-level attributes.
+        """
+        import dummy_user_manager.services.user_service as svc_module
+
+        service.create_user(
+            UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
+        )
+        calls: list[bytes] = []
+        real_checkpw: Callable[[bytes, bytes], bool] = svc_module.checkpw
+
+        def counting_checkpw(password: bytes, hashed: bytes) -> bool:
+            """
+            Record the call and run the real check.
+
+            Args:
+                password (bytes): The password.
+                hashed (bytes): The bcrypt hash.
+
+            Returns:
+                bool: The real result.
+            """
+            calls.append(hashed)
+
+            return real_checkpw(password, hashed)
+
+        monkeypatch.setattr(svc_module, "checkpw", counting_checkpw)
+
+        blocked: UserResponse = service.create_user(
+            UserCreate(name="Bruno Lima", email="bruno@example.com", password="Secret@123")
+        )
+        service.repository.block(blocked.id)
+
+        for email in ("ghost@example.com", "alice@example.com", "bruno@example.com"):
+            with raises(InvalidCredentialsError):
+                service.login(email, "Wrong@1234")
+
+        assert len(calls) == 3
+
     def test_blocks_after_max_attempts(
         self, service: UserService, monkeypatch: MonkeyPatch
     ) -> None:
         """
-        After MAX_LOGIN_ATTEMPTS wrong passwords the user is blocked and UserBlockedError is raised.
+        After MAX_LOGIN_ATTEMPTS wrong passwords the user is blocked. The attempt that blocks still
+        gets InvalidCredentialsError; the right password then gets UserBlockedError.
 
         Args:
             service (UserService): In-memory service fixture.
@@ -264,12 +332,42 @@ class TestLogin:
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
         )
 
-        for _ in range(2):
+        for _ in range(3):
             with raises(InvalidCredentialsError):
                 service.login("alice@example.com", "Wrong@1234")
 
+        assert service.repository.get_by_email("alice@example.com")["is_blocked"] is True
+
         with raises(UserBlockedError):
-            service.login("alice@example.com", "Wrong@1234")
+            service.login("alice@example.com", "Secret@123")
+
+    def test_wrong_password_on_blocked_or_inactive_user(self, service: UserService) -> None:
+        """
+        A wrong password gets InvalidCredentialsError for a blocked and for an inactive user, as for
+        an unknown email, and leaves their state unchanged.
+
+        Args:
+            service (UserService): In-memory service fixture.
+        """
+        blocked: UserResponse = service.create_user(
+            UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
+        )
+        inactive: UserResponse = service.create_user(
+            UserCreate(name="Bruno Lima", email="bruno@example.com", password="Secret@123")
+        )
+        service.repository.block(blocked.id)
+        service.inactivate_user(inactive.id)
+
+        for email in ("alice@example.com", "bruno@example.com"):
+            with raises(InvalidCredentialsError):
+                service.login(email, "Wrong@1234")
+
+            stored: dict[str, Any] = service.repository.get_by_email(email)
+
+            assert stored["failed_login_attempts"] == 0
+
+        assert service.repository.get_by_email("alice@example.com")["is_blocked"] is True
+        assert service.repository.get_by_email("bruno@example.com")["is_active"] is False
 
     def test_inactive_user_raises(self, service: UserService) -> None:
         """
