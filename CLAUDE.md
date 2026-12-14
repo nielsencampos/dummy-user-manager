@@ -237,8 +237,11 @@ All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG
   and CI reads the Python minor from the `FROM python:X.Y-slim` line, so keep that shape),
   `uv sync --frozen --no-dev`, non-root `appuser` with UID/GID 1000, and `CMD ["serve"]` from
   `/app/.venv/bin` (no `uv run` at runtime, so a read-only root works).
-- `docker/docker-compose.yml`: dev only (it mounts the whole repo, `.env` included), with hot
-  reload, healthcheck, resource limits (CPU 0.5, memory 256M), bind mounts for `data/` and `logs/`.
+- `docker/docker-compose.yml`: dev setup with hot reload, healthcheck, resource limits (CPU 0.5,
+  memory 256M) and bind mounts for `src/`, `data/` and `logs/` only. It runs the image's `serve`
+  from its own `.venv`; never mount the whole repo or use `uv run` there: uv would sync the dev
+  dependencies into the mounted `.venv` and exceed the memory limit. A dependency change needs
+  `up --build`.
 - `k8s/`: namespace (enforces Pod Security `restricted`), configmap, two PersistentVolumeClaims
   (`pvc.yaml`: data and logs, 1Gi each, default StorageClass, `ReadWriteOnce`), deployment
   (`strategy: Recreate`, limits 100m/500m CPU and 128Mi/256Mi memory, health probes), a ClusterIP
