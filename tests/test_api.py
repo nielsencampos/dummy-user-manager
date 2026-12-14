@@ -12,7 +12,7 @@ from datetime import timedelta
 from typing import Any, Final
 
 from fastapi.testclient import TestClient
-from httpx import Response
+from httpx2 import Response
 from jwt import encode
 from pytest import mark
 
