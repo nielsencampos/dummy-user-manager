@@ -14,7 +14,11 @@ from typing import Any, Final
 from bcrypt import checkpw, gensalt, hashpw
 from loguru import logger
 
+from dummy_user_manager.clients import PwnedPasswordsClient
 from dummy_user_manager.core import (
+    BreachCheckMode,
+    BreachCheckUnavailableError,
+    BreachedPasswordError,
     IncorrectPasswordError,
     InvalidCredentialsError,
     LastAdminError,
@@ -113,17 +117,65 @@ class UserService:
     Business logic layer for user operations.
     """
 
-    def __init__(self, repository: UserRepository, tokens: RefreshTokenRepository) -> None:
+    def __init__(
+        self,
+        repository: UserRepository,
+        tokens: RefreshTokenRepository,
+        pwned: PwnedPasswordsClient | None = None,
+        breach_mode: BreachCheckMode = BreachCheckMode.OFF,
+    ) -> None:
         """
-        Initialize UserService with its repositories.
+        Initialize UserService with its repositories and the breached password check.
 
         Args:
             repository (UserRepository): The repository instance used for user data.
             tokens (RefreshTokenRepository): Storage of refresh tokens, revoked when a user loses
                 access or changes password.
+            pwned (PwnedPasswordsClient | None): Gateway to the Pwned Passwords API; None turns
+                the check off.
+            breach_mode (BreachCheckMode): What to do with a breached password; OFF by default,
+                so only callers wired to the BREACHED_PASSWORD_CHECK setting reach the network.
         """
         self.repository: UserRepository = repository
         self.tokens: RefreshTokenRepository = tokens
+        self.pwned: PwnedPasswordsClient | None = pwned
+        self.breach_mode: BreachCheckMode = breach_mode
+
+    def _ensure_not_breached(self, password: str) -> None:
+        """
+        Check a new password against known data breaches, as BREACHED_PASSWORD_CHECK says.
+
+        When the check gets no answer, the password is let through (fail-open) with a warning,
+        so an outage of the API does not stop admins from creating users.
+
+        Args:
+            password (str): The new plain-text password; never logged.
+
+        Raises:
+            BreachedPasswordError: If the password is breached and the mode is ENFORCE.
+        """
+        if self.pwned is None or self.breach_mode == BreachCheckMode.OFF:
+            return
+
+        try:
+            breached: bool = self.pwned.is_breached(password)
+        except BreachCheckUnavailableError as exception:
+            logger.warning(
+                "Breached password check skipped, password allowed — reason='{}'.",
+                exception.reason,
+            )
+
+            return
+
+        if not breached:
+            return
+
+        if self.breach_mode == BreachCheckMode.WARN:
+            logger.warning("Breached password allowed (BREACHED_PASSWORD_CHECK=warn).")
+
+            return
+
+        raise BreachedPasswordError()
 
     def _ensure_not_last_admin(self, data: dict[str, Any]) -> None:
         """
@@ -237,8 +289,11 @@ class UserService:
             UserResponse: The newly created user record.
 
         Raises:
+            BreachedPasswordError: If the password appears in a data breach (enforce mode).
             EmailAlreadyExistsError: If the email is already registered.
         """
+        self._ensure_not_breached(payload.password)
+
         hashed: str = _hash_password(payload.password)
         data: dict[str, Any] = self.repository.create(
             name=payload.name,
@@ -276,6 +331,7 @@ class UserService:
             UserResponse: The newly created admin.
 
         Raises:
+            BreachedPasswordError: If the password appears in a data breach (enforce mode).
             EmailAlreadyExistsError: If the email is already registered.
         """
         return self.create_user(payload.model_copy(update={"role": Role.ADMIN}))
@@ -296,6 +352,7 @@ class UserService:
 
         Raises:
             UserNotFoundError: If no user with the given ID exists.
+            BreachedPasswordError: If the new password appears in a data breach (enforce mode).
             EmailAlreadyExistsError: If the new email is already in use.
             LastAdminError: If the update would demote the last active admin.
         """
@@ -309,6 +366,8 @@ class UserService:
             fields["email"] = payload.email
 
         if payload.password is not None:
+            self._ensure_not_breached(payload.password)
+
             fields["password"] = _hash_password(payload.password)
 
         if payload.role is not None and payload.role != current["role"]:
@@ -355,11 +414,14 @@ class UserService:
         Raises:
             UserNotFoundError: If no user with the given ID exists.
             IncorrectPasswordError: If the current password does not match.
+            BreachedPasswordError: If the new password appears in a data breach (enforce mode).
         """
         data: dict[str, Any] = self.repository.get_by_id(user_id)
 
         if not _verify_password(payload.current_password, data["password"].encode()):
             raise IncorrectPasswordError()
+
+        self._ensure_not_breached(payload.new_password)
 
         self.repository.update(user_id, {"password": _hash_password(payload.new_password)})
         self._revoke_tokens(user_id)
