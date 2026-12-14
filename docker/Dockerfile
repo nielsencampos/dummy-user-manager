@@ -1,7 +1,7 @@
 FROM python:3.13-slim
 
-# Install uv
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /uvx /usr/local/bin/
+# Install uv, pinned so every build gets the same one (Dependabot updates it)
+COPY --from=ghcr.io/astral-sh/uv:0.13.15 /uv /uvx /usr/local/bin/
 
 WORKDIR /app
 
