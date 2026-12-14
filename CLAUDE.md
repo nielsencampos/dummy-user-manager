@@ -239,12 +239,15 @@ All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG
   `/app/.venv/bin` (no `uv run` at runtime, so a read-only root works).
 - `docker/docker-compose.yml`: dev only (it mounts the whole repo, `.env` included), with hot
   reload, healthcheck, resource limits (CPU 0.5, memory 256M), bind mounts for `data/` and `logs/`.
-- `k8s/`: namespace, configmap, deployment (`hostPath` volumes through `${LOCAL_PATH}`, limits
-  100m/500m CPU and 128Mi/256Mi memory, health probes), a ClusterIP service on port 80 → 8000 and
-  a NetworkPolicy (no egress at all, ingress only on 8000).
+- `k8s/`: namespace (enforces Pod Security `restricted`), configmap, two PersistentVolumeClaims
+  (`pvc.yaml`: data and logs, 1Gi each, default StorageClass, `ReadWriteOnce`), deployment
+  (`strategy: Recreate`, limits 100m/500m CPU and 128Mi/256Mi memory, health probes), a ClusterIP
+  service on port 80 → 8000 and a NetworkPolicy (no egress at all, ingress only on 8000). No
+  `hostPath`: Pod Security `baseline` and `restricted` refuse it, and on a Linux node it creates
+  root-owned directories the app cannot write to.
 - The deployment follows the Pod Security "restricted" profile: UID/GID 1000 (the image's
   `appuser`), `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `seccompProfile:
-  RuntimeDefault`, `readOnlyRootFilesystem: true` with `data`, `logs` and an `emptyDir` on `/tmp`
+  RuntimeDefault`, `readOnlyRootFilesystem: true` with the two claims and an `emptyDir` on `/tmp`
   as the only writable paths, `automountServiceAccountToken: false`, and
   `command: ["/app/.venv/bin/serve"]`. A new path the app writes to needs a volume.
   The deployment pins the image to the release version CI publishes (`:2.0.0`, not `latest`);

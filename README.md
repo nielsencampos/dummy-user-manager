@@ -40,7 +40,7 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 - **Structured logging** — loguru with timestamped file rotation, configurable level via env var
 - **Swagger UI** — interactive API docs out of the box at `/docs`
 - **Docker support** — `Dockerfile` and `docker-compose.yml` ready to go
-- **Kubernetes manifests** — namespace, configmap, deployment with `hostPath` volumes, and service
+- **Kubernetes manifests** — namespace (Pod Security `restricted`), configmap, PersistentVolumeClaims, a hardened deployment, service and NetworkPolicy
 - **CI/CD** — GitHub Actions pipeline with lint, format, spelling, type-check, tests, a grammar check of the docs, and image push to GHCR (`latest` from `main`; the version and `latest` from `v*` tags)
 - **Pre-commit hooks** — codespell, ruff, pyright, and standard file hygiene checks
 - **Bilingual docs** — English and Brazilian Portuguese, checked with LanguageTool
@@ -120,6 +120,7 @@ k8s/
   namespace.yaml
   configmap.yaml
   secret.example.yaml
+  pvc.yaml
   deployment.yaml
   service.yaml
   networkpolicy.yaml
@@ -184,37 +185,29 @@ docker-compose -f docker/docker-compose.yml up --build
 # No build needed: the deployment pulls the image CI publishes for the release
 # (ghcr.io/nielsencampos/dummy-user-manager:2.0.0). Each release bumps that tag.
 
-# Apply static manifests
-kubectl apply -f k8s/namespace.yaml -f k8s/configmap.yaml -f k8s/service.yaml \
+# The namespace first: it enforces the Pod Security "restricted" profile
+kubectl apply -f k8s/namespace.yaml
+
+# Settings, storage, service and network policy
+kubectl apply -f k8s/configmap.yaml -f k8s/pvc.yaml -f k8s/service.yaml \
   -f k8s/networkpolicy.yaml
 
 # Create the secret with JWT_SECRET_KEY (and, optionally, the ADMIN_* variables)
 cp k8s/secret.example.yaml k8s/secret.yaml   # fill it in; k8s/secret.yaml is ignored by git
 kubectl apply -f k8s/secret.yaml
-```
 
-The `deployment.yaml` uses `${LOCAL_PATH}` for `hostPath` volumes — substitute before applying:
+# Deploy
+kubectl apply -f k8s/deployment.yaml
 
-**Windows (PowerShell):**
-
-> Docker Desktop exposes Windows drives inside the k8s node at `/run/desktop/mnt/host/{drive}/...`.
-
-```powershell
-(Get-Content .\k8s\deployment.yaml -Raw) `
-  -replace '\$\{LOCAL_PATH\}', '/run/desktop/mnt/host/d/projects/dummy-user-manager' `
-  | kubectl apply -f -
-```
-
-**Mac / Linux:**
-
-```bash
-LOCAL_PATH=$(pwd) envsubst < k8s/deployment.yaml | kubectl apply -f -
-```
-
-```bash
 # Port-forward to access locally
 kubectl port-forward -n dummy-user-manager svc/dummy-user-manager 8000:80
 ```
+
+The DuckDB file and the log files live on two PersistentVolumeClaims from the cluster's default
+StorageClass (`local-path` on kind and k3s, `hostpath` on Docker Desktop), so they survive restarts
+and new deployments. A cluster without a default StorageClass leaves them `Pending`. The logs also
+go to stdout (`kubectl -n dummy-user-manager logs deploy/dummy-user-manager`). Deleting the
+namespace deletes the claims and the data with them.
 
 ---
 
@@ -554,9 +547,10 @@ What the repo already does:
   Responses under `/auth` and `/users` get `Cache-Control: no-store`.
 - **Image:** base images pinned by digest, a non-root user (UID 1000), and the app runs straight
   from its virtual environment, so the root file system can be read-only.
-- **Kubernetes:** the container runs as non-root with no privilege escalation, no Linux
-  capabilities, the `RuntimeDefault` seccomp profile and a read-only root file system (only `data`,
-  `logs` and `/tmp` are writable), with no service account token. `k8s/networkpolicy.yaml` denies
+- **Kubernetes:** the namespace enforces the Pod Security `restricted` profile. The container runs
+  as non-root with no privilege escalation, no Linux capabilities, the `RuntimeDefault` seccomp
+  profile and a read-only root file system (only `data`, `logs` and `/tmp` are writable), with no
+  service account token. `k8s/networkpolicy.yaml` denies
   all egress and allows ingress only on port 8000.
 - **CI:** every GitHub Action is pinned to a commit SHA.
 

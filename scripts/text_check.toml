@@ -18,6 +18,8 @@ all = [
     "Playwright", "headless", "CDN",
     # Security terms: Swagger UI's sibling docs page, the Linux syscall filter, HTTP headers.
     "ReDoc", "seccomp", "HSTS", "UID",
+    # Kubernetes resource kinds and local clusters.
+    "PersistentVolumeClaims", "NetworkPolicy", "StorageClass", "k3s",
     # Technical terms: types of the query parameters, abbreviations.
     "int", "bool", "string", "CRUD", "ORM", "ORMs", "QA", "IDs",
     # File names in prose and the language links.
@@ -41,6 +43,7 @@ pt-BR = [
     "schemas", "format", "imports", "docstrings", "service",
     # Container and edge jargon kept in English.
     "root", "digest", "capabilities", "ingress",
+    "deploys", "claims", "kind",
     # Kubernetes resource fields, in the limits table.
     "Request", "Limit",
 ]

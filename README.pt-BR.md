@@ -40,7 +40,7 @@ O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: a
 - **Logs estruturados**: loguru com rotação de arquivos por data e hora e nível configurável por variável de ambiente
 - **Swagger UI**: documentação interativa da API em `/docs`, sem configuração extra
 - **Docker**: `Dockerfile` e `docker-compose.yml` prontos para usar
-- **Manifestos Kubernetes**: namespace, configmap, deployment com volumes `hostPath` e service
+- **Manifestos Kubernetes**: namespace (Pod Security `restricted`), configmap, PersistentVolumeClaims, deployment com hardening, service e NetworkPolicy
 - **CI/CD**: pipeline no GitHub Actions com lint, formatação, ortografia, checagem de tipos, testes, revisão gramatical da documentação e push da imagem para o GHCR (`latest` a partir da `main`; a versão e a `latest` a partir das tags `v*`)
 - **Hooks de pre-commit**: codespell, ruff, pyright e checagens básicas dos arquivos
 - **Documentação bilíngue**: em inglês e em português do Brasil, revisada com o LanguageTool
@@ -120,6 +120,7 @@ k8s/
   namespace.yaml
   configmap.yaml
   secret.example.yaml
+  pvc.yaml
   deployment.yaml
   service.yaml
   networkpolicy.yaml
@@ -184,37 +185,29 @@ docker-compose -f docker/docker-compose.yml up --build
 # Não precisa gerar a imagem: o deployment baixa a que o CI publica na release
 # (ghcr.io/nielsencampos/dummy-user-manager:2.0.0). A cada release, essa tag sobe junto.
 
-# Aplique os manifestos estáticos
-kubectl apply -f k8s/namespace.yaml -f k8s/configmap.yaml -f k8s/service.yaml \
+# Primeiro o namespace: ele exige o perfil "restricted" do Pod Security
+kubectl apply -f k8s/namespace.yaml
+
+# Configurações, armazenamento, service e network policy
+kubectl apply -f k8s/configmap.yaml -f k8s/pvc.yaml -f k8s/service.yaml \
   -f k8s/networkpolicy.yaml
 
 # Crie o secret com o JWT_SECRET_KEY (e, se quiser, as variáveis ADMIN_*)
 cp k8s/secret.example.yaml k8s/secret.yaml   # preencha; o k8s/secret.yaml é ignorado pelo git
 kubectl apply -f k8s/secret.yaml
-```
 
-O `deployment.yaml` usa `${LOCAL_PATH}` nos volumes `hostPath`. Substitua o valor antes de aplicar:
+# Faça o deploy
+kubectl apply -f k8s/deployment.yaml
 
-**Windows (PowerShell):**
-
-> O Docker Desktop expõe os discos do Windows dentro do nó do k8s em `/run/desktop/mnt/host/{drive}/...`.
-
-```powershell
-(Get-Content .\k8s\deployment.yaml -Raw) `
-  -replace '\$\{LOCAL_PATH\}', '/run/desktop/mnt/host/d/projects/dummy-user-manager' `
-  | kubectl apply -f -
-```
-
-**Mac / Linux:**
-
-```bash
-LOCAL_PATH=$(pwd) envsubst < k8s/deployment.yaml | kubectl apply -f -
-```
-
-```bash
 # Redirecione a porta para acessar localmente
 kubectl port-forward -n dummy-user-manager svc/dummy-user-manager 8000:80
 ```
+
+O arquivo do DuckDB e os logs ficam em dois PersistentVolumeClaims da StorageClass padrão do
+cluster (`local-path` no kind e no k3s, `hostpath` no Docker Desktop), então sobrevivem a restarts e
+a novos deploys. Num cluster sem StorageClass padrão, eles ficam em `Pending`. Os logs também saem
+no stdout (`kubectl -n dummy-user-manager logs deploy/dummy-user-manager`). Apagar o namespace apaga
+os claims e os dados junto.
 
 ---
 
@@ -555,9 +548,10 @@ O que o repo já faz:
 - **Imagem:** as imagens de origem são fixadas por digest, o usuário não tem privilégios de root
   (UID 1000) e a API roda direto do ambiente virtual, então o sistema de arquivos raiz pode ser
   somente leitura.
-- **Kubernetes:** o contêiner roda sem root, sem escalada de privilégios, sem capabilities do
-  Linux, com o perfil seccomp `RuntimeDefault` e com a raiz somente leitura (só `data`, `logs` e
-  `/tmp` aceitam escrita), e sem token de service account. O `k8s/networkpolicy.yaml` bloqueia todo
+- **Kubernetes:** o namespace exige o perfil `restricted` do Pod Security. O contêiner roda sem
+  root, sem escalada de privilégios, sem capabilities do Linux, com o perfil seccomp
+  `RuntimeDefault` e com a raiz somente leitura (só `data`, `logs` e `/tmp` aceitam escrita), e sem
+  token de service account. O `k8s/networkpolicy.yaml` bloqueia todo
   o tráfego de saída e só libera a entrada na porta 8000.
 - **CI:** todas as GitHub Actions estão fixadas pelo SHA do commit.
 

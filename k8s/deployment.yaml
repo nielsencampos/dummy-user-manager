@@ -8,6 +8,10 @@ metadata:
 spec:
   # DuckDB is a single-file embedded database — only 1 replica to avoid concurrent write conflicts.
   replicas: 1
+  # Stop the old pod before starting the new one: the volumes are ReadWriteOnce and DuckDB takes
+  # one writer at a time.
+  strategy:
+    type: Recreate
   selector:
     matchLabels:
       app: dummy-user-manager
@@ -78,13 +82,11 @@ spec:
               mountPath: /tmp
       volumes:
         - name: data
-          hostPath:
-            path: ${LOCAL_PATH}/data
-            type: DirectoryOrCreate
+          persistentVolumeClaim:
+            claimName: dummy-user-manager-data
         - name: logs
-          hostPath:
-            path: ${LOCAL_PATH}/logs
-            type: DirectoryOrCreate
+          persistentVolumeClaim:
+            claimName: dummy-user-manager-logs
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi
