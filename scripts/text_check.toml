@@ -24,6 +24,9 @@ all = [
     "PersistentVolumeClaims", "NetworkPolicy", "StorageClass", "k3s",
     # Network plugins with host name (FQDN) policies, for the egress of the breached password check.
     "FQDN", "Cilium", "Calico",
+    # Infrastructure as code (infra/) and the network check: the tool, the network plugin of kind,
+    # the plural of the resource kind, the manifest format and the check results.
+    "Terraform", "kindnet", "NetworkPolicies", "YAML", "VM", "PASS", "FAIL",
     # Technical terms: types of the query parameters, abbreviations.
     "int", "bool", "string", "CRUD", "ORM", "ORMs", "QA", "IDs",
     # File names in prose and the language links.
@@ -51,6 +54,9 @@ pt-BR = [
     # Network jargon kept in English: Kubernetes pods, a network plugin, HTTP timeouts and the
     # padding of the Pwned Passwords answers.
     "pods", "plugin", "timeout", "padding",
+    # Kubernetes and Terraform jargon kept in English: a pod, its policy, the manifests, and
+    # Terraform's stacks, plan, providers, state and the secrets it holds.
+    "pod", "policy", "manifests", "stacks", "plan", "provider", "providers", "state", "secrets",
     # Kubernetes resource fields, in the limits table.
     "Request", "Limit",
 ]

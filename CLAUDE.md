@@ -21,6 +21,7 @@ uv run --extra mcp mcp-server    # read-only MCP server over stdio (an MCP host 
 uv run pre-commit run --all-files   # codespell, ruff check, ruff format, pyright, file hygiene
 uv run pytest                       # tests (in-memory DuckDB, no file I/O)
 uv run pytest qa                    # QA: Playwright against a live API, report in qa/output/
+scripts/k8s_netpol_check.sh         # NetworkPolicy check on a throwaway kind cluster (infra/local)
 
 # Docs grammar and spelling, en and pt-BR (needs Java 17+; downloads LanguageTool once)
 scripts/languagetool.sh --background && uv run python scripts/check_text.py
@@ -28,7 +29,8 @@ scripts/languagetool.sh --background && uv run python scripts/check_text.py
 
 CI (`.github/workflows/ci.yml`) runs on every push and pull request, with a read-only token by
 default and every action pinned to a full commit SHA (the version in a trailing comment;
-Dependabot updates both): ruff check, ruff format --check, codespell and pyright once (`lint`), the
+Dependabot updates both): ruff check, ruff format --check, codespell, pyright, `terraform fmt -check` and `terraform validate`
+on `infra/` once (`lint`, no apply and no credentials), the
 LanguageTool check (`text`), and pytest (`test`) on a Python matrix that a `python-versions` job
 reads from the files: the floor in `requires-python` and the minor in `docker/Dockerfile`'s
 `FROM python:X.Y-slim` (one entry when they match), set through `UV_PYTHON`. So a Dependabot bump
@@ -303,6 +305,22 @@ All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG
   outbound call needs its own egress rule. No
   `hostPath`: Pod Security `baseline` and `restricted` refuse it, and on a Linux node it creates
   root-owned directories the app cannot write to.
+- `infra/` is the Terraform (HashiCorp, not OpenTofu), one directory per environment; a later
+  `infra/github/` will manage the repository settings. `infra/local/` is a throwaway kind cluster
+  in two stacks: `cluster/` (the kind CLI through `terraform_data`, plus `kind load docker-image`;
+  kindnet enforces NetworkPolicy) and `app/`, which applies every `k8s/*.yaml` through
+  `kubernetes_manifest` and `yamldecode`, so `k8s/` stays the single source of truth. It changes
+  only the image (the local one, `imagePullPolicy: Never`) and the secret (built from
+  `secret.example.yaml` with a generated test `JWT_SECRET_KEY` and test admin; `secret.yaml` is
+  never read), and refuses to plan when a `${...}` placeholder is left in a manifest. Providers
+  are pinned and `.terraform.lock.hcl` is committed; state, `.terraform/` and the kubeconfig are
+  ignored. A new manifest in `k8s/` is picked up by itself; a new outbound call or port needs the
+  NetworkPolicy and `scripts/k8s_netpol_check.sh` updated together.
+- `scripts/k8s_netpol_check.sh` builds the image, applies `infra/local/` in its own Terraform
+  workspace, checks ingress, egress and the breached password flow end to end, then deletes the
+  NetworkPolicy as a negative control; a trap always deletes the cluster, the workspace and the
+  image. It needs the internet, so CI runs it only on demand (`.github/workflows/netpol.yml`,
+  `workflow_dispatch`, tools pinned by version and checksum).
 - The deployment follows the Pod Security "restricted" profile: UID/GID 1000 (the image's
   `appuser`), `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `seccompProfile:
   RuntimeDefault`, `readOnlyRootFilesystem: true` with the two claims and an `emptyDir` on `/tmp`
@@ -387,6 +405,10 @@ only report; they never change code.
 - One branch and one PR per piece of work, from an up-to-date `main`.
 - Commit, push, open a PR, merge, tag or release only when the maintainer asks.
 - If something contradicts the code or is ambiguous, ask instead of guessing.
+- Release checklist: `uv run pre-commit run --all-files`, `uv run pytest`, the Playwright QA
+  (`uv run pytest qa --qa-report docs/qa-vX.Y.Z.png`) and the network check
+  (`scripts/k8s_netpol_check.sh`, or the **Network policy check** workflow), all passing; then
+  bump the version (next item) and the image tag (see Docker and Kubernetes).
 - Versions follow SemVer and live in two places: `pyproject.toml` and the `version=` of the
   FastAPI app in `main.py`. Run `uv lock` after changing the first.
 

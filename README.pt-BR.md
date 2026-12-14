@@ -66,6 +66,7 @@ O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: a
 | Lint | ruff |
 | Checagem de tipos | pyright |
 | Contêineres | Docker + Kubernetes |
+| Infraestrutura como código | Terraform + kind |
 
 ---
 
@@ -136,7 +137,12 @@ k8s/
   deployment.yaml
   service.yaml
   networkpolicy.yaml
+infra/
+  local/
+    cluster/                 # cluster kind para testar o k8s/ (Terraform)
+    app/                     # aplica os k8s/*.yaml nele (Terraform)
 scripts/
+  k8s_netpol_check.sh        # testa a NetworkPolicy num cluster kind
   languagetool.sh            # servidor local do LanguageTool para checar a documentação
   check_text.py              # gramática e ortografia da documentação (en e pt-BR)
   text_check.toml            # o que a checagem da documentação aceita
@@ -654,6 +660,66 @@ Desktop. Troque o caminho pela pasta onde você clonou o repositório:
 
 > O deployment roda uma única réplica (`replicas: 1`) porque o DuckDB é um banco embutido em um único arquivo e não aceita escritas concorrentes de vários processos.
 
+## Infraestrutura como código
+
+O `infra/` guarda o Terraform (HashiCorp Terraform 1.9 ou mais novo). Hoje ele tem um ambiente, o
+`infra/local/`: um cluster [kind](https://kind.sigs.k8s.io/) descartável para testar os manifests
+do `k8s/`, principalmente a NetworkPolicy. Ele é dividido em duas stacks, porque o
+`kubernetes_manifest` consulta a API do cluster já no plan, então o cluster precisa existir antes:
+
+- `infra/local/cluster/`: cria o cluster kind e carrega nele uma imagem gerada localmente, pelo CLI
+  do kind (`terraform_data`, sem provider de terceiros: para carregar a imagem, o CLI é necessário
+  de qualquer jeito). O plugin de rede padrão do kind, o kindnet, aplica NetworkPolicy, então não
+  precisa de Calico.
+- `infra/local/app/`: aplica todos os `k8s/*.yaml` com `kubernetes_manifest` e `yamldecode`, e os
+  arquivos YAML continuam sendo a única fonte da verdade. Só mudam a imagem (a local, nunca baixada)
+  e o secret: ele sai do `k8s/secret.example.yaml`, com um `JWT_SECRET_KEY` de teste gerado na hora
+  e um admin de teste com senha gerada.
+
+As versões dos providers são fixadas e os arquivos `.terraform.lock.hcl` vão para o repo; o state
+não vai (ele guarda os secrets gerados). O CI roda `terraform fmt -check` e `terraform validate` em
+todo push, sem aplicar nada.
+
+### Checagem da network policy
+
+O `scripts/k8s_netpol_check.sh` (precisa de Docker, kind, kubectl e Terraform) gera a imagem, cria
+o cluster com o `infra/local/`, aplica os manifests e testa a NetworkPolicy de dentro do cluster,
+mostrando PASS ou FAIL para cada checagem:
+
+- **Entrada:** de um pod em outro namespace, o `/health` na porta 8000 responde, e outra porta do
+  pod da API não.
+- **Saída** do pod da API: o DNS resolve e o HTTPS chega no `api.pwnedpasswords.com`; TCP 80 para
+  a internet, `169.254.169.254` (metadados da nuvem), outro pod e a API do Kubernetes ficam
+  bloqueados.
+- **Ponta a ponta:** o admin de teste faz login, e criar um usuário com `Password1!` (uma senha
+  vazada) dá 422 e com uma senha forte aleatória dá 201, ou seja, a checagem de senhas vazadas
+  passa pela policy.
+- **Controle negativo:** a NetworkPolicy é apagada e o tráfego bloqueado passa a funcionar, o que
+  prova que é a policy que bloqueia. O endereço de metadados fica de fora aí: num host kind local,
+  nada responde nele, com ou sem a policy.
+
+```bash
+scripts/k8s_netpol_check.sh
+```
+
+O cluster, o state do Terraform e a imagem são removidos no final, mesmo quando uma checagem
+falha. Como precisa de internet e leva alguns minutos, ele não roda em todo push: rode antes de uma
+release e depois de mexer no `k8s/` ou no `infra/`, localmente ou pelo workflow **Network policy
+check** (manual, `workflow_dispatch`).
+
+---
+
+## Por que isto é exagero (de propósito)
+
+Sendo sincero: uma API de uma réplica só, com banco embutido, não precisa de Kubernetes,
+NetworkPolicies nem Terraform. Uma VM pequena, ou um contêiner com um volume, já resolveria. O
+próprio deployment diz `replicas: 1`, porque o DuckDB aceita um escritor por vez: um orquestrador
+inteiro para manter exatamente um pod de pé tem lá sua ironia.
+
+Eles estão aqui porque são o que o mercado espera, e o repo mostra como fazer direito: pods
+restritos, saída com o mínimo de privilégio, infraestrutura como código e regras de rede testadas
+em vez de presumidas. Aproveite os padrões; dispense o exagero quando o seu projeto não precisar.
+
 ---
 
 ## Segurança
@@ -676,7 +742,8 @@ O que o repo já faz:
   nuvem). Uma NetworkPolicy comum não filtra por nome de host; para restringir a saída a
   `api.pwnedpasswords.com`, use um plugin de rede com políticas por FQDN (Cilium ou Calico; o
   arquivo traz um exemplo comentado) ou um proxy de saída (o cliente respeita o `HTTPS_PROXY`). Com
-  `BREACHED_PASSWORD_CHECK=off`, volte para `egress: []` e bloqueie toda a saída.
+  `BREACHED_PASSWORD_CHECK=off`, volte para `egress: []` e bloqueie toda a saída. A policy é
+  testada, não presumida: veja a [checagem da network policy](#checagem-da-network-policy).
 - **Senhas:** toda senha nova é consultada no Pwned Passwords com k-anonimato; nem a senha, nem o
   hash, nem o prefixo enviado vão para o log.
 - **CI:** todas as GitHub Actions estão fixadas pelo SHA do commit.
