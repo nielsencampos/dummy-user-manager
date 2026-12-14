@@ -7,15 +7,26 @@ updates:
     directory: "/"
     schedule:
       interval: "weekly"
+    # One pull request a week for all of them.
+    groups:
+      python:
+        patterns: ["*"]
 
   # GitHub Actions used in .github/workflows/
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
+    # One pull request a week for all of them.
+    groups:
+      actions:
+        patterns: ["*"]
 
   # Base images in docker/Dockerfile
   - package-ecosystem: "docker"
     directory: "/docker"
     schedule:
       interval: "weekly"
+    groups:
+      docker:
+        patterns: ["*"]

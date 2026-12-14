@@ -180,9 +180,8 @@ docker-compose -f docker/docker-compose.yml up --build
 ### Run on Kubernetes
 
 ```bash
-# Build and push the image
-docker build -f docker/Dockerfile -t ghcr.io/nielsencampos/dummy-user-manager:latest .
-docker push ghcr.io/nielsencampos/dummy-user-manager:latest
+# No build needed: the deployment pulls the image CI publishes for the release
+# (ghcr.io/nielsencampos/dummy-user-manager:2.0.0). Each release bumps that tag.
 
 # Apply static manifests
 kubectl apply -f k8s/namespace.yaml -f k8s/configmap.yaml -f k8s/service.yaml

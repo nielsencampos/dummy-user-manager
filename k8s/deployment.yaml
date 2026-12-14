@@ -22,7 +22,8 @@ spec:
         fsGroup: 1000
       containers:
         - name: api
-          image: ghcr.io/nielsencampos/dummy-user-manager:latest
+          # The image CI publishes for the release; bump the tag with each new version.
+          image: ghcr.io/nielsencampos/dummy-user-manager:2.0.0
           imagePullPolicy: Always
           ports:
             - containerPort: 8000
