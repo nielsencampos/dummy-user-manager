@@ -8,9 +8,13 @@ and a movable clock.
 
 from __future__ import annotations
 
-from datetime import timedelta
+from collections.abc import Callable
+from datetime import datetime, timedelta
+from pathlib import Path
+from threading import Barrier, Thread
+from typing import Any, Final
 
-from duckdb import DuckDBPyConnection
+from duckdb import DuckDBPyConnection, connect
 from jwt import encode
 from pytest import raises
 
@@ -20,10 +24,117 @@ from dummy_user_manager.core import (
     UserBlockedError,
     UserInactiveError,
 )
+from dummy_user_manager.db import create_schema
+from dummy_user_manager.repositories import RefreshTokenRepository
 from dummy_user_manager.schemas import TokenResponse, UserResponse
 from dummy_user_manager.services import AuthService, TokenService, UserService
 
 from .conftest import TEST_SETTINGS, USER_PASSWORD, Clock
+
+RACE_ROUNDS: Final[int] = 200
+RACERS: Final[int] = 4
+
+
+class InterleavingRepository(RefreshTokenRepository):
+    """
+    A token repository that runs a callback right after its first read or consume, to put a
+    second request between the first request's check and its revocation.
+    """
+
+    def __init__(self, connection: DuckDBPyConnection) -> None:
+        """
+        Initialize InterleavingRepository with no callback set.
+
+        Args:
+            connection (DuckDBPyConnection): An active DuckDB connection.
+        """
+        super().__init__(connection)
+        self.between: Callable[[], None] | None = None
+
+    def _run_between(self) -> None:
+        """
+        Run the callback once, then forget it.
+        """
+        callback: Callable[[], None] | None = self.between
+        self.between = None
+
+        if callback is not None:
+            callback()
+
+    def get(self, token_hash: str) -> dict[str, Any] | None:
+        """
+        Read the token, then let the other request run.
+
+        Args:
+            token_hash (str): SHA-256 hex digest of the token.
+
+        Returns:
+            dict[str, Any] | None: The stored token, as RefreshTokenRepository.get returns it.
+        """
+        stored: dict[str, Any] | None = super().get(token_hash)
+
+        self._run_between()
+
+        return stored
+
+    def consume(self, token_hash: str, now: datetime) -> str | None:
+        """
+        Consume the token, then let the other request run.
+
+        Args:
+            token_hash (str): SHA-256 hex digest of the token.
+            now (datetime): The revocation time (naive UTC).
+
+        Returns:
+            str | None: The user ID, as RefreshTokenRepository.consume returns it.
+        """
+        user_id: str | None = super().consume(token_hash, now)
+
+        self._run_between()
+
+        return user_id
+
+
+def race(racers: list[TokenService], token: str) -> list[str]:
+    """
+    Use the same refresh token from each service at the same moment, one thread per service.
+
+    Args:
+        racers (list[TokenService]): The services, each on its own connection.
+        token (str): The refresh token every thread uses.
+
+    Returns:
+        list[str]: One outcome per thread: "ok", "rejected", or the name of any other error.
+    """
+    start: Barrier = Barrier(len(racers))
+    outcomes: list[str] = []
+
+    def use(racer: TokenService) -> None:
+        """
+        Wait for the other threads, then use the token.
+
+        Args:
+            racer (TokenService): This thread's service.
+        """
+        start.wait()
+
+        try:
+            racer.consume_refresh_token(token)
+            outcomes.append("ok")
+        except InvalidTokenError:
+            outcomes.append("rejected")
+        except Exception as exception:  # noqa: BLE001 - any other error fails the test
+            outcomes.append(type(exception).__name__)
+
+    threads: list[Thread] = [Thread(target=use, args=(racer,)) for racer in racers]
+
+    for thread in threads:
+        thread.start()
+
+    for thread in threads:
+        thread.join()
+
+    return outcomes
 
 
 class TestAccessToken:
@@ -256,6 +367,80 @@ class TestRefreshToken:
 
         with raises(InvalidTokenError):
             token_service.consume_refresh_token(pair.refresh_token)
+
+    def test_interleaved_second_use_is_reuse(
+        self, db: DuckDBPyConnection, user: UserResponse, clock: Clock
+    ) -> None:
+        """
+        A second request that runs between the first one's check and its revocation is treated
+        as reuse: exactly one request gets the user back, and the other revokes every token.
+
+        Args:
+            db (DuckDBPyConnection): Active in-memory DuckDB connection fixture.
+            user (UserResponse): An active user with the user role.
+            clock (Clock): The movable clock fixture.
+        """
+        first: TokenService = TokenService(TEST_SETTINGS, InterleavingRepository(db), clock)
+        second: TokenService = TokenService(TEST_SETTINGS, RefreshTokenRepository(db), clock)
+        pair: TokenResponse = first.issue_pair(user)
+        other_session: TokenResponse = first.issue_pair(user)
+        outcomes: list[str] = []
+
+        def second_request() -> None:
+            """
+            Use the same refresh token from the second service.
+            """
+            try:
+                second.consume_refresh_token(pair.refresh_token)
+                outcomes.append("ok")
+            except InvalidTokenError:
+                outcomes.append("rejected")
+
+        assert isinstance(first.repository, InterleavingRepository)
+        first.repository.between = second_request
+
+        try:
+            first.consume_refresh_token(pair.refresh_token)
+            outcomes.append("ok")
+        except InvalidTokenError:
+            outcomes.append("rejected")
+
+        assert sorted(outcomes) == ["ok", "rejected"]
+
+        with raises(InvalidTokenError):
+            second.consume_refresh_token(other_session.refresh_token)
+
+    def test_concurrent_refreshes_only_one_wins(self, tmp_path: Path, user: UserResponse) -> None:
+        """
+        Two threads, each with its own connection to the same database file, use the same
+        refresh token at the same time: one gets the user back, the other is rejected, and
+        neither gets a database error, round after round.
+
+        Args:
+            tmp_path (Path): Pytest's per-test temporary directory, for a file-backed database.
+            user (UserResponse): An active user with the user role (only its id and role are
+                used; the file database has no users).
+        """
+        path: str = str(tmp_path / "race.duckdb")
+        connections: list[DuckDBPyConnection] = [connect(path) for _ in range(RACERS + 1)]
+
+        try:
+            create_schema(connections[0])
+            issuer: TokenService = TokenService(
+                TEST_SETTINGS, RefreshTokenRepository(connections[0])
+            )
+            racers: list[TokenService] = [
+                TokenService(TEST_SETTINGS, RefreshTokenRepository(connection))
+                for connection in connections[1:]
+            ]
+
+            for _ in range(RACE_ROUNDS):
+                token: str = issuer.issue_pair(user).refresh_token
+
+                assert sorted(race(racers, token)) == ["ok"] + ["rejected"] * (RACERS - 1)
+        finally:
+            for connection in connections:
+                connection.close()
 
 
 class TestAuthService:

@@ -156,7 +156,9 @@ class TokenService:
         """
         Revoke a valid refresh token, so it can be used only once, and return its user.
 
-        A token that was already revoked means it was copied: every token of that user is
+        The revocation is the check: only the caller whose conditional revoke changed the row
+        gets the user back, even when two requests send the same token at the same time. Any
+        other use of a known, unexpired token means it was copied: every token of that user is
         revoked, so whoever holds the copies must log in again.
 
         Args:
@@ -166,29 +168,31 @@ class TokenService:
             str: The UUID of the token's user.
 
         Raises:
-            InvalidTokenError: If the token is unknown, revoked or expired.
+            InvalidTokenError: If the token is unknown, revoked, reused or expired.
         """
         token_hash: str = _hash(token)
+        now: datetime = self.now()
+        user_id: str | None = self.repository.consume(token_hash, now)
+
+        if user_id is not None:
+            return user_id
+
         stored: dict[str, Any] | None = self.repository.get(token_hash)
 
         if stored is None:
             raise InvalidTokenError("unknown refresh token")
 
-        if stored["revoked_at"] is not None:
-            self.repository.revoke_all_for_user(stored["user_id"], self.now())
-
-            logger.warning(
-                "Revoked refresh token reused; all tokens revoked — id='{}'.", stored["user_id"]
-            )
-
-            raise InvalidTokenError("reused refresh token")
-
-        if stored["expires_at"] <= self.now():
+        if stored["revoked_at"] is None and stored["expires_at"] <= now:
             raise InvalidTokenError("expired refresh token")
 
-        self.repository.revoke(token_hash, self.now())
+        # Already revoked, or still unrevoked here because a concurrent request is revoking it.
+        self.repository.revoke_all_for_user(stored["user_id"], now)
 
-        return stored["user_id"]
+        logger.warning(
+            "Revoked refresh token reused; all tokens revoked — id='{}'.", stored["user_id"]
+        )
+
+        raise InvalidTokenError("reused refresh token")
 
     def revoke_refresh_token(self, token: str) -> None:
         """
