@@ -1,6 +1,45 @@
-# The API makes no outbound calls (DuckDB is a local file; no SMTP, no identity provider, not even
-# DNS), so all egress is denied, and ingress is allowed only on the API port. Enforced only when the
-# cluster's network plugin supports NetworkPolicy; otherwise the cluster ignores it.
+# The API's only outbound call is the breached password check (BREACHED_PASSWORD_CHECK), an HTTPS
+# request to api.pwnedpasswords.com when a password is set. So egress allows DNS, only to the
+# cluster's kube-dns pods, and HTTPS (TCP 443) to public addresses only: private ranges and the
+# link-local range (cloud metadata endpoints) are excluded, so a request cannot reach the cluster
+# network. Ingress is allowed only on the API port. Enforced only when the cluster's network plugin
+# supports NetworkPolicy; otherwise the cluster ignores it.
+#
+# A vanilla NetworkPolicy filters by IP and port, never by host name, so it cannot restrict the 443
+# rule to api.pwnedpasswords.com (its addresses belong to a CDN and change). To do that, use a
+# network plugin with FQDN policies, or send the traffic through an egress proxy (the client honors
+# HTTPS_PROXY) and allow egress only to the proxy. With Cilium, for example, the 443 rule becomes:
+#
+#   apiVersion: cilium.io/v2
+#   kind: CiliumNetworkPolicy
+#   metadata:
+#     name: dummy-user-manager-egress
+#     namespace: dummy-user-manager
+#   spec:
+#     endpointSelector:
+#       matchLabels:
+#         app: dummy-user-manager
+#     egress:
+#       - toEndpoints:
+#           - matchLabels:
+#               k8s:io.kubernetes.pod.namespace: kube-system
+#               k8s-app: kube-dns
+#         toPorts:
+#           - ports:
+#               - port: "53"
+#                 protocol: ANY
+#             rules:
+#               dns:
+#                 - matchName: api.pwnedpasswords.com
+#       - toFQDNs:
+#           - matchName: api.pwnedpasswords.com
+#         toPorts:
+#           - ports:
+#               - port: "443"
+#                 protocol: TCP
+#
+# With BREACHED_PASSWORD_CHECK=off, the API makes no outbound call at all: set `egress: []` to deny
+# every one.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -17,4 +56,29 @@ spec:
     - ports:
         - protocol: TCP
           port: 8000
-  egress: []
+  egress:
+    # DNS, only to kube-dns in kube-system.
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: kube-system
+          podSelector:
+            matchLabels:
+              k8s-app: kube-dns
+      ports:
+        - protocol: UDP
+          port: 53
+        - protocol: TCP
+          port: 53
+    # HTTPS to public addresses, for api.pwnedpasswords.com.
+    - to:
+        - ipBlock:
+            cidr: 0.0.0.0/0
+            except:
+              - 10.0.0.0/8
+              - 172.16.0.0/12
+              - 192.168.0.0/16
+              - 169.254.0.0/16
+      ports:
+        - protocol: TCP
+          port: 443
