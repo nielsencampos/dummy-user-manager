@@ -1,20 +1,28 @@
 """
-User Repository Tests
+Repository Tests
 
-Tests for UserRepository using an in-memory DuckDB instance.
+Tests for UserRepository and RefreshTokenRepository using an in-memory DuckDB instance, and a
+file-backed one where two connections are needed.
 """
 
 from __future__ import annotations
 
-from typing import Any
+from datetime import datetime, timedelta
+from pathlib import Path
+from typing import Any, cast
 
+from duckdb import DuckDBPyConnection, TransactionException, connect
 from pytest import raises
 
 from dummy_user_manager.core import (
     EmailAlreadyExistsError,
     UserNotFoundError,
 )
-from dummy_user_manager.repositories import UserRepository
+from dummy_user_manager.db import create_schema
+from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
+from dummy_user_manager.repositories.token_repository import REVOKE_ALL_ATTEMPTS
+
+NOW: datetime = datetime(2026, 1, 1, 12, 0, 0)
 
 
 class TestCreate:
@@ -345,3 +353,163 @@ class TestDelete:
         """
         with raises(UserNotFoundError):
             repository.delete("nonexistent-id")
+
+
+class TestRefreshTokenConsume:
+    """
+    Tests for RefreshTokenRepository.consume, the conditional revoke behind token rotation.
+    """
+
+    def test_consumes_only_once(self, token_repository: RefreshTokenRepository) -> None:
+        """
+        The first consume revokes the token and returns its user; the second returns nothing.
+
+        Args:
+            token_repository (RefreshTokenRepository): In-memory token repository fixture.
+        """
+        token_repository.create("hash", "user-id", NOW + timedelta(days=1))
+
+        assert token_repository.consume("hash", NOW) == "user-id"
+        assert token_repository.consume("hash", NOW) is None
+
+        stored: dict[str, Any] | None = token_repository.get("hash")
+
+        assert stored is not None
+        assert stored["revoked_at"] == NOW
+
+    def test_expired_token_is_not_consumed(self, token_repository: RefreshTokenRepository) -> None:
+        """
+        An expired token is neither returned nor marked as revoked.
+
+        Args:
+            token_repository (RefreshTokenRepository): In-memory token repository fixture.
+        """
+        token_repository.create("hash", "user-id", NOW)
+
+        assert token_repository.consume("hash", NOW) is None
+
+        stored: dict[str, Any] | None = token_repository.get("hash")
+
+        assert stored is not None
+        assert stored["revoked_at"] is None
+
+    def test_unknown_token_is_not_consumed(self, token_repository: RefreshTokenRepository) -> None:
+        """
+        A hash that was never stored returns nothing.
+
+        Args:
+            token_repository (RefreshTokenRepository): In-memory token repository fixture.
+        """
+        assert token_repository.consume("never-stored", NOW) is None
+
+    def test_concurrent_consume_conflict_returns_nothing(self, tmp_path: Path) -> None:
+        """
+        While another connection holds an uncommitted consume of the token, DuckDB reports a
+        transaction conflict; consume turns it into "already used" instead of raising.
+
+        Args:
+            tmp_path (Path): Pytest's per-test temporary directory, for a file-backed database.
+        """
+        path: str = str(tmp_path / "tokens.duckdb")
+        first: DuckDBPyConnection = connect(path)
+        second: DuckDBPyConnection = connect(path)
+
+        try:
+            create_schema(first)
+            RefreshTokenRepository(first).create("hash", "user-id", NOW + timedelta(days=1))
+
+            first.execute("BEGIN TRANSACTION")
+
+            assert RefreshTokenRepository(first).consume("hash", NOW) == "user-id"
+            assert RefreshTokenRepository(second).consume("hash", NOW) is None
+
+            first.execute("COMMIT")
+
+            assert RefreshTokenRepository(second).consume("hash", NOW) is None
+        finally:
+            first.close()
+            second.close()
+
+
+class ConflictingConnection:
+    """
+    Stands in for a DuckDB connection: the first calls raise a transaction conflict, the next
+    ones go to the real connection.
+    """
+
+    def __init__(self, connection: DuckDBPyConnection, conflicts: int) -> None:
+        """
+        Initialize ConflictingConnection.
+
+        Args:
+            connection (DuckDBPyConnection): The real connection.
+            conflicts (int): How many calls raise before the real connection is used.
+        """
+        self.connection: DuckDBPyConnection = connection
+        self.conflicts: int = conflicts
+        self.calls: int = 0
+
+    def execute(self, query: str, parameters: list[Any]) -> DuckDBPyConnection:
+        """
+        Raise a conflict for the first calls, then run the query.
+
+        Args:
+            query (str): The SQL statement.
+            parameters (list[Any]): The statement's parameters.
+
+        Returns:
+            DuckDBPyConnection: The real connection, after the query ran.
+
+        Raises:
+            TransactionException: While conflicts are left.
+        """
+        self.calls += 1
+
+        if self.calls <= self.conflicts:
+            raise TransactionException("TransactionContext Error: Conflict on update!")
+
+        return self.connection.execute(query, parameters)
+
+
+class TestRefreshTokenRevokeAll:
+    """
+    Tests for RefreshTokenRepository.revoke_all_for_user under transaction conflicts.
+    """
+
+    def test_retries_after_a_conflict(self, db: DuckDBPyConnection) -> None:
+        """
+        A conflict, from another connection revoking the same rows, is retried.
+
+        Args:
+            db (DuckDBPyConnection): Active in-memory DuckDB connection fixture.
+        """
+        RefreshTokenRepository(db).create("hash", "user-id", NOW + timedelta(days=1))
+        connection: ConflictingConnection = ConflictingConnection(db, conflicts=1)
+        repository: RefreshTokenRepository = RefreshTokenRepository(
+            cast(DuckDBPyConnection, connection)
+        )
+
+        repository.revoke_all_for_user("user-id", NOW)
+
+        stored: dict[str, Any] | None = RefreshTokenRepository(db).get("hash")
+
+        assert connection.calls == 2
+        assert stored is not None
+        assert stored["revoked_at"] == NOW
+
+    def test_gives_up_after_the_last_attempt(self, db: DuckDBPyConnection) -> None:
+        """
+        A conflict that does not go away is raised after REVOKE_ALL_ATTEMPTS tries.
+
+        Args:
+            db (DuckDBPyConnection): Active in-memory DuckDB connection fixture.
+        """
+        connection: ConflictingConnection = ConflictingConnection(db, conflicts=REVOKE_ALL_ATTEMPTS)
+        repository: RefreshTokenRepository = RefreshTokenRepository(
+            cast(DuckDBPyConnection, connection)
+        )
+
+        with raises(TransactionException):
+            repository.revoke_all_for_user("user-id", NOW)
+
+        assert connection.calls == REVOKE_ALL_ATTEMPTS
