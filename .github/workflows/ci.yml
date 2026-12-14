@@ -4,6 +4,10 @@ on:
   push:
   pull_request:
 
+# Read-only by default; only build-and-push gets more (packages: write, to push to GHCR).
+permissions:
+  contents: read
+
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
