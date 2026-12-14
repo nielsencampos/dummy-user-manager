@@ -8,13 +8,21 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from datetime import datetime, timedelta
+from hashlib import sha1
 
 from duckdb import DuckDBPyConnection, connect
 from fastapi.testclient import TestClient
+from httpx2 import MockTransport, Request, Response
 from pytest import fixture
 
-from dummy_user_manager.api.dependencies import get_auth_settings, get_db
-from dummy_user_manager.core import AuthSettings
+from dummy_user_manager.api.dependencies import (
+    get_auth_settings,
+    get_breach_check_mode,
+    get_db,
+    get_pwned_passwords_client,
+)
+from dummy_user_manager.clients import PwnedPasswordsClient
+from dummy_user_manager.core import AuthSettings, BreachCheckMode
 from dummy_user_manager.db import create_schema
 from dummy_user_manager.main import app
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
@@ -28,6 +36,70 @@ TEST_SETTINGS: AuthSettings = AuthSettings(
 )
 ADMIN_PASSWORD: str = "Admin@1234"
 USER_PASSWORD: str = "User@12345"
+BREACHED_PASSWORD: str = "Password1!"
+
+
+def sha1_hex(password: str) -> str:
+    """
+    Return the uppercase SHA-1 hex digest of a password, as the Pwned Passwords API uses.
+
+    Args:
+        password (str): The plain-text password.
+
+    Returns:
+        str: The 40 hex characters.
+    """
+    return sha1(password.encode(), usedforsecurity=False).hexdigest().upper()
+
+
+class PwnedRange:
+    """
+    A fake Pwned Passwords range API, for a mocked transport: it records every request and
+    answers like the real one, padding included, or fails when told to.
+    """
+
+    def __init__(self) -> None:
+        """
+        Start with BREACHED_PASSWORD as the only breached password, and no failure.
+        """
+        self.breached: set[str] = {BREACHED_PASSWORD}
+        self.padded: set[str] = set()
+        self.failure: Exception | int | None = None
+        self.requests: list[Request] = []
+
+    def __call__(self, request: Request) -> Response:
+        """
+        Answer a range request.
+
+        Args:
+            request (Request): The request the client sent.
+
+        Returns:
+            Response: The suffixes for the prefix, one `SUFFIX:COUNT` per line, or the failure
+                status.
+
+        Raises:
+            Exception: The failure, when it is an exception.
+        """
+        self.requests.append(request)
+
+        if isinstance(self.failure, Exception):
+            raise self.failure
+
+        if isinstance(self.failure, int):
+            return Response(self.failure)
+
+        prefix: str = request.url.path.rsplit("/", 1)[-1]
+        entries: list[tuple[str, int]] = [(p, 3861493) for p in self.breached] + [
+            (p, 0) for p in self.padded
+        ]
+        lines: list[str] = [
+            f"{sha1_hex(p)[5:]}:{count}" for p, count in entries if sha1_hex(p)[:5] == prefix
+        ]
+
+        lines.append(f"{'0' * 35}:0")  # padding the real API adds
+
+        return Response(200, text="\r\n".join(lines))
 
 
 class Clock:
@@ -119,6 +191,35 @@ def service(repository: UserRepository, token_repository: RefreshTokenRepository
 
 
 @fixture()
+def pwned_range() -> PwnedRange:
+    """
+    The fake Pwned Passwords range API.
+
+    Returns:
+        PwnedRange: The fake, with BREACHED_PASSWORD breached.
+    """
+    return PwnedRange()
+
+
+@fixture()
+def pwned(pwned_range: PwnedRange) -> Iterator[PwnedPasswordsClient]:
+    """
+    A Pwned Passwords client whose requests go to the fake, never to the network.
+
+    Args:
+        pwned_range (PwnedRange): The fake range API.
+
+    Yields:
+        PwnedPasswordsClient: The client.
+    """
+    client: PwnedPasswordsClient = PwnedPasswordsClient(MockTransport(pwned_range))
+
+    yield client
+
+    client.close()
+
+
+@fixture()
 def clock() -> Clock:
     """
     A movable clock for the token service.
@@ -194,15 +295,17 @@ def user(service: UserService) -> UserResponse:
 
 
 @fixture()
-def client(db: DuckDBPyConnection) -> Iterator[TestClient]:
+def client(db: DuckDBPyConnection, pwned: PwnedPasswordsClient) -> Iterator[TestClient]:
     """
-    TestClient for the app, on the in-memory database and the test settings.
+    TestClient for the app, on the in-memory database and the test settings, with the breached
+    password check enforced against the fake range API.
 
     The lifespan does not run (no `with`), so no file database and no JWT_SECRET_KEY are needed.
 
     Args:
         db (DuckDBPyConnection): Active in-memory DuckDB connection fixture, shared with the
             other fixtures so tests can arrange data through the services.
+        pwned (PwnedPasswordsClient): The client on the fake range API.
 
     Yields:
         TestClient: The client.
@@ -219,6 +322,8 @@ def client(db: DuckDBPyConnection) -> Iterator[TestClient]:
 
     app.dependency_overrides[get_db] = shared_db
     app.dependency_overrides[get_auth_settings] = lambda: TEST_SETTINGS
+    app.dependency_overrides[get_pwned_passwords_client] = lambda: pwned
+    app.dependency_overrides[get_breach_check_mode] = lambda: BreachCheckMode.ENFORCE
 
     yield TestClient(app)
 
