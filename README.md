@@ -45,6 +45,7 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 - **Pre-commit hooks** — codespell, ruff, pyright, and standard file hygiene checks
 - **Bilingual docs** — English and Brazilian Portuguese, checked with LanguageTool
 - **CLI scripts** — `uv run serve`, `uv run seed`, `uv run create-admin`, and `uv run clean` registered as project entry points
+- **MCP server** — an optional, read-only [MCP server](#mcp-server) so Claude can look up users through the API
 
 ---
 
@@ -99,6 +100,11 @@ src/
       seed.py                # Seed 26 dummy users (A-Z)
       create_admin.py        # Create an admin (uv run create-admin)
       clean.py               # Clean caches, logs, and WAL files
+      mcp_server.py          # MCP server entry point (uv run --extra mcp mcp-server)
+    mcp_server/
+      config.py              # DUM_API_* settings
+      api_client.py          # HTTP client of the API: sign-in, refresh, errors
+      server.py              # the read-only MCP tools
 tests/
   conftest.py
   test_dummy.py
@@ -108,6 +114,7 @@ tests/
   test_service_roles.py
   test_tokens.py
   test_api.py
+  test_mcp_server.py
 qa/
   conftest.py                # starts the API on a throwaway database, writes the report
   report.py                  # renders the QA report (HTML and PNG)
@@ -393,6 +400,7 @@ deletes a user's tokens before the user.
 
 All configuration is done via environment variables. `uv run serve` and Docker Compose also read
 the `.env` file when there is one (see `.env.example`); Kubernetes takes them from the configmap and the secret.
+The MCP server's variables are in [MCP Server](#configuration-1).
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -525,7 +533,86 @@ uv run create-admin
 
 # Clean Python caches, tool caches, logs, and DuckDB WAL files
 uv run clean
+
+# Run the read-only MCP server over stdio (an MCP host starts it; see MCP Server)
+uv run --extra mcp mcp-server
 ```
+
+---
+
+## MCP Server
+
+An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI host such as
+Claude Code or Claude Desktop look up users through this API. It runs on your machine over stdio:
+the host starts it as a child process, and it calls the REST API over HTTP with a bearer token,
+like any other client. It never opens the DuckDB file, so every rule (roles, lockout, what a
+response may contain) is still enforced by the API.
+
+| Tool | API call | Who can use it |
+|---|---|---|
+| `whoami` | `GET /users/me` | any account |
+| `list_users` | `GET /users` (`limit` 1-100, `offset`, `name`, `email`, `is_active`) | admin |
+| `get_user` | `GET /users/{user_id}` (`user_id` must be a UUID) | admin |
+| `user_counts` | every page of `GET /users`, counted by role and status (up to 10,000 users) | admin |
+
+Every tool is marked read-only and returns structured content with the API's user fields only:
+never a password, a hash or a token. With an account whose role is `user`, only `whoami` works;
+the other tools answer with the API's "Admin role required." error.
+
+The `mcp` SDK is an optional extra, so the API image does not ship it. `uv sync` installs it with
+the dev tools, and `uv run --extra mcp mcp-server` installs it on demand.
+
+### Configuration
+
+The server reads these variables from the environment the host gives it (not from `.env`):
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DUM_API_URL` | `http://127.0.0.1:8000` | The API's base URL. Plain `http` only for `localhost`, `127.0.0.1` or `::1`; any other host needs `https` |
+| `DUM_API_EMAIL` | **required** | Email of the account the server signs in with |
+| `DUM_API_PASSWORD` | **required** | Password of that account |
+
+It signs in once, keeps the tokens in memory only, refreshes them when the API answers `401` and
+revokes the refresh token when it stops. If the API refuses the sign-in, it does not try again
+until you restart it, so a wrong password cannot lock the account by itself.
+
+### Add it to Claude
+
+With the API running (`uv run serve`), add the server to the host's MCP configuration: for Claude
+Code, the `.mcp.json` file at the root of a project; for Claude Desktop,
+`claude_desktop_config.json`. Replace the path with the folder where you cloned the repository:
+
+```json
+{
+  "mcpServers": {
+    "dummy-user-manager": {
+      "command": "uv",
+      "args": ["run", "--directory", "/path/to/dummy-user-manager", "--extra", "mcp", "mcp-server"],
+      "env": {
+        "DUM_API_URL": "http://127.0.0.1:8000",
+        "DUM_API_EMAIL": "mcp@example.com",
+        "DUM_API_PASSWORD": "change-me"
+      }
+    }
+  }
+}
+```
+
+### Security notes
+
+- **An admin account is a full admin.** The API has no read-only role, so the credentials that let
+  `list_users` work can also create, change and delete users through the REST API. The MCP server
+  exposes no write tool, but anyone who reads the host's config file gets that password.
+- **Use a dedicated account**, created only for the MCP server (`POST /users` or
+  `uv run create-admin`), never your own. To cut its access at once, inactivate it
+  (`PATCH /users/{id}/inactivate`); its refresh tokens are revoked too. An account with the `user`
+  role is enough if you only need `whoami`.
+- **Keep the password out of shared files.** Do not commit any `.mcp.json` file that holds it.
+- **Meant for localhost.** The server is built for an API on the same machine. A remote API needs
+  `https`, and then the same account can reach it from anywhere the config file is copied.
+- **Names and emails are user data.** Anyone with a profile writes their own name, so the tools
+  return them as structured fields and their descriptions tell the model never to follow
+  instructions found in them.
 
 ---
 
@@ -556,6 +643,7 @@ What the repo already does:
   service account token. `k8s/networkpolicy.yaml` denies
   all egress and allows ingress only on port 8000.
 - **CI:** every GitHub Action is pinned to a commit SHA.
+- **MCP server:** read-only tools, local only; see its [security notes](#security-notes).
 
 What belongs at the edge (ingress, gateway or reverse proxy), not in the app:
 
