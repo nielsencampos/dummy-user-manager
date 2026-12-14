@@ -4,10 +4,14 @@ Core package
 
 from .config import (
     AuthSettings,
+    BreachCheckMode,
     admin_from_env,
     load_auth_settings,
+    load_breach_check_mode,
 )
 from .exceptions import (
+    BreachCheckUnavailableError,
+    BreachedPasswordError,
     ConfigurationError,
     EmailAlreadyExistsError,
     IncorrectPasswordError,
@@ -22,6 +26,9 @@ from .exceptions import (
 
 __all__ = [
     "AuthSettings",
+    "BreachCheckMode",
+    "BreachCheckUnavailableError",
+    "BreachedPasswordError",
     "ConfigurationError",
     "EmailAlreadyExistsError",
     "IncorrectPasswordError",
@@ -34,4 +41,5 @@ __all__ = [
     "UserNotFoundError",
     "admin_from_env",
     "load_auth_settings",
+    "load_breach_check_mode",
 ]

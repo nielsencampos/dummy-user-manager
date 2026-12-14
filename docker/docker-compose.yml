@@ -21,6 +21,7 @@ services:
       - LOG_LEVEL=INFO
       - HOST=0.0.0.0 # listen on every interface inside the container
       - RELOAD=true
+      - BREACHED_PASSWORD_CHECK=enforce # off, warn or enforce; needs outbound HTTPS
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
       interval: 30s

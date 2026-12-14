@@ -34,6 +34,7 @@ O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: a
 - **OAuth2 + JWT**: fluxo de senha em `/auth/token` (funciona com o botão **Authorize** do Swagger), access tokens de vida curta, refresh tokens rotativos com detecção de reuso, e logout
 - **Papéis**: o `admin` gerencia todos os usuários; o `user` só consulta e edita o próprio perfil e troca a própria senha
 - **Bloqueio por tentativas**: conta as tentativas de login que falharam e bloqueia o usuário depois de N falhas seguidas
+- **Checagem de senhas vazadas**: toda senha nova é consultada no Pwned Passwords do Have I Been Pwned com k-anonimato (só 5 caracteres do SHA-1 saem) e recusada quando aparece em um vazamento
 - **Reativação e desbloqueio**: endpoints próprios para recuperar usuários inativados por um administrador ou bloqueados no login
 - **Paginação e filtros**: listagem com limit/offset e filtros opcionais por nome, e-mail e status
 - **Validação de entrada e tratamento de erros**: 400, 401, 403, 404, 409 e 422, todos cobertos
@@ -85,13 +86,15 @@ src/
       user_service.py        # regras de usuário: hash, bloqueio, papéis, último admin
       token_service.py       # access tokens JWT, rotação e revogação dos refresh tokens
       auth_service.py        # login, refresh, logout e usuário atual
+    clients/
+      pwned_passwords.py     # API de faixas do Pwned Passwords (checagem de senhas vazadas)
     repositories/
       user_repository.py     # consultas ao DuckDB na tabela users
       token_repository.py    # consultas ao DuckDB na tabela refresh_tokens
     db/
       connection.py          # conexão e criação do schema
     core/
-      config.py              # configuração dos tokens e primeiro admin, lidos do ambiente
+      config.py              # tokens, modo da checagem de vazamento e primeiro admin, lidos do ambiente
       exceptions.py          # exceções de domínio
     utils/
       setup_logger.py        # configuração do loguru
@@ -114,6 +117,8 @@ tests/
   test_service_roles.py
   test_tokens.py
   test_api.py
+  test_middleware.py
+  test_breached_passwords.py
   test_mcp_server.py
 qa/
   conftest.py                # sobe a API num banco descartável e grava o relatório
@@ -352,6 +357,16 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 | `password` | De 8 a 32 caracteres e no máximo 72 bytes (uma letra acentuada ocupa 2 bytes, um emoji 4), com pelo menos uma letra maiúscula, uma minúscula, um dígito e um caractere especial; guardada como hash bcrypt |
 | `role` | `admin` ou `user` |
 
+**Senhas vazadas.** Sempre que uma senha é definida (`POST /users`, `PUT /users/{user_id}` com
+senha, `PUT /users/me/password` e o primeiro admin), a API a consulta no
+[Pwned Passwords do Have I Been Pwned](https://haveibeenpwned.com/Passwords) e a recusa com `422`
+quando ela aparece em algum vazamento conhecido. Só os 5 primeiros caracteres hexadecimais do SHA-1
+da senha são enviados (k-anonimato, com padding); a comparação acontece na própria API. O login
+nunca faz a checagem, então quem teve a senha vazada depois continua conseguindo entrar e trocá-la.
+Se a checagem não tiver resposta (erro de rede, timeout, status diferente de 200), a senha é aceita
+e um aviso vai para o log. O `BREACHED_PASSWORD_CHECK` desliga a checagem (`off`) ou só registra o
+aviso (`warn`). O `uv run seed` grava direto no banco, então nunca passa pela checagem.
+
 ### Respostas de erro
 
 | Status | Situação |
@@ -361,7 +376,7 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 | `403 Forbidden` | Usuário bloqueado ou inativo (no login, só com a senha certa); rota só para admins |
 | `404 Not Found` | O usuário não existe |
 | `409 Conflict` | E-mail já cadastrado; a ação deixaria o sistema sem nenhum admin ativo |
-| `422 Unprocessable Entity` | Corpo da requisição inválido |
+| `422 Unprocessable Entity` | Corpo da requisição inválido; a senha nova aparece em um vazamento |
 
 ---
 
@@ -415,6 +430,7 @@ As variáveis do servidor MCP estão em [Servidor MCP](#configuração-1).
 | `PORT` | `8000` | Porta do servidor |
 | `RELOAD` | `false` | Ativa o hot reload (só em desenvolvimento) |
 | `MAX_LOGIN_ATTEMPTS` | `5` | Tentativas com falha antes de o usuário ser bloqueado |
+| `BREACHED_PASSWORD_CHECK` | `enforce` | Checagem de senhas vazadas quando uma senha é definida: `off`, `warn` (só registra no log) ou `enforce` (recusa com 422). Precisa de saída HTTPS para `api.pwnedpasswords.com` |
 
 ---
 
@@ -480,7 +496,10 @@ Requisição HTTP
 [DuckDB]             ← banco embutido em um único arquivo
 ```
 
-Cada camada tem uma única responsabilidade e só conversa com a camada vizinha.
+Cada camada tem uma única responsabilidade e só conversa com a camada vizinha. A única chamada
+externa, a checagem de senhas vazadas, passa por um gateway pequeno em `clients/`, que o
+`UserService` recebe pela injeção de dependências; assim, os testes o trocam por um transporte
+simulado.
 
 ### Decisões de design
 
@@ -513,6 +532,12 @@ Esta é uma API de gestão de usuários operada por admins. O `POST /users` é s
 
 **Por que o último admin não pode ser removido?**
 Inativar, excluir ou rebaixar o único admin ativo deixaria ninguém capaz de gerenciar os usuários, então a ação é recusada com `409`.
+
+**Por que a checagem de senhas vazadas libera a senha quando falha?**
+Ela protege contra uma escolha fraca, não contra um ataque na requisição, e depende de um serviço de
+fora. Se uma queda desse serviço travasse toda troca de senha, os admins não conseguiriam criar
+usuários nem redefinir senhas; por isso, a senha é aceita e um aviso vai para o log. Use
+`BREACHED_PASSWORD_CHECK=off` onde a API não tem nenhum acesso de saída.
 
 **Por que agora há testes HTTP?**
 A v1 não tinha autorização, então as rotas só convertiam exceções. Com tokens e papéis, a camada HTTP decide quem pode chamar o quê, e os testes com `TestClient` verificam isso diretamente.
@@ -645,8 +670,15 @@ O que o repo já faz:
 - **Kubernetes:** o namespace exige o perfil `restricted` do Pod Security. O contêiner roda sem
   root, sem escalada de privilégios, sem capabilities do Linux, com o perfil seccomp
   `RuntimeDefault` e com a raiz somente leitura (só `data`, `logs` e `/tmp` aceitam escrita), e sem
-  token de service account. O `k8s/networkpolicy.yaml` bloqueia todo
-  o tráfego de saída e só libera a entrada na porta 8000.
+  token de service account. O `k8s/networkpolicy.yaml` só libera a entrada na porta 8000, e a
+  saída só para a checagem de senhas vazadas: DNS para os pods do `kube-dns` do cluster e HTTPS (TCP
+  443) para endereços públicos, sem as faixas privadas e sem `169.254.0.0/16` (metadados da
+  nuvem). Uma NetworkPolicy comum não filtra por nome de host; para restringir a saída a
+  `api.pwnedpasswords.com`, use um plugin de rede com políticas por FQDN (Cilium ou Calico; o
+  arquivo traz um exemplo comentado) ou um proxy de saída (o cliente respeita o `HTTPS_PROXY`). Com
+  `BREACHED_PASSWORD_CHECK=off`, volte para `egress: []` e bloqueie toda a saída.
+- **Senhas:** toda senha nova é consultada no Pwned Passwords com k-anonimato; nem a senha, nem o
+  hash, nem o prefixo enviado vão para o log.
 - **CI:** todas as GitHub Actions estão fixadas pelo SHA do commit.
 - **Servidor MCP:** tools somente leitura e só local; veja as [notas de segurança](#notas-de-segurança).
 

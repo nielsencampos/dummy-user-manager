@@ -14,6 +14,7 @@ from loguru import logger
 
 from dummy_user_manager.api.dependencies import AdminUser, CurrentUser, UserServiceDep
 from dummy_user_manager.core import (
+    BreachedPasswordError,
     EmailAlreadyExistsError,
     IncorrectPasswordError,
     LastAdminError,
@@ -61,6 +62,22 @@ def _conflict(exception: EmailAlreadyExistsError | LastAdminError, action: str) 
     logger.warning("Conflict on {} — {}", action, exception)
 
     return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exception))
+
+
+def _breached(exception: BreachedPasswordError, action: str) -> HTTPException:
+    """
+    Log a refused breached password and build the 422 response.
+
+    Args:
+        exception (BreachedPasswordError): The domain exception.
+        action (str): What was attempted, for the log.
+
+    Returns:
+        HTTPException: The 422 to raise.
+    """
+    logger.warning("Breached password refused on {}.", action)
+
+    return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exception))
 
 
 # ---------------------------------------------------------------------------
@@ -118,6 +135,7 @@ def change_my_password(payload: PasswordChange, user: CurrentUser, service: User
 
     Raises:
         HTTPException: 400 if the current password is wrong.
+        HTTPException: 422 if the new password appears in a data breach.
     """
     try:
         service.change_password(user.id, payload)
@@ -127,6 +145,8 @@ def change_my_password(payload: PasswordChange, user: CurrentUser, service: User
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exception)
         ) from exception
+    except BreachedPasswordError as exception:
+        raise _breached(exception, "password change") from exception
 
 
 # ---------------------------------------------------------------------------
@@ -206,11 +226,14 @@ def create_user(payload: UserCreate, _: AdminUser, service: UserServiceDep) -> U
 
     Raises:
         HTTPException: 409 if the email is already registered.
+        HTTPException: 422 if the password appears in a data breach.
     """
     try:
         return service.create_user(payload)
     except EmailAlreadyExistsError as exception:
         raise _conflict(exception, "create") from exception
+    except BreachedPasswordError as exception:
+        raise _breached(exception, "create") from exception
 
 
 @USERS_ROUTER.put("/{user_id}", response_model=UserResponse, summary="Update user")
@@ -233,6 +256,7 @@ def update_user(
         HTTPException: 404 if the user does not exist.
         HTTPException: 409 if the new email is already in use, or the update would demote the
             last active admin.
+        HTTPException: 422 if the new password appears in a data breach.
     """
     try:
         return service.update_user(user_id, payload)
@@ -240,6 +264,8 @@ def update_user(
         raise _not_found(exception, "update") from exception
     except (EmailAlreadyExistsError, LastAdminError) as exception:
         raise _conflict(exception, "update") from exception
+    except BreachedPasswordError as exception:
+        raise _breached(exception, "update") from exception
 
 
 @USERS_ROUTER.patch("/{user_id}/inactivate", response_model=UserResponse, summary="Inactivate user")

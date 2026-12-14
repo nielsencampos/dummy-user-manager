@@ -34,6 +34,7 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 - **OAuth2 + JWT** — password flow at `/auth/token` (works with Swagger's **Authorize** button), short-lived access tokens, rotating refresh tokens with reuse detection, and logout
 - **Roles** — `admin` manages every user; `user` reads and edits only their own profile and changes their own password
 - **Lockout** — failed attempt tracking and automatic lockout after N consecutive failures
+- **Breached password check** — a new password is checked against Have I Been Pwned's Pwned Passwords with k-anonymity (only 5 characters of its SHA-1 leave) and refused when it appears in a breach
 - **Reactivation and unblock flows** — dedicated endpoints to restore users from either administrative inactivation or login lockout
 - **Pagination + filtering** — list users with limit/offset and optional filters on name, email, and status
 - **Input validation and error handling** — 400, 401, 403, 404, 409 and 422, all covered
@@ -85,13 +86,15 @@ src/
       user_service.py        # User rules: hashing, lockout, roles, last admin
       token_service.py       # JWT access tokens, refresh token rotation and revocation
       auth_service.py        # login, refresh, logout, current user
+    clients/
+      pwned_passwords.py     # Pwned Passwords range API (breached password check)
     repositories/
       user_repository.py     # DuckDB queries on users
       token_repository.py    # DuckDB queries on refresh_tokens
     db/
       connection.py          # Connection management and schema init
     core/
-      config.py              # token settings and first admin, from the environment
+      config.py              # token settings, breach check mode, first admin, from the environment
       exceptions.py          # Domain exceptions
     utils/
       setup_logger.py        # loguru configuration
@@ -114,6 +117,8 @@ tests/
   test_service_roles.py
   test_tokens.py
   test_api.py
+  test_middleware.py
+  test_breached_passwords.py
   test_mcp_server.py
 qa/
   conftest.py                # starts the API on a throwaway database, writes the report
@@ -352,6 +357,16 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 | `password` | 8-32 characters and at most 72 bytes (an accented letter takes 2 bytes, an emoji 4), must contain at least one uppercase letter, one lowercase letter, one digit, and one special character; stored as bcrypt hash |
 | `role` | `admin` or `user` |
 
+**Breached passwords.** When a password is set (`POST /users`, `PUT /users/{user_id}` with a
+password, `PUT /users/me/password`, and the first admin), the API checks it against
+[Have I Been Pwned's Pwned Passwords](https://haveibeenpwned.com/Passwords) and refuses it with
+`422` when it appears in a known breach. Only the first 5 hex characters of the password's SHA-1
+are sent (k-anonymity, with padding); the match happens in the API. Login never checks, so a user
+whose password was breached later can still log in and change it. If the check cannot get an
+answer (network error, timeout, a status other than 200), the password is allowed, with a warning
+in the log. `BREACHED_PASSWORD_CHECK` turns it `off`, or to `warn` (log only). `uv run seed` writes
+straight to the database, so it never runs the check.
+
 ### Error Responses
 
 | Status | Scenario |
@@ -361,7 +376,7 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 | `403 Forbidden` | User is blocked or inactive (at login, only with the right password); route is for admins only |
 | `404 Not Found` | User does not exist |
 | `409 Conflict` | Email already registered; the action would leave no active admin |
-| `422 Unprocessable Entity` | Invalid request body |
+| `422 Unprocessable Entity` | Invalid request body; the new password appears in a data breach |
 
 ---
 
@@ -415,6 +430,7 @@ The MCP server's variables are in [MCP Server](#configuration-1).
 | `PORT` | `8000` | Server port |
 | `RELOAD` | `false` | Enable hot reload (development only) |
 | `MAX_LOGIN_ATTEMPTS` | `5` | Failed attempts before a user is blocked |
+| `BREACHED_PASSWORD_CHECK` | `enforce` | Breached password check when a password is set: `off`, `warn` (log only) or `enforce` (refuse with 422). Needs outbound HTTPS to `api.pwnedpasswords.com` |
 
 ---
 
@@ -480,7 +496,9 @@ HTTP Request
 [DuckDB]             ← single-file embedded database
 ```
 
-Each layer has a single responsibility and communicates only with its direct neighbor.
+Each layer has a single responsibility and communicates only with its direct neighbor. The one
+outbound call, the breached password check, goes through a small gateway in `clients/` that
+`UserService` receives from the dependency wiring, so tests replace it with a mocked transport.
 
 ### Design Decisions
 
@@ -513,6 +531,12 @@ This is a user management API run by admins. `POST /users` is admin-only, and th
 
 **Why can't the last admin be removed?**
 Inactivating, deleting or demoting the only active admin would leave nobody able to manage users, so it is refused with `409`.
+
+**Why does the breached password check fail open?**
+It guards against a weak choice, not against an attacker in the request, and it depends on an outside
+service. If an outage of that service blocked every password change, admins could not create users or
+reset a password; so the password is allowed, with a warning in the log. Set
+`BREACHED_PASSWORD_CHECK=off` where the API has no outbound access at all.
 
 **Why HTTP tests now?**
 v1 had no authorization, so its routes were a thin mapping of exceptions. With tokens and roles, the HTTP layer decides who may call what, so `TestClient` tests check it directly.
@@ -640,8 +664,15 @@ What the repo already does:
 - **Kubernetes:** the namespace enforces the Pod Security `restricted` profile. The container runs
   as non-root with no privilege escalation, no Linux capabilities, the `RuntimeDefault` seccomp
   profile and a read-only root file system (only `data`, `logs` and `/tmp` are writable), with no
-  service account token. `k8s/networkpolicy.yaml` denies
-  all egress and allows ingress only on port 8000.
+  service account token. `k8s/networkpolicy.yaml` allows ingress only on port 8000, and egress
+  only for the breached password check: DNS to the cluster's `kube-dns` pods, and HTTPS (TCP 443) to
+  public addresses, with the private ranges and `169.254.0.0/16` (cloud metadata) excluded. A
+  plain NetworkPolicy cannot filter by host name; to pin egress to `api.pwnedpasswords.com`, use a
+  network plugin with FQDN policies (Cilium or Calico; the file has a commented example) or an
+  egress proxy (the client honors `HTTPS_PROXY`). With `BREACHED_PASSWORD_CHECK=off`, set
+  `egress: []` to deny all egress again.
+- **Passwords:** a new password is checked against Pwned Passwords with k-anonymity; neither the
+  password, its hash nor the prefix sent is ever logged.
 - **CI:** every GitHub Action is pinned to a commit SHA.
 - **MCP server:** read-only tools, local only; see its [security notes](#security-notes).
 

@@ -1,13 +1,14 @@
 """
 Configuration
 
-Settings read from environment variables: the token signing key and lifetimes, and the optional
-first admin.
+Settings read from environment variables: the token signing key and lifetimes, the breached
+password check mode, and the optional first admin.
 """
 
 from __future__ import annotations
 
 from dataclasses import dataclass
+from enum import StrEnum
 from os import getenv
 from typing import Final
 
@@ -15,6 +16,21 @@ from .exceptions import ConfigurationError
 
 MIN_SECRET_KEY_LENGTH: Final[int] = 32
 ADMIN_VARIABLES: Final[tuple[str, ...]] = ("ADMIN_NAME", "ADMIN_EMAIL", "ADMIN_PASSWORD")
+
+
+class BreachCheckMode(StrEnum):
+    """
+    What happens when a new password appears in a known data breach.
+
+    Attributes:
+        OFF: No check; nothing leaves the process.
+        WARN: Check, and only log a warning when the password is breached.
+        ENFORCE: Check, and refuse a breached password.
+    """
+
+    OFF = "off"
+    WARN = "warn"
+    ENFORCE = "enforce"
 
 
 @dataclass(frozen=True)
@@ -78,6 +94,28 @@ def load_auth_settings() -> AuthSettings:
         access_token_minutes=_positive_int("ACCESS_TOKEN_EXPIRE_MINUTES", "15"),
         refresh_token_days=_positive_int("REFRESH_TOKEN_EXPIRE_DAYS", "7"),
     )
+
+
+def load_breach_check_mode() -> BreachCheckMode:
+    """
+    Read BREACHED_PASSWORD_CHECK from the environment.
+
+    Returns:
+        BreachCheckMode: The mode; `enforce` when the variable is not set.
+
+    Raises:
+        ConfigurationError: If the value is not `off`, `warn` or `enforce`.
+    """
+    raw: str = getenv("BREACHED_PASSWORD_CHECK", BreachCheckMode.ENFORCE.value)
+
+    try:
+        return BreachCheckMode(raw.strip().lower())
+    except ValueError:
+        allowed: str = ", ".join(mode.value for mode in BreachCheckMode)
+
+        raise ConfigurationError(
+            f"BREACHED_PASSWORD_CHECK must be one of {allowed}, got '{raw}'."
+        ) from None
 
 
 def admin_from_env() -> dict[str, str] | None:

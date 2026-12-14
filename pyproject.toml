@@ -13,6 +13,7 @@ dependencies = [
     "loguru>=0.7.0",
     "pyjwt>=2.10.0",
     "python-multipart>=0.0.20",
+    "httpx2>=2.18.1",
 ]
 
 [project.scripts]
@@ -38,7 +39,6 @@ dev = [
     "pyright>=1.1.0",
     "pre-commit>=4.5.1",
     "codespell>=2.4.3",
-    "httpx2>=2.18.1",
     "playwright>=1.50.0",
     "dummy-user-manager[mcp]",
 ]

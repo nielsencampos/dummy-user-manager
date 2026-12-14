@@ -383,6 +383,7 @@ dependencies = [
     { name = "bcrypt" },
     { name = "duckdb" },
     { name = "fastapi" },
+    { name = "httpx2" },
     { name = "loguru" },
     { name = "pydantic", extra = ["email"] },
     { name = "pyjwt" },
@@ -400,7 +401,6 @@ mcp = [
 dev = [
     { name = "codespell" },
     { name = "dummy-user-manager", extra = ["mcp"] },
-    { name = "httpx2" },
     { name = "playwright" },
     { name = "pre-commit" },
     { name = "pyright" },
@@ -414,6 +414,7 @@ requires-dist = [
     { name = "bcrypt", specifier = ">=4.0.0" },
     { name = "duckdb", specifier = ">=1.1.0" },
     { name = "fastapi", specifier = ">=0.115.0" },
+    { name = "httpx2", specifier = ">=2.18.1" },
     { name = "httpx2", marker = "extra == 'mcp'", specifier = ">=2.18.1" },
     { name = "loguru", specifier = ">=0.7.0" },
     { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.3,<3" },
@@ -428,7 +429,6 @@ provides-extras = ["mcp"]
 dev = [
     { name = "codespell", specifier = ">=2.4.3" },
     { name = "dummy-user-manager", extras = ["mcp"] },
-    { name = "httpx2", specifier = ">=2.18.1" },
     { name = "playwright", specifier = ">=1.50.0" },
     { name = "pre-commit", specifier = ">=4.5.1" },
     { name = "pyright", specifier = ">=1.1.0" },

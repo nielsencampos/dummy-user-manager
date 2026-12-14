@@ -1,8 +1,8 @@
 """
 API Dependencies
 
-Wires a request's DuckDB connection, repositories and services, and resolves the current user
-from the bearer token.
+Wires a request's DuckDB connection, repositories, services and the Pwned Passwords client, and
+resolves the current user from the bearer token.
 """
 
 from __future__ import annotations
@@ -16,12 +16,15 @@ from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from loguru import logger
 
+from dummy_user_manager.clients import PwnedPasswordsClient
 from dummy_user_manager.core import (
     AuthSettings,
+    BreachCheckMode,
     InvalidTokenError,
     UserBlockedError,
     UserInactiveError,
     load_auth_settings,
+    load_breach_check_mode,
 )
 from dummy_user_manager.db import get_connection
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
@@ -59,21 +62,47 @@ def get_auth_settings() -> AuthSettings:
     return load_auth_settings()
 
 
+@cache
+def get_breach_check_mode() -> BreachCheckMode:
+    """
+    Read BREACHED_PASSWORD_CHECK once; it was already validated at startup.
+
+    Returns:
+        BreachCheckMode: The breached password check mode.
+    """
+    return load_breach_check_mode()
+
+
+@cache
+def get_pwned_passwords_client() -> PwnedPasswordsClient:
+    """
+    Build the Pwned Passwords client once, so its connections are reused across requests.
+
+    Returns:
+        PwnedPasswordsClient: The shared client.
+    """
+    return PwnedPasswordsClient()
+
+
 DbDep = Annotated[DuckDBPyConnection, Depends(get_db)]
 SettingsDep = Annotated[AuthSettings, Depends(get_auth_settings)]
+BreachModeDep = Annotated[BreachCheckMode, Depends(get_breach_check_mode)]
+PwnedDep = Annotated[PwnedPasswordsClient, Depends(get_pwned_passwords_client)]
 
 
-def get_user_service(db: DbDep) -> UserService:
+def get_user_service(db: DbDep, pwned: PwnedDep, breach_mode: BreachModeDep) -> UserService:
     """
-    Wire a UserService to the request's connection.
+    Wire a UserService to the request's connection and the breached password check.
 
     Args:
         db (DbDep): The request's DuckDB connection.
+        pwned (PwnedDep): The shared Pwned Passwords client.
+        breach_mode (BreachModeDep): The breached password check mode.
 
     Returns:
         UserService: The service.
     """
-    return UserService(UserRepository(db), RefreshTokenRepository(db))
+    return UserService(UserRepository(db), RefreshTokenRepository(db), pwned, breach_mode)
 
 
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]

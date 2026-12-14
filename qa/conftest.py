@@ -181,6 +181,9 @@ def server(tmp_path_factory: TempPathFactory) -> Iterator[Server]:
         "MAX_LOGIN_ATTEMPTS": "5",
         "ACCESS_TOKEN_EXPIRE_MINUTES": "15",
         "REFRESH_TOKEN_EXPIRE_DAYS": "7",
+        # The QA must not depend on an outside service, and its simple dummy passwords may well
+        # be breached; tests/test_breached_passwords.py covers the check on a mocked transport.
+        "BREACHED_PASSWORD_CHECK": "off",
     }
     log: Path = workdir / "server.log"
     output: IO[bytes] = log.open("wb")
