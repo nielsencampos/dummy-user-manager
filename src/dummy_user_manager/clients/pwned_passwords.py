@@ -63,6 +63,11 @@ class PwnedPasswordsClient:
             BreachCheckUnavailableError: If the API cannot be reached, times out or does not
                 answer 200.
         """
+        # SHA-1 is the format the range API requires, not a way to store the password (that is
+        # bcrypt, in UserService): only 5 characters leave and the digest is never stored or
+        # logged. CodeQL flags it as weak password hashing; the alert is dismissed as a false
+        # positive.
+        # codeql[py/weak-sensitive-data-hashing]
         digest: str = sha1(password.encode(), usedforsecurity=False).hexdigest().upper()
         prefix: str = digest[:PREFIX_LENGTH]
         suffix: str = digest[PREFIX_LENGTH:]

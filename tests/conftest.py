@@ -49,6 +49,9 @@ def sha1_hex(password: str) -> str:
     Returns:
         str: The 40 hex characters.
     """
+    # The range API's format, as in PwnedPasswordsClient; not password storage (see the comment
+    # there on the CodeQL alert).
+    # codeql[py/weak-sensitive-data-hashing]
     return sha1(password.encode(), usedforsecurity=False).hexdigest().upper()
 
 
