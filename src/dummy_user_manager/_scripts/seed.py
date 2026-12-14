@@ -4,6 +4,9 @@ Seed Script
 Inserts 26 dummy users (A-Z), all with the `user` role, into the database, skipping
 duplicates. It never creates an admin: use `uv run create-admin` for that.
 
+It writes through the repository, not UserService, so the breached password check does not run:
+the dummy passwords are public and weak on purpose, and seeding needs no network.
+
 Usage:
     uv run seed
 """
