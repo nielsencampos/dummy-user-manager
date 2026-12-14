@@ -7,7 +7,7 @@ to AuthService.
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Final
 
 from fastapi import APIRouter, Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordRequestForm
@@ -21,6 +21,9 @@ from dummy_user_manager.core import (
     UserInactiveError,
 )
 from dummy_user_manager.schemas import RefreshTokenRequest, TokenResponse
+
+# The longest valid email; a longer username is cut to this before it is logged.
+MAX_LOGGED_EMAIL_LENGTH: Final[int] = 254
 
 AUTH_ROUTER: APIRouter = APIRouter(prefix="/auth", tags=["Auth"])
 
@@ -48,7 +51,10 @@ def login(
     try:
         return auth.login(form.username, form.password)
     except InvalidCredentialsError as exception:
-        logger.warning("Failed login attempt — email='{}'.", form.username)
+        # repr() escapes line breaks, so a crafted username cannot forge log lines.
+        logger.warning(
+            "Failed login attempt — email={}.", repr(form.username[:MAX_LOGGED_EMAIL_LENGTH])
+        )
 
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
