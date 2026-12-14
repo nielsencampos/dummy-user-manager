@@ -30,3 +30,14 @@ updates:
     groups:
       docker:
         patterns: ["*"]
+
+  # Terraform providers in infra/ (the lock files too)
+  - package-ecosystem: "terraform"
+    directories:
+      - "/infra/local/cluster"
+      - "/infra/local/app"
+    schedule:
+      interval: "weekly"
+    groups:
+      terraform:
+        patterns: ["*"]

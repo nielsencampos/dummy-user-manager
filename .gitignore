@@ -39,6 +39,16 @@ k8s/secret.yaml
 # QA report output (the release screenshot goes to docs/)
 qa/output/
 
+# ─── Terraform ────────────────────────────────────────────────────────────────
+# State holds secrets (the generated JWT key and admin password): never commit it. The provider
+# lock file, .terraform.lock.hcl, is committed.
+.terraform/
+*.tfstate
+*.tfstate.*
+terraform.tfstate.d/
+*.tfplan
+infra/local/cluster/.kubeconfig
+
 # ─── Secrets ──────────────────────────────────────────────────────────────────
 secrets.toml
 
