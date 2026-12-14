@@ -7,6 +7,39 @@ Domain-level exceptions raised by the service and repository layers.
 from __future__ import annotations
 
 
+class BreachCheckUnavailableError(Exception):
+    """
+    Raised when the breached password check cannot get an answer (network error, timeout or a
+    status other than 200). The service then lets the password through.
+    """
+
+    def __init__(self, reason: str) -> None:
+        """
+        Initialize BreachCheckUnavailableError with the reason, kept for the log.
+
+        Args:
+            reason (str): Why there is no answer, such as the exception class or the status
+                code; never the password, its hash or the prefix sent.
+        """
+        self.reason: str = reason
+
+        super().__init__(f"Breached password check unavailable: {reason}.")
+
+
+class BreachedPasswordError(Exception):
+    """
+    Raised when a new password appears in a known data breach.
+    """
+
+    def __init__(self) -> None:
+        """
+        Initialize BreachedPasswordError.
+        """
+        super().__init__(
+            "This password has appeared in a data breach and cannot be used; choose another one."
+        )
+
+
 class ConfigurationError(Exception):
     """
     Raised when a required setting is missing or invalid at startup.
