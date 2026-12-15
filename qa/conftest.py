@@ -1,8 +1,9 @@
 """
 QA Fixtures
 
-Start the API in a subprocess on a throwaway database, give the tests Playwright's request
-context and a browser, and write the report (HTML and PNG) when the run ends.
+Start a throwaway PostgreSQL (testcontainers, the pinned image), migrate it with `migrate`, start
+the API in a subprocess on it, give the tests Playwright's request context and a browser, and
+write the report (HTML and PNG) when the run ends.
 
 Run with `uv run pytest qa`. The report goes to `qa/output/report.png` unless `--qa-report`
 says otherwise.
@@ -25,11 +26,17 @@ from urllib.request import urlopen
 
 from playwright.sync_api import APIRequestContext, Browser, Error, Playwright, sync_playwright
 from pytest import Config, Parser, Session, TempPathFactory, TestReport, fixture
+from testcontainers.community.postgres import PostgresContainer
 
 from .report import QaReport
 
 QA_REPORT: Final[QaReport] = QaReport()
 STARTUP_TIMEOUT_SECONDS: Final[float] = 30.0
+# The image of docker/docker-compose.yml, k8s/postgres.yaml, CI and tests/conftest.py.
+POSTGRES_IMAGE: Final[str] = (
+    "postgres:19.0-alpine3.25"
+    "@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89"
+)
 
 
 @dataclass(frozen=True)
@@ -154,12 +161,33 @@ def wait_until_up(base_url: str, process: subprocess.Popen[bytes], log: Path) ->
 
 
 @fixture(scope="session")
-def server(tmp_path_factory: TempPathFactory) -> Iterator[Server]:
+def database_url() -> Iterator[str]:
     """
-    Start the API on a free port, a new database and a random key and admin password.
+    A throwaway PostgreSQL for the run, migrated by the `migrate` command, as a deploy does.
+
+    Yields:
+        str: Its URL.
+    """
+    with PostgresContainer(POSTGRES_IMAGE, driver=None) as container:
+        url: str = container.get_connection_url()
+
+        subprocess.run(
+            [sys.executable, "-m", "dummy_user_manager._scripts.migrate"],
+            env={**environ, "DATABASE_URL": url},
+            check=True,
+        )
+
+        yield url
+
+
+@fixture(scope="session")
+def server(tmp_path_factory: TempPathFactory, database_url: str) -> Iterator[Server]:
+    """
+    Start the API on a free port, the throwaway database and a random key and admin password.
 
     Args:
         tmp_path_factory (TempPathFactory): pytest's temporary directories.
+        database_url (str): The migrated throwaway database.
 
     Yields:
         Server: The running API.
@@ -171,7 +199,7 @@ def server(tmp_path_factory: TempPathFactory) -> Iterator[Server]:
     admin_password: str = f"Qa{token_hex(8)}!7"  # random, meets the password rules
     env: dict[str, str] = {
         **environ,
-        "DB_PATH": str(workdir / "qa.duckdb"),
+        "DATABASE_URL": database_url,
         "LOGS_PATH": str(workdir / "logs"),
         "LOG_LEVEL": "WARNING",
         "JWT_SECRET_KEY": token_urlsafe(48),
