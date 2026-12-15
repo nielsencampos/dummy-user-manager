@@ -19,6 +19,7 @@ uv run --env-file .env seed      # create the 26 dummy users (skips existing one
 uv run --env-file .env create-admin   # create an admin (ADMIN_* env vars, or asks)
 uv run clean                     # remove the project's own caches and logs
 uv run --extra mcp mcp-server    # MCP server over stdio (an MCP host starts it)
+uv run --extra mcp mcp-server-http   # the same as a service over HTTP, on port 8001
 uv run --env-file .env migrate-db   # SOURCE_DATABASE_URL into DATABASE_URL, the other engine
 uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb   # 2.x upgrade, once
 uv run --env-file .env alembic revision -m "..."   # a new migration (see alembic.ini)
@@ -185,13 +186,14 @@ Each layer talks only to its direct neighbor:
 - **`core/config.py`**: every environment setting, each raising `ConfigurationError` when wrong:
   `load_database_url()` (`DATABASE_URL`, `postgresql://` or `postgres://`, parsed by libpq on startup, or
   `mysql://`, parsed by `parse_mysql_url()`, which takes no options; never logged nor quoted in the error),
-  `load_mysql_ca()` (`MYSQL_SSL_CA`), `load_port()` (`PORT`, 1 to 65535),
+  `load_mysql_ca()` (`MYSQL_SSL_CA`), `load_port()` (`PORT`, 1 to 65535; also the MCP service's `DUM_MCP_PORT`),
   `load_max_login_attempts()` (`MAX_LOGIN_ATTEMPTS`, checked on startup), `load_auth_settings()` (the JWT key and token lifetimes,
   checked on startup), `load_breach_check_mode()` (`BreachCheckMode`, from `BREACHED_PASSWORD_CHECK`, checked
   on startup), `load_log_level()` (`LOG_LEVEL`, any case, normalized by `check_log_level()`) and
   `admin_from_env()` (the optional first admin).
 - **`utils/setup_logger.py`**: loguru setup (stdout plus a rotating file in `LOGS_PATH`).
-- **`_scripts/`**: the `serve`, `migrate`, `seed`, `create-admin`, `clean`, `mcp-server`, `migrate-db` and
+- **`_scripts/`**: the `serve`, `migrate`, `seed`, `create-admin`, `clean`, `mcp-server`,
+  `mcp-server-http`, `migrate-db` and
   `migrate-from-duckdb` entry points from `[project.scripts]`. `serve` loads `.env` into the
   environment (which wins over it) before it reads its own settings. `migrate` waits up to 60s for the
   database, then runs `alembic upgrade head`; `seed` and `create-admin` need the schema and say so.
@@ -206,7 +208,7 @@ Each layer talks only to its direct neighbor:
   a migrated PostgreSQL database (it refuses a MySQL URL): one transaction, `ON CONFLICT DO NOTHING` (idempotent), ids and hashes kept,
   naive DuckDB timestamps read as UTC, orphan tokens skipped, 1.x files (no `role`, no tokens)
   accepted.
-- **`mcp_server/`**: the optional MCP server (stdio), outside the request path above. It
+- **`mcp_server/`**: the optional MCP server (stdio, or a service over HTTP), outside the request path above. It
   is an HTTP client of the REST API (`ApiClient`, httpx2), never a layer of it: it must not import
   `api`, `services`, `repositories` or `db`, nor connect to the database. `config.py` reads
   `DUM_API_*`, `api_client.py` sends the personal token and turns a 401 into an error that names
@@ -231,6 +233,15 @@ Each layer talks only to its direct neighbor:
     it, since the API has no conditional update. No elicitation in the host: the tool refuses.
   - A change is sent once. When it may have been made in spite of the error (an answer lost, a 5xx, a
     body that is not a user), the error says so (`MAYBE_CHANGED`).
+  - `http_service.py` is the same server for several callers (`mcp-server-http`), over Streamable HTTP.
+    It has no token: each request brings its caller's, and `CallerApiClient.token()` reads it from the
+    request (the SDK's context variable), with no fallback. **Nothing about a caller may outlive their
+    request**: no session (`stateless_http`), no cookie from the API, no cache of a listing. A new
+    attribute on a shared object is how that breaks. No personal token is a 401 before the API; the API
+    judges the rest. A question travels sealed with `DUM_MCP_STATE_KEY`, bound to the caller, the tool and
+    the arguments, so any replica can take the answer. Only the 2026-07-28 protocol can ask: the older one
+    needs a session, so `_question()` refuses. Answers are plain JSON, not streams, which the SDK cuts
+    when the process stops.
 
   The `mcp` SDK is the optional extra `mcp` (also pulled into the dev group), so `uv sync
   --no-dev` in the image never installs it. Logs go to stderr: stdout is the protocol.
@@ -581,9 +592,12 @@ PostgreSQL only, so `MYSQL_SSL_CA` and `SOURCE_DATABASE_URL` are in neither.
   Secret, never a value).
 - The MCP server reads its own variables, `DUM_API_URL` (default `http://127.0.0.1:8000`; plain
   `http` only to a loopback host) and `DUM_API_TOKEN` (a personal token), from the environment its
-  MCP host passes, not from `.env`. The 3.x `DUM_API_EMAIL` and `DUM_API_PASSWORD` stop it with an
-  error that names the new variable, even when the token is set too. It is not deployed, so they
-  stay out of the compose file and the chart; `.env.example` lists them commented out, and the
+  MCP host passes, not from `.env`. The service (`load_service_settings()`) reads `DUM_API_URL`,
+  `DUM_API_ALLOW_PRIVATE_HTTP` (plain `http` to a private network, never to a public host nor a cloud's metadata service),
+  `DUM_MCP_STATE_KEY` (required), `DUM_MCP_HOST`, `DUM_MCP_PORT`, `DUM_MCP_ALLOWED_HOSTS` and
+  `LOG_LEVEL`, and refuses `DUM_API_TOKEN`. The 3.x `DUM_API_EMAIL` and `DUM_API_PASSWORD` stop it with an
+  error that names the new variable, even when the token is set too. Neither is deployed until phase 4
+  of 4.0.0, so they stay out of the compose file and the chart; `.env.example` lists them commented out, and the
   README's MCP section documents them.
 
 ## Docker and Kubernetes
@@ -718,7 +732,9 @@ PostgreSQL only, so `MYSQL_SSL_CA` and `SOURCE_DATABASE_URL` are in neither.
   during slow work (a pool of one), `test_errors.py` the 422 and 500 bodies, readiness and the
   OpenAPI responses, `test_mcp_server.py` the MCP server through the SDK's in-process client, its
   HTTP calls sent to the app with an ASGI transport (no network), `test_mcp_write_tools.py` its tools
-  that change users, with a client that answers the confirmation, in both protocols, `test_database.py` `DATABASE_URL`
+  that change users, with a client that answers the confirmation, in both protocols, `test_mcp_http.py` the
+  MCP service (callers at the same time, an answer used for something else, two replicas, the checks at the
+  door and the real process), `test_database.py` `DATABASE_URL`
   and the lifespan on a real pool, `test_engines.py` what each engine needs its own code for (filters,
   sizes, deadlocks and their retry on every write of the API, dead and slow servers) and what is only
   MySQL's (its URL, its session, TLS on a server of its own, migrations that stop halfway), `test_migrations.py` the Alembic round trip, concurrent `migrate`

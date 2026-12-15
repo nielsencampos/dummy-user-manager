@@ -19,8 +19,16 @@ from typing import Any, Final
 from bcrypt import checkpw
 from httpx2 import MockTransport
 from pytest import CaptureFixture, MonkeyPatch, fixture, mark, raises
+from uvicorn import Config
 
-from dummy_user_manager._scripts import clean, create_admin, mcp_server, seed, serve
+from dummy_user_manager._scripts import (
+    clean,
+    create_admin,
+    mcp_server,
+    mcp_server_http,
+    seed,
+    serve,
+)
 from dummy_user_manager.clients import PwnedPasswordsClient
 from dummy_user_manager.db import Connection
 from dummy_user_manager.mcp_server import McpSettings
@@ -780,4 +788,99 @@ class TestMcpServerScript:
             mcp_server.main()
 
         assert events == ["api http://127.0.0.1:8000", "serving", "closed"]
+        assert getLogger("httpx2").level == WARNING
+
+
+class TestMcpServerHttpScript:
+    """
+    Tests for `uv run --extra mcp mcp-server-http`: settings, and the server's setup and teardown.
+    """
+
+    @fixture(autouse=True)
+    def restore_logger(self) -> Iterator[None]:
+        """
+        Put loguru back to its default (one stderr handler) after the script reconfigured it.
+
+        Yields:
+            None: Control, during the test.
+        """
+        yield
+
+        mcp_server_http.logger.remove()
+        mcp_server_http.logger.add(stderr)
+
+    def test_missing_state_key(self, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]) -> None:
+        """
+        Without DUM_MCP_STATE_KEY it exits with one line before serving.
+
+        Args:
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            capsys (CaptureFixture[str]): Captures the output.
+        """
+        monkeypatch.delenv("DUM_MCP_STATE_KEY", raising=False)
+        monkeypatch.delenv("DUM_API_TOKEN", raising=False)
+        monkeypatch.setattr(mcp_server_http, "run", must_not_be_called)
+
+        with raises(SystemExit) as exit_info:
+            mcp_server_http.main()
+
+        assert exit_info.value.code == 1
+        assert "DUM_MCP_STATE_KEY" in capsys.readouterr().err
+
+    def test_serves_then_closes_the_client(self, monkeypatch: MonkeyPatch) -> None:
+        """
+        It listens where the settings say, logs no URL, waits for the requests in progress on a
+        stop, and closes its connections to the API even when the server fails.
+
+        Args:
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        """
+        events: list[str] = []
+
+        class FakeServer:
+            """
+            Stands in for uvicorn's server.
+            """
+
+            def __init__(self, config: Config) -> None:
+                """
+                Record the configuration.
+
+                Args:
+                    config (Config): The configuration.
+                """
+                events.append(f"{config.host}:{config.port} {config.log_level}")
+                assert config.access_log is False
+                assert config.timeout_graceful_shutdown == mcp_server_http.SHUTDOWN_SECONDS
+
+            async def serve(self) -> None:
+                """
+                Fail, as a port in use would.
+
+                Raises:
+                    RuntimeError: Always.
+                """
+                raise RuntimeError("port in use")
+
+        async def closed(_: object) -> None:
+            """
+            Record the close.
+
+            Args:
+                _ (object): The client.
+            """
+            events.append("closed")
+
+        monkeypatch.delenv("DUM_API_TOKEN", raising=False)
+        monkeypatch.setenv("DUM_MCP_STATE_KEY", "k" * 32)
+        monkeypatch.setenv("DUM_MCP_PORT", "9001")
+        monkeypatch.setenv("LOG_LEVEL", "warning")
+        monkeypatch.setattr(getLogger("httpx2"), "level", INFO)
+        monkeypatch.setattr(mcp_server_http, "Server", FakeServer)
+        monkeypatch.setattr(mcp_server_http.CallerApiClient, "aclose", closed)
+
+        with raises(RuntimeError, match="port in use"):
+            mcp_server_http.main()
+
+        assert events == ["127.0.0.1:9001 warning", "closed"]
         assert getLogger("httpx2").level == WARNING

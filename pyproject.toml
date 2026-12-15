@@ -25,12 +25,13 @@ seed  = "dummy_user_manager._scripts.seed:main"
 clean = "dummy_user_manager._scripts.clean:main"
 create-admin = "dummy_user_manager._scripts.create_admin:main"
 mcp-server = "dummy_user_manager._scripts.mcp_server:main"
+mcp-server-http = "dummy_user_manager._scripts.mcp_server_http:main"
 migrate = "dummy_user_manager._scripts.migrate:main"
 migrate-db = "dummy_user_manager._scripts.migrate_db:main"
 migrate-from-duckdb = "dummy_user_manager._scripts.migrate_from_duckdb:main"
 
-# The local MCP server (uv run --extra mcp mcp-server). Optional, so the API image
-# (uv sync --no-dev) does not ship it.
+# The MCP server, over stdio (mcp-server) or as a service (mcp-server-http). Optional, so the API
+# image (uv sync --no-dev) does not ship it.
 [project.optional-dependencies]
 mcp = [
     "mcp>=2.3,<3",

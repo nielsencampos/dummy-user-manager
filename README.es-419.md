@@ -159,10 +159,12 @@ src/
       migrate_db.py          # de PostgreSQL a MySQL y de vuelta (uv run migrate-db)
       migrate_from_duckdb.py # copia única de un archivo DuckDB de 2.x (uv run migrate-from-duckdb)
       mcp_server.py          # punto de entrada del servidor MCP (uv run --extra mcp mcp-server)
+      mcp_server_http.py     # el mismo, como servicio (uv run --extra mcp mcp-server-http)
     mcp_server/
-      config.py              # configuración DUM_API_*
+      config.py              # configuración DUM_API_* y DUM_MCP_*
       api_client.py          # cliente HTTP de la API: token y errores
       server.py              # el servidor y las tools de solo lectura
+      http_service.py        # el servicio HTTP: token de cada cliente, controles y límites
       write_tools.py         # las tools que modifican usuarios
       confirmation.py        # la pregunta que una persona responde antes de un cambio
       tool_calls.py          # cómo una tool llama a la API: log, errores, schemas
@@ -182,6 +184,7 @@ tests/
   test_breached_passwords.py
   test_mcp_server.py
   test_mcp_write_tools.py    # las tools MCP que modifican usuarios, y la confirmación
+  test_mcp_http.py           # el servicio MCP: cada cliente aislado, controles y límites
   test_config.py             # la configuración y el logger
   test_scripts.py            # los puntos de entrada de línea de comandos
   test_properties.py         # propiedades de los validadores con Hypothesis
@@ -1086,6 +1089,9 @@ uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb
 
 # Ejecuta el servidor MCP por stdio (lo inicia un host MCP; consulta Servidor MCP)
 uv run --extra mcp mcp-server
+
+# O ejecútalo como servicio, por HTTP (ver Ejecutarlo como servicio)
+uv run --extra mcp mcp-server-http
 ```
 
 ---
@@ -1093,8 +1099,8 @@ uv run --extra mcp mcp-server
 ## Servidor MCP
 
 Un servidor [MCP](https://modelcontextprotocol.io) opcional permite que un host de IA como Claude Code
-o Claude Desktop consulte usuarios a través de esta API y, si tú lo permites, los modifique. Se ejecuta en tu máquina
-por stdio: el host lo inicia como proceso hijo, y el servidor llama a la API REST por HTTP con un
+o Claude Desktop consulte usuarios a través de esta API y, si tú lo permites, los modifique. Por lo general, se ejecuta
+en tu máquina por stdio (también puede ser [un servicio](#ejecutarlo-como-servicio)): el host lo inicia como proceso hijo, y el servidor llama a la API REST por HTTP con un
 [token personal](#tokens-personales), como cualquier otro cliente. Nunca se conecta a la base de
 datos, así que la API sigue aplicando todas las reglas (roles, alcances, qué puede contener una respuesta).
 
@@ -1145,7 +1151,7 @@ las herramientas de desarrollo, y `uv run --extra mcp mcp-server` lo instala cua
 
 ### Configuración
 
-El servidor lee estas variables del entorno que le da el host (no de `.env`):
+Por stdio, el servidor lee estas variables del entorno que le da el host (no de `.env`):
 
 | Variable | Por defecto | Descripción |
 |----------|---------|-------------|
@@ -1178,6 +1184,67 @@ Claude Code, el archivo `.mcp.json` en la raíz de un proyecto; para Claude Desk
 }
 ```
 
+### Ejecutarlo como servicio
+
+El mismo servidor, con las mismas tools y preguntas, también puede ejecutarse junto a la API y atender
+a varias personas por HTTP. Está apagado hasta que lo inicies.
+
+| | stdio (`mcp-server`) | Servicio (`mcp-server-http`) |
+|---|---|---|
+| Quién lo inicia | el host de cada persona | quien instala la API, una sola vez |
+| Qué necesita cada persona | este repositorio y `uv` | la URL del servicio |
+| Dónde está el token | en el entorno del servidor | en cada solicitud; el servicio no tiene uno propio |
+| Cuándo elegirlo | es solo para ti, o tu host es Claude Desktop | varias personas lo usan desde Claude Code, o sus máquinas no llegan a la API |
+
+```bash
+export DUM_MCP_STATE_KEY="$(uv run python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+uv run --extra mcp mcp-server-http   # http://127.0.0.1:8001/mcp
+```
+
+| Variable | Por defecto | Descripción |
+|----------|---------|-------------|
+| `DUM_MCP_STATE_KEY` | **obligatoria** | Un secreto aleatorio de al menos 32 caracteres, **el mismo en todas las réplicas**. Sella una pregunta mientras el servicio espera la respuesta |
+| `DUM_API_URL` | `http://127.0.0.1:8000` | La URL base de la API, como arriba |
+| `DUM_API_ALLOW_PRIVATE_HTTP` | `false` | Con `true`, acepta también `http` sin cifrar hacia una red privada: un nombre sin punto (`api`), `*.svc`, `*.svc.cluster.local`, `*.internal` o una IP privada. Nunca hacia una dirección pública. Los tokens cruzan esa red sin cifrar |
+| `DUM_MCP_HOST` | `127.0.0.1` | La dirección en la que escucha; `0.0.0.0` lo abre a la red |
+| `DUM_MCP_PORT` | `8001` | El puerto en el que escucha |
+| `DUM_MCP_ALLOWED_HOSTS` | vacío | Los nombres públicos del servicio, separados por comas, como `mcp.example.com`. Cualquier otro `Host` u `Origin`, salvo los de la propia máquina, se rechaza |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO` o `WARNING` |
+
+Se niega a arrancar si `DUM_API_TOKEN` está definida: todos los que se conectaran tendrían los poderes
+de ese token.
+
+**Claude Code** se conecta con un `.mcp.json` como este. El token viene del entorno, así que el archivo no
+guarda ningún secreto:
+
+```json
+{
+  "mcpServers": {
+    "dummy-user-manager": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${DUM_API_TOKEN}" }
+    }
+  }
+}
+```
+
+**Claude Desktop** se conecta a los servidores remotos desde la nube de Anthropic, no desde tu máquina,
+así que el servicio tendría que estar abierto en internet. Ahí usa stdio, con la dirección `https` de la
+API en `DUM_API_URL`.
+
+- **Cada quien con su token.** El servicio le pasa a la API el token de cada solicitud y no guarda nada
+  entre una y otra. Una solicitud sin token personal recibe un 401 antes de llegar a la API; si el token
+  es válido, y qué puede hacer, lo decide la API.
+- **La confirmación necesita un host reciente.** Funciona con el protocolo MCP 2026-07-28, que usa Claude
+  Code, con cualquier número de réplicas y sin sesiones fijas en el balanceador. Con un protocolo
+  anterior, un cambio que pregunta antes se rechaza y nada cambia; el resto funciona. Una pregunta vence
+  a los 10 minutos.
+- **Límites:** 64 KiB y 60 segundos por solicitud. `GET /health` dice que el proceso está activo, sin
+  pedir token, y no revisa la API.
+- **TLS y el límite de solicitudes van en el ingress.** Los tokens viajan en cada solicitud: nunca
+  expongas el servicio sin `https`.
+
 ### Notas de seguridad
 
 - **Usa un token `read`**, salvo que quieras que Claude modifique usuarios. Con él, la API rechaza
@@ -1191,7 +1258,7 @@ Claude Code, el archivo `.mcp.json` en la raíz de un proyecto; para Claude Desk
   necesitas `whoami`.
 - **Mantén el token fuera de los archivos compartidos.** No hagas commit de ningún archivo `.mcp.json`
   que lo contenga. Con el prefijo `dum_pat_`, un escáner de secretos encuentra un token filtrado.
-- **Pensado para localhost.** El servidor está hecho para una API en la misma máquina. Una API remota
+- **Por stdio, pensado para localhost.** Ese servidor está hecho para una API en la misma máquina. Una API remota
   necesita `https`, y entonces el mismo token da acceso a ella desde cualquier lugar donde se
   copie el archivo de configuración.
 - **Los nombres y los emails son datos de los usuarios.** Cualquiera que tenga un perfil escribe su
@@ -1409,7 +1476,7 @@ Lo que el repo ya hace:
 - **Base de datos:** cada valor pasa por un parámetro, nunca por el texto del SQL; `DATABASE_URL` (con
   su contraseña) nunca se registra en los logs ni se repite en un error.
 - **CI:** cada action de GitHub está fijada a un SHA de commit, y cada imagen, a un tag y un digest.
-- **Servidor MCP:** solo local, ninguna contraseña ni invitación pasa por él, y un cambio que decide
+- **Servidor MCP:** por stdio o como un servicio sin token propio, ninguna contraseña ni invitación pasa por él, y un cambio que decide
   quién puede entrar le pregunta antes a una persona; consulta sus
   [notas de seguridad](#notas-de-seguridad).
 
