@@ -195,8 +195,9 @@ jobs:
       - name: Run tests with coverage
         run: uv run pytest --cov
 
-  # Grammar and spelling of the docs, in English and in Brazilian Portuguese. LanguageTool runs
-  # here and not in pre-commit because it needs Java and takes a while to start.
+  # The docs in English, Brazilian Portuguese and Latin American Spanish: links, anchors and the
+  # same structure in every language (check_docs.py, no network), then grammar and spelling.
+  # LanguageTool runs here and not in pre-commit because it needs Java and takes a while to start.
   text:
     runs-on: ubuntu-24.04
 
@@ -221,6 +222,9 @@ jobs:
 
       - name: Install dependencies
         run: uv sync --frozen
+
+      - name: Check the links and the structure of the docs
+        run: uv run python scripts/check_docs.py
 
       - name: Check grammar and spelling of the docs (LanguageTool)
         run: |
