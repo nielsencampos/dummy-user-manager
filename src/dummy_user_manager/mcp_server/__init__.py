@@ -1,8 +1,8 @@
 """
 MCP server package
 
-A local, read-only MCP server that talks to the REST API over HTTP. It needs the optional `mcp`
-extra (uv run --extra mcp mcp-server).
+A local MCP server that talks to the REST API over HTTP. It needs the optional `mcp` extra
+(uv run --extra mcp mcp-server).
 """
 
 from __future__ import annotations

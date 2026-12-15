@@ -1,7 +1,7 @@
 """
 MCP Server Script
 
-Runs the read-only MCP server over stdio, for an MCP host such as Claude Code or Claude Desktop
+Runs the MCP server over stdio, for an MCP host such as Claude Code or Claude Desktop
 to start. It calls the REST API at DUM_API_URL with the personal token in DUM_API_TOKEN.
 stdout carries the protocol, so logs go to stderr.
 
