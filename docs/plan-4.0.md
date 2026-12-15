@@ -287,6 +287,9 @@ Decided while building it, for the phases that copy or freeze this behavior:
   `PATCH`. But it shows only the first three lines ("… (+3 more lines)"), which hid the email, the role
   and the state, and accepting with the box unchecked gave "This field is required". Hence the three
   lines and the form with no fields.
+  A second try with them, same host: the reactivation question showed its three lines, uncut, with only
+  Accept and Decline. Accepting the empty form wrote a reactivation and an email change, with one
+  `PATCH` and one `PUT`; declining a change of role wrote nothing.
 - **What the server cannot know:** whether a person or the host itself answered. And whoever holds a
   `read:write` token can call the API with no question at all. The README says both.
 - **Errors of a change:** one request, never repeated. A lost answer, a 5xx or a body that is not a user
