@@ -1,10 +1,11 @@
 name: Network policy check
 
-# Runs scripts/k8s_netpol_check.sh: a kind cluster made by infra/local/ (Terraform), the manifests
-# in k8s/ applied to it, and the NetworkPolicy tested from inside the cluster (what it allows, what
-# it blocks, and a negative control without it). Manual only: it takes a few minutes and reaches
-# the internet (api.pwnedpasswords.com), so it is not part of every push. Run it before a release
-# and after changing k8s/ or infra/.
+# Runs scripts/k8s_netpol_check.sh: a kind cluster made by infra/local/ (Terraform), the Helm chart
+# in charts/ installed on it in both database modes (local, then external with a PostgreSQL
+# container outside the cluster), and the NetworkPolicies tested from inside the cluster (what they
+# allow, what they block, and a negative control without them). Manual only: it takes a few minutes
+# and reaches the internet (api.pwnedpasswords.com), so it is not part of every push. Run it before
+# a release and after changing charts/ or infra/.
 on:
   workflow_dispatch:
 
