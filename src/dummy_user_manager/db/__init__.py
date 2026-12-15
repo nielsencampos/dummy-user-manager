@@ -3,13 +3,21 @@ Database package
 """
 
 from .connection import (
-    create_schema,
     get_connection,
-    init_db,
+    open_pool,
+    wait_for_database,
+)
+from .migrate import (
+    alembic_config,
+    downgrade,
+    upgrade,
 )
 
 __all__ = [
-    "create_schema",
+    "alembic_config",
+    "downgrade",
     "get_connection",
-    "init_db",
+    "open_pool",
+    "upgrade",
+    "wait_for_database",
 ]

@@ -1,88 +1,107 @@
 """
 Database Connection
 
-Manages the DuckDB connection and table initialization.
+Opens PostgreSQL connections: the application's pool, and single connections for the CLI
+scripts. The schema itself belongs to the Alembic migrations (see migrate.py).
 """
 
 from __future__ import annotations
 
-from os import getenv, makedirs
-from os.path import dirname
-from pathlib import Path
-from typing import Final
+from time import monotonic, sleep
+from typing import Any, Final
 
-from duckdb import DuckDBPyConnection, connect
 from loguru import logger
+from psycopg import Connection, OperationalError, connect
+from psycopg_pool import ConnectionPool
 
-PROJECT_ROOT: Final[Path] = Path(__file__).parents[3]
-DB_PATH: Final[str] = getenv("DB_PATH") or str(PROJECT_ROOT / "data" / "users.duckdb")
+from dummy_user_manager.core import load_database_url
 
-CREATE_USERS_TABLE: Final[str] = """
-CREATE TABLE IF NOT EXISTS users (
-    id                    VARCHAR   PRIMARY KEY,
-    name                  VARCHAR   NOT NULL,
-    email                 VARCHAR   NOT NULL UNIQUE,
-    password              VARCHAR   NOT NULL,
-    role                  VARCHAR   NOT NULL DEFAULT 'user',
-    is_active             BOOLEAN   NOT NULL DEFAULT TRUE,
-    is_blocked            BOOLEAN   NOT NULL DEFAULT FALSE,
-    failed_login_attempts INTEGER   NOT NULL DEFAULT 0,
-    created_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-"""
+# Every connection is in autocommit, as DuckDB's were: each statement commits on its own, so a
+# failed login still counts after the request ends with a 401. Code that needs several statements
+# to be atomic opens a transaction explicitly (`with connection.transaction():`). TimeZone=UTC
+# makes the TIMESTAMPTZ columns come back in UTC whatever the server's default is.
+CONNECTION_KWARGS: Final[dict[str, Any]] = {"autocommit": True, "options": "-c TimeZone=UTC"}
 
-# A users table created by v1 has no role column. DuckDB cannot add a column with NOT NULL,
-# so this one only has the default; the application only ever writes 'admin' or 'user'.
-ADD_ROLE_COLUMN: Final[str] = """
-ALTER TABLE users ADD COLUMN IF NOT EXISTS role VARCHAR DEFAULT 'user';
-"""
+# Fixed sizes: a few concurrent requests per replica are plenty for this API, and replicas x
+# POOL_MAX_SIZE stays far below PostgreSQL's default max_connections (100).
+POOL_MIN_SIZE: Final[int] = 1
+POOL_MAX_SIZE: Final[int] = 10
+POOL_OPEN_TIMEOUT_SECONDS: Final[float] = 30.0
 
-# No foreign key to users: DuckDB has no ON DELETE CASCADE, so the service deletes a user's
-# tokens before deleting the user.
-CREATE_REFRESH_TOKENS_TABLE: Final[str] = """
-CREATE TABLE IF NOT EXISTS refresh_tokens (
-    token_hash VARCHAR   PRIMARY KEY,
-    user_id    VARCHAR   NOT NULL,
-    expires_at TIMESTAMP NOT NULL,
-    revoked_at TIMESTAMP,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-);
-"""
+WAIT_INTERVAL_SECONDS: Final[float] = 1.0
 
 
-def get_connection() -> DuckDBPyConnection:
+def open_pool(url: str | None = None) -> ConnectionPool:
     """
-    Open and return a DuckDB connection, creating the data directory if needed.
-
-    Returns:
-        DuckDBPyConnection: An active connection to the DuckDB database.
-    """
-    makedirs(dirname(DB_PATH), exist_ok=True)
-
-    return connect(DB_PATH)
-
-
-def create_schema(connection: DuckDBPyConnection) -> None:
-    """
-    Create the tables, and add the columns a database from an older version lacks.
+    Open the application's connection pool and wait until its first connection works.
 
     Args:
-        connection (DuckDBPyConnection): The connection to create the schema on.
+        url (str | None): The PostgreSQL URL; DATABASE_URL when None.
+
+    Returns:
+        ConnectionPool: The open pool. Close it on shutdown.
+
+    Raises:
+        ConfigurationError: If DATABASE_URL is missing or invalid.
+        psycopg_pool.PoolTimeout: If no connection could be made in time.
     """
-    connection.execute(CREATE_USERS_TABLE)
-    connection.execute(ADD_ROLE_COLUMN)
-    connection.execute(CREATE_REFRESH_TOKENS_TABLE)
+    pool: ConnectionPool = ConnectionPool(
+        url or load_database_url(),
+        min_size=POOL_MIN_SIZE,
+        max_size=POOL_MAX_SIZE,
+        kwargs=CONNECTION_KWARGS,
+        check=ConnectionPool.check_connection,
+        open=False,
+        name="dummy-user-manager",
+    )
+
+    pool.open(wait=True, timeout=POOL_OPEN_TIMEOUT_SECONDS)
+
+    logger.info("Database pool open — min_size={}, max_size={}.", POOL_MIN_SIZE, POOL_MAX_SIZE)
+
+    return pool
 
 
-def init_db() -> None:
+def get_connection(url: str | None = None) -> Connection[Any]:
     """
-    Create the database schema if it does not already exist.
+    Open one connection, outside the pool, for a CLI script.
+
+    Args:
+        url (str | None): The PostgreSQL URL; DATABASE_URL when None.
+
+    Returns:
+        Connection[Any]: An autocommit connection. Close it when done.
+
+    Raises:
+        ConfigurationError: If DATABASE_URL is missing or invalid.
+        psycopg.OperationalError: If the database cannot be reached.
     """
-    connection: DuckDBPyConnection = get_connection()
+    return connect(url or load_database_url(), **CONNECTION_KWARGS)
 
-    create_schema(connection)
 
-    connection.close()
+def wait_for_database(url: str | None = None, timeout: float = 60.0) -> None:
+    """
+    Wait until the database accepts connections, for a migration that may start before it does
+    (the Kubernetes init container, a fresh compose stack).
 
-    logger.info("Database initialized at '{}'.", DB_PATH)
+    Args:
+        url (str | None): The PostgreSQL URL; DATABASE_URL when None.
+        timeout (float): How long to keep trying, in seconds.
+
+    Raises:
+        ConfigurationError: If DATABASE_URL is missing or invalid.
+        psycopg.OperationalError: If the database still refuses connections after the timeout.
+    """
+    target: str = url or load_database_url()
+    deadline: float = monotonic() + timeout
+
+    while True:
+        try:
+            with connect(target, connect_timeout=5, **CONNECTION_KWARGS):
+                return
+        except OperationalError:
+            if monotonic() >= deadline:
+                raise
+
+            logger.info("Database not ready yet; retrying in {}s.", WAIT_INTERVAL_SECONDS)
+            sleep(WAIT_INTERVAL_SECONDS)

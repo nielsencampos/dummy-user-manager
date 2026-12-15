@@ -1,8 +1,8 @@
 """
 Configuration
 
-Settings read from environment variables: the token signing key and lifetimes, the breached
-password check mode, and the optional first admin.
+Settings read from environment variables: the database URL, the token signing key and lifetimes,
+the breached password check mode, and the optional first admin.
 """
 
 from __future__ import annotations
@@ -15,6 +15,7 @@ from typing import Final
 from .exceptions import ConfigurationError
 
 MIN_SECRET_KEY_LENGTH: Final[int] = 32
+DATABASE_URL_SCHEMES: Final[tuple[str, ...]] = ("postgresql://", "postgres://")
 ADMIN_VARIABLES: Final[tuple[str, ...]] = ("ADMIN_NAME", "ADMIN_EMAIL", "ADMIN_PASSWORD")
 
 
@@ -69,6 +70,30 @@ def _positive_int(name: str, default: str) -> int:
         raise ConfigurationError(f"{name} must be a positive integer, got '{raw}'.")
 
     return int(raw)
+
+
+def load_database_url() -> str:
+    """
+    Read DATABASE_URL, the PostgreSQL connection URL. It carries the password, so it is never
+    logged nor put in an error message.
+
+    Returns:
+        str: The URL, as `postgresql://user:password@host:port/database`.
+
+    Raises:
+        ConfigurationError: If DATABASE_URL is missing or is not a PostgreSQL URL.
+    """
+    url: str = getenv("DATABASE_URL", "").strip()
+
+    if not url:
+        raise ConfigurationError(
+            "DATABASE_URL is not set. Set it to postgresql://user:password@host:5432/database."
+        )
+
+    if not url.startswith(DATABASE_URL_SCHEMES):
+        raise ConfigurationError("DATABASE_URL must start with postgresql:// or postgres://.")
+
+    return url
 
 
 def load_auth_settings() -> AuthSettings:
