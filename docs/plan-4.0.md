@@ -550,6 +550,10 @@ last admin, with the same proof as in Python (they fail without the lock).
   - The MySQL pod needs more than PostgreSQL's 256Mi, UID 999, writable `emptyDir`s, and probes over
     TCP: the image's first boot answers on the socket before it is ready.
   - NetworkPolicy per combination: 5432 or 3306, to the database pod or to the external CIDRs.
+  - A `serviceAccount` block (`create`, `name`, `annotations`). Today the pods use the namespace's default
+    account, which many clusters forbid, and nobody can attach a role to them. The default keeps what 3.x
+    does, and the token stays unmounted. A pod that gets a role through EKS Pod Identity also needs an
+    egress rule: its agent is in `169.254.0.0/16`, which the NetworkPolicy blocks on purpose.
 - Compose: `include` with variables, for example `db.${DB_ENGINE:-postgresql}.yml`. Tried on
   2026-12-15: with no variable set it gives Python and PostgreSQL, so a 3.x `.env` still works. The
   3.x commands and the `pgdata` volume keep their names. One example `.env` per combination.
@@ -564,6 +568,12 @@ last admin, with the same proof as in Python (they fail without the lock).
   - The chart exposes the API only inside the cluster: HTTPS, the domain and the rate limit belong to the
     ingress, such as an ALB.
   - `database.mode: local` needs the EBS driver and a storage class. With RDS it does not apply.
+  - IAM: the API calls nothing in AWS, so it needs no role. The EBS driver, the ALB controller and External
+    Secrets do, and without one the error shows up far from its cause (a volume pending, an ALB that is
+    never created). Logging in to RDS with IAM does not work: its password lasts 15 minutes and
+    `DATABASE_URL` is fixed.
+  - Two layers of network: the NetworkPolicy lets the API out, and the security group of RDS must let it in.
+    Without the second, a connection just hangs until it times out.
   - Limits: every read and write goes to the primary, and each pod opens up to 10 connections. RDS Proxy was
     never tried.
   - It says clearly that the chart was tested on kind, not on EKS, unless someone runs it there first.
