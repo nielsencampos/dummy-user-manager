@@ -34,7 +34,7 @@ VALID_EMAIL: Final[str] = "someone@example.com"
 VALID_NAME: Final[str] = "Ana Souza"
 
 # The letters NAME_PATTERN means to accept: ASCII and Latin-1 letters (accents). U+00D7 (×) and
-# U+00F7 (÷) sit inside its À-ÿ range but are not letters; they have their own (xfail) test.
+# U+00F7 (÷) sit inside the Latin-1 block but are not letters; they have their own test.
 LATIN1_LETTERS: Final[str] = "".join(
     chr(code) for code in range(0xC0, 0x100) if chr(code) not in "×÷"
 )
@@ -137,11 +137,6 @@ class TestNameProperties:
 
         assert "name" in payload_error_fields(ProfileUpdate, name=name[:index] + bad + name[index:])
 
-    @mark.xfail(
-        strict=True,
-        reason="Known bug, reported: NAME_PATTERN's À-ÿ range includes × (U+00D7) and ÷ "
-        "(U+00F7), which are not letters.",
-    )
     @given(words=names(), sign=st.sampled_from("×÷"))
     def test_multiplication_and_division_signs_are_refused(
         self, words: list[str], sign: str

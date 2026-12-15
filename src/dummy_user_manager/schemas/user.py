@@ -19,7 +19,10 @@ from pydantic import (
     field_validator,
 )
 
-NAME_PATTERN: Final[Pattern[str]] = compile(r"^[A-Za-zÀ-ÿ]+( [A-Za-zÀ-ÿ]+)+$")
+# ASCII and Latin-1 letters (accents): À-Ö, Ø-ö and ø-ÿ, so × (U+00D7) and ÷ (U+00F7), which sit
+# between them, are not taken for letters.
+NAME_LETTER: Final[str] = "[A-Za-zÀ-ÖØ-öø-ÿ]"
+NAME_PATTERN: Final[Pattern[str]] = compile(rf"^{NAME_LETTER}+( {NAME_LETTER}+)+$")
 PASSWORD_PATTERN: Final[Pattern[str]] = compile(
     r"^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,32}$"
 )
