@@ -12,6 +12,8 @@ from typing import Final
 
 from alembic import op
 
+from dummy_user_manager.db import mysql_ddl
+
 revision: Final[str] = "0001"
 down_revision: Final[str | None] = None
 branch_labels: Final[str | None] = None
@@ -56,10 +58,47 @@ CREATE INDEX refresh_tokens_user_id_idx ON refresh_tokens (user_id)
 """
 
 
+# The same tables on MySQL. The sizes fit the schemas' limits (an email may grow a little when it
+# is put in lowercase). The ids are made by the application.
+MYSQL_USERS: Final[str] = """
+    id                    BINARY(16)   NOT NULL PRIMARY KEY,
+    name                  VARCHAR(255) NOT NULL,
+    email                 VARCHAR(320) NOT NULL,
+    password              VARCHAR(255) NOT NULL,
+    role                  VARCHAR(16)  NOT NULL DEFAULT 'user',
+    is_active             BOOLEAN      NOT NULL DEFAULT TRUE,
+    is_blocked            BOOLEAN      NOT NULL DEFAULT FALSE,
+    failed_login_attempts INTEGER      NOT NULL DEFAULT 0,
+    created_at            DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    updated_at            DATETIME(6)  NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    UNIQUE KEY users_email_key ((LOWER(email))),
+    KEY users_role_idx (role),
+    CONSTRAINT users_role_check CHECK (role IN ('admin', 'user')),
+    CONSTRAINT users_failed_login_attempts_check CHECK (failed_login_attempts >= 0)
+"""
+
+MYSQL_REFRESH_TOKENS: Final[str] = """
+    token_hash VARCHAR(64) NOT NULL PRIMARY KEY,
+    user_id    BINARY(16)  NOT NULL,
+    expires_at DATETIME(6) NOT NULL,
+    revoked_at DATETIME(6),
+    created_at DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6),
+    KEY refresh_tokens_user_id_idx (user_id),
+    CONSTRAINT refresh_tokens_user_id_fkey
+        FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+"""
+
+
 def upgrade() -> None:
     """
     Create both tables and their indexes.
     """
+    if mysql_ddl.is_mysql():
+        mysql_ddl.create_table("users", MYSQL_USERS)
+        mysql_ddl.create_table("refresh_tokens", MYSQL_REFRESH_TOKENS)
+
+        return
+
     op.execute(CREATE_USERS)
     op.execute(CREATE_USERS_EMAIL_INDEX)
     op.execute(CREATE_REFRESH_TOKENS)
@@ -70,5 +109,11 @@ def downgrade() -> None:
     """
     Drop both tables (their indexes go with them).
     """
+    if mysql_ddl.is_mysql():
+        op.execute("DROP TABLE IF EXISTS refresh_tokens")
+        op.execute("DROP TABLE IF EXISTS users")
+
+        return
+
     op.execute("DROP TABLE refresh_tokens")
     op.execute("DROP TABLE users")

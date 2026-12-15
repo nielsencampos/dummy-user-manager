@@ -9,6 +9,8 @@ Idempotent: a user whose id or email is already in PostgreSQL is skipped, and so
 hash is already there or whose user was not copied. It all runs in one transaction: a failure
 copies nothing. The DuckDB file is opened read-only and never changed.
 
+PostgreSQL only: on a MySQL DATABASE_URL it says so and stops.
+
 DuckDB stored naive timestamps; they are read as UTC (what the 2.x image and the app wrote).
 
 Usage:
@@ -27,8 +29,8 @@ from typing import TYPE_CHECKING, Any, Final
 
 from psycopg import Connection, OperationalError
 
-from dummy_user_manager.core import ConfigurationError
-from dummy_user_manager.db import get_connection
+from dummy_user_manager.core import MYSQL_SCHEME, ConfigurationError, load_database_url
+from dummy_user_manager.db.engines import PostgreSQL
 
 if TYPE_CHECKING:
     from duckdb import DuckDBPyConnection
@@ -216,7 +218,15 @@ def main() -> None:
     source: DuckDBPyConnection = duckdb_connect(str(path), read_only=True)
 
     try:
-        with get_connection() as target:
+        url: str = load_database_url()
+
+        if url.startswith(MYSQL_SCHEME):
+            raise ConfigurationError(
+                "migrate-from-duckdb copies into PostgreSQL only: set DATABASE_URL to a "
+                "postgresql:// URL."
+            )
+
+        with PostgreSQL().connect(url) as target:
             result: CopyResult = copy_from_duckdb(source, target)
     except ConfigurationError as exception:
         print(f"  ✗ {exception}", file=sys.stderr)

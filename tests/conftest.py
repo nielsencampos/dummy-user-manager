@@ -3,10 +3,11 @@ Pytest Fixtures
 
 Shared fixtures available to all test modules.
 
-The tests run against a real PostgreSQL: TEST_DATABASE_URL when it is set (CI's service
-container), otherwise a throwaway container started once per session through testcontainers,
-from the same pinned image as compose and Kubernetes. The schema comes from the Alembic
-migrations, and every test starts from empty tables.
+Every test that touches the database runs twice, on a real PostgreSQL and on a real MySQL;
+`--engine` picks one. The servers are the ones in TEST_DATABASE_URL and TEST_MYSQL_DATABASE_URL when
+those are set (CI's service containers), otherwise throwaway containers started once per session
+through testcontainers, from the pinned images. The schema comes from the Alembic migrations, and
+every test starts from empty tables.
 """
 
 from __future__ import annotations
@@ -16,17 +17,19 @@ from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from hashlib import sha1
 from os import getenv
-from typing import Any, Final
+from typing import Final
 from uuid import uuid4
 
+from bcrypt import gensalt
 from fastapi.testclient import TestClient
 from httpx2 import MockTransport, Request, Response
 from hypothesis import HealthCheck, settings
-from psycopg import Connection, connect, sql
-from pytest import Parser, fixture
+from pytest import FixtureRequest, Mark, Metafunc, MonkeyPatch, Parser, fixture
 from sqlalchemy.engine import make_url
+from testcontainers.community.mysql import MySqlContainer
 from testcontainers.community.postgres import PostgresContainer
 
+from dummy_user_manager._scripts import seed
 from dummy_user_manager.api.dependencies import (
     get_auth_settings,
     get_breach_check_mode,
@@ -35,8 +38,9 @@ from dummy_user_manager.api.dependencies import (
 )
 from dummy_user_manager.clients import PwnedPasswordsClient
 from dummy_user_manager.core import AuthSettings, BreachCheckMode
-from dummy_user_manager.db import Database, upgrade
-from dummy_user_manager.db.connection import CONNECTION_KWARGS
+from dummy_user_manager.db import Connection, Database, Engine, engine_for, get_connection, upgrade
+from dummy_user_manager.db.engines.mysql import MySQL, MySQLConnection
+from dummy_user_manager.db.engines.postgresql import PostgreSQL
 from dummy_user_manager.main import app
 from dummy_user_manager.repositories import (
     InviteRepository,
@@ -51,6 +55,7 @@ from dummy_user_manager.services import (
     PersonalTokenService,
     TokenService,
     UserService,
+    user_service,
 )
 
 # The image of docker/docker-compose.yml, the Helm chart's values.yaml and CI's service container.
@@ -58,6 +63,11 @@ POSTGRES_IMAGE: Final[str] = (
     "postgres:19.0-alpine3.25"
     "@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89"
 )
+# The same for MySQL: CI's other service container and the QA.
+MYSQL_IMAGE: Final[str] = (
+    "mysql:9.7.4@sha256:2649e23cc0ddb47550b1d4159662390e43a2326a190ae40365479ef94bded9c0"
+)
+ENGINES: Final[tuple[str, ...]] = ("postgresql", "mysql")
 
 # Hypothesis: fewer examples locally, more in CI (GitHub Actions sets CI=true). No deadline: a
 # shared runner's pauses are not the code's. A failure prints the blob that replays it.
@@ -83,7 +93,7 @@ BREACHED_PASSWORD: str = "Password1!"
 
 def pytest_addoption(parser: Parser) -> None:
     """
-    Add the --record-cases option (see test_contract.py).
+    Add the --record-cases option (see test_contract.py) and the --engine one.
 
     Args:
         parser (Parser): pytest's option parser.
@@ -93,6 +103,54 @@ def pytest_addoption(parser: Parser) -> None:
         action="store_true",
         help="Write the answers the app gives now into api/cases/, instead of checking them.",
     )
+    parser.addoption(
+        "--engine",
+        choices=ENGINES,
+        help="Run the tests that use a database on this one only, instead of on both.",
+    )
+
+
+def pytest_generate_tests(metafunc: Metafunc) -> None:
+    """
+    Run every test that uses a database once per engine.
+
+    Args:
+        metafunc (Metafunc): The test function.
+    """
+    if "engine" in metafunc.fixturenames:
+        chosen: str | None = metafunc.config.getoption("--engine")
+        only_on: Mark | None = metafunc.definition.get_closest_marker("only_on")
+        # Recording writes each case once. The answers are PostgreSQL's: MySQL only has to match.
+        recording: bool = bool(metafunc.config.getoption("--record-cases"))
+
+        engines: list[str] = [
+            name
+            for name in (ENGINES[:1] if recording else ENGINES)
+            if chosen in (None, name) and (only_on is None or name in only_on.args)
+        ]
+
+        metafunc.parametrize(
+            "engine",
+            engines,
+            indirect=True,
+            scope="session",
+        )
+
+
+@fixture(scope="session", autouse=True)
+def cheap_passwords() -> Iterator[None]:
+    """
+    Hash the tests' passwords at bcrypt's lowest cost. At the real one, hashing takes most of the
+    suite's time. A test of the cost itself puts the real `gensalt` back.
+
+    Yields:
+        None: Control, with the cheap hashes.
+    """
+    with MonkeyPatch.context() as patch:
+        for module in (user_service, seed):
+            patch.setattr(module, "gensalt", lambda: gensalt(4))
+
+        yield
 
 
 def sha1_hex(password: str) -> str:
@@ -205,14 +263,33 @@ class Clock:
 
 
 @fixture(scope="session")
-def database_url() -> Iterator[str]:
+def engine(request: FixtureRequest) -> str:
     """
-    A PostgreSQL database migrated to the latest revision, for the whole session.
+    The database the test runs on: see pytest_generate_tests().
+
+    Args:
+        request (FixtureRequest): pytest's request fixture.
+
+    Returns:
+        str: `postgresql` or `mysql`.
+    """
+    return request.param
+
+
+@fixture(scope="session")
+def database_url(engine: str) -> Iterator[str]:
+    """
+    A database migrated to the latest revision, for the whole session. On MySQL the user is root,
+    since the tests create databases.
+
+    Args:
+        engine (str): The database to use.
 
     Yields:
-        str: Its URL: TEST_DATABASE_URL, or a testcontainers PostgreSQL.
+        str: Its URL.
     """
-    url: str | None = getenv("TEST_DATABASE_URL")
+    is_mysql: bool = engine == "mysql"
+    url: str | None = getenv("TEST_MYSQL_DATABASE_URL" if is_mysql else "TEST_DATABASE_URL")
 
     if url:
         upgrade(url)
@@ -221,14 +298,20 @@ def database_url() -> Iterator[str]:
 
         return
 
-    with PostgresContainer(POSTGRES_IMAGE, driver=None) as container:
+    container: MySqlContainer | PostgresContainer = (
+        MySqlContainer(MYSQL_IMAGE, username="root")
+        if is_mysql
+        else PostgresContainer(POSTGRES_IMAGE, driver=None)
+    )
+
+    with container:
         url = container.get_connection_url()
         upgrade(url)
 
         yield url
 
 
-def open_connection(database_url: str) -> Connection[Any]:
+def open_connection(database_url: str) -> Connection:
     """
     Open a connection to the test database, set up as the application's pool sets them up.
 
@@ -236,23 +319,40 @@ def open_connection(database_url: str) -> Connection[Any]:
         database_url (str): The test database's URL.
 
     Returns:
-        Connection[Any]: An autocommit connection. Close it when done.
+        Connection: An autocommit connection. Close it when done.
     """
-    return connect(database_url, **CONNECTION_KWARGS)
+    return get_connection(database_url)
 
 
-def database_on(connection: Connection[Any]) -> Database:
+def limit_lock_wait(connection: Connection) -> None:
+    """
+    Make a connection give up on a lock after 10 seconds, so that a wrong lock order fails instead
+    of hanging.
+
+    Args:
+        connection (Connection): The connection.
+    """
+    connection.execute(
+        "SET SESSION innodb_lock_wait_timeout = 10"
+        if isinstance(connection, MySQLConnection)
+        else "SET lock_timeout = '10s'"
+    )
+
+
+def database_on(connection: Connection) -> Database:
     """
     Build a Database that always lends the same connection and never closes it, so a test shares
     the connection with the code it checks.
 
     Args:
-        connection (Connection[Any]): The connection to lend.
+        connection (Connection): The connection to lend.
 
     Returns:
         Database: The database, as the repositories take it.
     """
-    return Database(lambda: nullcontext(connection))
+    engine: Engine = MySQL() if isinstance(connection, MySQLConnection) else PostgreSQL()
+
+    return Database(lambda: nullcontext(connection), engine)
 
 
 @fixture()
@@ -267,19 +367,20 @@ def empty_database_url(database_url: str) -> Iterator[str]:
         str: The new database's URL.
     """
     name: str = f"scratch_{uuid4().hex}"
+    force: str = "" if engine_for(database_url).name == "mysql" else " WITH (FORCE)"
 
     with open_connection(database_url) as admin:
-        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+        admin.execute(f"CREATE DATABASE {name}")
 
     try:
         yield make_url(database_url).set(database=name).render_as_string(hide_password=False)
     finally:
         with open_connection(database_url) as admin:
-            admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
+            admin.execute(f"DROP DATABASE {name}{force}")
 
 
 @fixture()
-def db(database_url: str) -> Iterator[Connection[Any]]:
+def db(database_url: str) -> Iterator[Connection]:
     """
     A connection to the test database; the tables are emptied after the test.
 
@@ -287,25 +388,25 @@ def db(database_url: str) -> Iterator[Connection[Any]]:
         database_url (str): The session's database URL.
 
     Yields:
-        Connection[Any]: An autocommit connection, as the application's pool hands out.
+        Connection: An autocommit connection, as the application's pool hands out.
     """
-    connection: Connection[Any] = open_connection(database_url)
+    connection: Connection = open_connection(database_url)
 
     try:
         yield connection
     finally:
-        connection.rollback()
-        connection.execute("TRUNCATE user_invites, personal_access_tokens, refresh_tokens, users")
+        connection.execute("ROLLBACK")
+        connection.execute("DELETE FROM users")  # the rest goes with them
         connection.close()
 
 
 @fixture()
-def database(db: Connection[Any]) -> Database:
+def database(db: Connection) -> Database:
     """
     The Database the repositories share, on the test connection.
 
     Args:
-        db (Connection[Any]): The test database connection fixture.
+        db (Connection): The test database connection fixture.
 
     Returns:
         Database: The database.

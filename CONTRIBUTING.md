@@ -43,7 +43,7 @@ this service.
 
 - Branch off `main` for your change; keep commits focused on one logical change each.
 - Keep the layers apart: routes handle HTTP and map domain exceptions to status codes, services
-  hold the business rules, repositories run the PostgreSQL queries. [CLAUDE.md](CLAUDE.md) lists the
+  hold the business rules, repositories run the SQL. [CLAUDE.md](CLAUDE.md) lists the
   coding conventions.
 - Run the checks before opening a pull request:
   ```bash
@@ -52,8 +52,8 @@ this service.
   ```
   The pre-commit hooks run codespell (English spelling), Ruff (lint and format), Pyright and
   basic file hygiene on every commit. CI runs the same checks.
-- Tests run against a throwaway PostgreSQL that testcontainers starts (Docker must be
-  running). Add or update tests in `tests/` for any change to the schemas, the service or the
+- Tests run against a throwaway PostgreSQL and a throwaway MySQL that testcontainers starts (Docker
+  must be running; `--engine postgresql` is enough while you work). Add or update tests in `tests/` for any change to the schemas, the service or the
   repository. A change to the database schema is a new Alembic migration
   (`uv run --env-file .env alembic revision -m "..."`), never an edit of a released one.
 - Before a release, run the Playwright QA suite against the live API (`uv run pytest qa`; see

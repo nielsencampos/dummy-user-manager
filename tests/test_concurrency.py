@@ -18,8 +18,6 @@ from typing import Any, Final
 from fastapi.testclient import TestClient
 from httpx2 import MockTransport, Request, Response
 from loguru import logger
-from psycopg import Connection
-from psycopg_pool import ConnectionPool
 from pytest import MonkeyPatch, fixture, mark, raises
 
 from dummy_user_manager.api.dependencies import get_db, get_pwned_passwords_client
@@ -32,8 +30,8 @@ from dummy_user_manager.core import (
     UserInactiveError,
     UserNotFoundError,
 )
-from dummy_user_manager.db import Database
-from dummy_user_manager.db.connection import CONNECTION_KWARGS
+from dummy_user_manager.db import Connection, Database, Pool, engine_for, open_pool
+from dummy_user_manager.db.engines import mysql, postgresql
 from dummy_user_manager.main import app
 from dummy_user_manager.repositories import (
     InviteRepository,
@@ -57,6 +55,7 @@ from .conftest import (
     Clock,
     PwnedRange,
     database_on,
+    limit_lock_wait,
     open_connection,
     same,
 )
@@ -116,20 +115,20 @@ class Attempt:
 
 
 @fixture()
-def other(database_url: str, db: Connection[Any], clock: Clock) -> Iterator[AuthService]:
+def other(database_url: str, db: Connection, clock: Clock) -> Iterator[AuthService]:
     """
     Another request's services, on their own connection.
 
     Args:
         database_url (str): The session's database URL.
-        db (Connection[Any]): The test database connection fixture, so this one closes first.
+        db (Connection): The test database connection fixture, so this one closes first.
         clock (Clock): The movable clock, shared with the first request's token service.
 
     Yields:
         AuthService: The services.
     """
-    connection: Connection[Any] = open_connection(database_url)
-    connection.execute("SET lock_timeout = '10s'")  # a wrong lock order fails instead of hanging
+    connection: Connection = open_connection(database_url)
+    limit_lock_wait(connection)
     database: Database = database_on(connection)
     tokens: RefreshTokenRepository = RefreshTokenRepository(database)
 
@@ -181,12 +180,12 @@ def after_check(monkeypatch: MonkeyPatch) -> list[Callable[[], Any]]:
     return calls
 
 
-def live_tokens(db: Connection[Any]) -> int:
+def live_tokens(db: Connection) -> int:
     """
     Count the refresh tokens that still work.
 
     Args:
-        db (Connection[Any]): The test database connection fixture.
+        db (Connection): The test database connection fixture.
 
     Returns:
         int: The number of tokens not revoked.
@@ -225,7 +224,7 @@ class TestLoginRaces:
 
     def test_password_changed_during_the_check(
         self,
-        db: Connection[Any],
+        db: Connection,
         auth_service: AuthService,
         other: AuthService,
         user: UserResponse,
@@ -254,7 +253,7 @@ class TestLoginRaces:
     )
     def test_access_lost_during_the_check(
         self,
-        db: Connection[Any],
+        db: Connection,
         auth_service: AuthService,
         other: AuthService,
         user: UserResponse,
@@ -289,7 +288,7 @@ class TestLoginRaces:
             auth_service.login(user.email, "Wrong@1234")
 
     def test_login_waits_for_a_password_change_in_progress(
-        self, db: Connection[Any], service: UserService, other: AuthService, user: UserResponse
+        self, db: Connection, service: UserService, other: AuthService, user: UserResponse
     ) -> None:
         """
         A login that lands while a password change is open (written, not committed) waits for it
@@ -308,7 +307,7 @@ class TestLoginRaces:
         assert live_tokens(db) == 0
 
     def test_password_change_waits_for_a_login_in_progress(
-        self, db: Connection[Any], service: UserService, other: AuthService, user: UserResponse
+        self, db: Connection, service: UserService, other: AuthService, user: UserResponse
     ) -> None:
         """
         A password change that lands while a login is storing its session waits for it, then
@@ -544,6 +543,29 @@ class TestLastUsableAdmin:
         assert service.get_user(admin.id).is_blocked
         assert not service.get_user(second_admin.id).is_blocked
 
+    def test_removal_does_not_wait_for_a_plain_user(
+        self,
+        service: UserService,
+        other: AuthService,
+        admin: UserResponse,
+        user: UserResponse,
+    ) -> None:
+        """
+        Locking the admins does not wait for a login of someone who is not one. MySQL locks every
+        row it reads, so there it must read only the admins.
+        """
+        second: UserResponse = service.create_admin(
+            UserCreate(name="Otto Lima", email="otto@example.com", password=ADMIN_PASSWORD)
+        )
+
+        with service.repository.transaction():
+            service.repository.lock(user.id)
+            removal: Attempt = Attempt(lambda: other.users.inactivate_user(second.id))
+
+            assert not removal.is_waiting()
+
+        assert removal.finish() == "ok"
+
     def test_two_admins_attacked_at_once_leave_one(
         self,
         service: UserService,
@@ -692,19 +714,22 @@ class TestNoIdleConnection:
     """
 
     @fixture()
-    def pool(self, database_url: str) -> Iterator[ConnectionPool]:
+    def pool(self, database_url: str, monkeypatch: MonkeyPatch) -> Iterator[Pool]:
         """
         A pool with a single connection: whoever keeps it starves everyone else.
 
         Args:
             database_url (str): The session's database URL.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
 
         Yields:
-            ConnectionPool: The pool.
+            Pool: The pool.
         """
-        pool: ConnectionPool = ConnectionPool(
-            database_url, min_size=1, max_size=1, timeout=1.0, kwargs=CONNECTION_KWARGS, open=True
-        )
+        for engine in (mysql, postgresql):
+            monkeypatch.setattr(engine, "POOL_MAX_SIZE", 1)
+            monkeypatch.setattr(engine, "POOL_TIMEOUT_SECONDS", 1.0)
+
+        pool: Pool = open_pool(database_url)
 
         yield pool
 
@@ -714,7 +739,8 @@ class TestNoIdleConnection:
     def slow_steps(
         self,
         client: TestClient,
-        pool: ConnectionPool,
+        database_url: str,
+        pool: Pool,
         pwned_range: PwnedRange,
         monkeypatch: MonkeyPatch,
     ) -> Iterator[list[str]]:
@@ -724,7 +750,8 @@ class TestNoIdleConnection:
 
         Args:
             client (TestClient): The test client, whose overrides are changed here.
-            pool (ConnectionPool): The one-connection pool.
+            database_url (str): The session's database URL.
+            pool (Pool): The one-connection pool.
             pwned_range (PwnedRange): The fake range API.
             monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
 
@@ -777,7 +804,7 @@ class TestNoIdleConnection:
             return watched("breach", pwned_range)(request)
 
         pwned: PwnedPasswordsClient = PwnedPasswordsClient(MockTransport(range_api))
-        database: Database = Database(pool.connection)
+        database: Database = Database(pool.connection, engine_for(database_url))
 
         monkeypatch.setattr(user_service, "checkpw", watched("check", user_service.checkpw))
         monkeypatch.setattr(user_service, "hashpw", watched("hash", user_service.hashpw))
@@ -845,13 +872,13 @@ class TestNoIdleConnection:
         assert slow_steps[9:] == ["breach", "hash"]
 
     def test_repositories_share_the_connection_of_a_transaction(
-        self, pool: ConnectionPool, user: UserResponse
+        self, database_url: str, pool: Pool, user: UserResponse
     ) -> None:
         """
         Inside one repository's transaction the other repository uses the same connection (the
         pool has no second one to give), and a failure undoes the work of both.
         """
-        database: Database = Database(pool.connection)
+        database: Database = Database(pool.connection, engine_for(database_url))
         users: UserRepository = UserRepository(database)
         tokens: RefreshTokenRepository = RefreshTokenRepository(database)
 

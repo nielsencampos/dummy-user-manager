@@ -20,7 +20,7 @@ depends_on: Final[str | None] = ${repr(depends_on)}
 
 def upgrade() -> None:
     """
-    Apply this revision.
+    Apply this revision. Write it for both engines: see mysql_ddl.is_mysql() and revision 0003.
     """
     ${upgrades if upgrades else 'pass'}
 

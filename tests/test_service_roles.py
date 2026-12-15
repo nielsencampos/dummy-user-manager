@@ -10,7 +10,7 @@ from __future__ import annotations
 from threading import Thread
 from typing import Any
 
-from psycopg import Connection, OperationalError
+from psycopg import OperationalError
 from pytest import MonkeyPatch, mark, raises
 
 from dummy_user_manager.core import (
@@ -19,7 +19,7 @@ from dummy_user_manager.core import (
     InvalidTokenError,
     LastAdminError,
 )
-from dummy_user_manager.db import Database
+from dummy_user_manager.db import Connection, Database
 from dummy_user_manager.repositories import InviteRepository, RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import (
     PasswordChange,
@@ -167,7 +167,7 @@ class TestLastAdmin:
         other: UserResponse = service.create_admin(
             UserCreate(name="Otto Admin", email="otto@example.com", password=ADMIN_PASSWORD)
         )
-        connection: Connection[Any] = open_connection(database_url)
+        connection: Connection = open_connection(database_url)
         database: Database = database_on(connection)
         second: UserService = UserService(
             UserRepository(database),
@@ -402,7 +402,7 @@ class TestTokenRevocation:
 
     def test_delete_removes_refresh_tokens(
         self,
-        db: Connection[Any],
+        db: Connection,
         token_service: TokenService,
         service: UserService,
         user: UserResponse,
@@ -411,7 +411,7 @@ class TestTokenRevocation:
         Deleting a user deletes their refresh tokens (the foreign key cascades).
 
         Args:
-            db (Connection[Any]): The test database connection fixture.
+            db (Connection): The test database connection fixture.
             token_service (TokenService): Token service fixture with the movable clock.
             service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.

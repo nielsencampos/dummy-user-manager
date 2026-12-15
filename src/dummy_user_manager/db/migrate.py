@@ -26,7 +26,7 @@ def alembic_config(url: str | None = None) -> Config:
     password would be read as interpolation.
 
     Args:
-        url (str | None): The PostgreSQL URL; DATABASE_URL when None.
+        url (str | None): The database's URL; DATABASE_URL when None.
 
     Returns:
         Config: The configuration env.py reads.
@@ -47,7 +47,7 @@ def upgrade(url: str | None = None, revision: str = "head") -> None:
     Migrate the database up to a revision.
 
     Args:
-        url (str | None): The PostgreSQL URL; DATABASE_URL when None.
+        url (str | None): The database's URL; DATABASE_URL when None.
         revision (str): The target revision; the latest by default.
     """
     command.upgrade(alembic_config(url), revision)
@@ -58,7 +58,7 @@ def downgrade(url: str | None = None, revision: str = "base") -> None:
     Migrate the database down to a revision. `base` drops every table the migrations created.
 
     Args:
-        url (str | None): The PostgreSQL URL; DATABASE_URL when None.
+        url (str | None): The database's URL; DATABASE_URL when None.
         revision (str): The target revision; the empty database by default.
     """
     command.downgrade(alembic_config(url), revision)

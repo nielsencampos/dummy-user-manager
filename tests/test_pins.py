@@ -2,8 +2,9 @@
 Pin Tests
 
 The PostgreSQL image is pinned (tag and digest) in several files: compose, the Helm chart's
-values, CI's service container, and the testcontainers of the tests and the QA. Dependabot bumps
-only some of them, so this test fails until every copy says the same thing, and never `latest`.
+values, CI's service container, and the testcontainers of the tests and the QA. The MySQL image, in
+the last three and in the READMEs. Dependabot bumps only some of them, so this test fails until
+every copy says the same thing, and never `latest`.
 The Helm chart's version and appVersion follow the app's, and CI's uv is the image's. No image is
 published unless every check passed.
 """
@@ -15,19 +16,26 @@ from re import MULTILINE, findall
 from tomllib import loads
 from typing import Final
 
-from .conftest import POSTGRES_IMAGE
+from pytest import mark
+
+from .conftest import MYSQL_IMAGE, POSTGRES_IMAGE
 
 ROOT: Final[Path] = Path(__file__).parents[1]
 
-PINNED_IN: Final[tuple[str, ...]] = (
-    "docker/docker-compose.yml",
-    ".github/workflows/ci.yml",
-    "qa/conftest.py",
-)
+PINNED_IN: Final[dict[str, tuple[str, ...]]] = {
+    POSTGRES_IMAGE: ("docker/docker-compose.yml", ".github/workflows/ci.yml", "qa/conftest.py"),
+    MYSQL_IMAGE: (
+        ".github/workflows/ci.yml",
+        "qa/conftest.py",
+        "README.md",
+        "README.pt-BR.md",
+        "README.es-419.md",
+    ),
+}
 
 # Not after an `@`: a host and port such as `user:password@postgres:5432` in a URL is not an image.
 IMAGE_PATTERN: Final[str] = (
-    r"(?<!@)postgres:[\w.\-]+(?:\"\s*\"|\s*)?@sha256:[0-9a-f]{64}|(?<!@)postgres:[\w.\-]+"
+    r"(?<!@)\b{name}:[\w.\-]+(?:\"\s*\"|\s*)?@sha256:[0-9a-f]{{64}}|(?<!@)\b{name}:[\w.\-]+"
 )
 
 # The chart's values split the reference into repository, tag and digest, as charts do.
@@ -37,32 +45,34 @@ CHART_PATTERN: Final[str] = (
 )
 
 
-def references(text: str) -> set[str]:
+def references(text: str, name: str) -> set[str]:
     """
-    Return the postgres image references in a file, a Python string split over two literals
-    joined back.
+    Return the references to an image in a file, a Python string split over two literals joined
+    back.
 
     Args:
         text (str): The file's content.
+        name (str): The image, such as `postgres`.
 
     Returns:
         set[str]: The references, as `postgres:TAG@sha256:DIGEST` or a bare `postgres:TAG`.
     """
     return {
         "".join(reference.split('"')).replace(" ", "").replace("\n", "")
-        for reference in findall(IMAGE_PATTERN, text)
+        for reference in findall(IMAGE_PATTERN.format(name=name), text)
     }
 
 
-def test_same_postgres_image_everywhere() -> None:
+@mark.parametrize("image", PINNED_IN)
+def test_same_database_image_everywhere(image: str) -> None:
     """
     Every file pins the same tag and digest as tests/conftest.py.
     """
-    assert "latest" not in POSTGRES_IMAGE
-    assert "@sha256:" in POSTGRES_IMAGE
+    assert "latest" not in image
+    assert "@sha256:" in image
 
-    for path in PINNED_IN:
-        assert references((ROOT / path).read_text()) == {POSTGRES_IMAGE}, path
+    for path in PINNED_IN[image]:
+        assert references((ROOT / path).read_text(), image.split(":")[0]) == {image}, path
 
 
 def test_same_postgres_image_in_the_chart() -> None:

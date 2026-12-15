@@ -44,7 +44,7 @@ How we work:
 Testing:
 - All static checks, the same as CI: `uv run pre-commit run --all-files`
   (codespell, ruff check, ruff format, pyright)
-- Tests: `uv run pytest` (PostgreSQL through testcontainers; a new warning fails the suite)
+- Tests: `uv run pytest` (PostgreSQL and MySQL through testcontainers; a new warning fails the suite)
 - Docs, after changing any *.md (needs Java 17+):
   `scripts/languagetool.sh --background && uv run python scripts/check_text.py`, then
   `uv run python scripts/check_docs.py` (links, anchors, same structure in every language)

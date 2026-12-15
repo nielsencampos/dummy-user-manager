@@ -24,7 +24,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | B3 | Write tools in the MCP server | B1, B2 |
 | [x] | 0 | Frozen OpenAPI contract, unwritten behavior, Go stack proposal | B3 |
 | [x] | 0b | Two fixes before the freeze: the email at login, a line break in a password | 0 (same PR, 46) |
-| [ ] | 1a | MySQL in the Python version | 0 |
+| [x] | 1a | MySQL in the Python version | 0 |
 | [ ] | 1b | `migrate-db`, both directions | 1a |
 | [ ] | 2a | Go: foundation, auth and health | 1a |
 | [ ] | 2b | Go: users, tokens and invites | 2a |
@@ -68,6 +68,8 @@ Made by the maintainer:
 - A new password cannot end in a line break (2026-12-15, phase 0b).
 - MySQL 9.7 LTS, the only MySQL line tested (2026-12-15, phase 1a).
 - The admin bypass of the `main` ruleset goes away (2026-12-15, phase 5).
+- PyMySQL with SQLAlchemy's pool; filters in lowercase in the app, on both engines; an index on `role` on
+  MySQL only; one CI job for both engines (2026-12-15, phase 1a).
 
 Waiting for the maintainer:
 
@@ -495,6 +497,62 @@ Where MySQL differs, and what keeps it equal:
 
 CI runs the tests on both engines.
 
+Decided while building it, for 1b, the Go API and the phases that deploy it:
+
+- **The contract holds as it was:** the 1,404 cases pass on MySQL with none changed, skipped or marked. Eight
+  new ones fix the lowercase of the filters.
+- **Driver:** PyMySQL 1.2.4, the most used one, with a release in November and an MIT license, as the project's.
+  Oracle's and mysqlclient are GPL. It opens on a socket of ours, which Oracle's does not allow by default:
+  that is how a dead server is found in about 10 seconds without cutting a slow query. In Go,
+  `go-sql-driver/mysql` takes the same options through `RegisterDialContext`.
+- **The seam:** repositories have one SQL for both engines, and `db/engines/` has the rest, about 500 lines for
+  MySQL, docstrings included. Go can copy that SQL as it is, except for the placeholders of pgx.
+  - No `RETURNING`: ids are made in the app (`uuid4`), and a write is read back in the same transaction.
+  - The only clauses that differ: the row lock (`FOR NO KEY UPDATE` or `FOR UPDATE`) and the filter.
+- **Each connection sets** `READ COMMITTED`, `time_zone='+00:00'`, a strict `sql_mode` with no
+  `NO_BACKSLASH_ESCAPES` nor `ANSI_QUOTES`, the collation `utf8mb4_0900_bin` and `FOUND_ROWS`
+  (`clientFoundRows=true` in Go). A test puts hostile values on the server and checks that none gets in.
+- **Letters:** `LOWER()` of MySQL differs from PostgreSQL's in 114 characters, and turns `Ⱥ` and `Ⱦ` into
+  nothing. Every letter a name or an email may be stored with is safe in both. A filter is put in lowercase
+  by the app, one character into one (`unicode.ToLower` on each rune in Go), so both engines find the same users.
+  PostgreSQL now also finds 69 rare capitals its locale does not know, such as `Ⓐ`. There the condition is
+  `ILIKE` with the text as typed or in lowercase, so a database whose locale is `C` loses nothing.
+- **Sizes:** `name` 255, `email` 320 (a local part of `İ` doubles when put in lowercase), hashes 64, `scope` and
+  `role` 16, a token's `name` 100. The largest values the schemas accept are tested on both.
+- **Deadlocks:** a whole transaction runs again, up to 3 attempts, on both engines; a deadlock on PostgreSQL was
+  a 500 before. Every transaction is a function given to `run()`. Go needs the same shape. A
+  test undoes the first attempt of every write of the API and checks that the answer is the same and that no
+  password is hashed twice. Two more force a real deadlock, in a login and in a block, and count the refresh
+  tokens, the failed logins and the log lines. With 16 threads on 8 users for 25 seconds, MySQL had 20 deadlocks and no error;
+  PostgreSQL had 37, and 2 requests gave up after the third.
+- **InnoDB's own locks** made four race tests pass without our lock. They were staged again, and now each lock,
+  the isolation level and the index have a test that fails without them, on MySQL. Go needs
+  `test_tokens_wait_for_the_users_row` and `test_rotation_that_waited_sees_the_block` above all.
+- **One difference that stays:** while an invite of an admin is being accepted, a removal of the other admin gets
+  its 409 at once on PostgreSQL and waits for the commit on MySQL. `docs/contract.md` says so.
+- **Index on `users.role`, MySQL only:** a locking read there locks every row it reads. Without the index, locking
+  the admins would wait for any login. The query names it in a hint, which PostgreSQL takes for a comment.
+- **Migrations:** each revision has a MySQL branch that can run again after it stopped halfway, so the rule is
+  not "one change per revision". Tables carry the comment `dummy-user-manager`: one without it is never taken
+  for a leftover. The lock is `GET_LOCK`, whose names are shared by the whole server, so it has the database's
+  name in it, hashed with `SHA2` (9.7 has no `SHA1()`).
+- **TLS:** always required on MySQL. With `MYSQL_SSL_CA` the certificate and the name are checked; without it,
+  whoever answers is trusted. The URL takes no options, so none is ignored in silence. The tests have a
+  server with a test CA: right, wrong CA, wrong name. Phase 3 still owes the same for PostgreSQL and for Go.
+  - A server with no TLS at all is refused on startup, with a clear error. Tried on one: PyMySQL logs in to it
+    only while the server remembers the user, so the API worked and then failed after the server's next
+    restart. `PyMySQL[rsa]` would fix that with 15 MB more in the image and everything else in the
+    open, and no server with default settings needs it. In Go, use `tls=skip-verify` or a config with the
+    CA, never `preferred`.
+- **Tests:** one run covers both engines, with bcrypt at its lowest cost except where the cost is the subject.
+  It takes less time than one engine did.
+- **For 1b:** `migrate-db` gets two `Database` objects at once, one per engine, and both give and take the same
+  Python values. `created_at` and `updated_at` have to be copied, not left to the defaults.
+- **For phase 4:** `MYSQL_SSL_CA` goes into Compose and into the chart, which know PostgreSQL only until then. The
+  MySQL image is pinned in CI, in the tests, in the QA and in the READMEs, and Dependabot sees none of them:
+  once it is in Compose or in the chart, it will. The description of the API (`main.py`, in the contract) still
+  says only PostgreSQL: the release changes it.
+
 ### 1b: `migrate-db`
 
 - Copies users, refresh tokens, personal tokens and invites, in one transaction on the destination.
@@ -567,7 +625,13 @@ last admin, with the same proof as in Python (they fail without the lock).
 - CI builds the site on every PR and fails on a broken link or diagram. It publishes only on a `v*`
   tag, so the public site never describes an unreleased version. The `github-pages` environment must
   allow those tags.
-- Pages, `homepage` and the description are Terraform in `infra/github`. The maintainer applies it.
+- Besides the docs, the site has a page about the overkill, in the three languages: what XGH is, why XOK is
+  its answer, the badge and the manifesto, then the serious half. For each excess: what it costs,
+  what it paid back here (the contract found two login bugs, a try by hand found two in the MCP
+  question), and when a project does not need it. The home page links to it. The README has the short
+  version.
+- Pages, `homepage`, the description and the topics are Terraform in `infra/github`. The maintainer applies
+  it.
 - The same apply removes the admin bypass: delete the `bypass_actors` block in `infra/github/main.tf`
   and update its comment, the README in three languages and CLAUDE.md. The last 30 pushes to `main`
   passed without it. In an emergency the owner can still disable the ruleset in the settings. The ADR
@@ -583,13 +647,13 @@ Rewritten from zero in the three languages: what it is, "built overkill on purpo
 (API, database, local or external), then the rest by subject with a table of contents. Long details
 move to the site.
 
-It gets the XOK (eXtreme Overkill Engineer) manifesto, the answer to XGH (eXtreme Go Horse), ending with the
+It gets the XOK (eXtreme OverKill engineering) manifesto, the answer to XGH (eXtreme Go Horse), ending with the
 real lesson: take the patterns, skip the excess. The joke must sound natural in Portuguese and Spanish;
 the English version explains XGH in one sentence.
 
-The manifesto opens with its badge, `assets/xok.svg` (and `.png`): "eXtreme Overkill Engineer", a
+The manifesto opens with its badge, `assets/xok.svg` (and `.png`): "eXtreme OverKill engineering", a
 parody of the Go Horse Process seal, with lightning striking the duck, who keeps his tie on. Give it
-alt text in each language.
+alt text in each language. Always write the name with this exact case: X, O and K are the capitals.
 
 Next to the duck goes a joke about him being a polyglot and a perfectionist. Each language has its own
 version, not a translation. Drafts, to polish in the phase:
@@ -607,6 +671,21 @@ The manifesto gains a rule from the B3 try, where hundreds of passing tests miss
 pressing Enter found: "Have hundreds of automated tests, and still ask someone to click." Write it
 in each language, with the real number of tests at release time.
 
+And one from the maintainer, YAGNI upside down, in a mock-solemn voice. Drafts, to polish in the phase:
+
+- pt-BR: "Requisitar-me-á Vossa Senhoria, em era vindoura, aquilo que esta etapa já ora resolve."
+  Signed "provérbio em português arcaico", with the translation below it: "um dia você pediria isso,
+  então já fiz". The other two languages get the same two-part joke.
+- en: "Thou shalt request, in an age yet to come, that which the current sprint hath already solved."
+- es-419: "Vuestra Merced solicitará, en una era futura, aquello que la etapa actual ya está
+  resolviendo."
+
+One more, from the API contract, whose recording found two login bugs before any Go was written:
+
+- pt-BR: "Todo exagero é desnecessário, até achar o primeiro bug."
+- en: "All overkill is pointless, until it finds its first bug."
+- es-419: "Todo exceso es innecesario, hasta que encuentra el primer bug."
+
 Every command is run and every link checked.
 
 ## Release
@@ -616,6 +695,18 @@ and the checklist in CLAUDE.md over every combination. Then a person tries it by
 data: the MCP write tools in a real host (Claude Code or Claude Desktop), one change declined and one
 accepted, and an invite from creation to the first login. Add this step to the checklist in CLAUDE.md. Update the two `ponytail-*` skills and the
 non-goals in CLAUDE.md. Delete this file. The maintainer tags.
+
+Before the tag, the project's front window has to show what 4.0 is:
+
+- **Description and topics** in `infra/github/terraform.tfvars`: Go, MySQL, the choice of API and
+  database, the MCP server. GitHub takes 20 topics at most and all 20 are in use, so `go`, `golang`, `mysql` and
+  `openapi` need four others to leave. The maintainer applies it.
+- **The logo** (`assets/logo.svg` and `.png`): its text and its badges describe 3.x, Python only. Same
+  duck, new badges. Not the XOK badge, which is the joke's own.
+- **The social preview** of the repository, if it uses the logo: GitHub takes it only in the settings page, by
+  hand.
+- The description in `pyproject.toml`, in `main.py` and in the chart, which say the same thing in
+  other words. The one in `main.py` is in the contract: export it again.
 
 Still open from 3.0.0: the `terraform plan` on `infra/github`, which the maintainer runs with a
 temporary token.

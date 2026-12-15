@@ -160,9 +160,10 @@ jobs:
       matrix:
         python: ${{ fromJSON(needs.python-versions.outputs.versions) }}
     name: test (Python ${{ matrix.python }})
-    # The tests' PostgreSQL, from the same pinned image as compose, the Helm chart and
-    # testcontainers. With TEST_DATABASE_URL set, tests/conftest.py uses it instead of starting a
-    # container.
+    # The tests' databases, from the same pinned images as testcontainers (PostgreSQL's is compose's
+    # and the Helm chart's too). With TEST_DATABASE_URL and TEST_MYSQL_DATABASE_URL set,
+    # tests/conftest.py uses them instead of starting containers. One run covers both engines, so
+    # the coverage is of the two together.
     services:
       postgres:
         image: postgres:19.0-alpine3.25@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
@@ -177,11 +178,26 @@ jobs:
           --health-interval 2s
           --health-timeout 5s
           --health-retries 30
+      mysql:
+        image: mysql:9.7.4@sha256:2649e23cc0ddb47550b1d4159662390e43a2326a190ae40365479ef94bded9c0
+        env:
+          MYSQL_ROOT_PASSWORD: dum-ci-only
+          MYSQL_DATABASE: dum_test
+        ports:
+          - 3306:3306
+        # Over TCP: the first boot answers on the socket before it is ready.
+        options: >-
+          --health-cmd "mysqladmin ping -h 127.0.0.1 -u root -pdum-ci-only"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 60
     env:
       # Overrides .python-version, so uv syncs and runs on the matrix interpreter
       UV_PYTHON: ${{ matrix.python }}
-      # A throwaway CI database, never reachable from outside the job: not a secret.
+      # Throwaway CI databases, never reachable from outside the job: not secrets. root, since the
+      # tests create databases.
       TEST_DATABASE_URL: postgresql://dum:dum-ci-only@localhost:5432/dum_test
+      TEST_MYSQL_DATABASE_URL: mysql://root:dum-ci-only@127.0.0.1:3306/dum_test
 
     steps:
       - name: Checkout repository

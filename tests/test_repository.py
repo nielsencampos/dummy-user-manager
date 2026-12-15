@@ -12,13 +12,13 @@ from datetime import UTC, datetime, timedelta
 from threading import Thread
 from typing import Any, Final
 
-from psycopg import Connection
 from pytest import fixture, raises
 
 from dummy_user_manager.core import (
     EmailAlreadyExistsError,
     UserNotFoundError,
 )
+from dummy_user_manager.db import Connection
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 
 from .conftest import database_on, open_connection
@@ -94,7 +94,7 @@ def owner(repository: UserRepository) -> str:
 
 
 @fixture()
-def second_db(database_url: str) -> Iterator[Connection[Any]]:
+def second_db(database_url: str) -> Iterator[Connection]:
     """
     A second connection to the test database, as another request would have.
 
@@ -102,9 +102,9 @@ def second_db(database_url: str) -> Iterator[Connection[Any]]:
         database_url (str): The session's database URL.
 
     Yields:
-        Connection[Any]: The connection.
+        Connection: The connection.
     """
-    connection: Connection[Any] = open_connection(database_url)
+    connection: Connection = open_connection(database_url)
 
     yield connection
 
@@ -597,7 +597,7 @@ class TestRefreshTokenConsume:
         assert token_repository.consume("never-stored", NOW) is None
 
     def test_second_consume_waits_for_the_rotation(
-        self, token_repository: RefreshTokenRepository, second_db: Connection[Any], owner: str
+        self, token_repository: RefreshTokenRepository, second_db: Connection, owner: str
     ) -> None:
         """
         While one connection's rotation is open (token consumed, successor not yet stored), a
@@ -605,7 +605,7 @@ class TestRefreshTokenConsume:
 
         Args:
             token_repository (RefreshTokenRepository): Token repository fixture.
-            second_db (Connection[Any]): Another request's connection.
+            second_db (Connection): Another request's connection.
             owner (str): The ID of the token's owner.
         """
         other: RefreshTokenRepository = RefreshTokenRepository(database_on(second_db))
@@ -624,7 +624,7 @@ class TestRefreshTokenConsume:
         assert second.finish() is None
 
     def test_revoke_all_waits_and_revokes_the_successor(
-        self, token_repository: RefreshTokenRepository, second_db: Connection[Any], owner: str
+        self, token_repository: RefreshTokenRepository, second_db: Connection, owner: str
     ) -> None:
         """
         A revoke-all that starts during a rotation runs after it, so the token the rotation
@@ -632,7 +632,7 @@ class TestRefreshTokenConsume:
 
         Args:
             token_repository (RefreshTokenRepository): Token repository fixture.
-            second_db (Connection[Any]): Another request's connection.
+            second_db (Connection): Another request's connection.
             owner (str): The ID of the tokens' owner.
         """
         other: RefreshTokenRepository = RefreshTokenRepository(database_on(second_db))

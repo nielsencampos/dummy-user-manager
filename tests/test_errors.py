@@ -152,7 +152,12 @@ class TestValidationErrors:
                 assert set(error) == {"type", "loc", "msg"}
 
     @given(email=st.text(alphabet=MARKS + "@. a-", min_size=1, max_size=40))
-    @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+    @settings(
+        suppress_health_check=[
+            HealthCheck.function_scoped_fixture,
+            HealthCheck.differing_executors,  # once per engine, each on an instance of the class
+        ]
+    )
     def test_no_email_message_quotes_the_input(
         self, client: TestClient, admin_headers: dict[str, str], email: str
     ) -> None:

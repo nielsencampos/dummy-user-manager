@@ -21,11 +21,10 @@ from httpx2 import ASGITransport, AsyncBaseTransport, ConnectError, MockTranspor
 from loguru import logger
 from mcp import Client
 from mcp.types import CallToolResult
-from psycopg import Connection
 from pytest import MonkeyPatch, fixture, mark, raises
 
 from dummy_user_manager.core import ConfigurationError
-from dummy_user_manager.db import Database
+from dummy_user_manager.db import Connection, Database
 from dummy_user_manager.main import app
 from dummy_user_manager.mcp_server import (
     ApiClient,
@@ -383,7 +382,7 @@ def test_non_admin_gets_only_whoami(
 def test_refused_token_is_a_clear_error(
     admin: UserResponse,
     admin_token: str,
-    db: Connection[Any],
+    db: Connection,
     transport: RecordingTransport,
     state: str,
 ) -> None:

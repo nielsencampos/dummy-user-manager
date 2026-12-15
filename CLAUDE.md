@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Rules for AI assistants (and humans) working on **Dummy User Manager**: a small user management
-API built with Python 3.13, uv, FastAPI and PostgreSQL 19, meant as a clean portfolio/demo backend.
+API built with Python 3.13, uv, FastAPI and PostgreSQL 19 or MySQL 9.7, meant as a clean portfolio/demo backend.
 Keep it intentionally small: favor clarity over overengineering.
 
 For the user-facing overview, endpoints and deployment steps, see [README.md](README.md). For
@@ -23,9 +23,11 @@ uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb   # 
 uv run --env-file .env alembic revision -m "..."   # a new migration (see alembic.ini)
 
 uv run pre-commit run --all-files   # codespell, ruff check, ruff format, pyright, file hygiene
-uv run pytest                       # tests (PostgreSQL via testcontainers; Docker must run)
+uv run pytest                       # tests, on PostgreSQL and on MySQL (testcontainers; Docker must run)
+uv run pytest --engine mysql        # only on one of them (postgresql or mysql)
 uv run pytest --cov                 # the same, with branch coverage per file (fails under 97%)
 uv run pytest qa                    # QA: Playwright against a live API, report in qa/output/
+uv run pytest qa --engine mysql     # the same on MySQL (PostgreSQL is the default)
 uv run python scripts/export_openapi.py   # write api/openapi.yaml again, after a route changes
 uv run pytest tests/test_contract.py --record-cases   # write the answers in api/cases/ again
 scripts/k8s_netpol_check.sh         # NetworkPolicy check on a throwaway kind cluster, both DB modes
@@ -46,8 +48,9 @@ with branch coverage (`test`, `pytest --cov`, failing under the
 `python-versions` job reads from the files: the floor in `requires-python` and the minor in
 `docker/Dockerfile`'s `FROM python:X.Y-slim` (one entry when they match), set through
 `UV_PYTHON`. So a Dependabot bump of the image is tested on the new Python with no edit to the
-workflow. `test` has a `services: postgres` container (the pinned image) and sets
-`TEST_DATABASE_URL` to it. A `helm` job (Helm and kubeconform pinned by version and checksum)
+workflow. `test` has `postgres` and `mysql` service containers (the pinned images) and sets
+`TEST_DATABASE_URL` and `TEST_MYSQL_DATABASE_URL` to them: one run covers both engines, and so does the
+coverage. A `helm` job (Helm and kubeconform pinned by version and checksum)
 runs `helm lint --strict` and `helm template` for both database modes (external with dummy
 Secret names) and `kubeconform -strict` on the output. `ci-ok` (`if: always()`) needs every other
 check job and fails unless all of them succeeded: it is the one check the `main` ruleset requires,
@@ -66,7 +69,9 @@ version (`ubuntu-24.04`), tools and actions by exact version or SHA, and the pro
 deployed by version. The PostgreSQL image (`postgres:19.0-alpine3.25@sha256:...`) is pinned in
 `docker/docker-compose.yml`, `charts/dummy-user-manager/values.yaml` (split into `repository`,
 `tag` and `digest`), `ci.yml`, `tests/conftest.py` and `qa/conftest.py`; `tests/test_pins.py`
-fails until all five match (Dependabot bumps only the first two). uv is pinned twice, in
+fails until all five match (Dependabot bumps only the first two). The MySQL image
+(`mysql:9.7.4@sha256:...`) is pinned in `ci.yml`, `tests/conftest.py`, `qa/conftest.py` and the three
+READMEs, and the same test compares them; Dependabot bumps none of these. uv is pinned twice, in
 `docker/Dockerfile` and in `ci.yml` (`UV_VERSION`, used by every `setup-uv` step), and the same test
 compares them. The pre-commit hooks run ruff, codespell and pyright from `uv.lock`, so they never
 disagree with CI.
@@ -74,7 +79,7 @@ disagree with CI.
 ## Architecture
 
 ```text
-HTTP request → api/routes → services → repositories → db (PostgreSQL, through a pool)
+HTTP request → api/routes → services → repositories → db (PostgreSQL or MySQL, through a pool)
 ```
 
 Each layer talks only to its direct neighbor:
@@ -131,26 +136,40 @@ Each layer talks only to its direct neighbor:
   `UserService`; the lifespan closes it on shutdown. No business rule lives there.
 - **`repositories/`** (`UserRepository`, `RefreshTokenRepository`, `PersonalTokenRepository`,
   `InviteRepository`): raw
-  parameterized SQL through psycopg 3; rows come back as plain `dict[str, Any]` (`dict_row`), ids as
-  text (`id::text`). No HTTP, no hashing, no ORM. Never build SQL from user input: values always go
-  through `%s` parameters, and the column names `update()` sets are checked against
-  `UPDATABLE_COLUMNS` and quoted with `sql.Identifier`. A `UniqueViolation` on the email becomes
-  `EmailAlreadyExistsError` (the unique index is the check, inside a savepoint); a user id is parsed
-  as a `UUID` and sent as one, and a malformed one is "not found", never sent to PostgreSQL. The
-  list filters are literal: `%`, `_` and `\` are escaped before `ILIKE`. PostgreSQL text cannot hold
-  a NUL character, so an email or filter with one matches nobody, without a query. Each repository
-  has `transaction()` for the writes that must be atomic.
+  parameterized SQL through `Database` (`fetch_one()`, `fetch_all()`, `execute()`, which gives the number
+  of rows matched); rows come back as plain `dict[str, Any]`, ids as text. No driver, no HTTP, no hashing,
+  no ORM. **One SQL for both engines:** no `RETURNING` (the id is made with `uuid4()`, and a write is read
+  back in the same transaction), `CURRENT_TIMESTAMP(6)` and not `now()`, `FOR UPDATE` or
+  `engine.lock_row`, ids as `UUID` and times as aware datetimes in the parameters. What cannot be shared
+  goes in `db/engines/`, never in an `if` here. Never build SQL from user input: queries are
+  `LiteralString` (pyright checks it), values go through `%s` parameters, and `update()` takes each
+  assignment from `UPDATABLE_COLUMNS`. The unique index on the email is the check (inside a savepoint), and
+  its violation becomes `EmailAlreadyExistsError`; a user id is parsed as a `UUID`, and a malformed one is
+  "not found", never sent to the database. The list filters are literal: `%`, `_` and `\` are escaped,
+  and the text is put in lowercase in Python (`_lower()`), since each engine knows its own letters. No name or
+  email has a NUL character, so an email or filter with one matches nobody, without a query. Each
+  repository with writes that must be atomic has `run()` (see Concurrency).
 - **`db/`**: `database.py` has `Database`, the seam between the repositories and the pool: it lends a
-  connection per unit of work (`connection()` for a statement, `transaction()` for an atomic block)
+  connection per unit of work (`connection()` for a statement, `run()` for an atomic unit of work)
   and takes it back right after. Inside a block, every repository on the same `Database` uses the
-  same connection (kept per thread), so a transaction of one covers the others. `Database(pool.connection)`
-  in the app, `Database(get_connection)` in the CLI scripts. `connection.py` has `open_pool()` (a `psycopg_pool.ConnectionPool`, 1 to 10
-  connections, autocommit, `TimeZone=UTC`, checked on checkout, a vanished server given up in about 10 seconds), `get_connection()` (one
-  connection, for the CLI scripts) and `wait_for_database()`. `migrate.py` runs Alembic
-  (`upgrade()`, `downgrade()`, `alembic_config()`, built in code: the URL goes through
-  `config.attributes`, never the ini). `migrations/` holds `env.py` (SQLAlchemy engine on
-  `postgresql+psycopg`, one transaction, under an advisory lock so concurrent runs take turns) and
-  `versions/` (raw SQL DDL through `op.execute`). `DATABASE_URL` comes from the environment.
+  same connection (kept per thread), so a transaction of one covers the others. `Database(pool.connection,
+  engine_for(url))` in the app, `script_database()` in the CLI scripts. `connection.py` has `open_pool()`,
+  `get_connection()` and `wait_for_database()`, for whatever `DATABASE_URL` points to. `migrate.py` runs
+  Alembic (`upgrade()`, `downgrade()`, `alembic_config()`, built in code: the URL goes through
+  `config.attributes`, never the ini).
+  - `engines/` is everything the two databases do differently, behind the `Engine` class of `base.py`:
+    connecting, the pool, dict rows, the row lock, the filter's condition and what each error means.
+    `engine_for()` picks one by the scheme of the URL. Both pools: up to 10 connections, autocommit, UTC,
+    checked on checkout, a vanished server given up in about 10 seconds and a slow query never cut.
+  - `postgresql.py`: psycopg 3 and `psycopg_pool`. `mysql.py`: PyMySQL, with SQLAlchemy's `QueuePool` only
+    as a pool. A MySQL connection sets by itself what the app counts on: `READ COMMITTED`, a strict
+    `sql_mode`, the time zone, `utf8mb4_0900_bin` and `FOUND_ROWS`. It opens its own socket, since PyMySQL
+    has no setting for the options that find a dead server. TLS is always required, and
+    `MYSQL_SSL_CA` turns on the check of the certificate and the name.
+  - `migrations/` holds `env.py` and `versions/` (raw SQL DDL through `op.execute`, for each engine).
+    PostgreSQL runs in one transaction under an advisory lock. MySQL commits each DDL statement, so it runs
+    under `GET_LOCK`, and `mysql_ddl.py` skips what an interrupted run already did. A table is taken for a
+    leftover only by its comment, `dummy-user-manager`.
 - **`schemas/`**: Pydantic v2 request/response models and their validators.
 - **`core/exceptions.py`**: domain exceptions.
 - **`main.py`**: the app, its lifespan (checks the settings, opens the pool, creates the first admin),
@@ -158,8 +177,9 @@ Each layer talks only to its direct neighbor:
   (`ValidationErrorResponse`), never the input. No `msg` quotes the input either: a library message
   that does gets replaced, as `check_email()` does for `EmailStr`.
 - **`core/config.py`**: every environment setting, each raising `ConfigurationError` when wrong:
-  `load_database_url()` (`DATABASE_URL`, `postgresql://` or `postgres://`, parsed by libpq on startup,
-  never logged nor quoted in the error), `load_port()` (`PORT`, 1 to 65535),
+  `load_database_url()` (`DATABASE_URL`, `postgresql://` or `postgres://`, parsed by libpq on startup, or
+  `mysql://`, parsed by `parse_mysql_url()`, which takes no options; never logged nor quoted in the error),
+  `load_mysql_ca()` (`MYSQL_SSL_CA`), `load_port()` (`PORT`, 1 to 65535),
   `load_max_login_attempts()` (`MAX_LOGIN_ATTEMPTS`, checked on startup), `load_auth_settings()` (the JWT key and token lifetimes,
   checked on startup), `load_breach_check_mode()` (`BreachCheckMode`, from `BREACHED_PASSWORD_CHECK`, checked
   on startup), `load_log_level()` (`LOG_LEVEL`, any case, normalized by `check_log_level()`) and
@@ -172,7 +192,7 @@ Each layer talks only to its direct neighbor:
   A missing `DATABASE_URL`, a database that does not answer or any other expected error is one
   line on stderr (never the URL nor the driver's message) and exit code 1, not a traceback.
   `migrate-from-duckdb` (extra `duckdb`) copies a 2.x DuckDB file's users and refresh tokens into
-  a migrated database: one transaction, `ON CONFLICT DO NOTHING` (idempotent), ids and hashes kept,
+  a migrated PostgreSQL database (it refuses a MySQL URL): one transaction, `ON CONFLICT DO NOTHING` (idempotent), ids and hashes kept,
   naive DuckDB timestamps read as UTC, orphan tokens skipped, 1.x files (no `role`, no tokens)
   accepted.
 - **`mcp_server/`**: the optional MCP server (stdio), outside the request path above. It
@@ -225,22 +245,34 @@ version cannot be a case.
 
 ### Concurrency
 
-The API runs several replicas against one PostgreSQL, so every race is closed in the database.
+The API runs several replicas against one database, so every race is closed in the database.
+
+**Every transaction is a function passed to `run()`**, in the services and in the repositories. A deadlock
+runs it again from the start (3 attempts), so it must read again whatever it decides on and do nothing
+outside the database: no bcrypt, no HTTP, no log of something done. A nested `run()` is a savepoint and
+is not repeated alone. `transaction()` is for staging races in the tests.
+
+**On MySQL** the same locks hold, with three differences. `FOR UPDATE` also holds back the insert of a child
+row (the foreign key locks the parent), so insert a token or an invite only under its owner's lock. A locking
+read locks every row it reads, not only the ones it returns: `lock_active_admins()` has a hint for the index on
+`role`, which exists on MySQL only. And it waits for an uncommitted row that would match, where PostgreSQL does
+not see it: a removal of the other admin waits for an invite being accepted.
 
 **No connection is held during slow work** (bcrypt, Pwned Passwords): never call either inside
-`connection()` or `transaction()`. So what was read before the slow step may be stale after it, and
+`connection()`, `transaction()` or `run()`. So what was read before the slow step may be stale after it, and
 whoever writes locks the row and compares first.
 
 - **Email uniqueness:** the unique index on `lower(email)`, not a check before the insert.
-- **Failed logins:** `increment_failed_attempts()` is one `UPDATE ... RETURNING`. The block that may
+- **Failed logins:** `increment_failed_attempts()` is an `UPDATE`, which locks the row, and a read of the
+  new count in the same transaction. The block that may
   follow is its own transaction: `_lock_user()`, then the state and the count read again, so a user
   unblocked meanwhile stays unblocked.
 - **Login and password change:** the hash is checked with no connection; then, in one transaction,
-  `UserRepository.lock()` (`FOR NO KEY UPDATE`), the stored hash and the state compared with what was
+  `UserRepository.lock()` (`FOR NO KEY UPDATE`, or `FOR UPDATE` on MySQL), the stored hash and the state compared with what was
   checked, and only then the tokens or the new hash written. `UserService.login()` takes a
   `start_session` callback that runs under that lock.
 - **Refresh rotation:** `RefreshTokenRepository.consume()` locks the owner's row in `users`
-  (`FOR NO KEY UPDATE`), then revokes the token with a conditional `UPDATE ... RETURNING`.
+  in the same way, then revokes the token with a conditional `UPDATE`, whose row count says who won.
   `TokenService.rotate_refresh_token()` runs it and stores the successor in one transaction, so the
   lock covers the whole rotation. `revoke_all_for_user()` takes the same lock, so a reuse (or a
   password change) that lands during a rotation waits for it and then revokes the successor too.
@@ -255,16 +287,15 @@ whoever writes locks the row and compares first.
   deletes the invite if it is still there and not expired, and stores the password. `create()` takes
   the same lock, and so does whoever cancels an invite, always before touching `user_invites`.
 - **Last admin:** `UserService` deletes, inactivates, demotes or blocks a user inside
-  `repository.transaction()`, after `_lock_user()`: `lock_active_admins()` (`SELECT ... FOR UPDATE` of
+  `repository.run()`, after `_lock_user()`: `lock_active_admins()` (`SELECT ... FOR UPDATE` of
   the usable admins, in id order), then the user's row, read after both locks. So two at once
   serialize and the second sees one admin left. It compares ids, not a count: a pending admin who
   accepts an invite while being removed is usable when their row is read, but was not when the admins
   were locked. Accepting takes no admins' lock, since it only adds a usable one. **Lock order:** the admins first, then the user's row;
   a transaction that already holds a user's row never asks for the admins.
-- **Migrations:** `env.py` takes `pg_advisory_xact_lock` before running them.
+- **Migrations:** `env.py` takes `pg_advisory_xact_lock`, or `GET_LOCK` on MySQL, before running them.
 
-Connections are autocommit: each statement outside a transaction commits on its own. Anything that must be atomic opens `transaction()` explicitly; nested
-calls become savepoints.
+Connections are autocommit: each statement outside a transaction commits on its own.
 
 ### Exceptions
 
@@ -315,7 +346,10 @@ calls become savepoints.
 ## Data Model
 
 The schema belongs to Alembic (`src/dummy_user_manager/db/migrations/versions/`); the API never
-creates or changes it. Four tables. `users`:
+creates or changes it. Four tables, the same on both engines. These are PostgreSQL's types; on MySQL, `UUID`
+is `BINARY(16)` with no default, `TEXT` a `VARCHAR` sized by the schemas (`name` 255, `email` 320, a hash 64,
+a token's `name` 100), `TIMESTAMPTZ` a `DATETIME(6)` in UTC and `BOOLEAN` a `TINYINT(1)`; the engine gives
+the same Python values back. `users`:
 
 | Column | Type | Notes |
 |---|---|---|
@@ -370,7 +404,8 @@ Times are aware and come back in UTC (the pool sets `TimeZone=UTC`); the code us
 datetimes too (`utc_now()`). Deleting a user deletes their tokens and invite through the foreign keys.
 
 A schema change is a new Alembic revision (`uv run alembic revision -m "..."`, raw SQL in
-`op.execute`, with a working `downgrade()`), never an edit of a released one. With a rolling update
+`op.execute`, with a working `downgrade()`), never an edit of a released one. It has a branch for each
+engine (`mysql_ddl.is_mysql()`), the MySQL one safe to run again after it stopped halfway. With a rolling update
 the previous version still runs while the new pods migrate, so a revision must not break it: add
 first, remove in a later release. `tests/test_migrations.py` round-trips every revision and checks
 the schema the repositories expect.
@@ -507,8 +542,9 @@ All configuration comes from environment variables: `LOGS_PATH`, `LOG_LEVEL`, `H
 `RELOAD`, `MAX_LOGIN_ATTEMPTS`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`,
 `BREACHED_PASSWORD_CHECK` (defaults in the README), and the secrets `DATABASE_URL` and
 `JWT_SECRET_KEY` (both required: the app does not start without them; the key has at least 32
-characters) and the optional `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. The pool sizes are
-constants in `db/connection.py`, not settings.
+characters), `MYSQL_SSL_CA` (optional, MySQL only) and the optional `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. The pool sizes are
+constants in `db/engines/base.py`, not settings. Until phase 4 of 4.0.0, the compose file and the chart know
+PostgreSQL only, so `MYSQL_SSL_CA` is in neither.
 
 - Locally, `uv run serve` reads a `.env` file when there is one, its own `HOST`, `PORT`,
   `LOG_LEVEL` and `RELOAD` included (a variable already set wins); the other scripts read it through
@@ -639,12 +675,16 @@ constants in `db/connection.py`, not settings.
 
 ## Tests
 
-- The tests run against a real PostgreSQL. `tests/conftest.py` provides `database_url` (session:
-  `TEST_DATABASE_URL` when set, CI's service container, otherwise a testcontainers
-  `PostgresContainer` from `POSTGRES_IMAGE`, the pinned image; migrated with Alembic once),
+- A test that uses a database runs twice, on a real PostgreSQL and on a real MySQL: whatever reaches the
+  session fixture `engine` is parametrized with both, or with the one in `--engine`.
+  `@mark.only_on("mysql")` is for what only one of them has, never for a test that fails on the other. The
+  SQL in a test has to run on both too. `tests/conftest.py` provides `database_url` (session:
+  `TEST_DATABASE_URL` or `TEST_MYSQL_DATABASE_URL` when set, CI's service containers, otherwise a
+  testcontainers one from the pinned image; migrated with Alembic once), `cheap_passwords` (bcrypt at its
+  lowest cost, except in the test of the cost),
   `empty_database_url` (a new database with no schema, dropped after the test), `open_connection()`
   (a connection set up like the pool's), `database_on()` (a `Database` on one connection), `same` (a
-  `start_session` that returns the user), `db` (one connection per test; `TRUNCATE` of every table
+  `start_session` that returns the user), `db` (one connection per test; every row deleted
   afterwards), the repositories and services on it, a movable `clock` (aware UTC) for the token
   service, `admin` and `user` fixtures, and `client`: a `TestClient` whose `get_db` and
   `get_auth_settings` are overridden to use the same connection and a test key, and whose breached
@@ -667,13 +707,15 @@ constants in `db/connection.py`, not settings.
   OpenAPI responses, `test_mcp_server.py` the MCP server through the SDK's in-process client, its
   HTTP calls sent to the app with an ASGI transport (no network), `test_mcp_write_tools.py` its tools
   that change users, with a client that answers the confirmation, in both protocols, `test_database.py` `DATABASE_URL`
-  and the lifespan on a real pool, `test_migrations.py` the Alembic round trip, concurrent `migrate`
+  and the lifespan on a real pool, `test_engines.py` what each engine needs its own code for (filters,
+  sizes, deadlocks and their retry on every write of the API, dead and slow servers) and what is only
+  MySQL's (its URL, its session, TLS on a server of its own, migrations that stop halfway), `test_migrations.py` the Alembic round trip, concurrent `migrate`
   processes, the schema and the `migrate` command, `test_migrate_from_duckdb.py` the 2.x copy,
   `test_scripts.py` the other `_scripts/` entry points (called as functions: uvicorn and the MCP
   stdio loop replaced, `seed` and `create-admin` on the test database, prompts through monkeypatched
   `input`/`getpass`), `test_config.py` the settings and `setup_logger()`, `test_contract.py` the frozen contract (every case runs on the rows of `api/cases/setup.json`, in a
   transaction that is rolled back), `test_properties.py` the
-  Hypothesis properties of the validators and `_to_response()`, and `test_pins.py` the PostgreSQL
+  Hypothesis properties of the validators and `_to_response()`, and `test_pins.py` the database image
   and uv pins, the chart's version and the jobs the image waits for.
 - Hypothesis profiles live in `tests/conftest.py`: `dev` (50 examples) locally, `ci` (200) when
   `CI` is set, both without a deadline. A strategy that must cross a boundary (the 72-byte cap)
@@ -684,12 +726,13 @@ constants in `db/connection.py`, not settings.
 - A known bug a test reveals, not fixed in the same change, is recorded as
   `@mark.xfail(strict=True, reason="Known bug, reported: ...")`, so the fix turns it into a
   failure that asks for the marker to go.
-- A concurrency test proves its lock: it must fail when the lock (or the transaction) is removed.
+- A concurrency test proves its lock: it must fail when the lock (or the transaction) is removed, on each
+  engine. MySQL's own locks can hide the missing one: stage the race so that only our lock holds it back.
 - Any change to schemas, a service, a repository or a route's access comes with a test that
   fails without it. A schema change comes with a migration and `test_migrations.py` updated.
 - `pytest` runs with `-W error`: a new warning fails the suite.
 - `qa/` is the release QA, outside `testpaths` and outside CI. `qa/conftest.py` starts a throwaway
-  PostgreSQL (testcontainers, the pinned image), runs `migrate` on it in a subprocess, then starts
+  PostgreSQL, or MySQL with `--engine mysql` (testcontainers, the pinned image), runs `migrate` on it in a subprocess, then starts
   the API in a subprocess (random `JWT_SECRET_KEY` and admin password), and the
   tests walk the flows in file order, each section building on the previous one, through
   Playwright's request context and, for Swagger UI's Authorize flow, a headless browser (its
@@ -758,7 +801,8 @@ code. When the stack changes, update them too.
   is applied only after the job that reports it is on `main`.
 - If something contradicts the code or is ambiguous, ask instead of guessing.
 - Release checklist: `uv run pre-commit run --all-files`, `uv run pytest`, the Playwright QA
-  (`uv run pytest qa --qa-report docs/qa-vX.Y.Z.png`) and the network check
+  (`uv run pytest qa --qa-report docs/qa-vX.Y.Z.png`, and once more with `--engine mysql`) and the network
+  check
   (`scripts/k8s_netpol_check.sh`, both modes, or the **Network policy check** workflow), `helm lint`
   and `helm template | kubeconform -strict` for both modes, all passing; then bump the version
   (next item). The tag `vX.Y.Z` publishes the image and then the chart.
@@ -773,7 +817,8 @@ code. When the stack changes, update them too.
 - complex domain modeling: `users`, two tables of tokens and one of invites are enough
 - sending email: an admin passes an invite on
 - microservices
-- an ORM for queries: SQLAlchemy is there only because Alembic runs on it
+- an ORM for queries: SQLAlchemy is there because Alembic runs on it, and as the MySQL pool
+- MariaDB: neither tested nor promised
 - database replicas, failover or backups in the chart: one PostgreSQL pod; use a managed service
   or an operator (CloudNativePG) with `database.mode: external` for more
 - a Bitnami (or any) PostgreSQL subchart: the chart's own StatefulSet on the official image

@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from base64 import b64decode
 from collections.abc import Iterator
+from datetime import datetime
 from hashlib import sha256
 from importlib.util import module_from_spec, spec_from_file_location
 from json import dumps, loads
@@ -20,10 +21,10 @@ from pathlib import Path
 from re import Pattern, compile, escape, sub
 from types import ModuleType
 from typing import Any, Final
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 from httpx2 import MockTransport, Response
-from psycopg import Connection
 from pytest import FixtureRequest, fixture, mark
 from yaml import safe_load
 
@@ -35,6 +36,7 @@ from dummy_user_manager.api.dependencies import (
 )
 from dummy_user_manager.clients import PwnedPasswordsClient
 from dummy_user_manager.core import BreachCheckMode
+from dummy_user_manager.db import Connection
 from dummy_user_manager.main import app
 
 from .conftest import TEST_SETTINGS, PwnedRange, database_on, open_connection
@@ -219,22 +221,39 @@ def send(client: TestClient, request: dict[str, Any]) -> Response:
     )
 
 
-def insert_setup(connection: Connection[Any]) -> None:
+def typed(name: str, value: Any) -> Any:
+    """
+    Give a value of the setup the type its column takes, in either database.
+
+    Args:
+        name (str): The column.
+        value (Any): The value, as JSON has it.
+
+    Returns:
+        Any: An id as a UUID, a time as a datetime, and the rest as it is.
+    """
+    if value is not None and name.endswith("_at"):
+        return datetime.fromisoformat(value)
+
+    return UUID(value) if name in {"id", "user_id"} else value
+
+
+def insert_setup(connection: Connection) -> None:
     """
     Insert the rows every case starts from.
 
     Args:
-        connection (Connection[Any]): A connection to the empty test database.
+        connection (Connection): A connection to the empty test database.
     """
-    with connection.cursor() as cursor:
-        cursor.executemany(
+    for query, rows in (
+        (
             "INSERT INTO users (id, name, email, password, role, is_active, is_blocked, "
             "is_pending, created_at, updated_at) VALUES (%(id)s, %(name)s, %(email)s, "
             "%(password_hash)s, %(role)s, %(is_active)s, %(is_blocked)s, %(is_pending)s, "
             "%(created_at)s, %(updated_at)s)",
             SETUP["users"],
-        )
-        cursor.executemany(
+        ),
+        (
             "INSERT INTO personal_access_tokens (id, user_id, name, token_hash, scope, "
             "created_at, expires_at, last_used_at, revoked_at) VALUES (%(id)s, %(user_id)s, "
             "%(name)s, %(hash)s, %(scope)s, %(created_at)s, %(expires_at)s, %(last_used_at)s, "
@@ -243,27 +262,30 @@ def insert_setup(connection: Connection[Any]) -> None:
                 token | {"hash": sha256(token["token"].encode()).hexdigest()}
                 for token in SETUP["personal_tokens"]
             ],
-        )
-        cursor.executemany(
+        ),
+        (
             "INSERT INTO refresh_tokens (token_hash, user_id, expires_at, revoked_at) "
             "VALUES (%(hash)s, %(user_id)s, %(expires_at)s, %(revoked_at)s)",
             [
                 token | {"hash": sha256(token["token"].encode()).hexdigest()}
                 for token in SETUP["refresh_tokens"]
             ],
-        )
-        cursor.executemany(
+        ),
+        (
             "INSERT INTO user_invites (user_id, invite_hash, expires_at) "
             "VALUES (%(user_id)s, %(hash)s, %(expires_at)s)",
             [
                 invite | {"hash": sha256(invite["invite"].encode()).hexdigest()}
                 for invite in SETUP["invites"]
             ],
-        )
+        ),
+    ):
+        for row in rows:
+            connection.execute(query, {name: typed(name, value) for name, value in row.items()})
 
 
 @fixture(scope="module")
-def connection(database_url: str) -> Iterator[Connection[Any]]:
+def connection(database_url: str) -> Iterator[Connection]:
     """
     A connection to the test database, which holds the rows of the setup. The tables are emptied
     after the last case.
@@ -272,7 +294,7 @@ def connection(database_url: str) -> Iterator[Connection[Any]]:
         database_url (str): The session's database URL.
 
     Yields:
-        Connection[Any]: The connection.
+        Connection: The connection.
     """
     with open_connection(database_url) as connection:
         insert_setup(connection)
@@ -280,18 +302,16 @@ def connection(database_url: str) -> Iterator[Connection[Any]]:
         try:
             yield connection
         finally:
-            connection.execute(
-                "TRUNCATE user_invites, personal_access_tokens, refresh_tokens, users"
-            )
+            connection.execute("DELETE FROM users")
 
 
 @fixture(scope="module")
-def contract_client(connection: Connection[Any]) -> Iterator[TestClient]:
+def contract_client(connection: Connection) -> Iterator[TestClient]:
     """
     A client of the real app, on the rows and the settings of the setup.
 
     Args:
-        connection (Connection[Any]): The connection with the setup's rows.
+        connection (Connection): The connection with the setup's rows.
 
     Yields:
         TestClient: The client. It answers 500 as a server would, instead of raising in the test.
@@ -340,7 +360,7 @@ def recording(request: FixtureRequest) -> Iterator[bool]:
 )
 def test_case(
     case: dict[str, Any],
-    connection: Connection[Any],
+    connection: Any,
     contract_client: TestClient,
     recording: bool,
 ) -> None:
@@ -350,7 +370,7 @@ def test_case(
 
     Args:
         case (dict[str, Any]): The case.
-        connection (Connection[Any]): The connection with the setup's rows.
+        connection (Any): The connection with the setup's rows.
         contract_client (TestClient): The client.
         recording (bool): Whether to record the answer instead of checking it.
     """

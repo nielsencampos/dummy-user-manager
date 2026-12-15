@@ -16,6 +16,7 @@ dependencies = [
     "python-multipart>=0.0.20",
     "httpx2>=2.18.1",
     "python-dotenv>=1.2.2",
+    "pymysql>=1.2.4",
 ]
 
 [project.scripts]
@@ -52,6 +53,7 @@ dev = [
     "dummy-user-manager[mcp,duckdb]",
     "hypothesis>=6.173.3",
     "pyyaml>=6.0.4",
+    "cryptography>=51.0.1",
 ]
 
 [build-system]
@@ -78,7 +80,8 @@ ignore-words-list = "inactivate,hel,dum"
 # ---------------------------------------------------------------------------
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-addopts = "-v --tb=short -W error"
+addopts = "-v --tb=short -W error --strict-markers"
+markers = ["only_on(engine): the test is about this database only"]
 
 # ---------------------------------------------------------------------------
 # Coverage (pytest --cov; CI fails under fail_under)
