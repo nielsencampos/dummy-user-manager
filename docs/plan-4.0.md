@@ -29,7 +29,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [ ] | 2a | Go: foundation, auth and health | 1a |
 | [ ] | 2b | Go: users, tokens and invites | 2a |
 | [ ] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
-| [ ] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
+| [x] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
 | [ ] | 4 | Images, Helm, Compose | 3, B4 |
 | [ ] | 5 | Architecture doc, ADRs and site | 4 |
 | [ ] | 6 | New README | 5 |
