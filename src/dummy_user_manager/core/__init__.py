@@ -11,6 +11,8 @@ from .config import (
     load_breach_check_mode,
     load_database_url,
     load_log_level,
+    load_max_login_attempts,
+    load_port,
 )
 from .exceptions import (
     BreachCheckUnavailableError,
@@ -48,4 +50,6 @@ __all__ = [
     "load_breach_check_mode",
     "load_database_url",
     "load_log_level",
+    "load_max_login_attempts",
+    "load_port",
 ]

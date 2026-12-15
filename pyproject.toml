@@ -15,6 +15,7 @@ dependencies = [
     "pyjwt>=2.10.0",
     "python-multipart>=0.0.20",
     "httpx2>=2.18.1",
+    "python-dotenv>=1.2.2",
 ]
 
 [project.scripts]
@@ -31,7 +32,6 @@ migrate-from-duckdb = "dummy_user_manager._scripts.migrate_from_duckdb:main"
 [project.optional-dependencies]
 mcp = [
     "mcp>=2.3,<3",
-    "httpx2>=2.18.1",
 ]
 # The one-off copy of a 2.x DuckDB file into PostgreSQL (uv run --extra duckdb
 # migrate-from-duckdb). Optional, so the API image does not ship DuckDB.
@@ -54,7 +54,7 @@ dev = [
 ]
 
 [build-system]
-requires = ["hatchling"]
+requires = ["hatchling==1.33.0"] # exact: uv.lock does not cover the build backend
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
@@ -87,7 +87,7 @@ source = ["dummy_user_manager"]
 branch = true
 
 [tool.coverage.report]
-fail_under = 95
+fail_under = 97
 show_missing = true
 exclude_also = ['if __name__ == "__main__":']
 
@@ -120,6 +120,5 @@ pythonVersion = "3.13"
 include = ["src", "tests", "scripts", "qa"]
 venvPath = "."
 venv = ".venv"
-strict = false
 reportMissingImports = true
 reportMissingTypeStubs = false

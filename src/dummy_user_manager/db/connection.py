@@ -16,10 +16,10 @@ from psycopg_pool import ConnectionPool
 
 from dummy_user_manager.core import load_database_url
 
-# Every connection is in autocommit, as DuckDB's were: each statement commits on its own, so a
-# failed login still counts after the request ends with a 401. Code that needs several statements
-# to be atomic opens a transaction explicitly (`with connection.transaction():`). TimeZone=UTC
-# makes the TIMESTAMPTZ columns come back in UTC whatever the server's default is.
+# Every connection is in autocommit: each statement commits on its own, so a failed login still
+# counts after the request ends with a 401. Code that needs several statements to be atomic opens a
+# transaction explicitly (`with connection.transaction():`). TimeZone=UTC makes the TIMESTAMPTZ
+# columns come back in UTC whatever the server's default is.
 CONNECTION_KWARGS: Final[dict[str, Any]] = {"autocommit": True, "options": "-c TimeZone=UTC"}
 
 # Fixed sizes: a few concurrent requests per replica are plenty for this API, and replicas x

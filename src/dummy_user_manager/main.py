@@ -8,8 +8,12 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
+from typing import Any
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
+from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
 from loguru import logger
 from psycopg_pool import ConnectionPool
 
@@ -22,6 +26,7 @@ from dummy_user_manager.core import (
     load_auth_settings,
     load_breach_check_mode,
     load_log_level,
+    load_max_login_attempts,
 )
 from dummy_user_manager.db import open_pool
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
@@ -36,7 +41,8 @@ def bootstrap_admin(pool: ConnectionPool) -> None:
 
     Does nothing when the variables are not set or an admin already exists. The password goes
     through the breached password check like any other. Two replicas starting together may both
-    try: the unique email lets one win, and the other logs it and goes on.
+    try: the unique email lets one win, and the other logs it and goes on. An ADMIN_EMAIL that
+    belongs to a plain user creates no admin and promotes nobody: it logs a warning.
 
     Args:
         pool (ConnectionPool): The application's pool.
@@ -69,7 +75,13 @@ def bootstrap_admin(pool: ConnectionPool) -> None:
                 UserCreate(name=values["name"], email=values["email"], password=values["password"])
             )
         except EmailAlreadyExistsError:
-            logger.info("First admin already created by another replica; nothing to do.")
+            if service.has_admin():
+                logger.info("First admin already created by another replica; nothing to do.")
+            else:
+                logger.warning(
+                    "No admin exists, and ADMIN_EMAIL belongs to a user without the admin role: "
+                    "set another ADMIN_EMAIL, or run create-admin."
+                )
 
             return
 
@@ -99,6 +111,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     load_auth_settings()  # fail fast on a missing or weak JWT_SECRET_KEY
     load_breach_check_mode()  # and on an unknown BREACHED_PASSWORD_CHECK
+    load_max_login_attempts()  # and on a MAX_LOGIN_ATTEMPTS that is not a positive integer
     pool: ConnectionPool = open_pool()
     app.state.pool = pool
 
@@ -129,6 +142,30 @@ app: FastAPI = FastAPI(
 app.add_middleware(SecurityHeadersMiddleware)
 app.include_router(AUTH_ROUTER)
 app.include_router(USERS_ROUTER)
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(request: Request, exception: RequestValidationError) -> JSONResponse:
+    """
+    Answer 422 to an invalid request, as FastAPI does, even when the rejected input cannot be
+    written back as JSON (a lone surrogate such as "\\ud800", a NaN): FastAPI's own answer quotes
+    the input, so it would end as a 500.
+
+    Args:
+        request (Request): The request.
+        exception (RequestValidationError): What is wrong with it.
+
+    Returns:
+        JSONResponse: The 422, without the input when it cannot be encoded.
+    """
+    try:
+        return await request_validation_exception_handler(request, exception)
+    except ValueError:
+        detail: list[dict[str, Any]] = [
+            {key: error[key] for key in ("type", "loc", "msg")} for error in exception.errors()
+        ]
+
+        return JSONResponse({"detail": detail}, status_code=422)
 
 
 @app.get("/health", tags=["Health"], summary="Health check")

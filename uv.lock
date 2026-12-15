@@ -540,6 +540,7 @@ dependencies = [
     { name = "psycopg", extra = ["binary", "pool"] },
     { name = "pydantic", extra = ["email"] },
     { name = "pyjwt" },
+    { name = "python-dotenv" },
     { name = "python-multipart" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -549,7 +550,6 @@ duckdb = [
     { name = "duckdb" },
 ]
 mcp = [
-    { name = "httpx2" },
     { name = "mcp" },
 ]
 
@@ -574,12 +574,12 @@ requires-dist = [
     { name = "duckdb", marker = "extra == 'duckdb'", specifier = ">=2.0.1" },
     { name = "fastapi", specifier = ">=0.115.0" },
     { name = "httpx2", specifier = ">=2.18.1" },
-    { name = "httpx2", marker = "extra == 'mcp'", specifier = ">=2.18.1" },
     { name = "loguru", specifier = ">=0.7.0" },
     { name = "mcp", marker = "extra == 'mcp'", specifier = ">=2.3,<3" },
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.10" },
     { name = "pydantic", extras = ["email"], specifier = ">=2.0.0" },
     { name = "pyjwt", specifier = ">=2.10.0" },
+    { name = "python-dotenv", specifier = ">=1.2.2" },
     { name = "python-multipart", specifier = ">=0.0.20" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30.0" },
 ]

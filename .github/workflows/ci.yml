@@ -13,6 +13,9 @@ permissions:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  # The uv of docker/Dockerfile (without this, setup-uv installs the newest release). Dependabot
+  # bumps only the Dockerfile: tests/test_pins.py fails its pull request until both match.
+  UV_VERSION: "0.13.15"
   # Pinned tools for the Helm chart; bump each with its checksum (from the release's checksum file).
   HELM_VERSION: "v4.3.3"
   HELM_SHA256: "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656"
@@ -58,6 +61,8 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
 
       - name: Install dependencies
         run: uv sync --frozen
@@ -184,6 +189,8 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
 
       - name: Install dependencies
         run: uv sync --frozen
@@ -207,12 +214,14 @@ jobs:
 
       - name: Install uv
         uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
 
       - name: Set up Java
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
-          java-version: "21"
+          java-version: "21.0.13"
 
       - name: Cache LanguageTool
         uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0

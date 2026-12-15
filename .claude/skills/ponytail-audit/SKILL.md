@@ -1,12 +1,13 @@
 ---
 name: ponytail-audit
 description: >
-  Quality audit of the whole FastAPI and DuckDB service: bugs, security holes
-  (auth, validation, SQL, secrets), broken layer rules, what breaks under real
-  load, risky code without tests, slow paths, and what to delete, merge or
-  split. Ranked, each finding explained in plain English. One-shot report,
-  changes nothing. Use for "audit this codebase", "review the whole repo",
-  "find bloat", "what can I delete", /ponytail-audit.
+  Quality audit of the whole FastAPI and PostgreSQL service, its Helm chart,
+  Terraform, MCP server and docs: bugs, security holes (auth, validation, SQL,
+  secrets), broken layer rules, what breaks under real load, risky code
+  without tests, slow paths, and what to delete, merge or split. Ranked, each
+  finding explained in plain English. One-shot report, changes nothing. Use
+  for "audit this codebase", "review the whole repo", "find bloat", "what can
+  I delete", /ponytail-audit.
 ---
 
 Audit the whole repo like the senior backend developer who just inherited it
@@ -20,18 +21,26 @@ give it in full.
 - Audit what the user names: a layer, a folder, or the whole repo. Nothing
   named: the whole repo.
 - Read CLAUDE.md (layers, business rules, conventions, non-goals), README.md,
-  `pyproject.toml`, `docker/`, `charts/`, the CI workflow, the entry points
-  (`main.py`, `api/routes/`, `_scripts/`) and the tests.
-- The load is a demo service: one replica (DuckDB allows a single writer), a
-  new DuckDB connection per request, a few users at once. Judge scale against
-  that, and say which load you assumed.
+  `pyproject.toml`, `docker/`, `charts/`, `infra/`, `scripts/`, the workflows,
+  the entry points (`main.py`, `api/routes/`, `_scripts/`, `mcp_server/`), the
+  migrations and the tests (`tests/`, `qa/`).
+- The load is a demo service: two API replicas in front of one PostgreSQL, a
+  pool of at most 10 autocommit connections per replica, a few users at once,
+  and rolling updates (the old version runs while the new one migrates). Judge
+  scale against that, and say which load you assumed.
 - Trace the main flows end to end: each endpoint from the Pydantic schema
   through the route, its token and role check, the services and
-  repositories to DuckDB and back; login, lockout, refresh and logout; startup (`lifespan`, `init_db`, `setup_logger`); the
-  `seed` and `clean` scripts; the container and Kubernetes configuration.
+  repositories to PostgreSQL and back; login, lockout, refresh and logout;
+  startup (`lifespan`, the pool, `bootstrap_admin`, `setup_logger`); the
+  scripts (`migrate`, `seed`, `create-admin`, `clean`, `migrate-from-duckdb`);
+  the MCP server, an HTTP client of the API; the image, the chart in both
+  database modes, the NetworkPolicies and the Terraform.
 - Read fully what costs the most when wrong: authentication, password
-  handling, input validation, SQL, data writes and deletes, configuration
-  read from the environment.
+  handling, input validation, SQL, data writes and deletes, migrations,
+  configuration read from the environment.
+- Compare the pieces that must agree: each environment variable and its default
+  in the code, `.env.example`, compose, the chart and the README; each command,
+  path and endpoint in the docs; the three languages of each doc.
 
 ## 2. Look for
 
@@ -43,26 +52,38 @@ give it in full.
    routes, business logic in a route, a domain exception that reaches the
    client as a 500, a business rule from CLAUDE.md implemented differently
    than written, a convention from CLAUDE.md broken across the code.
-3. **Risk:** SQL built from request data instead of `?` parameters, a
-   password or hash returned or logged, login that reveals whether an email
-   exists, missing validation on input, a route without its token or role
-   check, a token accepted after it expired or was revoked, a refresh token
-   stored in plain text, secrets in code, the repo or the image, a container running as root, errors swallowed, connections never
-   closed.
-4. **Scale:** check-then-write races, a query per item, a list without a
-   bound, per-process state that must be shared, settings that only work
-   with one replica but are not documented as such.
-5. **Missing test:** risky logic (validators, lockout, precedence rules,
-   queries, recovery flows) with no test that fails when it breaks. One good
-   test, not coverage.
-6. **Speed:** big slowdowns of a request, of startup or of CI are problems.
+3. **Risk:** SQL built from request data instead of `%s` parameters, a
+   password, hash or token returned or logged, login that reveals whether an
+   email exists, missing validation on input, a route without its token or
+   role check, a token accepted after it expired or was revoked, a refresh
+   token stored in plain text, secrets in code, the repo or the image, errors
+   swallowed, connections never given back to the pool, writes that must be
+   atomic outside a `transaction()`, an MCP tool that writes, or that returns
+   a password, hash or token.
+4. **Infrastructure:** a container that needs root or a writable root, a new
+   outbound call or port without its NetworkPolicy rule (and its check in
+   `scripts/k8s_netpol_check.sh`), a value missing from `values.schema.json`, a
+   secret in a value, a ConfigMap or the Terraform state in git, one database
+   mode (`local`, `external`) broken by a change made for the other, a
+   Terraform plan that would destroy or recreate something, a CI check job
+   that is not in the `needs` of `ci-ok`, anything `latest` or unpinned
+   (images need tag and digest, actions a full commit SHA, tools an exact
+   version).
+5. **Scale:** a race between two replicas closed in Python instead of in the
+   database (a unique index, one atomic statement, a row lock), a query per
+   item, a list without a bound, a table that only grows, per-process state
+   that must be shared, a migration that breaks the version still running.
+6. **Missing test:** risky logic (validators, lockout, precedence rules,
+   queries, locks, migrations, recovery flows) with no test that fails when it
+   breaks. One good test, not coverage.
+7. **Speed:** big slowdowns of a request, of startup or of CI are problems.
    Small wins are suggestions.
-7. **Lean:** code that should not exist or should be smaller.
+8. **Lean:** code that should not exist or should be smaller.
    - delete: dead code, unused exceptions, options, flags and config,
      speculative features
    - reuse: two helpers doing the same thing (keep one, name the path)
-   - stdlib / native: FastAPI, Pydantic, DuckDB or the standard library
-     already does it; a dependency doing what a few lines can do
+   - stdlib / native: FastAPI, Pydantic, PostgreSQL, psycopg or the
+     standard library already does it; a dependency doing what a few lines can do
    - yagni: interface with one implementation, factory with one product,
      wrapper that only passes calls through
    - merge: near-copies that must change together
@@ -76,10 +97,11 @@ give it in full.
   to this wrong result". No case, no finding. When you can, show it with a
   test or a request against `uv run serve`.
 - Before calling code unused, grep the whole tree for it, including tests,
-  scripts, docs, Docker, Kubernetes and CI.
-- The non-goals in CLAUDE.md (per-request connections, no public sign-up,
-  no block endpoint, module-level `_to_response()`, no foreign key on
-  `refresh_tokens`) are decisions, not findings.
+  scripts, docs, Docker, the chart, Terraform and CI.
+- The non-goals in CLAUDE.md (no ORM, no public sign-up, no block endpoint, no
+  access token denylist, module-level `_to_response()`, one PostgreSQL pod, no
+  PostgreSQL subchart) are decisions, not findings. So is `unblock` doing the
+  same as `reactivate`.
 - A shortcut marked with a `shortcut:` comment that names its limit is a
   decision, not a finding, unless the expected load already crosses it.
 - Propose the smallest fix that works. Prefer fixes that delete code. Never

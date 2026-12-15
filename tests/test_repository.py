@@ -206,6 +206,26 @@ class TestGetById:
 
         assert found["id"] == created["id"]
 
+    def test_id_in_another_spelling(self, repository: UserRepository) -> None:
+        """
+        Spellings of a UUID that Python accepts and PostgreSQL does not find the user, instead
+        of reaching the database as they are and failing there.
+
+        Args:
+            repository (UserRepository): Repository fixture backed by the test database.
+        """
+        user_id: str = repository.create("Alice Silva", "alice@example.com", "hash")["id"]
+        digits: str = user_id.replace("-", "")
+
+        for spelling in (f"urn:uuid:{user_id}", f"{{{user_id}}}", f"{digits[:3]}-{digits[3:]}"):
+            assert repository.get_by_id(spelling)["id"] == user_id
+            assert repository.update(spelling, {"name": "Alice Lima"})["id"] == user_id
+
+        repository.delete(f"urn:uuid:{user_id}")
+
+        with raises(UserNotFoundError):
+            repository.get_by_id(user_id)
+
     def test_not_found_raises(self, repository: UserRepository) -> None:
         """
         Fetching a non-existent ID raises UserNotFoundError.
@@ -256,6 +276,29 @@ class TestGetAll:
 
         assert total == 1
         assert users[0]["name"] == "Alice Silva"
+
+    def test_filters_match_the_text_itself(self, repository: UserRepository) -> None:
+        """
+        `%`, `_` and `\\` in a filter match themselves instead of acting as ILIKE wildcards, and
+        a NUL character, which PostgreSQL refuses, matches nobody.
+
+        Args:
+            repository (UserRepository): Repository fixture backed by the test database.
+        """
+        repository.create("Alice Silva", "alice_silva@example.com", "hash")
+        repository.create("Alice Souza", "alicexsilva@example.com", "hash")
+
+        users: list[dict[str, Any]]
+        total: int
+        users, total = repository.get_all(email="alice_silva")
+
+        assert total == 1
+        assert [found["email"] for found in users] == ["alice_silva@example.com"]
+
+        for text in ("%", "_", "\\", "\x00"):
+            assert repository.get_all(name=text) == ([], 0)
+
+        assert repository.get_all(email="\x00") == ([], 0)
 
     def test_filter_by_is_active(self, repository: UserRepository) -> None:
         """

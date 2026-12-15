@@ -4,7 +4,7 @@ Pin Tests
 The PostgreSQL image is pinned (tag and digest) in several files: compose, the Helm chart's
 values, CI's service container, and the testcontainers of the tests and the QA. Dependabot bumps
 only some of them, so this test fails until every copy says the same thing, and never `latest`.
-The Helm chart's version and appVersion follow the app's.
+The Helm chart's version and appVersion follow the app's, and CI's uv is the image's.
 """
 
 from __future__ import annotations
@@ -73,6 +73,24 @@ def test_same_postgres_image_in_the_chart() -> None:
     )
 
     assert [f"{name}:{tag}@{digest}" for _, name, tag, digest in pins] == [POSTGRES_IMAGE]
+
+
+def test_same_uv_in_ci_and_in_the_image() -> None:
+    """
+    CI installs the uv that the Dockerfile pins (Dependabot bumps only that one), and every
+    setup-uv step asks for it: without a version, the action installs the newest release.
+    """
+    dockerfile: str = (ROOT / "docker/Dockerfile").read_text()
+    workflow: str = (ROOT / ".github/workflows/ci.yml").read_text()
+    in_image: list[str] = findall(
+        r"^FROM ghcr\.io/astral-sh/uv:([\d.]+)@sha256:[0-9a-f]{64} AS uv$", dockerfile, MULTILINE
+    )
+
+    assert len(in_image) == 1
+    assert findall(r'^  UV_VERSION: "([^"]+)"$', workflow, MULTILINE) == in_image
+    assert workflow.count("uses: astral-sh/setup-uv@") == workflow.count(
+        "version: ${{ env.UV_VERSION }}"
+    )
 
 
 def test_chart_follows_the_app_version() -> None:

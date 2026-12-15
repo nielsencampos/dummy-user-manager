@@ -20,10 +20,13 @@ Obrigado pelo interesse em contribuir com este projeto!
    ```bash
    uv run pre-commit install
    ```
-5. Suba a API e, se quiser, popule o banco com 26 usuários fictícios:
+5. Suba o PostgreSQL e a API, com 26 usuários fictícios se quiser:
    ```bash
+   cp .env.example .env   # defina o JWT_SECRET_KEY e o POSTGRES_PASSWORD
+   docker compose --env-file .env -f docker/docker-compose.yml up -d postgres
+   uv run --env-file .env migrate
+   uv run --env-file .env seed   # opcional
    uv run serve
-   uv run seed
    ```
    Veja o [README](README.pt-BR.md) para Docker, Kubernetes e a referência completa da API.
 
@@ -53,7 +56,7 @@ ajustadas para este serviço.
 - Os testes rodam num PostgreSQL descartável que o testcontainers sobe (o Docker precisa estar
   rodando). Crie ou atualize testes em `tests/` para qualquer mudança nos schemas, no serviço ou
   no repositório. Uma mudança no schema do banco é uma migration nova do Alembic
-  (`uv run alembic revision -m "..."`), nunca a edição de uma já lançada.
+  (`uv run --env-file .env alembic revision -m "..."`), nunca a edição de uma já lançada.
 - Antes de uma release, rode a suíte de QA do Playwright contra a API no ar (`uv run pytest qa`;
   veja a seção de QA do README).
 - Nenhum banco vai para o repositório. Localmente, suba o PostgreSQL com o Docker Compose,

@@ -322,11 +322,9 @@ class TestLogin:
 
         Args:
             service (UserService): User service fixture.
-            monkeypatch (MonkeyPatch): Pytest fixture for patching module-level attributes.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
         """
-        import dummy_user_manager.services.user_service as svc_module
-
-        monkeypatch.setattr(svc_module, "MAX_LOGIN_ATTEMPTS", 3)
+        monkeypatch.setenv("MAX_LOGIN_ATTEMPTS", "3")
 
         service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")

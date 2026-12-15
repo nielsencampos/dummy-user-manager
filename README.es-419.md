@@ -71,7 +71,7 @@ que cambiar en un repositorio creado a partir de ella.
 - **Chart de Helm**: un deployment con hardening y dos réplicas (Pod Security `restricted`) que migra en un init container, un PodDisruptionBudget, NetworkPolicies y, a elección, un StatefulSet de PostgreSQL en el clúster o una base de datos externa (URL y CA desde Secrets, `sslmode=verify-full`); se publica en GHCR como chart OCI en cada release
 - **Terraform y una red probada**: un clúster de kind desechable en `infra/local/` y un script que demuestra que las NetworkPolicies bloquean lo que deben, en los dos modos de base de datos
 - **Configuración de GitHub como código**: la configuración del repositorio, las funciones de seguridad y el ruleset que protege `main` están en `infra/github/`, importados de lo que GitHub ya tiene y aplicados solo por la persona que mantiene el proyecto
-- **Pruebas**: pytest contra un PostgreSQL real (testcontainers), propiedades con Hypothesis, condiciones de carrera comprobadas con bloqueos de fila reales, un mínimo de 95% de cobertura de ramas y una suite de QA con Playwright para los releases
+- **Pruebas**: pytest contra un PostgreSQL real (testcontainers), propiedades con Hypothesis, condiciones de carrera comprobadas con bloqueos de fila reales, un mínimo de 97% de cobertura de ramas y una suite de QA con Playwright para los releases
 - **CI/CD**: pipeline de GitHub Actions en Python 3.13 y en el Python de la imagen, con lint, formato, ortografía, verificación de tipos, pruebas, lint y validación de esquemas de Helm, verificaciones de Terraform, revisión gramatical de la documentación y push de la imagen a GHCR (el SHA del commit desde `main`; la versión desde los tags `v*`; nunca `latest`)
 - **Hooks de pre-commit**: codespell, ruff, pyright y verificaciones básicas de los archivos
 - **Documentación trilingüe**: en inglés, portugués de Brasil y español latinoamericano, revisada con LanguageTool y con un script que compara la estructura y los enlaces
@@ -107,47 +107,47 @@ que cambiar en un repositorio creado a partir de ella.
 ```
 src/
   dummy_user_manager/
-    main.py                  # FastAPI app, lifespan (settings check, pool, first admin)
+    main.py                  # app FastAPI, lifespan (revisa la configuración, abre el pool, crea el primer admin)
     api/
-      dependencies.py        # connection from the pool, services, current user, admin guard
+      dependencies.py        # conexión del pool, servicios, usuario actual y control de admin
+      middleware.py          # encabezados de seguridad en las respuestas
       routes/
-        users.py             # HTTP route handlers for /users
-        auth.py              # HTTP route handlers for /auth
+        users.py             # handlers HTTP de /users
+        auth.py              # handlers HTTP de /auth
     schemas/
-      user.py                # Pydantic request/response models
+      user.py                # modelos Pydantic de solicitud y respuesta
     services/
-      user_service.py        # User rules: hashing, lockout, roles, last admin
-      token_service.py       # JWT access tokens, refresh token rotation and revocation
-      auth_service.py        # login, refresh, logout, current user
+      user_service.py        # reglas de usuario: hash, bloqueo, roles, último admin
+      token_service.py       # access tokens JWT, rotación y revocación de los refresh tokens
+      auth_service.py        # login, refresh, logout y usuario actual
     clients/
-      pwned_passwords.py     # Pwned Passwords range API (breached password check)
+      pwned_passwords.py     # API de rangos de Pwned Passwords (verificación de contraseñas filtradas)
     repositories/
-      user_repository.py     # SQL on users
-      token_repository.py    # SQL on refresh_tokens (rotation under a row lock)
+      user_repository.py     # SQL sobre la tabla users
+      token_repository.py    # SQL sobre la tabla refresh_tokens (rotación con bloqueo de fila)
     db/
-      connection.py          # connection pool, script connections, wait for the database
-      migrate.py             # runs the Alembic migrations
-      migrations/            # Alembic env.py and versions/ (the schema)
+      connection.py          # pool de conexiones, conexiones de los scripts, espera a la base de datos
+      migrate.py             # ejecuta las migraciones de Alembic
+      migrations/            # env.py y versions/ de Alembic (el esquema)
     core/
-      config.py              # database URL, token settings, breach check mode, first admin
-      exceptions.py          # Domain exceptions
+      config.py              # toda la configuración, leída del entorno y validada al arrancar
+      exceptions.py          # excepciones de dominio
     utils/
-      setup_logger.py        # loguru configuration
+      setup_logger.py        # configuración de loguru
     _scripts/
-      serve.py               # Uvicorn entry point (uv run serve)
+      serve.py               # punto de entrada de Uvicorn (uv run serve)
       migrate.py             # alembic upgrade head (uv run migrate)
-      seed.py                # Seed 26 dummy users (A-Z)
-      create_admin.py        # Create an admin (uv run create-admin)
-      clean.py               # Clean caches and logs
-      migrate_from_duckdb.py # one-off copy of a 2.x DuckDB file (uv run migrate-from-duckdb)
-      mcp_server.py          # MCP server entry point (uv run --extra mcp mcp-server)
+      seed.py                # crea 26 usuarios ficticios (A-Z)
+      create_admin.py        # crea un admin (uv run create-admin)
+      clean.py               # limpia cachés y logs
+      migrate_from_duckdb.py # copia única de un archivo DuckDB de 2.x (uv run migrate-from-duckdb)
+      mcp_server.py          # punto de entrada del servidor MCP (uv run --extra mcp mcp-server)
     mcp_server/
-      config.py              # DUM_API_* settings
-      api_client.py          # HTTP client of the API: sign-in, refresh, errors
-      server.py              # the read-only MCP tools
+      config.py              # configuración DUM_API_*
+      api_client.py          # cliente HTTP de la API: inicio de sesión, refresh, errores
+      server.py              # las tools MCP de solo lectura
 tests/
   conftest.py
-  test_dummy.py
   test_schemas.py
   test_repository.py
   test_service.py
@@ -157,49 +157,49 @@ tests/
   test_middleware.py
   test_breached_passwords.py
   test_mcp_server.py
-  test_config.py             # settings and the logger
-  test_scripts.py            # the CLI entry points
-  test_properties.py         # Hypothesis properties of the validators
-  test_database.py           # DATABASE_URL and the lifespan on a real pool
-  test_migrations.py         # Alembic round trip and the schema
+  test_config.py             # la configuración y el logger
+  test_scripts.py            # los puntos de entrada de línea de comandos
+  test_properties.py         # propiedades de los validadores con Hypothesis
+  test_database.py           # DATABASE_URL y el lifespan con un pool real
+  test_migrations.py         # ida y vuelta de Alembic y el esquema
   test_migrate_from_duckdb.py
-  test_pins.py               # the PostgreSQL image is pinned the same everywhere
+  test_pins.py               # PostgreSQL y uv fijados igual en todas partes, y la versión del chart
 qa/
-  conftest.py                # throwaway PostgreSQL, migrate, then the API; writes the report
-  report.py                  # renders the QA report (HTML and PNG)
-  test_api_qa.py             # end-to-end checks over HTTP
-  test_swagger_qa.py         # Swagger UI's Authorize flow in a browser
+  conftest.py                # PostgreSQL desechable, migrate y luego la API; escribe el reporte
+  report.py                  # genera el reporte de QA (HTML y PNG)
+  test_api_qa.py             # verificaciones de punta a punta por HTTP
+  test_swagger_qa.py         # el flujo de Authorize de Swagger UI en un navegador
 docker/
   Dockerfile
   docker-compose.yml
 charts/
-  dummy-user-manager/        # the Helm chart: the only Kubernetes source
+  dummy-user-manager/        # el chart de Helm: la única fuente de Kubernetes
     Chart.yaml
-    values.yaml              # every setting, commented
-    values.schema.json       # validates the values
-    templates/               # API, PostgreSQL (local mode), NetworkPolicies, PDB, NOTES
+    values.yaml              # todos los ajustes, comentados
+    values.schema.json       # valida los values
+    templates/               # API, PostgreSQL (modo local), NetworkPolicies, PDB, NOTES
 infra/
   local/
-    cluster/                 # kind cluster for testing the chart (Terraform)
-    app/                     # installs the chart on it, either database mode (Terraform)
-  github/                    # the repository's settings and the main branch's ruleset (Terraform)
+    cluster/                 # clúster de kind para probar el chart (Terraform)
+    app/                     # instala el chart en él, en cualquier modo de base de datos (Terraform)
+  github/                    # la configuración del repositorio y el ruleset de main (Terraform)
 scripts/
-  k8s_netpol_check.sh        # tests the NetworkPolicies on a kind cluster, both modes
-  languagetool.sh            # local LanguageTool server for the docs check
-  check_text.py              # grammar and spelling of the docs (en, pt-BR and es-419)
-  check_docs.py              # links, anchors and the same structure in every language
-  text_check.toml            # what the docs check allows
-alembic.ini                  # for `uv run alembic revision` during development
+  k8s_netpol_check.sh        # prueba las NetworkPolicies en un clúster de kind, en ambos modos
+  languagetool.sh            # servidor local de LanguageTool para revisar la documentación
+  check_text.py              # gramática y ortografía de la documentación (en, pt-BR y es-419)
+  check_docs.py              # enlaces, anclas y la misma estructura en todos los idiomas
+  text_check.toml            # lo que acepta la revisión de la documentación
+alembic.ini                  # para `uv run alembic revision` durante el desarrollo
 docs/
-  SESSION_PROMPT.md          # prompt to start a session with an AI assistant
-  releases/                  # release notes
-  qa-v*.png                  # QA reports of past releases
+  SESSION_PROMPT.md          # prompt para iniciar una sesión con un asistente de IA
+  releases/                  # notas de los releases
+  qa-v*.png                  # reportes de QA de releases anteriores
 .github/
   workflows/
-    ci.yml                   # lint, tests, Helm, Terraform, docs; publishes image and chart
-    netpol.yml               # the network policy check, on demand
-  dependabot.yml             # weekly dependency updates
-  FUNDING.yml                # the maintainer's GitHub Sponsors
+    ci.yml                   # lint, pruebas, Helm, Terraform, docs; publica la imagen y el chart
+    netpol.yml               # la verificación de las políticas de red, a pedido
+  dependabot.yml             # actualizaciones semanales de las dependencias
+  FUNDING.yml                # el GitHub Sponsors de quien mantiene el proyecto
 ```
 
 ---
@@ -215,30 +215,30 @@ docs/
 ### Ejecutar en tu máquina
 
 ```bash
-# Clone and install
+# Clona e instala
 git clone https://github.com/nielsencampos/dummy-user-manager.git
 cd dummy-user-manager
 uv sync
 
-# Configure: copy the example and set JWT_SECRET_KEY and POSTGRES_PASSWORD (DATABASE_URL is
-# built from it)
+# Configura: copia el ejemplo y define JWT_SECRET_KEY y POSTGRES_PASSWORD (DATABASE_URL se
+# arma a partir de ella)
 cp .env.example .env
-python -c "import secrets; print(secrets.token_urlsafe(48))"   # JWT_SECRET_KEY
-python -c "import secrets; print(secrets.token_hex(24))"       # POSTGRES_PASSWORD
+uv run python -c "import secrets; print(secrets.token_urlsafe(48))"   # JWT_SECRET_KEY
+uv run python -c "import secrets; print(secrets.token_hex(24))"       # POSTGRES_PASSWORD
 
-# Start PostgreSQL (the compose service, on 127.0.0.1:5432)
+# Levanta PostgreSQL (el servicio de Compose, en 127.0.0.1:5432)
 docker compose --env-file .env -f docker/docker-compose.yml up -d postgres
 
-# Create the schema (Alembic); run it again after every upgrade
+# Crea el esquema (Alembic); ejecútalo de nuevo después de cada actualización
 uv run --env-file .env migrate
 
-# Create the first admin (asks for name, email and password)
+# Crea el primer admin (pide nombre, email y contraseña)
 uv run --env-file .env create-admin
 
-# Start the API (it reads .env by itself)
+# Levanta la API (lee .env por sí sola)
 uv run serve
 
-# Seed 26 dummy users (optional)
+# Crea 26 usuarios ficticios (opcional)
 uv run --env-file .env seed
 ```
 
@@ -254,7 +254,7 @@ crea al arrancar la API cuando todavía no existe ninguno.
 ### Ejecutar con Docker
 
 ```bash
-cp .env.example .env   # set JWT_SECRET_KEY, POSTGRES_PASSWORD and the ADMIN_* variables
+cp .env.example .env   # define JWT_SECRET_KEY, POSTGRES_PASSWORD y las variables ADMIN_*
 docker compose --env-file .env -f docker/docker-compose.yml up --build
 ```
 
@@ -270,22 +270,22 @@ manifiestos de `k8s/`). Cada value está comentado en su `values.yaml`, y `value
 un error de escritura o un tipo incorrecto. Requiere Helm 3.8 o posterior.
 
 ```bash
-# The namespace, labeled to enforce the Pod Security "restricted" profile (a chart does not own
-# its namespace)
+# El namespace, con los labels que exigen el perfil "restricted" de Pod Security (un chart no es
+# dueño de su namespace)
 kubectl create namespace dummy-user-manager
 kubectl label namespace dummy-user-manager \
   pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/warn=restricted
 
-# From the chart each release publishes to GHCR (it already points at that repository's image)
+# Desde el chart que cada release publica en GHCR (ya apunta a la imagen de ese repositorio)
 helm install dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
   --version <version> --namespace dummy-user-manager
 
-# Or from this repository: image.repository has no default, so a project made from the template
-# never pulls someone else's image
+# O desde este repositorio: image.repository no tiene valor por defecto, así que un proyecto creado
+# a partir de la plantilla nunca descarga la imagen de otra persona
 helm install dummy-user-manager charts/dummy-user-manager --namespace dummy-user-manager \
   --set image.repository=ghcr.io/<owner>/dummy-user-manager
 
-# The next steps (rollout, port-forward, first admin) are printed by the chart's NOTES
+# Los siguientes pasos (rollout, port-forward, primer admin) aparecen en las NOTES del chart
 kubectl -n dummy-user-manager port-forward svc/dummy-user-manager 8000:80
 ```
 
@@ -316,9 +316,9 @@ generaría secretos nuevos. Créalos tú y pasa sus nombres:
 
 ```bash
 kubectl -n dummy-user-manager create secret generic dum-postgres \
-  --from-literal=postgres-password="$(python -c 'import secrets; print(secrets.token_hex(24))')"
+  --from-literal=postgres-password="$(uv run python -c 'import secrets; print(secrets.token_hex(24))')"
 kubectl -n dummy-user-manager create secret generic dum-api \
-  --from-literal=JWT_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+  --from-literal=JWT_SECRET_KEY="$(uv run python -c 'import secrets; print(secrets.token_urlsafe(48))')"
 
 helm install dummy-user-manager charts/dummy-user-manager --namespace dummy-user-manager \
   --set image.repository=ghcr.io/<owner>/dummy-user-manager \
@@ -338,10 +338,10 @@ renderiza ningún objeto de PostgreSQL; la URL viene de un Secret (nunca de los 
 el chart falla de inmediato:
 
 ```bash
-# The whole URL, in a Secret (key database-url by default: externalDatabase.existingSecretKey)
+# La URL completa, en un Secret (clave database-url por defecto: externalDatabase.existingSecretKey)
 kubectl -n dummy-user-manager create secret generic dum-database \
-  --from-literal=database-url='postgresql://dum:<password>@db.example.com:5432/dummy_user_manager'
-# The CA that signed the server's certificate (key ca.crt by default: externalDatabase.tls.caKey)
+  --from-literal=database-url='postgresql://dum:<contraseña>@db.example.com:5432/dummy_user_manager'
+# La CA que firmó el certificado del servidor (clave ca.crt por defecto: externalDatabase.tls.caKey)
 kubectl -n dummy-user-manager create secret generic dum-database-ca --from-file=ca.crt=./ca.pem
 
 helm install dummy-user-manager charts/dummy-user-manager --namespace dummy-user-manager \
@@ -372,14 +372,14 @@ los secretos se quedan: el StatefulSet del chart, con el release llamado `dummy-
 mismo volumen `data-dummy-user-manager-postgres-0`.
 
 ```bash
-# Everything but the Secrets and the PostgreSQL volume (a StatefulSet leaves its claims behind)
-kubectl -n dummy-user-manager delete deployment/dummy-user-manager \
+# Todo menos los Secrets y el volumen de PostgreSQL (un StatefulSet no borra sus claims)
+kubectl -n dummy-user-manager delete --ignore-not-found deployment/dummy-user-manager \
   statefulset/dummy-user-manager-postgres service/dummy-user-manager \
   service/dummy-user-manager-postgres configmap/dummy-user-manager-config \
   networkpolicy/dummy-user-manager networkpolicy/dummy-user-manager-postgres
 
-# The same release name, and the old Secrets: same password, same JWT key (nobody is signed out).
-# The chart builds DATABASE_URL itself; the old Secret's one is overridden.
+# El mismo nombre de release y los Secrets viejos: misma contraseña, misma clave JWT (a nadie se le
+# cierra la sesión). El chart arma DATABASE_URL por su cuenta; la del Secret viejo no se usa.
 helm install dummy-user-manager charts/dummy-user-manager --namespace dummy-user-manager \
   --set image.repository=ghcr.io/<owner>/dummy-user-manager \
   --set postgresql.auth.existingSecret=dummy-user-manager-postgres \
@@ -387,8 +387,13 @@ helm install dummy-user-manager charts/dummy-user-manager --namespace dummy-user
   --set auth.existingSecret=dummy-user-manager-secrets
 ```
 
-La API queda fuera de servicio entre el borrado y el rollout. El namespace conserva sus labels de Pod
-Security.
+La API queda fuera de servicio entre el borrado y el rollout. El namespace conserva sus labels; si
+todavía no tiene los de Pod Security, agrégalos (consulta
+[Ejecutar en Kubernetes](#ejecutar-en-kubernetes)).
+
+Si vienes directo de 2.0.0, todavía no existe el Secret de PostgreSQL: omite las dos líneas de
+`postgresql.auth`, y el chart genera la contraseña. Antes de eso, copia el archivo DuckDB hacia
+afuera (siguiente sección).
 
 ### Actualizar desde 2.x
 
@@ -409,14 +414,12 @@ La versión 3.0.0 reemplaza DuckDB por PostgreSQL. Nada se migra solo:
    uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb
    ```
 
-   En Kubernetes, el archivo DuckDB estaba en el claim `dummy-user-manager-data` (2.0.0) o, antes de
-   eso, en el `hostPath` del nodo: cópialo hacia afuera (`kubectl cp` desde un pod que lo monte) y
-   ejecuta el comando en tu máquina, con un port-forward a PostgreSQL. Los claims viejos
-   `dummy-user-manager-data` y `dummy-user-manager-logs` ya no se usan: bórralos cuando hayas
-   revisado la copia.
-4. **Red:** la NetworkPolicy de la API ahora permite la salida hacia los pods de PostgreSQL en el
-   puerto 5432, además del DNS y del HTTPS de la verificación de contraseñas filtradas; PostgreSQL
-   tiene su propia política.
+   En Kubernetes, 2.0.0 guardaba el archivo DuckDB en un directorio `hostPath` del nodo
+   (`<LOCAL_PATH>/data`): cópialo desde ahí, o con `kubectl cp` desde el pod viejo, antes de borrar
+   el deployment viejo. Luego ejecuta el comando en tu máquina, con un port-forward a PostgreSQL.
+4. **Red:** 2.0.0 no tenía ninguna NetworkPolicy; el chart crea una para la API y otra para
+   PostgreSQL. Solo el puerto 8000 de la API recibe tráfico, y la API solo llega a la base de datos,
+   al DNS y al HTTPS público (la verificación de contraseñas filtradas).
 5. **Tags de la imagen:** el CI ya no publica `latest`; fija una versión (`:3.0.0`).
 6. **Kubernetes:** los manifiestos de `k8s/` se convirtieron en un chart de Helm; consulta
    [Actualizar desde los manifiestos sueltos](#actualizar-desde-los-manifiestos-sueltos-k8s).
@@ -443,7 +446,7 @@ nombran a quien mantiene este proyecto. En tu repositorio nuevo:
   nunca una tomada de un ejemplo:
 
   ```bash
-  python -c "import secrets; print(secrets.token_urlsafe(48))"
+  uv run python -c "import secrets; print(secrets.token_urlsafe(48))"
   ```
 
 - [ ] **`User-Agent` de Pwned Passwords:** no hay nada que configurar. La verificación de contraseñas
@@ -553,7 +556,7 @@ access token sigue siendo válido hasta que vence, así que dale una duración c
 
 ```http
 POST /users
-Authorization: Bearer <admin access token>
+Authorization: Bearer <access token de un admin>
 Content-Type: application/json
 
 {
@@ -648,8 +651,8 @@ primera revisión crea:
 CREATE TABLE users (
     id                    UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
     name                  TEXT        NOT NULL,
-    email                 TEXT        NOT NULL,   -- unique index on lower(email)
-    password              TEXT        NOT NULL,   -- bcrypt hash
+    email                 TEXT        NOT NULL,   -- índice único en lower(email)
+    password              TEXT        NOT NULL,   -- hash bcrypt
     role                  TEXT        NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
     is_active             BOOLEAN     NOT NULL DEFAULT TRUE,
     is_blocked            BOOLEAN     NOT NULL DEFAULT FALSE,
@@ -660,7 +663,7 @@ CREATE TABLE users (
 CREATE UNIQUE INDEX users_email_key ON users (lower(email));
 
 CREATE TABLE refresh_tokens (
-    token_hash TEXT        PRIMARY KEY,  -- SHA-256 of the token, never the token itself
+    token_hash TEXT        PRIMARY KEY,  -- SHA-256 del token, nunca el token en sí
     user_id    UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
     expires_at TIMESTAMPTZ NOT NULL,
     revoked_at TIMESTAMPTZ,
@@ -692,7 +695,7 @@ Las variables del servidor MCP están en [Servidor MCP](#configuración-1).
 | `LOGS_PATH` | se resuelve con `__file__` a `<project-root>/logs` | Directorio de los archivos de log |
 | `LOG_LEVEL` | `INFO` | Nivel de log: `DEBUG`, `INFO` o `WARNING` |
 | `HOST` | `127.0.0.1` | Host del servidor. `uv run serve` escucha solo en esta máquina; la imagen de Docker, Compose y el chart de Helm definen `0.0.0.0` |
-| `PORT` | `8000` | Puerto del servidor |
+| `PORT` | `8000` | Puerto del servidor, de 1 a 65535 |
 | `RELOAD` | `false` | Activa el hot reload (solo para desarrollo) |
 | `MAX_LOGIN_ATTEMPTS` | `5` | Intentos fallidos antes de bloquear a un usuario |
 | `BREACHED_PASSWORD_CHECK` | `enforce` | Verificación de contraseñas filtradas al definir una contraseña: `off`, `warn` (solo registra en el log) o `enforce` (rechaza con 422). Necesita salida por HTTPS hacia `api.pwnedpasswords.com` |
@@ -703,12 +706,12 @@ Las variables del servidor MCP están en [Servidor MCP](#configuración-1).
 ## Calidad del código
 
 ```bash
-uv run pytest                 # run tests
-uv run pytest --cov           # with branch coverage per file (fails under 95%)
+uv run pytest                 # ejecuta las pruebas
+uv run pytest --cov           # con cobertura de ramas por archivo (falla por debajo del 97%)
 uv run ruff check .           # lint
-uv run ruff format --check .  # format
-uv run codespell              # English spelling
-uv run pyright                # type check
+uv run ruff format --check .  # formato
+uv run codespell              # ortografía en inglés
+uv run pyright                # verificación de tipos
 ```
 
 Las pruebas corren sobre un PostgreSQL 19 real: un contenedor desechable que se inicia una vez por
@@ -724,7 +727,7 @@ que cierran los bloqueos de fila: dos refresh con el mismo token, una reutilizac
 rotación, dos admins que se quitan al mismo tiempo. [Hypothesis](https://hypothesis.readthedocs.io/)
 genera nombres, emails y contraseñas para pruebas basadas en propiedades de los validadores (incluido
 el límite de 72 bytes de bcrypt). El CI ejecuta las pruebas con cobertura de ramas y falla por debajo
-del 95%.
+del 97%.
 
 La documentación se revisa con [LanguageTool](https://languagetool.org/), en inglés, portugués de Brasil y español latinoamericano (requiere Java 17+; el script descarga LanguageTool una sola vez en `.cache/`). Un segundo script, sin usar la red, verifica que todos los enlaces relativos y las anclas funcionen y que cada traducción tenga los mismos títulos, bloques de código y tablas que el archivo en inglés:
 
@@ -742,9 +745,9 @@ en vivo de punta a punta: levanta un PostgreSQL desechable, ejecuta `migrate`, a
 `uv run pytest`, que ejecuta solo `tests/`.
 
 ```bash
-uv run playwright install chromium   # once; without it, the suite uses an installed Google Chrome
-uv run pytest qa                                     # report in qa/output/
-uv run pytest qa --qa-report docs/qa-vX.Y.Z.png      # the release screenshot
+uv run playwright install chromium   # una vez; sin él, la suite usa el Google Chrome instalado
+uv run pytest qa                                     # reporte en qa/output/
+uv run pytest qa --qa-report docs/qa-vX.Y.Z.png      # la captura para el release
 ```
 
 Swagger UI carga sus scripts desde una CDN, así que la verificación en el navegador necesita acceso a
@@ -762,19 +765,19 @@ uv run pre-commit run --all-files
 ## Arquitectura
 
 ```
-HTTP Request
+Solicitud HTTP
     │
     ▼
-[Route Handler]      ← HTTP concerns, token and role checks, maps domain exceptions to status codes
+[Route Handler]      ← asuntos de HTTP, verificación de token y rol, convierte excepciones en códigos de estado
     │
     ▼
-[Services]           ← business rules: hashing, lockout, roles, tokens
+[Services]           ← reglas de negocio: hash de contraseñas, bloqueo, roles, tokens
     │
     ▼
-[Repositories]       ← raw parameterized SQL (psycopg 3), return plain dicts
+[Repositories]       ← SQL directo y parametrizado (psycopg 3), devuelven dicts simples
     │
     ▼
-[PostgreSQL]         ← connection pool; schema by Alembic migrations
+[PostgreSQL]         ← pool de conexiones; esquema con las migraciones de Alembic
 ```
 
 Cada capa tiene una sola responsabilidad y se comunica solo con su vecina directa. La única llamada
@@ -785,7 +788,7 @@ transporte simulado.
 ### Decisiones de diseño
 
 **¿Por qué PostgreSQL (y por qué ya no DuckDB)?**
-Hasta 2.x la API corría sobre DuckDB, una base de datos embebida en un solo archivo: sin servidor, pero con un solo escritor a la vez, así que el deployment estaba limitado a `replicas: 1`. PostgreSQL admite escritores concurrentes, elimina en cascada mediante una clave foránea y tiene bloqueos de fila para los pocos lugares donde dos solicitudes compiten (la rotación de refresh tokens, el último admin). Así, la API puede ejecutar varias réplicas, y el código de los servicios se libró de sus soluciones provisorias (los reintentos por conflicto, la eliminación manual de tokens).
+Hasta 2.x la API corría sobre DuckDB, una base de datos embebida en un solo archivo: sin servidor, pero con un solo escritor a la vez, así que el deployment estaba limitado a `replicas: 1`. PostgreSQL admite escritores concurrentes, elimina en cascada mediante una clave foránea y tiene bloqueos de fila para los pocos lugares donde dos solicitudes compiten (la rotación de refresh tokens, el último admin). Así, la API puede ejecutar varias réplicas, y el código de los servicios se libró de los parches que necesitaba (los reintentos por conflicto, la eliminación manual de tokens).
 
 **¿Por qué sin ORM?**
 SQL es expresivo y predecible. Las consultas directas y parametrizadas, con las filas como dicts de psycopg, mantienen la capa de repositorios transparente, fácil de probar y sin la magia de un framework. Alembic (sobre SQLAlchemy) solo ejecuta las migraciones; ninguna consulta pasa por un ORM.
@@ -835,25 +838,25 @@ La v1 no tenía autorización, así que sus rutas eran una simple traducción de
 ## Scripts de línea de comandos
 
 ```bash
-# Start the API server
+# Levanta el servidor de la API
 uv run serve
 
-# Create or upgrade the schema (alembic upgrade head; waits up to 60s for the database)
-uv run migrate
+# Crea o actualiza el esquema (alembic upgrade head; espera hasta 60 s a la base de datos)
+uv run --env-file .env migrate
 
-# Seed the database with 26 dummy users (one per letter A-Z), all with the user role
-uv run seed
+# Carga 26 usuarios ficticios (uno por cada letra de la A a la Z), todos con el rol user
+uv run --env-file .env seed
 
-# Create an admin (reads ADMIN_* from the environment, asks for anything missing)
-uv run create-admin
+# Crea un admin (lee las variables ADMIN_* del entorno y pide lo que falte)
+uv run --env-file .env create-admin
 
-# Clean Python caches, tool caches and logs
+# Limpia los cachés de Python y de las herramientas, y los logs
 uv run clean
 
-# Copy a 2.x DuckDB file into PostgreSQL, once (see Upgrading from 2.x)
-uv run --extra duckdb migrate-from-duckdb data/users.duckdb
+# Copia un archivo DuckDB de 2.x a PostgreSQL, una sola vez (consulta Actualizar desde 2.x)
+uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb
 
-# Run the read-only MCP server over stdio (an MCP host starts it; see MCP Server)
+# Ejecuta el servidor MCP de solo lectura por stdio (lo inicia un host MCP; consulta Servidor MCP)
 uv run --extra mcp mcp-server
 ```
 
@@ -1009,8 +1012,8 @@ Aplicar es tarea de quien mantiene el proyecto, después de leer el plan:
 ```bash
 cd infra/github
 terraform init
-terraform plan -out=github.tfplan       # read every line
-read -rsp 'Token: ' GITHUB_TOKEN && export GITHUB_TOKEN   # the fine-grained token, not echoed (bash)
+terraform plan -out=github.tfplan       # lee cada línea
+read -rsp 'Token: ' GITHUB_TOKEN && export GITHUB_TOKEN   # el token fine-grained, sin mostrarlo (bash)
 terraform apply github.tfplan
 unset GITHUB_TOKEN && rm github.tfplan
 ```
@@ -1048,8 +1051,8 @@ o FAIL para cada verificación:
   host local de kind nada responde en ella, con o sin la política.
 
 ```bash
-scripts/k8s_netpol_check.sh            # both modes
-scripts/k8s_netpol_check.sh external   # or one of them
+scripts/k8s_netpol_check.sh            # ambos modos
+scripts/k8s_netpol_check.sh external   # o uno solo
 ```
 
 El clúster, el state de Terraform, los contenedores y la imagen se eliminan al final, también cuando
@@ -1083,7 +1086,7 @@ necesite.
 
 Lo que el repo ya hace:
 
-- **API:** cada respuesta lleva `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y
+- **API:** cada respuesta (salvo un `500` inesperado) lleva `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y
   `Referrer-Policy: no-referrer`. Las respuestas JSON también reciben `Content-Security-Policy:
   default-src 'none'`; las páginas de Swagger UI y ReDoc no, porque cargan su JS y su CSS desde una
   CDN. Las respuestas bajo `/auth` y `/users` reciben `Cache-Control: no-store`.
@@ -1156,7 +1159,8 @@ Lo que corresponde al borde (ingress, gateway o proxy inverso), no a la app:
 - **Limitación de solicitudes** (rate limiting), sobre todo en `/auth/token` y `/auth/refresh`.
   Después de `MAX_LOGIN_ATTEMPTS` contraseñas incorrectas, un usuario queda bloqueado hasta que un
   admin llame a `/unblock`, así que un límite por IP ahí también evita que un atacante bloquee
-  cuentas en masa.
+  cuentas en masa. Esto incluye a los admins: si el único que existe queda bloqueado, ejecuta
+  `create-admin` con otro email y desbloquea al primero con la cuenta nueva.
 - **Límite de tamaño del cuerpo de la solicitud.** La app no limita el tamaño del cuerpo; un límite
   pequeño (unos pocos KB sobran para esta API) en el proxy rechaza las solicitudes demasiado grandes
   antes de que lleguen a ella.

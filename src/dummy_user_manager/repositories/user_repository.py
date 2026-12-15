@@ -30,25 +30,43 @@ USER_COLUMNS: Final[LiteralString] = (
 # The columns update() may set. They come from the service, never from the request, and are
 # checked here too, since they are spliced into the SQL as identifiers.
 UPDATABLE_COLUMNS: Final[frozenset[str]] = frozenset({"name", "email", "password", "role"})
+NUL: Final[str] = "\x00"
 
 
-def _is_uuid(value: str) -> bool:
+def _parse_uuid(value: str) -> UUID | None:
     """
-    Tell whether a string is a UUID. Anything else cannot match a user, and PostgreSQL would
-    refuse it as a uuid parameter instead of finding nothing.
+    Parse a user ID. A string that is not a UUID cannot match a user, and PostgreSQL would refuse
+    it as a uuid parameter instead of finding nothing.
+
+    Queries take the parsed UUID, never the string: Python accepts spellings that PostgreSQL does
+    not, such as `urn:uuid:...`.
 
     Args:
         value (str): The candidate user ID.
 
     Returns:
-        bool: True when the string parses as a UUID.
+        UUID | None: The UUID, or None when the string is not one.
     """
     try:
-        UUID(value)
+        return UUID(value)
     except ValueError:
-        return False
+        return None
 
-    return True
+
+def _contains(value: str) -> str:
+    """
+    Build the ILIKE pattern for "contains this text", with the text's own `%`, `_` and `\\`
+    escaped, so they match themselves.
+
+    Args:
+        value (str): The text to look for.
+
+    Returns:
+        str: The pattern.
+    """
+    escaped: str = value.replace("\\", r"\\").replace("%", r"\%").replace("_", r"\_")
+
+    return f"%{escaped}%"
 
 
 class UserRepository:
@@ -100,6 +118,28 @@ class UserRepository:
         with self._cursor() as cursor:
             return cursor.execute(query, parameters).fetchone()
 
+    def _fetch_by_id(self, query: LiteralString, user_id: str) -> dict[str, Any]:
+        """
+        Run a query about one user, whose only parameter is the user's ID.
+
+        Args:
+            query (LiteralString): The SQL, with one `%s` placeholder.
+            user_id (str): The UUID of the user.
+
+        Returns:
+            dict[str, Any]: The row.
+
+        Raises:
+            UserNotFoundError: If the ID is not a UUID or no user has it.
+        """
+        parsed: UUID | None = _parse_uuid(user_id)
+        row: dict[str, Any] | None = None if parsed is None else self._fetch_user(query, [parsed])
+
+        if row is None:
+            raise UserNotFoundError(user_id)
+
+        return row
+
     def get_all(
         self,
         limit: int = 20,
@@ -121,15 +161,19 @@ class UserRepository:
         Returns:
             tuple[list[dict[str, Any]], int]: A list of user dicts and the total matching count.
         """
+        # A PostgreSQL text never holds a NUL character, and refuses one as a parameter.
+        if NUL in (name or "") or NUL in (email or ""):
+            return [], 0
+
         conditions: list[sql.Composable] = []
         parameters: list[Any] = []
 
         if name is not None:
             conditions.append(sql.SQL("name ILIKE %s"))
-            parameters.append(f"%{name}%")
+            parameters.append(_contains(name))
         if email is not None:
             conditions.append(sql.SQL("email ILIKE %s"))
-            parameters.append(f"%{email}%")
+            parameters.append(_contains(email))
         if is_active is not None:
             conditions.append(sql.SQL("is_active = %s"))
             parameters.append(is_active)
@@ -168,15 +212,7 @@ class UserRepository:
         Raises:
             UserNotFoundError: If no user with the given ID exists.
         """
-        row: dict[str, Any] | None = None
-
-        if _is_uuid(user_id):
-            row = self._fetch_user(f"SELECT {USER_COLUMNS} FROM users WHERE id = %s", [user_id])
-
-        if row is None:
-            raise UserNotFoundError(user_id)
-
-        return row
+        return self._fetch_by_id(f"SELECT {USER_COLUMNS} FROM users WHERE id = %s", user_id)
 
     def create(
         self, name: str, email: str, hashed_password: str, role: str = "user"
@@ -251,7 +287,7 @@ class UserRepository:
         try:
             with self.connection.transaction(), self._cursor() as cursor:
                 row: dict[str, Any] | None = cursor.execute(
-                    query, [*allowed.values(), user_id]
+                    query, [*allowed.values(), current["id"]]
                 ).fetchone()
         except UniqueViolation as exception:
             raise EmailAlreadyExistsError(allowed.get("email", "")) from exception
@@ -275,19 +311,11 @@ class UserRepository:
         Raises:
             UserNotFoundError: If no user with the given ID exists.
         """
-        row: dict[str, Any] | None = None
-
-        if _is_uuid(user_id):
-            row = self._fetch_user(
-                f"UPDATE users SET {assignments}, updated_at = now() WHERE id = %s "
-                f"RETURNING {USER_COLUMNS}",
-                [user_id],
-            )
-
-        if row is None:
-            raise UserNotFoundError(user_id)
-
-        return row
+        return self._fetch_by_id(
+            f"UPDATE users SET {assignments}, updated_at = now() WHERE id = %s "
+            f"RETURNING {USER_COLUMNS}",
+            user_id,
+        )
 
     def inactivate(self, user_id: str) -> dict[str, Any]:
         """
@@ -350,30 +378,29 @@ class UserRepository:
         Raises:
             UserEmailNotFoundError: If no user with the given email exists.
         """
-        row: dict[str, Any] | None = self._fetch_user(
-            f"SELECT {USER_COLUMNS} FROM users WHERE lower(email) = lower(%s)", [email]
-        )
+        row: dict[str, Any] | None = None
+
+        # No email holds a NUL character, and PostgreSQL refuses one as a parameter.
+        if NUL not in email:
+            row = self._fetch_user(
+                f"SELECT {USER_COLUMNS} FROM users WHERE lower(email) = lower(%s)", [email]
+            )
 
         if row is None:
             raise UserEmailNotFoundError(email)
 
         return row
 
-    def count_admins(self, active_only: bool = False) -> int:
+    def count_admins(self) -> int:
         """
-        Return how many admins exist.
-
-        Args:
-            active_only (bool): Count only admins whose is_active is True.
+        Return how many admins exist, active or not.
 
         Returns:
-            int: The number of matching admins.
+            int: The number of admins.
         """
-        condition: LiteralString = " AND is_active" if active_only else ""
-
         with self._cursor() as cursor:
             row: dict[str, Any] | None = cursor.execute(
-                f"SELECT COUNT(1) AS quantity FROM users WHERE role = 'admin'{condition}"
+                "SELECT COUNT(1) AS quantity FROM users WHERE role = 'admin'"
             ).fetchone()
 
         return row["quantity"] if row is not None else 0
@@ -410,17 +437,11 @@ class UserRepository:
         Raises:
             UserNotFoundError: If no user with the given ID exists.
         """
-        row: dict[str, Any] | None = None
-
-        if _is_uuid(user_id):
-            row = self._fetch_user(
-                "UPDATE users SET failed_login_attempts = failed_login_attempts + 1 "
-                "WHERE id = %s RETURNING failed_login_attempts",
-                [user_id],
-            )
-
-        if row is None:
-            raise UserNotFoundError(user_id)
+        row: dict[str, Any] = self._fetch_by_id(
+            "UPDATE users SET failed_login_attempts = failed_login_attempts + 1 "
+            "WHERE id = %s RETURNING failed_login_attempts",
+            user_id,
+        )
 
         return row["failed_login_attempts"]
 
@@ -458,11 +479,4 @@ class UserRepository:
         Raises:
             UserNotFoundError: If no user with the given ID exists.
         """
-        deleted: int = 0
-
-        if _is_uuid(user_id):
-            with self.connection.cursor() as cursor:
-                deleted = cursor.execute("DELETE FROM users WHERE id = %s", [user_id]).rowcount
-
-        if deleted == 0:
-            raise UserNotFoundError(user_id)
+        self._fetch_by_id("DELETE FROM users WHERE id = %s RETURNING id", user_id)

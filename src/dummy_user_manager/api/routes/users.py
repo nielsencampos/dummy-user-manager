@@ -9,6 +9,8 @@ admins only.
 
 from __future__ import annotations
 
+from typing import Final
+
 from fastapi import APIRouter, HTTPException, Query, status
 from loguru import logger
 
@@ -28,6 +30,9 @@ from dummy_user_manager.schemas import (
     UserResponse,
     UserUpdate,
 )
+
+# Far beyond any list, and small enough for PostgreSQL's OFFSET (a bigint).
+MAX_OFFSET: Final[int] = 2**31 - 1
 
 USERS_ROUTER: APIRouter = APIRouter(prefix="/users", tags=["Users"])
 
@@ -159,7 +164,7 @@ def list_users(
     _: AdminUser,
     service: UserServiceDep,
     limit: int = Query(default=20, ge=1, le=100, description="Number of records to return"),
-    offset: int = Query(default=0, ge=0, description="Number of records to skip"),
+    offset: int = Query(default=0, ge=0, le=MAX_OFFSET, description="Number of records to skip"),
     name: str | None = Query(default=None, description="Filter by name (partial match)"),
     email: str | None = Query(default=None, description="Filter by email (partial match)"),
     is_active: bool | None = Query(default=None, description="Filter by active status"),

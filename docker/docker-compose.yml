@@ -71,6 +71,7 @@ services:
       LOGS_PATH: /app/logs
       LOG_LEVEL: INFO
       HOST: 0.0.0.0 # listen on every interface inside the container
+      PORT: 8000 # whatever .env says: the port mapping and the healthcheck use it
       RELOAD: "true"
       BREACHED_PASSWORD_CHECK: enforce # off, warn or enforce; needs outbound HTTPS
     depends_on:

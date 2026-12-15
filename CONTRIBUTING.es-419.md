@@ -9,7 +9,7 @@
 1. Haz un fork del repositorio
 2. Clona tu fork:
    ```bash
-   git clone https://github.com/<your-username>/dummy-user-manager.git
+   git clone https://github.com/<tu-usuario>/dummy-user-manager.git
    cd dummy-user-manager
    ```
 3. Instala [uv](https://docs.astral.sh/uv/) y sincroniza las dependencias:
@@ -20,10 +20,13 @@
    ```bash
    uv run pre-commit install
    ```
-5. Levanta la API y, si quieres, cárgala con 26 usuarios ficticios:
+5. Levanta PostgreSQL y la API, con 26 usuarios ficticios si quieres:
    ```bash
+   cp .env.example .env   # define JWT_SECRET_KEY y POSTGRES_PASSWORD
+   docker compose --env-file .env -f docker/docker-compose.yml up -d postgres
+   uv run --env-file .env migrate
+   uv run --env-file .env seed   # opcional
    uv run serve
-   uv run seed
    ```
    Consulta el [README](README.es-419.md) para Docker, Kubernetes y la referencia completa de la API.
 
@@ -53,7 +56,7 @@ el asistente. Para una revisión, las skills `ponytail-review` y `ponytail-audit
 - Las pruebas corren sobre un PostgreSQL desechable que levanta testcontainers (Docker debe estar en
   ejecución). Agrega o actualiza pruebas en `tests/` para cualquier cambio en los esquemas, el
   servicio o el repositorio. Un cambio en el esquema de la base de datos es una migración nueva de
-  Alembic (`uv run alembic revision -m "..."`), nunca la edición de una ya publicada.
+  Alembic (`uv run --env-file .env alembic revision -m "..."`), nunca la edición de una ya publicada.
 - Antes de un release, ejecuta la suite de QA de Playwright contra la API en vivo
   (`uv run pytest qa`; consulta la sección de QA del README).
 - Ninguna base de datos entra al repositorio. En tu máquina, levanta PostgreSQL con Docker Compose,

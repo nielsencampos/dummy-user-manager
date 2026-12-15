@@ -20,11 +20,11 @@ uv run --env-file .env create-admin   # create an admin (ADMIN_* env vars, or as
 uv run clean                     # remove caches and logs
 uv run --extra mcp mcp-server    # read-only MCP server over stdio (an MCP host starts it)
 uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb   # 2.x upgrade, once
-uv run alembic revision -m "..." # a new migration (needs DATABASE_URL; see alembic.ini)
+uv run --env-file .env alembic revision -m "..."   # a new migration (see alembic.ini)
 
 uv run pre-commit run --all-files   # codespell, ruff check, ruff format, pyright, file hygiene
 uv run pytest                       # tests (PostgreSQL via testcontainers; Docker must run)
-uv run pytest --cov                 # the same, with branch coverage per file (fails under 95%)
+uv run pytest --cov                 # the same, with branch coverage per file (fails under 97%)
 uv run pytest qa                    # QA: Playwright against a live API, report in qa/output/
 scripts/k8s_netpol_check.sh         # NetworkPolicy check on a throwaway kind cluster, both DB modes
 helm lint charts/dummy-user-manager --set image.repository=ghcr.io/example/dummy-user-manager
@@ -63,7 +63,10 @@ version (`ubuntu-24.04`), tools and actions by exact version or SHA, and the pro
 deployed by version. The PostgreSQL image (`postgres:19.0-alpine3.25@sha256:...`) is pinned in
 `docker/docker-compose.yml`, `charts/dummy-user-manager/values.yaml` (split into `repository`,
 `tag` and `digest`), `ci.yml`, `tests/conftest.py` and `qa/conftest.py`; `tests/test_pins.py`
-fails until all five match (Dependabot bumps only the first two).
+fails until all five match (Dependabot bumps only the first two). uv is pinned twice, in
+`docker/Dockerfile` and in `ci.yml` (`UV_VERSION`, used by every `setup-uv` step), and the same test
+compares them. The pre-commit hooks run ruff, codespell and pyright from `uv.lock`, so they never
+disagree with CI.
 
 ## Architecture
 
@@ -78,7 +81,8 @@ Each layer talks only to its direct neighbor:
   it; `CurrentUser` resolves the bearer token (401, or 403 for a blocked or inactive user) and
   `AdminUser` also requires the admin role (403).
 - **`api/middleware.py`**: `SecurityHeadersMiddleware`, a pure ASGI middleware that adds
-  `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` to every response, a
+  `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` to every response the app
+  builds (Starlette writes the 500 of an unhandled exception outside it), a
   `Content-Security-Policy: default-src 'none'` to non-HTML responses (Swagger UI and ReDoc load
   their assets from a CDN, so HTML gets none), and `Cache-Control: no-store` under `/auth/` and
   `/users`. HSTS, rate limiting and the body size limit belong at the ingress, not in the app.
@@ -88,8 +92,8 @@ Each layer talks only to its direct neighbor:
   declared before `/users/{user_id}`.
 - **`services/`**: business rules.
   - `UserService`: password hashing (bcrypt), the breached password check, login and lockout,
-    roles, the last admin protection, refresh token revocation when a user changes password, is
-    inactivated or deleted, and conversion of repository dicts into response schemas through the
+    roles, the last admin protection, refresh token revocation when a user changes password or is
+    inactivated (in the same transaction; a delete cascades to the tokens), and conversion of repository dicts into response schemas through the
     module-level `_to_response()` helper.
   - `TokenService`: signs and checks the JWT access tokens (HS256) and issues, rotates and
     revokes refresh tokens. `rotate_refresh_token()` consumes the old token and stores the next
@@ -111,8 +115,10 @@ Each layer talks only to its direct neighbor:
   (`id::text`). No HTTP, no hashing, no ORM. Never build SQL from user input: values always go
   through `%s` parameters, and the column names `update()` sets are checked against
   `UPDATABLE_COLUMNS` and quoted with `sql.Identifier`. A `UniqueViolation` on the email becomes
-  `EmailAlreadyExistsError` (the unique index is the check, inside a savepoint); a user id that is
-  not a UUID is "not found", never sent to PostgreSQL. Each repository has `transaction()` for the
+  `EmailAlreadyExistsError` (the unique index is the check, inside a savepoint); a user id is parsed
+  as a `UUID` and sent as one, and a malformed one is "not found", never sent to PostgreSQL. The
+  list filters are literal: `%`, `_` and `\` are escaped before `ILIKE`. PostgreSQL text cannot
+  hold a NUL character, so an email or filter with one matches nobody, without a query. Each repository has `transaction()` for the
   writes that must be atomic.
 - **`db/`**: `connection.py` has `open_pool()` (a `psycopg_pool.ConnectionPool`, 1 to 10
   connections, autocommit, `TimeZone=UTC`, checked on checkout), `get_connection()` (one
@@ -123,14 +129,19 @@ Each layer talks only to its direct neighbor:
   `versions/` (raw SQL DDL through `op.execute`). `DATABASE_URL` comes from the environment.
 - **`schemas/`**: Pydantic v2 request/response models and their validators.
 - **`core/exceptions.py`**: domain exceptions.
-- **`core/config.py`**: `load_database_url()` (`DATABASE_URL`, `postgresql://` or `postgres://`,
-  checked on startup and never logged), `load_auth_settings()` (the JWT key and token lifetimes,
+- **`main.py`**: the app, its lifespan (checks the settings, opens the pool, creates the first admin)
+  and the handler that keeps a 422 a 422 when the rejected input cannot be written as JSON.
+- **`core/config.py`**: every environment setting, each raising `ConfigurationError` when wrong:
+  `load_database_url()` (`DATABASE_URL`, `postgresql://` or `postgres://`, parsed by libpq on startup,
+  never logged nor quoted in the error), `load_port()` (`PORT`, 1 to 65535),
+  `load_max_login_attempts()` (`MAX_LOGIN_ATTEMPTS`, checked on startup), `load_auth_settings()` (the JWT key and token lifetimes,
   checked on startup), `load_breach_check_mode()` (`BreachCheckMode`, from `BREACHED_PASSWORD_CHECK`, checked
   on startup), `load_log_level()` (`LOG_LEVEL`, any case, normalized by `check_log_level()`) and
   `admin_from_env()` (the optional first admin).
 - **`utils/setup_logger.py`**: loguru setup (stdout plus a rotating file in `LOGS_PATH`).
 - **`_scripts/`**: the `serve`, `migrate`, `seed`, `create-admin`, `clean`, `mcp-server` and
-  `migrate-from-duckdb` entry points from `[project.scripts]`. `migrate` waits up to 60s for the
+  `migrate-from-duckdb` entry points from `[project.scripts]`. `serve` loads `.env` into the
+  environment (which wins over it) before it reads its own settings. `migrate` waits up to 60s for the
   database, then runs `alembic upgrade head`; `seed` and `create-admin` need the schema and say so.
   A missing `DATABASE_URL`, a database that does not answer or any other expected error is one
   line on stderr (never the URL nor the driver's message) and exit code 1, not a traceback.
@@ -312,7 +323,8 @@ Admin only:
   their own password. `role` defaults to `user`, and `uv run seed` only creates users.
 - The last active admin cannot be inactivated, deleted or demoted (`LastAdminError`, 409).
 - The first admin comes from `uv run create-admin` or from `ADMIN_NAME`, `ADMIN_EMAIL` and
-  `ADMIN_PASSWORD` on startup (only when no admin exists). Never a password in the code.
+  `ADMIN_PASSWORD` on startup (only when no admin exists). Never a password in the code. An `ADMIN_EMAIL` that
+  belongs to a plain user promotes nobody: startup logs a warning.
 - Access tokens are JWT (HS256) with `sub`, `role`, `type="access"`, `jti`, `iat` and `exp`,
   valid for `ACCESS_TOKEN_EXPIRE_MINUTES` (default 15). The user is read again on every request,
   so blocking, inactivating or deleting a user cuts access at once.
@@ -320,7 +332,7 @@ Admin only:
   `REFRESH_TOKEN_EXPIRE_DAYS` (default 7), and work once: refresh revokes the old one and issues
   a new pair. Reusing a revoked refresh token revokes every refresh token of that user.
 - Changing a password (own or by an admin), inactivating and deleting a user revoke their
-  refresh tokens.
+  refresh tokens, in the same transaction as the change.
 - Breached passwords: every new password (admin create, admin update with a password, own
   password change, `create-admin` and the first admin from the environment) is checked against
   HIBP Pwned Passwords with k-anonymity. `BREACHED_PASSWORD_CHECK`: `enforce` (default) refuses a
@@ -340,12 +352,14 @@ All configuration comes from environment variables: `LOGS_PATH`, `LOG_LEVEL`, `H
 characters) and the optional `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. The pool sizes are
 constants in `db/connection.py`, not settings.
 
-- Locally, `uv run serve` reads a `.env` file when there is one; the other scripts read it through
+- Locally, `uv run serve` reads a `.env` file when there is one, its own `HOST`, `PORT`,
+  `LOG_LEVEL` and `RELOAD` included (a variable already set wins); the other scripts read it through
   `uv run --env-file .env`. `.env.example` lists every variable. `.env` is never committed.
 - The PostgreSQL password is written once: `POSTGRES_PASSWORD` in `.env`. Its `DATABASE_URL`
   expands `${POSTGRES_PASSWORD}` (uv and python-dotenv both do), and Docker Compose builds the
   containers' URL from it once, through the `x-database-url` YAML anchor.
-- Docker Compose sets the plain settings in `docker/docker-compose.yml`, reads the secrets from
+- Docker Compose sets the plain settings in `docker/docker-compose.yml` (`HOST` and `PORT`
+  included, whatever `.env` says), reads the secrets from
   `../.env`, and needs `--env-file .env` to put `POSTGRES_PASSWORD` into `DATABASE_URL`.
 - Kubernetes (the Helm chart): plain settings in the `config` values (the chart's ConfigMap; the
   chart sets `HOST` and `LOGS_PATH`). `JWT_SECRET_KEY` (and the optional `ADMIN_*`) in
@@ -493,12 +507,13 @@ constants in `db/connection.py`, not settings.
   (called as functions: uvicorn and the MCP stdio loop replaced, `seed` and `create-admin` on the
   test database, prompts through monkeypatched `input`/`getpass`), `test_config.py` the settings
   and `setup_logger()`, `test_properties.py` the Hypothesis properties of the validators and
-  `_to_response()`, and `test_pins.py` the PostgreSQL pin and the chart's version.
+  `_to_response()`, and `test_pins.py` the PostgreSQL and uv pins and the chart's
+  version.
 - Hypothesis profiles live in `tests/conftest.py`: `dev` (50 examples) locally, `ci` (200) when
   `CI` is set, both without a deadline. A strategy that must cross a boundary (the 72-byte cap)
   draws its way there on purpose; check that both sides come up.
 - Coverage: `[tool.coverage]` in `pyproject.toml` (source `dummy_user_manager`, branch on,
-  `fail_under = 95`); CI runs `pytest --cov` and prints the per-file report. Raise the threshold
+  `fail_under = 97`); CI runs `pytest --cov` and prints the per-file report. Raise the threshold
   when coverage grows; never lower it to make a change pass.
 - A known bug a test reveals, not fixed in the same change, is recorded as
   `@mark.xfail(strict=True, reason="Known bug, reported: ...")`, so the fix turns it into a
@@ -549,8 +564,9 @@ constants in `db/connection.py`, not settings.
 - Spanish style (`es-419`): neutral Latin American Spanish. Address the reader as "tú" (never
   "vos"), and several people as "ustedes" (never "vosotros"); no words used only in Spain
   ("archivo" and "computadora", not "fichero" or "ordenador"). Jargon kept in English is mostly
-  masculine ("el branch", "el release", "el deploy"), but "la API", "la URL", "la tool". Code blocks are the same as in English, comments included; only
-  the session prompt's `text` block is translated.
+  masculine ("el branch", "el release", "el deploy"), but "la API", "la URL", "la tool".
+- In code blocks, both translations translate the comments, the placeholders and the session
+  prompt's `text` block; commands, names and output stay as in English.
 - This file (`CLAUDE.md`) is English only.
 - After changing any doc, run `scripts/check_docs.py` (links, anchors, and the same headings, code
   blocks and tables in every language) and the LanguageTool check. When LanguageTool flags
@@ -562,8 +578,9 @@ constants in `db/connection.py`, not settings.
 ## Reviews
 
 Two project skills live in `.claude/skills/`: `ponytail-review` reviews a change and
-`ponytail-audit` audits the whole repo. Both are tuned for this FastAPI service (written when it
-ran on DuckDB) and only report; they never change code.
+`ponytail-audit` audits the whole repo. Both are tuned for this stack (FastAPI,
+PostgreSQL, the chart, the Terraform, the MCP server and the docs) and only report; they never change
+code. When the stack changes, update them too.
 
 ## Workflow
 

@@ -2,8 +2,8 @@
 API Client
 
 The MCP server's only way to the data: an HTTP client of the REST API, signed in with the
-configured account. It never imports the services or the repositories and never opens DuckDB, so
-every rule (roles, lockout, what a response may contain) stays enforced by the API.
+configured account. It never imports the services or the repositories and never connects to the
+database, so every rule (roles, lockout, what a response may contain) stays enforced by the API.
 """
 
 from __future__ import annotations
