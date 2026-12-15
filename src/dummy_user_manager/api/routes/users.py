@@ -14,12 +14,20 @@ from typing import Final
 from fastapi import APIRouter, HTTPException, Query, status
 from loguru import logger
 
-from dummy_user_manager.api.dependencies import AdminUser, CurrentUser, UserServiceDep
+from dummy_user_manager.api.dependencies import (
+    BEARER_CHALLENGE,
+    AdminUser,
+    CurrentUser,
+    UserServiceDep,
+)
 from dummy_user_manager.core import (
     BreachedPasswordError,
     EmailAlreadyExistsError,
     IncorrectPasswordError,
+    InvalidTokenError,
     LastAdminError,
+    UserBlockedError,
+    UserInactiveError,
     UserNotFoundError,
 )
 from dummy_user_manager.schemas import (
@@ -51,6 +59,26 @@ def _not_found(exception: UserNotFoundError, action: str) -> HTTPException:
     logger.warning("User not found on {} — id='{}'.", action, exception.user_id)
 
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exception))
+
+
+def _account_gone(exception: UserNotFoundError) -> HTTPException:
+    """
+    Log a current user deleted while their own request was running, and build the 401 response, the
+    one their access token gets from now on.
+
+    Args:
+        exception (UserNotFoundError): The domain exception.
+
+    Returns:
+        HTTPException: The 401 to raise.
+    """
+    logger.warning("Current user deleted during the request — id='{}'.", exception.user_id)
+
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=str(InvalidTokenError("user deleted during the request")),
+        headers=BEARER_CHALLENGE,
+    )
 
 
 def _conflict(exception: EmailAlreadyExistsError | LastAdminError, action: str) -> HTTPException:
@@ -118,10 +146,13 @@ def update_me(payload: ProfileUpdate, user: CurrentUser, service: UserServiceDep
         UserResponse: The updated profile.
 
     Raises:
+        HTTPException: 401 if the user was deleted in the meantime.
         HTTPException: 409 if the new email is already in use.
     """
     try:
         return service.update_profile(user.id, payload)
+    except UserNotFoundError as exception:
+        raise _account_gone(exception) from exception
     except EmailAlreadyExistsError as exception:
         raise _conflict(exception, "profile update") from exception
 
@@ -140,6 +171,8 @@ def change_my_password(payload: PasswordChange, user: CurrentUser, service: User
 
     Raises:
         HTTPException: 400 if the current password is wrong.
+        HTTPException: 401 if the user was deleted in the meantime.
+        HTTPException: 403 if the user was blocked or inactivated in the meantime.
         HTTPException: 422 if the new password appears in a data breach.
     """
     try:
@@ -149,6 +182,14 @@ def change_my_password(payload: PasswordChange, user: CurrentUser, service: User
 
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exception)
+        ) from exception
+    except UserNotFoundError as exception:
+        raise _account_gone(exception) from exception
+    except (UserBlockedError, UserInactiveError) as exception:
+        logger.warning("Password change denied — id='{}': {}", exception.user_id, exception)
+
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exception)
         ) from exception
     except BreachedPasswordError as exception:
         raise _breached(exception, "password change") from exception
@@ -260,7 +301,7 @@ def update_user(
     Raises:
         HTTPException: 404 if the user does not exist.
         HTTPException: 409 if the new email is already in use, or the update would demote the
-            last active admin.
+            last usable admin.
         HTTPException: 422 if the new password appears in a data breach.
     """
     try:
@@ -288,7 +329,7 @@ def inactivate_user(user_id: str, _: AdminUser, service: UserServiceDep) -> User
 
     Raises:
         HTTPException: 404 if the user does not exist.
-        HTTPException: 409 if the user is the last active admin.
+        HTTPException: 409 if the user is the last usable admin.
     """
     try:
         return service.inactivate_user(user_id)
@@ -354,7 +395,7 @@ def delete_user(user_id: str, _: AdminUser, service: UserServiceDep) -> None:
 
     Raises:
         HTTPException: 404 if the user does not exist.
-        HTTPException: 409 if the user is the last active admin.
+        HTTPException: 409 if the user is the last usable admin.
     """
     try:
         service.delete_user(user_id)

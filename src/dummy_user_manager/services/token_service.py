@@ -157,6 +157,21 @@ class TokenService:
             expires_in=self.settings.access_token_minutes * 60,
         )
 
+    def start_session(self, user: UserResponse) -> TokenResponse:
+        """
+        Issue the first pair of a login, and delete the user's expired refresh tokens, so the
+        table does not grow forever.
+
+        Args:
+            user (UserResponse): The user who logged in.
+
+        Returns:
+            TokenResponse: The access token, the refresh token and the access token lifetime.
+        """
+        self.repository.delete_expired(user.id, self.now())
+
+        return self.issue_pair(user)
+
     def _reject_unusable(self, token_hash: str, now: datetime) -> NoReturn:
         """
         Explain why a token could not be consumed, revoking every token of its user on reuse.
@@ -188,32 +203,6 @@ class TokenService:
         )
 
         raise InvalidTokenError("reused refresh token")
-
-    def consume_refresh_token(self, token: str) -> str:
-        """
-        Revoke a valid refresh token, so it can be used only once, and return its user.
-
-        The revocation is the check: only the caller whose conditional revoke changed the row
-        gets the user back, even when two requests send the same token at the same time. Any
-        other use of a known, unexpired token is reuse (see _reject_unusable).
-
-        Args:
-            token (str): The refresh token.
-
-        Returns:
-            str: The UUID of the token's user.
-
-        Raises:
-            InvalidTokenError: If the token is unknown, revoked, reused or expired.
-        """
-        token_hash: str = _hash(token)
-        now: datetime = self.now()
-        user_id: str | None = self.repository.consume(token_hash, now)
-
-        if user_id is None:
-            self._reject_unusable(token_hash, now)
-
-        return user_id
 
     def rotate_refresh_token(
         self, token: str, load_user: Callable[[str], UserResponse]

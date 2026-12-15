@@ -29,7 +29,7 @@ from dummy_user_manager.core import (
     EmailAlreadyExistsError,
     load_breach_check_mode,
 )
-from dummy_user_manager.db import get_connection
+from dummy_user_manager.db import Database, get_connection
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import UserCreate, UserResponse
 from dummy_user_manager.services import UserService
@@ -81,11 +81,11 @@ def main() -> None:
     pwned: PwnedPasswordsClient = PwnedPasswordsClient()
 
     try:
-        with get_connection() as connection:
-            service: UserService = UserService(
-                UserRepository(connection), RefreshTokenRepository(connection), pwned, breach_mode
-            )
-            admin: UserResponse = service.create_admin(payload)
+        database: Database = Database(get_connection)
+        service: UserService = UserService(
+            UserRepository(database), RefreshTokenRepository(database), pwned, breach_mode
+        )
+        admin: UserResponse = service.create_admin(payload)
     except (ConfigurationError, EmailAlreadyExistsError, BreachedPasswordError) as exception:
         print(f"  ✗ {exception}", file=sys.stderr)
 

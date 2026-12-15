@@ -16,8 +16,9 @@ from contextlib import contextmanager
 from datetime import datetime
 from typing import Any, Final, LiteralString
 
-from psycopg import Connection
 from psycopg.rows import dict_row
+
+from dummy_user_manager.db import Database
 
 LOCK_USER: Final[LiteralString] = "SELECT 1 FROM users WHERE id = %s FOR NO KEY UPDATE"
 
@@ -27,14 +28,14 @@ class RefreshTokenRepository:
     Data access layer for the refresh_tokens table.
     """
 
-    def __init__(self, connection: Connection[Any]) -> None:
+    def __init__(self, database: Database) -> None:
         """
-        Initialize RefreshTokenRepository with an active PostgreSQL connection.
+        Initialize RefreshTokenRepository with the database it borrows connections from.
 
         Args:
-            connection (Connection[Any]): An active psycopg connection, in autocommit.
+            database (Database): Lends a connection per unit of work.
         """
-        self.connection: Connection[Any] = connection
+        self.database: Database = database
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
@@ -42,10 +43,12 @@ class RefreshTokenRepository:
         Run the block in one transaction (a savepoint when one is already open): committed when
         the block ends, rolled back when it raises. Row locks taken inside last until then.
 
+        Every repository on the same Database takes part in it.
+
         Yields:
             None: Control, inside the transaction.
         """
-        with self.connection.transaction():
+        with self.database.transaction():
             yield
 
     def create(self, token_hash: str, user_id: str, expires_at: datetime) -> None:
@@ -57,10 +60,11 @@ class RefreshTokenRepository:
             user_id (str): The UUID of the user the token belongs to.
             expires_at (datetime): When the token stops being valid (UTC).
         """
-        self.connection.execute(
-            "INSERT INTO refresh_tokens (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
-            [token_hash, user_id, expires_at],
-        )
+        with self.database.connection() as connection:
+            connection.execute(
+                "INSERT INTO refresh_tokens (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
+                [token_hash, user_id, expires_at],
+            )
 
     def get(self, token_hash: str) -> dict[str, Any] | None:
         """
@@ -73,7 +77,10 @@ class RefreshTokenRepository:
             dict[str, Any] | None: The token's `user_id`, `expires_at` and `revoked_at`, or None
                 when no token has this hash.
         """
-        with self.connection.cursor(row_factory=dict_row) as cursor:
+        with (
+            self.database.connection() as connection,
+            connection.cursor(row_factory=dict_row) as cursor,
+        ):
             return cursor.execute(
                 "SELECT user_id::text AS user_id, expires_at, revoked_at "
                 "FROM refresh_tokens WHERE token_hash = %s",
@@ -97,16 +104,16 @@ class RefreshTokenRepository:
             str | None: The UUID of the token's user, or None when the token is unknown, already
                 revoked or expired.
         """
-        with self.connection.transaction():
-            owner: tuple[Any, ...] | None = self.connection.execute(
+        with self.database.transaction() as connection:
+            owner: tuple[Any, ...] | None = connection.execute(
                 "SELECT user_id FROM refresh_tokens WHERE token_hash = %s", [token_hash]
             ).fetchone()
 
             if owner is None:
                 return None
 
-            self.connection.execute(LOCK_USER, [owner[0]])
-            row: tuple[Any, ...] | None = self.connection.execute(
+            connection.execute(LOCK_USER, [owner[0]])
+            row: tuple[Any, ...] | None = connection.execute(
                 "UPDATE refresh_tokens SET revoked_at = %s "
                 "WHERE token_hash = %s AND revoked_at IS NULL AND expires_at > %s "
                 "RETURNING user_id::text",
@@ -126,11 +133,12 @@ class RefreshTokenRepository:
             token_hash (str): SHA-256 hex digest of the token.
             now (datetime): The revocation time (UTC).
         """
-        self.connection.execute(
-            "UPDATE refresh_tokens SET revoked_at = %s "
-            "WHERE token_hash = %s AND revoked_at IS NULL",
-            [now, token_hash],
-        )
+        with self.database.connection() as connection:
+            connection.execute(
+                "UPDATE refresh_tokens SET revoked_at = %s "
+                "WHERE token_hash = %s AND revoked_at IS NULL",
+                [now, token_hash],
+            )
 
     def revoke_all_for_user(self, user_id: str, now: datetime) -> None:
         """
@@ -143,10 +151,24 @@ class RefreshTokenRepository:
             user_id (str): The UUID of the user.
             now (datetime): The revocation time (UTC).
         """
-        with self.connection.transaction():
-            self.connection.execute(LOCK_USER, [user_id])
-            self.connection.execute(
+        with self.database.transaction() as connection:
+            connection.execute(LOCK_USER, [user_id])
+            connection.execute(
                 "UPDATE refresh_tokens SET revoked_at = %s "
                 "WHERE user_id = %s AND revoked_at IS NULL",
                 [now, user_id],
+            )
+
+    def delete_expired(self, user_id: str, now: datetime) -> None:
+        """
+        Delete a user's expired refresh tokens, revoked or not: they can never be used again.
+
+        Args:
+            user_id (str): The UUID of the user.
+            now (datetime): Tokens that expired by this time go (UTC).
+        """
+        with self.database.connection() as connection:
+            connection.execute(
+                "DELETE FROM refresh_tokens WHERE user_id = %s AND expires_at <= %s",
+                [user_id, now],
             )

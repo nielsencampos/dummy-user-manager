@@ -11,7 +11,7 @@ from contextlib import contextmanager
 from typing import Any, Final, LiteralString
 from uuid import UUID
 
-from psycopg import Connection, Cursor, sql
+from psycopg import Cursor, sql
 from psycopg.errors import UniqueViolation
 from psycopg.rows import dict_row
 
@@ -20,6 +20,7 @@ from dummy_user_manager.core import (
     UserEmailNotFoundError,
     UserNotFoundError,
 )
+from dummy_user_manager.db import Database
 
 # id is a UUID column; it leaves the repository as text, the form the rest of the app uses.
 USER_COLUMNS: Final[LiteralString] = (
@@ -74,14 +75,14 @@ class UserRepository:
     Data access layer for the users table.
     """
 
-    def __init__(self, connection: Connection[Any]) -> None:
+    def __init__(self, database: Database) -> None:
         """
-        Initialize UserRepository with an active PostgreSQL connection.
+        Initialize UserRepository with the database it borrows connections from.
 
         Args:
-            connection (Connection[Any]): An active psycopg connection, in autocommit.
+            database (Database): Lends a connection per unit of work.
         """
-        self.connection: Connection[Any] = connection
+        self.database: Database = database
 
     @contextmanager
     def transaction(self) -> Iterator[None]:
@@ -89,20 +90,27 @@ class UserRepository:
         Run the block in one transaction (a savepoint when one is already open): committed when
         the block ends, rolled back when it raises. Row locks taken inside last until then.
 
+        Every repository on the same Database takes part in it.
+
         Yields:
             None: Control, inside the transaction.
         """
-        with self.connection.transaction():
+        with self.database.transaction():
             yield
 
-    def _cursor(self) -> Cursor[dict[str, Any]]:
+    @contextmanager
+    def _cursor(self) -> Iterator[Cursor[dict[str, Any]]]:
         """
-        Return a cursor whose rows are dicts keyed by column name.
+        Borrow a connection for the block, with a cursor whose rows are dicts keyed by column name.
 
-        Returns:
-            Cursor[dict[str, Any]]: A new cursor on the repository's connection.
+        Yields:
+            Cursor[dict[str, Any]]: A new cursor on the borrowed connection.
         """
-        return self.connection.cursor(row_factory=dict_row)
+        with (
+            self.database.connection() as connection,
+            connection.cursor(row_factory=dict_row) as cursor,
+        ):
+            yield cursor
 
     def _fetch_user(self, query: LiteralString, parameters: list[Any]) -> dict[str, Any] | None:
         """
@@ -214,6 +222,27 @@ class UserRepository:
         """
         return self._fetch_by_id(f"SELECT {USER_COLUMNS} FROM users WHERE id = %s", user_id)
 
+    def lock(self, user_id: str) -> dict[str, Any]:
+        """
+        Lock a user's row until the transaction ends, and return it as it is now: whoever held the
+        lock has committed, and nobody changes the row until this transaction does.
+
+        Call it inside `transaction()`. A caller that also needs `lock_active_admins()` takes that
+        one first, so two requests never wait for each other.
+
+        Args:
+            user_id (str): The UUID of the user to lock.
+
+        Returns:
+            dict[str, Any]: The user record.
+
+        Raises:
+            UserNotFoundError: If no user with the given ID exists.
+        """
+        return self._fetch_by_id(
+            f"SELECT {USER_COLUMNS} FROM users WHERE id = %s FOR NO KEY UPDATE", user_id
+        )
+
     def create(
         self, name: str, email: str, hashed_password: str, role: str = "user"
     ) -> dict[str, Any]:
@@ -238,7 +267,7 @@ class UserRepository:
         try:
             # A savepoint when the caller is inside a transaction, so the violation does not
             # abort it.
-            with self.connection.transaction():
+            with self.database.transaction():
                 row: dict[str, Any] | None = self._fetch_user(
                     "INSERT INTO users (name, email, password, role) VALUES (%s, %s, %s, %s) "
                     f"RETURNING {USER_COLUMNS}",
@@ -285,7 +314,7 @@ class UserRepository:
         ).format(set_clauses)
 
         try:
-            with self.connection.transaction(), self._cursor() as cursor:
+            with self.database.transaction(), self._cursor() as cursor:
                 row: dict[str, Any] | None = cursor.execute(
                     query, [*allowed.values(), current["id"]]
                 ).fetchone()
@@ -407,18 +436,20 @@ class UserRepository:
 
     def lock_active_admins(self) -> int:
         """
-        Lock the rows of every active admin until the transaction ends, and count them.
+        Lock the rows of every usable admin (active and not blocked) until the transaction ends,
+        and count them.
 
-        Two requests that each remove a different admin take these locks in the same order, so
-        the second waits for the first and then counts what is left, instead of both seeing two
-        admins and leaving none. Call it inside `transaction()`.
+        Two requests that each remove or block a different admin take these locks in the same
+        order, so the second waits for the first and then counts what is left, instead of both
+        seeing two admins and leaving none. Call it inside `transaction()`, before any other lock.
 
         Returns:
-            int: The number of active admins.
+            int: The number of usable admins.
         """
-        with self.connection.cursor() as cursor:
-            rows: list[tuple[Any, ...]] = cursor.execute(
-                "SELECT id FROM users WHERE role = 'admin' AND is_active ORDER BY id FOR UPDATE"
+        with self._cursor() as cursor:
+            rows: list[dict[str, Any]] = cursor.execute(
+                "SELECT id FROM users WHERE role = 'admin' AND is_active AND NOT is_blocked "
+                "ORDER BY id FOR UPDATE"
             ).fetchall()
 
         return len(rows)

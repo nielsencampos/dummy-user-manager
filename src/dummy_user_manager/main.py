@@ -17,7 +17,10 @@ from fastapi.responses import JSONResponse
 from loguru import logger
 from psycopg_pool import ConnectionPool
 
-from dummy_user_manager.api.dependencies import get_breach_check_mode, get_pwned_passwords_client
+from dummy_user_manager.api.dependencies import (
+    get_breach_check_mode,
+    get_pwned_passwords_client,
+)
 from dummy_user_manager.api.middleware import SecurityHeadersMiddleware
 from dummy_user_manager.api.routes import AUTH_ROUTER, USERS_ROUTER
 from dummy_user_manager.core import (
@@ -28,14 +31,14 @@ from dummy_user_manager.core import (
     load_log_level,
     load_max_login_attempts,
 )
-from dummy_user_manager.db import open_pool
+from dummy_user_manager.db import Database, open_pool
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import UserCreate, UserResponse
 from dummy_user_manager.services import UserService
 from dummy_user_manager.utils import setup_logger
 
 
-def bootstrap_admin(pool: ConnectionPool) -> None:
+def bootstrap_admin(database: Database) -> None:
     """
     Create the first admin from ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD when no admin exists.
 
@@ -45,7 +48,7 @@ def bootstrap_admin(pool: ConnectionPool) -> None:
     belongs to a plain user creates no admin and promotes nobody: it logs a warning.
 
     Args:
-        pool (ConnectionPool): The application's pool.
+        database (Database): The application's database.
 
     Raises:
         ConfigurationError: If only some of the ADMIN_* variables are set.
@@ -57,35 +60,34 @@ def bootstrap_admin(pool: ConnectionPool) -> None:
     if values is None:
         return
 
-    with pool.connection() as connection:
-        service: UserService = UserService(
-            UserRepository(connection),
-            RefreshTokenRepository(connection),
-            get_pwned_passwords_client(),
-            get_breach_check_mode(),
+    service: UserService = UserService(
+        UserRepository(database),
+        RefreshTokenRepository(database),
+        get_pwned_passwords_client(),
+        get_breach_check_mode(),
+    )
+
+    if service.has_admin():
+        logger.debug("An admin already exists; ADMIN_* variables ignored.")
+
+        return
+
+    try:
+        admin: UserResponse = service.create_admin(
+            UserCreate(name=values["name"], email=values["email"], password=values["password"])
         )
-
+    except EmailAlreadyExistsError:
         if service.has_admin():
-            logger.debug("An admin already exists; ADMIN_* variables ignored.")
-
-            return
-
-        try:
-            admin: UserResponse = service.create_admin(
-                UserCreate(name=values["name"], email=values["email"], password=values["password"])
+            logger.info("First admin already created by another replica; nothing to do.")
+        else:
+            logger.warning(
+                "No admin exists, and ADMIN_EMAIL belongs to a user without the admin role: "
+                "set another ADMIN_EMAIL, or run create-admin."
             )
-        except EmailAlreadyExistsError:
-            if service.has_admin():
-                logger.info("First admin already created by another replica; nothing to do.")
-            else:
-                logger.warning(
-                    "No admin exists, and ADMIN_EMAIL belongs to a user without the admin role: "
-                    "set another ADMIN_EMAIL, or run create-admin."
-                )
 
-            return
+        return
 
-        logger.info("First admin created from the environment — id='{}'.", admin.id)
+    logger.info("First admin created from the environment — id='{}'.", admin.id)
 
 
 @asynccontextmanager
@@ -114,9 +116,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     load_max_login_attempts()  # and on a MAX_LOGIN_ATTEMPTS that is not a positive integer
     pool: ConnectionPool = open_pool()
     app.state.pool = pool
+    app.state.database = Database(pool.connection)
 
     try:
-        bootstrap_admin(pool)
+        bootstrap_admin(app.state.database)
 
         yield
     finally:

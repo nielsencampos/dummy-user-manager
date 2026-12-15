@@ -19,6 +19,7 @@ from dummy_user_manager.core import (
     InvalidTokenError,
     LastAdminError,
 )
+from dummy_user_manager.db import Database
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import (
     PasswordChange,
@@ -31,7 +32,7 @@ from dummy_user_manager.schemas import (
 )
 from dummy_user_manager.services import AuthService, TokenService, UserService
 
-from .conftest import ADMIN_PASSWORD, USER_PASSWORD, open_connection
+from .conftest import ADMIN_PASSWORD, USER_PASSWORD, database_on, open_connection, same
 
 
 class TestRoles:
@@ -98,7 +99,7 @@ class TestRoles:
 
 class TestLastAdmin:
     """
-    Tests for the protection of the last active admin.
+    Tests for the protection of the last usable admin.
     """
 
     def test_cannot_inactivate_last_admin(self, service: UserService, admin: UserResponse) -> None:
@@ -167,8 +168,9 @@ class TestLastAdmin:
             UserCreate(name="Otto Admin", email="otto@example.com", password=ADMIN_PASSWORD)
         )
         connection: Connection[Any] = open_connection(database_url)
+        database: Database = database_on(connection)
         second: UserService = UserService(
-            UserRepository(connection), RefreshTokenRepository(connection)
+            UserRepository(database), RefreshTokenRepository(database)
         )
         outcomes: list[str] = []
 
@@ -258,7 +260,7 @@ class TestProfileAndPassword:
             user.id, PasswordChange(current_password=USER_PASSWORD, new_password="Novo@12345")
         )
 
-        assert service.login("bia@example.com", "Novo@12345").id == user.id
+        assert service.login("bia@example.com", "Novo@12345", same).id == user.id
 
     def test_change_password_wrong_current(self, service: UserService, user: UserResponse) -> None:
         """
@@ -273,7 +275,7 @@ class TestProfileAndPassword:
                 user.id, PasswordChange(current_password="Wrong@1234", new_password="Novo@12345")
             )
 
-        assert service.login("bia@example.com", USER_PASSWORD).id == user.id
+        assert service.login("bia@example.com", USER_PASSWORD, same).id == user.id
 
     def test_change_password_overlong_current(
         self, service: UserService, user: UserResponse
@@ -397,12 +399,17 @@ class TestTokenRevocation:
         assert service.repository.get_by_id(user.id) == before
 
     def test_delete_removes_refresh_tokens(
-        self, token_service: TokenService, service: UserService, user: UserResponse
+        self,
+        db: Connection[Any],
+        token_service: TokenService,
+        service: UserService,
+        user: UserResponse,
     ) -> None:
         """
         Deleting a user deletes their refresh tokens (the foreign key cascades).
 
         Args:
+            db (Connection[Any]): The test database connection fixture.
             token_service (TokenService): Token service fixture with the movable clock.
             service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
@@ -412,6 +419,4 @@ class TestTokenRevocation:
 
         service.delete_user(user.id)
 
-        assert service.tokens.connection.execute(
-            "SELECT COUNT(1) FROM refresh_tokens"
-        ).fetchone() == (0,)
+        assert db.execute("SELECT COUNT(1) FROM refresh_tokens").fetchone() == (0,)

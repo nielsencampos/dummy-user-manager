@@ -116,7 +116,7 @@ class InvalidTokenError(Exception):
 
 class LastAdminError(Exception):
     """
-    Raised when an action would leave the system without an active admin.
+    Raised when an action would leave the system without a usable admin: active and not blocked.
     """
 
     def __init__(self, user_id: str) -> None:
@@ -124,11 +124,11 @@ class LastAdminError(Exception):
         Initialize LastAdminError with the admin's user ID.
 
         Args:
-            user_id (str): The UUID of the last active admin.
+            user_id (str): The UUID of the last usable admin.
         """
         self.user_id: str = user_id
 
-        super().__init__(f"User with id {user_id} is the last active admin.")
+        super().__init__(f"User with id {user_id} is the last admin who can log in.")
 
 
 class UserBlockedError(Exception):
