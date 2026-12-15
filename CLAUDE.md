@@ -45,7 +45,9 @@ credentials), the LanguageTool check (`text`), and pytest with branch coverage (
 workflow. `test` has a `services: postgres` container (the pinned image) and sets
 `TEST_DATABASE_URL` to it. A `helm` job (Helm and kubeconform pinned by version and checksum)
 runs `helm lint --strict` and `helm template` for both database modes (external with dummy
-Secret names) and `kubeconform -strict` on the output. It builds and pushes the image to GHCR only
+Secret names) and `kubeconform -strict` on the output. `ci-ok` (`if: always()`) needs every other
+check job and fails unless all of them succeeded: it is the one check the `main` ruleset requires,
+so the required name never depends on the matrix. A new check job goes in its `needs`. It builds and pushes the image to GHCR only
 on a push to `main` (the commit SHA) and on a push of a `v*` tag (the version, e.g. `3.0.0`, and
 the commit SHA); never a `latest` tag (`flavor: latest=false`). On a `v*` tag only, after the
 image, `chart-release` checks that the chart's `version` and `appVersion` match the tag, sets the
@@ -413,8 +415,18 @@ constants in `db/connection.py`, not settings.
     API's egress allows `externalDatabase.port` only to `externalDatabase.cidrs`.
   - The image is `image.repository` (no default: the repo is a template, no owner in it),
     `image.tag` (default `appVersion`) and an optional `image.digest`.
-- `infra/` is the Terraform (HashiCorp, not OpenTofu), one directory per environment; a later
-  `infra/github/` will manage the repository settings. `infra/local/` is a throwaway kind cluster
+- `infra/` is the Terraform (HashiCorp, not OpenTofu), one directory per environment.
+  `infra/github/` manages the repository itself (`integrations/github` pinned): settings, topics,
+  features, merge methods, Dependabot alerts and security updates, secret scanning and push
+  protection, the workflows' read-only default token, and the `protect-main` ruleset on the default
+  branch (a PR, the `ci-ok` check from GitHub Actions, no force push, no deletion; the Admin
+  repository role bypasses it). Everything that existed is brought in with `import` blocks
+  (`main_ruleset_id` only when the ruleset exists), the repository has `prevent_destroy`, and the
+  values (owner included: no owner in the resources) are in `terraform.tfvars`. A setting changed
+  there must match GitHub first: the plan after a change shows only what is meant to change.
+  Private vulnerability reporting is not supported by the provider and stays in the UI. The token
+  comes only from the environment (`GITHUB_TOKEN`, or the GitHub CLI's for a plan); the state is
+  local and ignored. `infra/local/` is a throwaway kind cluster
   in two stacks: `cluster/` (the kind CLI through `terraform_data`, plus `kind load docker-image`;
   kindnet enforces NetworkPolicy) and `app/`, which installs the chart with `helm_release`
   (`hashicorp/helm` pinned, like the other providers) after creating the namespace (Pod Security
@@ -547,6 +559,9 @@ ran on DuckDB) and only report; they never change code.
 
 - One branch and one PR per piece of work, from an up-to-date `main`.
 - Commit, push, open a PR, merge, tag or release only when the maintainer asks.
+- `terraform apply` in `infra/github/` (or any GitHub setting change) is the maintainer's action:
+  an assistant may run `terraform plan` and show it, never apply. A ruleset that requires a check
+  is applied only after the job that reports it is on `main`.
 - If something contradicts the code or is ambiguous, ask instead of guessing.
 - Release checklist: `uv run pre-commit run --all-files`, `uv run pytest`, the Playwright QA
   (`uv run pytest qa --qa-report docs/qa-vX.Y.Z.png`) and the network check

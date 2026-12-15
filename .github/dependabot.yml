@@ -54,6 +54,7 @@ updates:
   - package-ecosystem: "terraform"
     directories:
       - "/infra/local/app"
+      - "/infra/github"
     schedule:
       interval: "weekly"
     groups:
