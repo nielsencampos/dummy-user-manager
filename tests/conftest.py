@@ -38,9 +38,13 @@ from dummy_user_manager.core import AuthSettings, BreachCheckMode
 from dummy_user_manager.db import Database, upgrade
 from dummy_user_manager.db.connection import CONNECTION_KWARGS
 from dummy_user_manager.main import app
-from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
+from dummy_user_manager.repositories import (
+    PersonalTokenRepository,
+    RefreshTokenRepository,
+    UserRepository,
+)
 from dummy_user_manager.schemas import Role, UserCreate, UserResponse
-from dummy_user_manager.services import AuthService, TokenService, UserService
+from dummy_user_manager.services import AuthService, PersonalTokenService, TokenService, UserService
 
 # The image of docker/docker-compose.yml, the Helm chart's values.yaml and CI's service container.
 POSTGRES_IMAGE: Final[str] = (
@@ -270,7 +274,7 @@ def db(database_url: str) -> Iterator[Connection[Any]]:
         yield connection
     finally:
         connection.rollback()
-        connection.execute("TRUNCATE refresh_tokens, users")
+        connection.execute("TRUNCATE personal_access_tokens, refresh_tokens, users")
         connection.close()
 
 
@@ -387,18 +391,38 @@ def token_service(token_repository: RefreshTokenRepository, clock: Clock) -> Tok
 
 
 @fixture()
-def auth_service(service: UserService, token_service: TokenService) -> AuthService:
+def personal_token_service(database: Database, clock: Clock) -> PersonalTokenService:
+    """
+    PersonalTokenService on the test database, with the movable clock.
+
+    Args:
+        database (Database): The test Database fixture.
+        clock (Clock): The movable clock.
+
+    Returns:
+        PersonalTokenService: The service.
+    """
+    return PersonalTokenService(PersonalTokenRepository(database), UserRepository(database), clock)
+
+
+@fixture()
+def auth_service(
+    service: UserService,
+    token_service: TokenService,
+    personal_token_service: PersonalTokenService,
+) -> AuthService:
     """
     AuthService wired to the test services.
 
     Args:
         service (UserService): User service fixture.
         token_service (TokenService): Token service fixture.
+        personal_token_service (PersonalTokenService): Personal token service fixture.
 
     Returns:
         AuthService: The service.
     """
-    return AuthService(service, token_service)
+    return AuthService(service, token_service, personal_token_service)
 
 
 @fixture()

@@ -41,12 +41,13 @@ def utc_now() -> datetime:
     return datetime.now(UTC)
 
 
-def _hash(token: str) -> str:
+def hash_token(token: str) -> str:
     """
-    Return the SHA-256 hex digest of a refresh token, the only form that is stored.
+    Return the SHA-256 hex digest of a refresh or personal token, the only form that is
+    stored.
 
     Args:
-        token (str): The refresh token.
+        token (str): The token.
 
     Returns:
         str: The hex digest.
@@ -149,7 +150,7 @@ class TokenService:
         refresh_token: str = token_urlsafe(48)
         expires_at: datetime = self.now() + timedelta(days=self.settings.refresh_token_days)
 
-        self.repository.create(_hash(refresh_token), user.id, expires_at)
+        self.repository.create(hash_token(refresh_token), user.id, expires_at)
 
         return TokenResponse(
             access_token=self.create_access_token(user),
@@ -231,7 +232,7 @@ class TokenService:
             UserBlockedError: If load_user finds the user blocked.
             UserInactiveError: If load_user finds the user inactive.
         """
-        token_hash: str = _hash(token)
+        token_hash: str = hash_token(token)
         now: datetime = self.now()
         refused: InvalidTokenError | UserBlockedError | UserInactiveError | None = None
         pair: TokenResponse | None = None
@@ -264,4 +265,4 @@ class TokenService:
         Args:
             token (str): The refresh token.
         """
-        self.repository.revoke(_hash(token), self.now())
+        self.repository.revoke(hash_token(token), self.now())

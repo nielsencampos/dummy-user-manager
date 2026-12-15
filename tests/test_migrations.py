@@ -12,10 +12,11 @@ from subprocess import PIPE, STDOUT, Popen
 from sys import executable
 from typing import Any, Final
 
+from alembic import command
 from alembic.script import ScriptDirectory
 from psycopg import Connection
 from psycopg.errors import CheckViolation
-from pytest import CaptureFixture, MonkeyPatch, raises
+from pytest import CaptureFixture, MonkeyPatch, mark, raises
 
 from dummy_user_manager._scripts import migrate
 from dummy_user_manager.db import alembic_config, downgrade, upgrade
@@ -23,6 +24,12 @@ from dummy_user_manager.repositories.user_repository import UPDATABLE_COLUMNS
 
 from .conftest import open_connection
 
+TABLES: Final[set[str]] = {
+    "alembic_version",
+    "users",
+    "refresh_tokens",
+    "personal_access_tokens",
+}
 EXPECTED_COLUMNS: Final[dict[str, dict[str, tuple[str, str]]]] = {
     "users": {
         "id": ("uuid", "NO"),
@@ -40,6 +47,17 @@ EXPECTED_COLUMNS: Final[dict[str, dict[str, tuple[str, str]]]] = {
         "token_hash": ("text", "NO"),
         "user_id": ("uuid", "NO"),
         "expires_at": ("timestamp with time zone", "NO"),
+        "revoked_at": ("timestamp with time zone", "YES"),
+        "created_at": ("timestamp with time zone", "NO"),
+    },
+    "personal_access_tokens": {
+        "id": ("uuid", "NO"),
+        "user_id": ("uuid", "NO"),
+        "name": ("text", "NO"),
+        "token_hash": ("text", "NO"),
+        "scope": ("text", "NO"),
+        "expires_at": ("timestamp with time zone", "NO"),
+        "last_used_at": ("timestamp with time zone", "YES"),
         "revoked_at": ("timestamp with time zone", "YES"),
         "created_at": ("timestamp with time zone", "NO"),
     },
@@ -107,7 +125,7 @@ class TestRoundTrip:
 
     def test_upgrade_downgrade_upgrade(self, empty_database_url: str) -> None:
         """
-        Upgrading creates both tables, downgrading to base drops them, and upgrading again
+        Upgrading creates every table, downgrading to base drops them, and upgrading again
         works: every revision's downgrade undoes its upgrade.
 
         Args:
@@ -116,7 +134,7 @@ class TestRoundTrip:
         upgrade(empty_database_url)
 
         with open_connection(empty_database_url) as connection:
-            assert tables(connection) == {"alembic_version", "users", "refresh_tokens"}
+            assert tables(connection) == TABLES
 
         downgrade(empty_database_url)
 
@@ -127,7 +145,7 @@ class TestRoundTrip:
         upgrade(empty_database_url)
 
         with open_connection(empty_database_url) as connection:
-            assert tables(connection) == {"alembic_version", "users", "refresh_tokens"}
+            assert tables(connection) == TABLES
 
     def test_concurrent_upgrades(self, empty_database_url: str) -> None:
         """
@@ -151,7 +169,7 @@ class TestRoundTrip:
         assert [process.returncode for process in processes] == [0, 0, 0], outputs
 
         with open_connection(empty_database_url) as connection:
-            assert tables(connection) == {"alembic_version", "users", "refresh_tokens"}
+            assert tables(connection) == TABLES
 
     def test_upgrade_is_idempotent(self, empty_database_url: str) -> None:
         """
@@ -165,7 +183,37 @@ class TestRoundTrip:
         upgrade(empty_database_url)
 
         with open_connection(empty_database_url) as connection:
-            assert tables(connection) == {"alembic_version", "users", "refresh_tokens"}
+            assert tables(connection) == TABLES
+
+    def test_second_revision_only_adds(self, empty_database_url: str) -> None:
+        """
+        Upgrading a 3.x database keeps its users and leaves its tables as they were, since 3.x pods
+        still run on it during a rolling update; downgrading gives the 3.x schema back.
+
+        Args:
+            empty_database_url (str): A new database with no schema.
+        """
+        old: list[str] = ["users", "refresh_tokens"]
+
+        command.upgrade(alembic_config(empty_database_url), "0001")
+
+        with open_connection(empty_database_url) as connection:
+            before: list[dict[str, tuple[str, str]]] = [columns(connection, t) for t in old]
+            connection.execute(
+                "INSERT INTO users (name, email, password) VALUES ('Ana Lima', 'a@b.com', 'hash')"
+            )
+
+        upgrade(empty_database_url)
+
+        with open_connection(empty_database_url) as connection:
+            assert [columns(connection, t) for t in old] == before
+            assert connection.execute("SELECT email FROM users").fetchall() == [("a@b.com",)]
+
+        command.downgrade(alembic_config(empty_database_url), "0001")
+
+        with open_connection(empty_database_url) as connection:
+            assert tables(connection) == TABLES - {"personal_access_tokens"}
+            assert connection.execute("SELECT email FROM users").fetchall() == [("a@b.com",)]
 
 
 class TestSchema:
@@ -175,7 +223,7 @@ class TestSchema:
 
     def test_columns(self, db: Connection[Any]) -> None:
         """
-        Both tables have exactly the columns, types and nullability the repositories use.
+        Every table has exactly the columns, types and nullability the repositories use.
 
         Args:
             db (Connection[Any]): The test database connection fixture.
@@ -220,16 +268,32 @@ class TestSchema:
                 ["Root User", "root@example.com", "pw", "root"],
             )
 
-    def test_refresh_tokens_cascade_from_users(self, db: Connection[Any]) -> None:
+    def test_token_scope_is_checked(self, db: Connection[Any]) -> None:
         """
-        refresh_tokens.user_id references users with ON DELETE CASCADE.
+        The database refuses a scope the API does not know.
 
         Args:
             db (Connection[Any]): The test database connection fixture.
         """
+        with raises(CheckViolation):
+            db.execute(
+                "INSERT INTO personal_access_tokens (user_id, name, token_hash, scope, expires_at) "
+                "VALUES (gen_random_uuid(), 'CI', 'hash', 'admin', now())"
+            )
+
+    @mark.parametrize("table", ["refresh_tokens", "personal_access_tokens"])
+    def test_tokens_cascade_from_users(self, db: Connection[Any], table: str) -> None:
+        """
+        Each table of tokens references users with ON DELETE CASCADE.
+
+        Args:
+            db (Connection[Any]): The test database connection fixture.
+            table (str): The table of tokens.
+        """
         row: tuple[Any, ...] | None = db.execute(
             "SELECT confrelid::regclass::text, confdeltype FROM pg_constraint "
-            "WHERE conrelid = 'refresh_tokens'::regclass AND contype = 'f'"
+            "WHERE conrelid = %s::regclass AND contype = 'f'",
+            [table],
         ).fetchone()
 
         assert row == ("users", "c")

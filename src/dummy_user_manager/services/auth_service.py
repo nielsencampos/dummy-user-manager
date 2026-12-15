@@ -6,33 +6,62 @@ Login, token refresh, logout and the check of the current user on every authenti
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+from typing import Any
+
 from dummy_user_manager.core import (
     InvalidTokenError,
     UserBlockedError,
     UserInactiveError,
     UserNotFoundError,
 )
-from dummy_user_manager.schemas import TokenResponse, UserResponse
+from dummy_user_manager.schemas import (
+    PERSONAL_TOKEN_PREFIX,
+    TokenResponse,
+    TokenScope,
+    UserResponse,
+)
 
+from .personal_token_service import PersonalTokenService
 from .token_service import TokenService
 from .user_service import UserService
 
 
-class AuthService:
+@dataclass(frozen=True)
+class Identity:
     """
-    Authentication flows built on UserService (credentials, lockout) and TokenService (tokens).
+    Who sent a request, and with what.
+
+    Attributes:
+        user (UserResponse): The user, read fresh from the database.
+        scope (TokenScope | None): The scope of the personal token, or None when the request
+            carries an access token, from a login.
     """
 
-    def __init__(self, users: UserService, tokens: TokenService) -> None:
+    user: UserResponse
+    scope: TokenScope | None
+
+
+class AuthService:
+    """
+    Authentication flows built on UserService (credentials, lockout), TokenService (access and
+    refresh tokens) and PersonalTokenService.
+    """
+
+    def __init__(
+        self, users: UserService, tokens: TokenService, personal_tokens: PersonalTokenService
+    ) -> None:
         """
         Initialize AuthService.
 
         Args:
             users (UserService): Checks credentials and loads users.
             tokens (TokenService): Issues, checks and revokes tokens.
+            personal_tokens (PersonalTokenService): Checks personal tokens.
         """
         self.users: UserService = users
         self.tokens: TokenService = tokens
+        self.personal_tokens: PersonalTokenService = personal_tokens
 
     def _allowed_user(self, user_id: str) -> UserResponse:
         """
@@ -107,19 +136,29 @@ class AuthService:
         """
         self.tokens.revoke_refresh_token(refresh_token)
 
-    def authenticate(self, access_token: str) -> UserResponse:
+    def authenticate(self, token: str) -> Identity:
         """
-        Return the user behind an access token, read fresh from the database.
+        Return who is behind a bearer token, an access token or a personal one, with the user read
+        fresh from the database.
 
         Args:
-            access_token (str): The encoded JWT from the Authorization header.
+            token (str): The token from the Authorization header.
 
         Returns:
-            UserResponse: The current user.
+            Identity: The current user, and the scope when the token is a personal one.
 
         Raises:
-            InvalidTokenError: If the token is invalid or expired, or its user no longer exists.
+            InvalidTokenError: If the token is invalid, expired or revoked, or its user no longer
+                exists.
             UserBlockedError: If the user is blocked.
             UserInactiveError: If the user is inactive.
         """
-        return self._allowed_user(self.tokens.decode_access_token(access_token))
+        if not token.startswith(PERSONAL_TOKEN_PREFIX):
+            return Identity(self._allowed_user(self.tokens.decode_access_token(token)), None)
+
+        stored: dict[str, Any] = self.personal_tokens.check(token)
+        user: UserResponse = self._allowed_user(stored["user_id"])
+
+        self.personal_tokens.record_use(stored)
+
+        return Identity(user, TokenScope(stored["scope"]))

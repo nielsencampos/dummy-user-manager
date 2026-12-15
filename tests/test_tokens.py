@@ -595,7 +595,7 @@ class TestAuthService:
         """
         pair: TokenResponse = auth_service.login("bia@example.com", USER_PASSWORD)
 
-        assert auth_service.authenticate(pair.access_token).id == user.id
+        assert auth_service.authenticate(pair.access_token).user.id == user.id
 
     def test_login_normalizes_email(self, auth_service: AuthService, user: UserResponse) -> None:
         """
@@ -607,7 +607,7 @@ class TestAuthService:
         """
         pair: TokenResponse = auth_service.login("  BIA@Example.com ", USER_PASSWORD)
 
-        assert auth_service.authenticate(pair.access_token).id == user.id
+        assert auth_service.authenticate(pair.access_token).user.id == user.id
 
     def test_login_deletes_the_users_expired_tokens(
         self,

@@ -25,7 +25,7 @@ from dummy_user_manager.api.dependencies import (
     get_pwned_passwords_client,
 )
 from dummy_user_manager.api.middleware import SecurityHeadersMiddleware, internal_server_error
-from dummy_user_manager.api.routes import AUTH_ROUTER, USERS_ROUTER
+from dummy_user_manager.api.routes import AUTH_ROUTER, PERSONAL_TOKENS_ROUTER, USERS_ROUTER
 from dummy_user_manager.core import (
     EmailAlreadyExistsError,
     admin_from_env,
@@ -152,7 +152,8 @@ app: FastAPI = FastAPI(
     title="Dummy User Manager",
     description=(
         "A simple user management API built with FastAPI and PostgreSQL. Log in at `/auth/token` "
-        "(or with the **Authorize** button) to call the protected routes."
+        "(or with the **Authorize** button) to call the protected routes. A program can use a "
+        "personal token instead, created at `/users/me/tokens`."
     ),
     version="3.0.0",
     lifespan=lifespan,
@@ -161,6 +162,7 @@ app: FastAPI = FastAPI(
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_exception_handler(Exception, internal_server_error)
 app.include_router(AUTH_ROUTER)
+app.include_router(PERSONAL_TOKENS_ROUTER)
 app.include_router(USERS_ROUTER)
 
 

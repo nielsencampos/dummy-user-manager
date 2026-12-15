@@ -4,7 +4,8 @@ User Routes
 HTTP route handlers for the /users endpoints. Delegates business logic to UserService.
 
 Every route needs a bearer token. The /users/me routes serve any user; the others are for
-admins only.
+admins only. The ones that take CurrentUserOrToken or AdminUserOrToken also accept a personal
+token; the others need a login.
 """
 
 from __future__ import annotations
@@ -15,23 +16,28 @@ from fastapi import APIRouter, HTTPException, Query, status
 from loguru import logger
 
 from dummy_user_manager.api.dependencies import (
-    BEARER_CHALLENGE,
     AdminUser,
+    AdminUserOrToken,
     CurrentUser,
+    CurrentUserOrToken,
+    IdentityDep,
     UserServiceDep,
+    account_gone,
+    personal_token_denied,
 )
 from dummy_user_manager.api.responses import (
     ADMIN_ERRORS,
+    ADMIN_OR_TOKEN_ERRORS,
     BREACHED_PASSWORD,
     INVALID_REQUEST,
     USER_ERRORS,
+    USER_OR_TOKEN_ERRORS,
     error_responses,
 )
 from dummy_user_manager.core import (
     BreachedPasswordError,
     EmailAlreadyExistsError,
     IncorrectPasswordError,
-    InvalidTokenError,
     LastAdminError,
     UserBlockedError,
     UserInactiveError,
@@ -73,26 +79,6 @@ def _not_found(exception: UserNotFoundError, action: str) -> HTTPException:
     logger.warning("User not found on {} — id='{}'.", action, exception.user_id)
 
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exception))
-
-
-def _account_gone(exception: UserNotFoundError) -> HTTPException:
-    """
-    Log a current user deleted while their own request was running, and build the 401 response, the
-    one their access token gets from now on.
-
-    Args:
-        exception (UserNotFoundError): The domain exception.
-
-    Returns:
-        HTTPException: The 401 to raise.
-    """
-    logger.warning("Current user deleted during the request — id='{}'.", exception.user_id)
-
-    return HTTPException(
-        status_code=status.HTTP_401_UNAUTHORIZED,
-        detail=str(InvalidTokenError("user deleted during the request")),
-        headers=BEARER_CHALLENGE,
-    )
 
 
 def _conflict(exception: EmailAlreadyExistsError | LastAdminError, action: str) -> HTTPException:
@@ -137,14 +123,14 @@ def _breached(exception: BreachedPasswordError, action: str) -> HTTPException:
     response_model=UserResponse,
     summary="Get my profile",
     description="Return the current user.",
-    responses=error_responses(USER_ERRORS),
+    responses=error_responses(USER_OR_TOKEN_ERRORS),
 )
-def get_me(user: CurrentUser) -> UserResponse:
+def get_me(user: CurrentUserOrToken) -> UserResponse:
     """
     Return the current user's profile.
 
     Args:
-        user (CurrentUser): The user behind the bearer token.
+        user (CurrentUserOrToken): The user behind the bearer token.
 
     Returns:
         UserResponse: The current user.
@@ -159,19 +145,21 @@ def get_me(user: CurrentUser) -> UserResponse:
     description=("Change the current user's name, email or both. Only the fields sent change."),
     responses=error_responses(
         {
-            **USER_ERRORS,
+            **USER_OR_TOKEN_ERRORS,
             status.HTTP_409_CONFLICT: EMAIL_TAKEN,
             status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
         }
     ),
 )
-def update_me(payload: ProfileUpdate, user: CurrentUser, service: UserServiceDep) -> UserResponse:
+def update_me(
+    payload: ProfileUpdate, user: CurrentUserOrToken, service: UserServiceDep
+) -> UserResponse:
     """
     Update the current user's name and email.
 
     Args:
         payload (ProfileUpdate): Partial update body; only provided fields are applied.
-        user (CurrentUser): The user behind the bearer token.
+        user (CurrentUserOrToken): The user behind the bearer token.
         service (UserServiceDep): Injected UserService instance.
 
     Returns:
@@ -184,7 +172,7 @@ def update_me(payload: ProfileUpdate, user: CurrentUser, service: UserServiceDep
     try:
         return service.update_profile(user.id, payload)
     except UserNotFoundError as exception:
-        raise _account_gone(exception) from exception
+        raise account_gone(exception) from exception
     except EmailAlreadyExistsError as exception:
         raise _conflict(exception, "profile update") from exception
 
@@ -195,7 +183,7 @@ def update_me(payload: ProfileUpdate, user: CurrentUser, service: UserServiceDep
     summary="Change my password",
     description=(
         "Change the current user's password, which needs the current one. Every refresh token of "
-        "the user is revoked."
+        "the user is revoked; personal tokens keep working. A personal token cannot call this."
     ),
     responses=error_responses(
         {
@@ -229,7 +217,7 @@ def change_my_password(payload: PasswordChange, user: CurrentUser, service: User
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exception)
         ) from exception
     except UserNotFoundError as exception:
-        raise _account_gone(exception) from exception
+        raise account_gone(exception) from exception
     except (UserBlockedError, UserInactiveError) as exception:
         logger.warning("Password change denied — id='{}': {}", exception.user_id, exception)
 
@@ -255,13 +243,13 @@ def change_my_password(payload: PasswordChange, user: CurrentUser, service: User
     ),
     responses=error_responses(
         {
-            **ADMIN_ERRORS,
+            **ADMIN_OR_TOKEN_ERRORS,
             status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
         }
     ),
 )
 def list_users(
-    _: AdminUser,
+    _: AdminUserOrToken,
     service: UserServiceDep,
     limit: int = Query(default=20, ge=1, le=100, description="Number of records to return"),
     offset: int = Query(default=0, ge=0, le=MAX_OFFSET, description="Number of records to skip"),
@@ -273,7 +261,7 @@ def list_users(
     Return a paginated list of users with optional filters.
 
     Args:
-        _ (AdminUser): The current user, required to be an admin.
+        _ (AdminUserOrToken): The current user, required to be an admin.
         service (UserServiceDep): Injected UserService instance.
         limit (int): Maximum number of records to return (1-100).
         offset (int): Number of records to skip before returning results.
@@ -296,19 +284,19 @@ def list_users(
     description=("Return one user. Admins only."),
     responses=error_responses(
         {
-            **ADMIN_ERRORS,
+            **ADMIN_OR_TOKEN_ERRORS,
             status.HTTP_404_NOT_FOUND: USER_NOT_FOUND,
             status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
         }
     ),
 )
-def get_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserResponse:
+def get_user(user_id: str, _: AdminUserOrToken, service: UserServiceDep) -> UserResponse:
     """
     Return a single user by their UUID.
 
     Args:
         user_id (str): The UUID of the user to retrieve.
-        _ (AdminUser): The current user, required to be an admin.
+        _ (AdminUserOrToken): The current user, required to be an admin.
         service (UserServiceDep): Injected UserService instance.
 
     Returns:
@@ -329,7 +317,8 @@ def get_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserRespons
     status_code=status.HTTP_201_CREATED,
     summary="Create user",
     description=(
-        "Create a user, with the `user` role unless the request says otherwise. Admins only."
+        "Create a user, with the `user` role unless the request says otherwise. Admins only, and "
+        "not with a personal token, which never sets a password."
     ),
     responses=error_responses(
         {
@@ -369,11 +358,12 @@ def create_user(payload: UserCreate, _: AdminUser, service: UserServiceDep) -> U
     summary="Update user",
     description=(
         "Change a user's name, email, password, role or any of them. Only the fields sent change. "
-        "A new password revokes every refresh token of the user. Admins only."
+        "A new password revokes every refresh token of the user, and cannot be set with a personal "
+        "token. Admins only."
     ),
     responses=error_responses(
         {
-            **ADMIN_ERRORS,
+            **ADMIN_OR_TOKEN_ERRORS,
             status.HTTP_404_NOT_FOUND: USER_NOT_FOUND,
             status.HTTP_409_CONFLICT: EMAIL_TAKEN_OR_LAST_ADMIN,
             status.HTTP_422_UNPROCESSABLE_CONTENT: BREACHED_PASSWORD,
@@ -381,7 +371,11 @@ def create_user(payload: UserCreate, _: AdminUser, service: UserServiceDep) -> U
     ),
 )
 def update_user(
-    user_id: str, payload: UserUpdate, _: AdminUser, service: UserServiceDep
+    user_id: str,
+    payload: UserUpdate,
+    _: AdminUserOrToken,
+    identity: IdentityDep,
+    service: UserServiceDep,
 ) -> UserResponse:
     """
     Update one or more fields of an existing user, role included.
@@ -389,18 +383,24 @@ def update_user(
     Args:
         user_id (str): The UUID of the user to update.
         payload (UserUpdate): Partial update body; only provided fields are applied.
-        _ (AdminUser): The current user, required to be an admin.
+        _ (AdminUserOrToken): The current user, required to be an admin.
+        identity (IdentityDep): Who sent the request, to tell a personal token from a login.
         service (UserServiceDep): Injected UserService instance.
 
     Returns:
         UserResponse: The updated user record.
 
     Raises:
+        HTTPException: 403 if a personal token tries to set a password.
         HTTPException: 404 if the user does not exist.
         HTTPException: 409 if the new email is already in use, or the update would demote the
             last usable admin.
         HTTPException: 422 if the new password appears in a data breach.
     """
+    # With a password it chose, whoever has a leaked token could log in and outlive its revocation.
+    if identity.scope is not None and payload.password is not None:
+        raise personal_token_denied(identity.user, "A personal token cannot set a password.")
+
     try:
         return service.update_user(user_id, payload)
     except UserNotFoundError as exception:
@@ -421,20 +421,20 @@ def update_user(
     ),
     responses=error_responses(
         {
-            **ADMIN_ERRORS,
+            **ADMIN_OR_TOKEN_ERRORS,
             status.HTTP_404_NOT_FOUND: USER_NOT_FOUND,
             status.HTTP_409_CONFLICT: LAST_ADMIN,
             status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
         }
     ),
 )
-def inactivate_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserResponse:
+def inactivate_user(user_id: str, _: AdminUserOrToken, service: UserServiceDep) -> UserResponse:
     """
     Set a user's is_active flag to False without deleting the record.
 
     Args:
         user_id (str): The UUID of the user to inactivate.
-        _ (AdminUser): The current user, required to be an admin.
+        _ (AdminUserOrToken): The current user, required to be an admin.
         service (UserServiceDep): Injected UserService instance.
 
     Returns:
@@ -461,19 +461,19 @@ def inactivate_user(user_id: str, _: AdminUser, service: UserServiceDep) -> User
     ),
     responses=error_responses(
         {
-            **ADMIN_ERRORS,
+            **ADMIN_OR_TOKEN_ERRORS,
             status.HTTP_404_NOT_FOUND: USER_NOT_FOUND,
             status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
         }
     ),
 )
-def reactivate_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserResponse:
+def reactivate_user(user_id: str, _: AdminUserOrToken, service: UserServiceDep) -> UserResponse:
     """
     Set a user's is_active to True, is_blocked to False, and reset failed_login_attempts.
 
     Args:
         user_id (str): The UUID of the user to reactivate.
-        _ (AdminUser): The current user, required to be an admin.
+        _ (AdminUserOrToken): The current user, required to be an admin.
         service (UserServiceDep): Injected UserService instance.
 
     Returns:
@@ -498,19 +498,19 @@ def reactivate_user(user_id: str, _: AdminUser, service: UserServiceDep) -> User
     ),
     responses=error_responses(
         {
-            **ADMIN_ERRORS,
+            **ADMIN_OR_TOKEN_ERRORS,
             status.HTTP_404_NOT_FOUND: USER_NOT_FOUND,
             status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
         }
     ),
 )
-def unblock_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserResponse:
+def unblock_user(user_id: str, _: AdminUserOrToken, service: UserServiceDep) -> UserResponse:
     """
     Set a user's is_active to True, is_blocked to False, and reset failed_login_attempts.
 
     Args:
         user_id (str): The UUID of the user to unblock.
-        _ (AdminUser): The current user, required to be an admin.
+        _ (AdminUserOrToken): The current user, required to be an admin.
         service (UserServiceDep): Injected UserService instance.
 
     Returns:
@@ -529,23 +529,23 @@ def unblock_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserRes
     "/{user_id}",
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Delete user",
-    description=("Delete a user and their refresh tokens for good. Admins only."),
+    description=("Delete a user and all their tokens for good. Admins only."),
     responses=error_responses(
         {
-            **ADMIN_ERRORS,
+            **ADMIN_OR_TOKEN_ERRORS,
             status.HTTP_404_NOT_FOUND: USER_NOT_FOUND,
             status.HTTP_409_CONFLICT: LAST_ADMIN,
             status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
         }
     ),
 )
-def delete_user(user_id: str, _: AdminUser, service: UserServiceDep) -> None:
+def delete_user(user_id: str, _: AdminUserOrToken, service: UserServiceDep) -> None:
     """
-    Permanently remove a user and their refresh tokens from the database.
+    Permanently remove a user and all their tokens from the database.
 
     Args:
         user_id (str): The UUID of the user to delete.
-        _ (AdminUser): The current user, required to be an admin.
+        _ (AdminUserOrToken): The current user, required to be an admin.
         service (UserServiceDep): Injected UserService instance.
 
     Raises:
