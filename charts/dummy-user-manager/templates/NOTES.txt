@@ -1,0 +1,47 @@
+{{ include "dum.fullname" . }} {{ .Chart.AppVersion }} is installed in the namespace {{ .Release.Namespace }}
+(image {{ include "dum.image" . }}, database: {{ .Values.database.mode }}).
+
+1. Wait for the API (its migrate init container runs the migrations first):
+
+   kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "dum.fullname" . }}
+{{- if include "dum.localDatabase" . }}
+   kubectl -n {{ .Release.Namespace }} rollout status statefulset/{{ include "dum.postgresql.fullname" . }}
+{{- end }}
+
+2. Reach it from your machine, then open http://127.0.0.1:8000/docs:
+
+   kubectl -n {{ .Release.Namespace }} port-forward service/{{ include "dum.fullname" . }} 8000:{{ .Values.service.port }}
+
+3. The first admin. With ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD in auth.existingSecret, the
+   API created it on startup (remove them from the Secret afterwards). Otherwise, create it:
+
+   kubectl -n {{ .Release.Namespace }} exec -it deployment/{{ include "dum.fullname" . }} -c api -- /app/.venv/bin/create-admin
+{{- if include "dum.localDatabase" . }}
+
+PostgreSQL runs in the cluster: one instance, no replicas, no backups. Fine for a demo; for
+production, use a managed database or an operator such as CloudNativePG with database.mode=external.
+{{- if not .Values.postgresql.auth.existingSecret }}
+Its password was generated into the Secret {{ include "dum.postgresql.fullname" . }}, which `helm uninstall`
+keeps, like the data volume, so a reinstall finds both.
+{{- end }}
+{{- else }}
+
+The database URL comes from the Secret {{ .Values.externalDatabase.existingSecret }} (key {{ .Values.externalDatabase.existingSecretKey }}).
+{{- if .Values.externalDatabase.tls.existingSecret }}
+TLS: sslmode=verify-full with the CA in the Secret {{ .Values.externalDatabase.tls.existingSecret }}.
+{{- else }}
+No CA was given (externalDatabase.tls.existingSecret): the connection follows the URL's sslmode,
+which may not verify the server. Set it for anything beyond a test.
+{{- end }}
+{{- end }}
+{{- if .Values.networkPolicy.enabled }}
+
+NetworkPolicy: ingress only on 8000; egress only to DNS, the database{{ if include "dum.httpsEgress" . }} and HTTPS to public
+addresses (the breached password check){{ end }}. Enforced only if the cluster's network plugin supports it.
+{{- end }}
+{{- if or (not .Values.auth.existingSecret) (and (include "dum.localDatabase" .) (not .Values.postgresql.auth.existingSecret)) }}
+
+Generated secrets are read back with `lookup` on upgrades. `helm template` and Argo CD cannot do
+that and would generate new ones on every render: there, use auth.existingSecret and
+postgresql.auth.existingSecret.
+{{- end }}

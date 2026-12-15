@@ -9,14 +9,15 @@ three routes that set a password, and login, which never checks.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from importlib.metadata import version
 from typing import Any
 
 from fastapi.testclient import TestClient
-from httpx2 import ConnectTimeout, ReadError, Request, Response
+from httpx2 import ConnectTimeout, MockTransport, ReadError, Request, Response
 from loguru import logger
 from pytest import MonkeyPatch, fixture, mark, raises
 
-from dummy_user_manager.clients import PwnedPasswordsClient
+from dummy_user_manager.clients import PwnedPasswordsClient, default_user_agent
 from dummy_user_manager.core import (
     BreachCheckMode,
     BreachCheckUnavailableError,
@@ -150,8 +151,41 @@ class TestClientGateway:
         request: Request = pwned_range.requests[0]
 
         assert request.headers["Add-Padding"] == "true"
-        assert request.headers["User-Agent"].startswith("dummy-user-manager")
-        assert "@" not in request.headers["User-Agent"]
+        assert request.headers["User-Agent"] == default_user_agent()
+
+    def test_default_user_agent(self) -> None:
+        """
+        The default User-Agent is derived from the installed distribution: its name and
+        version, no URL (a project made from the template never sends this repository's), no
+        personal data.
+        """
+        user_agent: str = default_user_agent()
+
+        assert user_agent == (
+            f"dummy-user-manager/{version('dummy-user-manager')} (breached password check)"
+        )
+        assert "http" not in user_agent
+        assert "github" not in user_agent
+        assert "@" not in user_agent
+
+    def test_custom_user_agent(self, pwned_range: PwnedRange) -> None:
+        """
+        A User-Agent passed to the client replaces the default one.
+
+        Args:
+            pwned_range (PwnedRange): The fake range API.
+        """
+        client: PwnedPasswordsClient = PwnedPasswordsClient(
+            MockTransport(pwned_range), user_agent="my-api/1.0 (+https://example.com)"
+        )
+
+        try:
+            client.is_breached(STRONG_PASSWORD)
+        finally:
+            client.close()
+
+        assert pwned_range.requests[0].headers["User-Agent"] == "my-api/1.0 (+https://example.com)"
+        assert pwned_range.requests[0].headers["Add-Padding"] == "true"
 
     def test_breached(self, pwned: PwnedPasswordsClient) -> None:
         """

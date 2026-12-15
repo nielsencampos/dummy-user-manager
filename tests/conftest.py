@@ -41,7 +41,7 @@ from dummy_user_manager.repositories import RefreshTokenRepository, UserReposito
 from dummy_user_manager.schemas import Role, UserCreate, UserResponse
 from dummy_user_manager.services import AuthService, TokenService, UserService
 
-# The image of docker/docker-compose.yml, k8s/postgres.yaml and CI's service container.
+# The image of docker/docker-compose.yml, the Helm chart's values.yaml and CI's service container.
 POSTGRES_IMAGE: Final[str] = (
     "postgres:19.0-alpine3.25"
     "@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89"

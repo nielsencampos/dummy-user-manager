@@ -24,14 +24,14 @@ RUN uv sync --frozen --no-dev
 # The log directory (LOGS_PATH); the data lives in PostgreSQL
 RUN mkdir -p logs
 
-# Run as a non-root user with a fixed UID/GID, the ones k8s/deployment.yaml runs as
+# Run as a non-root user with a fixed UID/GID, the ones the Helm chart runs as
 RUN groupadd --gid 1000 appuser \
     && useradd --uid 1000 --gid 1000 --create-home --shell /usr/sbin/nologin appuser \
     && chown -R appuser:appuser /app
 USER 1000:1000
 
 # Run from the virtual environment, not through `uv run`: nothing is written at startup, so the
-# container also works with a read-only root filesystem (as in k8s/deployment.yaml).
+# container also works with a read-only root filesystem (as in the Helm chart).
 ENV PATH="/app/.venv/bin:$PATH" \
     HOST=0.0.0.0
 

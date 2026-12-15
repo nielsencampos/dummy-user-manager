@@ -1,15 +1,17 @@
 """
 Pin Tests
 
-The PostgreSQL image is pinned (tag and digest) in several files: compose, Kubernetes, CI's
-service container, and the testcontainers of the tests and the QA. Dependabot bumps only some of
-them, so this test fails until every copy says the same thing, and never `latest`.
+The PostgreSQL image is pinned (tag and digest) in several files: compose, the Helm chart's
+values, CI's service container, and the testcontainers of the tests and the QA. Dependabot bumps
+only some of them, so this test fails until every copy says the same thing, and never `latest`.
+The Helm chart's version and appVersion follow the app's.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from re import findall
+from re import MULTILINE, findall
+from tomllib import loads
 from typing import Final
 
 from .conftest import POSTGRES_IMAGE
@@ -18,7 +20,6 @@ ROOT: Final[Path] = Path(__file__).parents[1]
 
 PINNED_IN: Final[tuple[str, ...]] = (
     "docker/docker-compose.yml",
-    "k8s/postgres.yaml",
     ".github/workflows/ci.yml",
     "qa/conftest.py",
 )
@@ -26,6 +27,12 @@ PINNED_IN: Final[tuple[str, ...]] = (
 # Not after an `@`: a host and port such as `user:password@postgres:5432` in a URL is not an image.
 IMAGE_PATTERN: Final[str] = (
     r"(?<!@)postgres:[\w.\-]+(?:\"\s*\"|\s*)?@sha256:[0-9a-f]{64}|(?<!@)postgres:[\w.\-]+"
+)
+
+# The chart's values split the reference into repository, tag and digest, as charts do.
+CHART_VALUES: Final[str] = "charts/dummy-user-manager/values.yaml"
+CHART_PATTERN: Final[str] = (
+    r"\n(\s+)repository: (postgres)\n\1tag: ([\w.\-]+)\n\1digest: (sha256:[0-9a-f]{64})\n"
 )
 
 
@@ -55,3 +62,26 @@ def test_same_postgres_image_everywhere() -> None:
 
     for path in PINNED_IN:
         assert references((ROOT / path).read_text()) == {POSTGRES_IMAGE}, path
+
+
+def test_same_postgres_image_in_the_chart() -> None:
+    """
+    The chart's values pin the same repository, tag and digest, once.
+    """
+    pins: list[tuple[str, str, str, str]] = findall(
+        CHART_PATTERN, (ROOT / CHART_VALUES).read_text()
+    )
+
+    assert [f"{name}:{tag}@{digest}" for _, name, tag, digest in pins] == [POSTGRES_IMAGE]
+
+
+def test_chart_follows_the_app_version() -> None:
+    """
+    The chart's version and appVersion (the default image tag) are the app's version, so a
+    release bumps them together and the chart never deploys another version's image.
+    """
+    app_version: str = loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    chart: str = (ROOT / "charts/dummy-user-manager/Chart.yaml").read_text()
+
+    assert findall(r'^version: "?([^"\s]+)"?$', chart, MULTILINE) == [app_version]
+    assert findall(r'^appVersion: "?([^"\s]+)"?$', chart, MULTILINE) == [app_version]

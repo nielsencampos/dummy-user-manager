@@ -66,7 +66,8 @@ Rules that are easy to break:
 - The coding conventions in CLAUDE.md (type annotations on locals, docstring format, `Final`
   constants, imports through the package `__init__.py`).
 - A new environment variable goes into the README (both languages), `.env.example`,
-  `docker/docker-compose.yml` and `k8s/configmap.yaml` (or the secret example).
+  `docker/docker-compose.yml` and the Helm chart's `config` values and schema (a secret goes
+  through a Secret, never a value).
 - Never `latest`: images pinned by tag and digest, runners, tools and actions by exact version.
 - Every change to a bilingual doc (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, this prompt)
   updates the English and the Brazilian Portuguese versions in the same PR.

@@ -1,0 +1,14 @@
+apiVersion: v2
+name: dummy-user-manager
+description: >-
+  A small user management API (FastAPI) on PostgreSQL: two API replicas with a migration init
+  container, and either an in-cluster PostgreSQL StatefulSet or an external database.
+type: application
+# Both follow the app's version (pyproject.toml): each release bumps them with the image tag.
+version: 2.0.0
+appVersion: "2.0.0"
+kubeVersion: ">=1.29.0-0"
+keywords:
+  - fastapi
+  - postgresql
+  - user-management

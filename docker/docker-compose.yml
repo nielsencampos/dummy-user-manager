@@ -1,11 +1,16 @@
 # Dev stack: PostgreSQL, a one-shot `migrate`, then the API with hot reload. From the project root:
 #   docker compose --env-file .env -f docker/docker-compose.yml up --build
-# .env (copy .env.example) gives JWT_SECRET_KEY and POSTGRES_PASSWORD; --env-file lets compose put
-# the password into the DATABASE_URL below (it would otherwise look for docker/.env).
+# .env (copy .env.example) gives JWT_SECRET_KEY and POSTGRES_PASSWORD, the password's only copy;
+# --env-file lets compose build the DATABASE_URL below from it (it would otherwise look for
+# docker/.env).
+
+# The containers' DATABASE_URL, written once: the host is the postgres service.
+x-database-url: &database-url "postgresql://dum:${POSTGRES_PASSWORD:?run compose with --env-file .env, which sets POSTGRES_PASSWORD}@postgres:5432/dummy_user_manager"
+
 services:
   postgres:
-    # Pinned by tag and digest, like every image here; the same reference is in k8s/postgres.yaml,
-    # CI and the tests (tests/test_pins.py keeps them equal).
+    # Pinned by tag and digest, like every image here; the same reference is in the Helm chart's
+    # values.yaml, CI and the tests (tests/test_pins.py keeps them equal).
     image: postgres:19.0-alpine3.25@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
     environment:
       - POSTGRES_USER=dum
@@ -29,19 +34,23 @@ services:
           memory: 256M
 
   # Runs the Alembic migrations once the database is up, then exits; the API waits for it.
+  # Both app services run the same local build, tagged by name and never `latest` (compose
+  # would otherwise tag it <project>-<service>:latest).
   migrate:
+    image: dummy-user-manager:local
     build:
       context: ..
       dockerfile: docker/Dockerfile
     command: ["migrate"]
     environment:
-      - DATABASE_URL=postgresql://dum:${POSTGRES_PASSWORD:?run compose with --env-file .env, which sets POSTGRES_PASSWORD}@postgres:5432/dummy_user_manager
+      DATABASE_URL: *database-url
     depends_on:
       postgres:
         condition: service_healthy
     restart: "no"
 
   api:
+    image: dummy-user-manager:local
     build:
       context: ..
       dockerfile: docker/Dockerfile
@@ -58,12 +67,12 @@ services:
         required: false
     environment:
       # Overrides the DATABASE_URL of .env, which points to 127.0.0.1 for `uv run serve`.
-      - DATABASE_URL=postgresql://dum:${POSTGRES_PASSWORD:?run compose with --env-file .env, which sets POSTGRES_PASSWORD}@postgres:5432/dummy_user_manager
-      - LOGS_PATH=/app/logs
-      - LOG_LEVEL=INFO
-      - HOST=0.0.0.0 # listen on every interface inside the container
-      - RELOAD=true
-      - BREACHED_PASSWORD_CHECK=enforce # off, warn or enforce; needs outbound HTTPS
+      DATABASE_URL: *database-url
+      LOGS_PATH: /app/logs
+      LOG_LEVEL: INFO
+      HOST: 0.0.0.0 # listen on every interface inside the container
+      RELOAD: "true"
+      BREACHED_PASSWORD_CHECK: enforce # off, warn or enforce; needs outbound HTTPS
     depends_on:
       migrate:
         condition: service_completed_successfully

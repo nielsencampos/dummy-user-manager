@@ -32,7 +32,7 @@ from .report import QaReport
 
 QA_REPORT: Final[QaReport] = QaReport()
 STARTUP_TIMEOUT_SECONDS: Final[float] = 30.0
-# The image of docker/docker-compose.yml, k8s/postgres.yaml, CI and tests/conftest.py.
+# The image of docker/docker-compose.yml, the Helm chart's values.yaml, CI and tests/conftest.py.
 POSTGRES_IMAGE: Final[str] = (
     "postgres:19.0-alpine3.25"
     "@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89"

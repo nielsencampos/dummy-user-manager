@@ -26,7 +26,8 @@ uv run pre-commit run --all-files   # codespell, ruff check, ruff format, pyrigh
 uv run pytest                       # tests (PostgreSQL via testcontainers; Docker must run)
 uv run pytest --cov                 # the same, with branch coverage per file (fails under 95%)
 uv run pytest qa                    # QA: Playwright against a live API, report in qa/output/
-scripts/k8s_netpol_check.sh         # NetworkPolicy check on a throwaway kind cluster (infra/local)
+scripts/k8s_netpol_check.sh         # NetworkPolicy check on a throwaway kind cluster, both DB modes
+helm lint charts/dummy-user-manager --set image.repository=ghcr.io/example/dummy-user-manager
 
 # Docs grammar and spelling, en and pt-BR (needs Java 17+; downloads LanguageTool once)
 scripts/languagetool.sh --background && uv run python scripts/check_text.py
@@ -42,16 +43,23 @@ credentials), the LanguageTool check (`text`), and pytest with branch coverage (
 `docker/Dockerfile`'s `FROM python:X.Y-slim` (one entry when they match), set through
 `UV_PYTHON`. So a Dependabot bump of the image is tested on the new Python with no edit to the
 workflow. `test` has a `services: postgres` container (the pinned image) and sets
-`TEST_DATABASE_URL` to it. It builds and pushes the image to GHCR only on a push to `main` (the
-commit SHA) and on a push of a `v*` tag (the version, e.g. `3.0.0`, and the commit SHA); never a
-`latest` tag (`flavor: latest=false`). Other branches and pull requests never publish.
+`TEST_DATABASE_URL` to it. A `helm` job (Helm and kubeconform pinned by version and checksum)
+runs `helm lint --strict` and `helm template` for both database modes (external with dummy
+Secret names) and `kubeconform -strict` on the output. It builds and pushes the image to GHCR only
+on a push to `main` (the commit SHA) and on a push of a `v*` tag (the version, e.g. `3.0.0`, and
+the commit SHA); never a `latest` tag (`flavor: latest=false`). On a `v*` tag only, after the
+image, `chart-release` checks that the chart's `version` and `appVersion` match the tag, sets the
+packaged chart's `image.repository` to `ghcr.io/<owner>/<repo>` (lowercased, from the running
+repository: no owner is written in the repo), and pushes it with `helm push` to
+`oci://ghcr.io/<owner>/charts` (`packages: write` on that job only). Other branches and pull
+requests never publish.
 
 **Never `latest`, anywhere** (maintainer rule): images pinned by tag and digest, runners by
 version (`ubuntu-24.04`), tools and actions by exact version or SHA, and the project's own image
 deployed by version. The PostgreSQL image (`postgres:19.0-alpine3.25@sha256:...`) is pinned in
-`docker/docker-compose.yml`, `k8s/postgres.yaml`, `ci.yml`, `tests/conftest.py` and
-`qa/conftest.py`; `tests/test_pins.py` fails until all five match (Dependabot bumps only the first
-two).
+`docker/docker-compose.yml`, `charts/dummy-user-manager/values.yaml` (split into `repository`,
+`tag` and `digest`), `ci.yml`, `tests/conftest.py` and `qa/conftest.py`; `tests/test_pins.py`
+fails until all five match (Dependabot bumps only the first two).
 
 ## Architecture
 
@@ -86,9 +94,11 @@ Each layer talks only to its direct neighbor:
   - `AuthService`: login, refresh, logout, and `authenticate()`, which reads the user again on
     every request.
 - **`clients/`** (`PwnedPasswordsClient`): the API's one outbound call. It SHA-1s a password, sends
-  only the first 5 hex characters to the HIBP range API (`Add-Padding: true`, a User-Agent with
-  no personal data, a 3-second timeout, httpx2), matches the suffix locally (a padded entry has a
-  count of 0) and raises `BreachCheckUnavailableError` on a network error, timeout or non-200.
+  only the first 5 hex characters to the HIBP range API (`Add-Padding: true`, a User-Agent
+  derived from the installed distribution's name and version by `default_user_agent()`, with no
+  URL and no personal data, so a project made from the template names itself; the constructor
+  takes a `user_agent` override, a 3-second timeout, httpx2), matches the suffix locally (a padded
+  entry has a count of 0) and raises `BreachCheckUnavailableError` on a network error, timeout or non-200.
   Its transport is injectable, so tests pass a mocked one. `api/dependencies.py` builds one shared
   instance (`get_pwned_passwords_client()`) and hands it, with `get_breach_check_mode()`, to
   `UserService`; the lifespan closes it on shutdown. No business rule lives there.
@@ -328,21 +338,27 @@ constants in `db/connection.py`, not settings.
 
 - Locally, `uv run serve` reads a `.env` file when there is one; the other scripts read it through
   `uv run --env-file .env`. `.env.example` lists every variable. `.env` is never committed.
+- The PostgreSQL password is written once: `POSTGRES_PASSWORD` in `.env`. Its `DATABASE_URL`
+  expands `${POSTGRES_PASSWORD}` (uv and python-dotenv both do), and Docker Compose builds the
+  containers' URL from it once, through the `x-database-url` YAML anchor.
 - Docker Compose sets the plain settings in `docker/docker-compose.yml`, reads the secrets from
   `../.env`, and needs `--env-file .env` to put `POSTGRES_PASSWORD` into `DATABASE_URL`.
-- Kubernetes: plain settings in `k8s/configmap.yaml`; `JWT_SECRET_KEY`, `DATABASE_URL` and
-  `ADMIN_*` in the `dummy-user-manager-secrets` Secret, `POSTGRES_PASSWORD` in the
-  `dummy-user-manager-postgres` Secret (`k8s/secret.example.yaml` is the template for both;
-  `k8s/secret.yaml` is ignored by git). The PostgreSQL password goes into a URL unencoded, so it is
-  letters and digits only.
+- Kubernetes (the Helm chart): plain settings in the `config` values (the chart's ConfigMap; the
+  chart sets `HOST` and `LOGS_PATH`). `JWT_SECRET_KEY` (and the optional `ADMIN_*`) in
+  `auth.existingSecret`, or a Secret the chart generates once. `DATABASE_URL`: in local mode the
+  chart builds it from `POSTGRES_PASSWORD` (`$(POSTGRES_PASSWORD)` dependent env var, the password
+  from `postgresql.auth.existingSecret` or generated once); in external mode it comes from
+  `externalDatabase.existingSecret`. The PostgreSQL password goes into a URL unencoded, so it is
+  letters and digits only. No secret is ever a value.
 - `HOST` defaults to `127.0.0.1`, so `uv run serve` is reachable only from the machine; the
-  Docker image (`ENV HOST=0.0.0.0`), the compose file and the configmap set `0.0.0.0`.
+  Docker image (`ENV HOST=0.0.0.0`), the compose file and the chart set `0.0.0.0`.
 - When you add a variable, update the README (both languages), `.env.example`, the compose file
-  and the configmap (or the secret example, for a secret).
+  and the chart (`config` in `values.yaml` and `values.schema.json`; a secret goes through a
+  Secret, never a value).
 - The MCP server reads its own variables, `DUM_API_URL` (default `http://127.0.0.1:8000`; plain
   `http` only to a loopback host), `DUM_API_EMAIL` and `DUM_API_PASSWORD`, from the environment
   its MCP host passes, not from `.env`. It is not deployed, so they stay out of the compose file
-  and the configmap; `.env.example` lists them commented out, and the README's MCP section
+  and the chart; `.env.example` lists them commented out, and the README's MCP section
   documents them.
 
 ## Docker and Kubernetes
@@ -358,55 +374,77 @@ constants in `db/connection.py`, not settings.
   `pgdata` named volume on `/var/lib/postgresql`, published on `127.0.0.1:5432` only), `migrate`
   (the app image running `migrate` once `postgres` is healthy) and `api` (hot reload, healthcheck,
   resource limits CPU 0.5 and memory 256M, bind mounts for `src/` and `logs/` only, started once
-  `migrate` completed). The API runs the image's `serve` from its own `.venv`; never mount the
+  `migrate` completed). Both app services build the same image and tag it
+  `dummy-user-manager:local`, never compose's default `<project>-<service>:latest`. The API runs the image's `serve` from its own `.venv`; never mount the
   whole repo or use `uv run` there: uv would sync the dev dependencies into the mounted `.venv` and
   exceed the memory limit. A dependency change needs `up --build`.
-- `k8s/`: namespace (enforces Pod Security `restricted`), configmap, the API deployment
-  (`replicas: 2`, `RollingUpdate` with `maxSurge: 1` and `maxUnavailable: 0`, a soft topology
-  spread over nodes, a `migrate` init container on the same image, limits 100m/500m CPU and
-  128Mi/256Mi memory, health probes, logs on an `emptyDir`), a ClusterIP service on port 80 → 8000,
-  the API's NetworkPolicy (ingress only on 8000; egress to the PostgreSQL pods on 5432, DNS to
-  kube-dns pods in `kube-system`, and TCP 443 to `0.0.0.0/0` except the private ranges and
-  `169.254.0.0/16`, for the breached password check), and `postgres.yaml`: a headless Service
-  (`dummy-user-manager-postgres`, the host in `DATABASE_URL`), a one-replica StatefulSet (the
-  pinned image, a 1Gi `ReadWriteOnce` claim template on `/var/lib/postgresql`, `pg_isready`
-  probes) and its NetworkPolicy (ingress 5432 only from the API pods, no egress: `Egress` in
-  `policyTypes` with no rules, never `egress: []`, which the API server drops and the Terraform
-  provider then reports as inconsistent). A vanilla NetworkPolicy cannot filter by FQDN; the file
-  has a commented Cilium example for pinning egress to `api.pwnedpasswords.com`. A new outbound
-  call needs its own egress rule. No `hostPath`: Pod Security `baseline` and `restricted` refuse
-  it, and on a Linux node it creates root-owned directories the app cannot write to.
+- `charts/dummy-user-manager/` is the Helm chart and the only Kubernetes source (`k8s/` is gone).
+  `values.yaml` is fully commented and `values.schema.json` validates it (`additionalProperties:
+  false`, `database.mode` enum, `externalDatabase.existingSecret` required in external mode);
+  templates fail fast with `required`/`fail` (no `image.repository`, a `latest` tag, external mode
+  without the Secret or, with the NetworkPolicy on, without `externalDatabase.cidrs`). Helpers in
+  `_helpers.tpl` (`dum.*`), standard `app.kubernetes.io/*` labels with `component` `api` or
+  `database` (the selectors). With the release named `dummy-user-manager`, objects keep the old
+  names. It renders: the API Deployment (`replicaCount: 2`, `RollingUpdate` with `maxSurge: 1` and
+  `maxUnavailable: 0`, a soft topology spread over nodes, a `migrate` init container on the same
+  image, `resources` 100m/500m CPU and 128Mi/256Mi memory, health probes, logs on an `emptyDir`, a
+  `checksum/config` annotation), a ClusterIP Service on port 80 → 8000, the ConfigMap, a
+  PodDisruptionBudget (`minAvailable: 1`), the API's Secret unless `auth.existingSecret`, and the
+  API's NetworkPolicy (ingress only on 8000; egress to the database on 5432, DNS to the
+  `networkPolicy.dns` pods, and, unless `networkPolicy.allowHttpsEgress` is false or the check is
+  `off`, TCP 443 to `0.0.0.0/0` except `networkPolicy.httpsExcept`: the private ranges and
+  `169.254.0.0/16`). A vanilla NetworkPolicy cannot filter by FQDN; the README has a Cilium example.
+  A new outbound call needs its own egress rule. The chart never creates the namespace: its Pod
+  Security labels are the installer's (README, `infra/local/app`).
+  - `database.mode: local` (default) adds `postgresql.yaml`: a headless Service
+    (`<fullname>-postgres`, the host in `DATABASE_URL`), a one-replica StatefulSet of the official
+    image pinned by tag and digest (`postgresql.image`, a 1Gi `ReadWriteOnce` claim template on
+    `/var/lib/postgresql`, `pg_isready` probes) and its NetworkPolicy (ingress 5432 only from the
+    API pods, no egress: `Egress` in `policyTypes` with no rules, never `egress: []`, which the API
+    server drops). Its password comes from `postgresql.auth.existingSecret` or a Secret generated
+    once, read back with `lookup` and kept on uninstall (`helm.sh/resource-policy: keep`), since
+    the volume outlives the release. `lookup` returns nothing under `helm template` and Argo CD:
+    the README says to use the existingSecret values there. CloudNativePG is the documented
+    production path for an in-cluster database, through external mode; it is not in the chart.
+  - `database.mode: external` renders no PostgreSQL object. `DATABASE_URL` comes from
+    `externalDatabase.existingSecret` (key `existingSecretKey`, default `database-url`); with
+    `externalDatabase.tls.existingSecret`, its CA (`caKey`, default `ca.crt`) is mounted read-only
+    and `PGSSLMODE=verify-full` and `PGSSLROOTCERT` are set for the API and the init container. The
+    API's egress allows `externalDatabase.port` only to `externalDatabase.cidrs`.
+  - The image is `image.repository` (no default: the repo is a template, no owner in it),
+    `image.tag` (default `appVersion`) and an optional `image.digest`.
 - `infra/` is the Terraform (HashiCorp, not OpenTofu), one directory per environment; a later
   `infra/github/` will manage the repository settings. `infra/local/` is a throwaway kind cluster
   in two stacks: `cluster/` (the kind CLI through `terraform_data`, plus `kind load docker-image`;
-  kindnet enforces NetworkPolicy) and `app/`, which applies every `k8s/*.yaml` through
-  `kubernetes_manifest` and `yamldecode`, so `k8s/` stays the single source of truth. It changes
-  only the image (the local one, `imagePullPolicy: Never`, for the containers and the init
-  containers of a Deployment) and the secrets (built from each document of `secret.example.yaml`
-  with a generated test `JWT_SECRET_KEY`, PostgreSQL password and test admin; `secret.yaml` is
-  never read), applies StatefulSets (waiting for their rollout) before the Deployment, and refuses
-  to plan when a `${...}` placeholder is left in a manifest. Providers
-  are pinned and `.terraform.lock.hcl` is committed; state, `.terraform/` and the kubeconfig are
-  ignored. A new manifest in `k8s/` is picked up by itself; a new outbound call or port needs the
+  kindnet enforces NetworkPolicy) and `app/`, which installs the chart with `helm_release`
+  (`hashicorp/helm` pinned, like the other providers) after creating the namespace (Pod Security
+  labels) and the Secrets: a generated test `JWT_SECRET_KEY` and test admin, and, by
+  `database_mode` (`local` or `external`), a generated PostgreSQL password or the sensitive
+  `external_database_url` (with `external_database_cidrs` for the NetworkPolicy). The image is the
+  local one (`pullPolicy: Never`). Providers are pinned and `.terraform.lock.hcl` is committed;
+  state, `.terraform/` and the kubeconfig are ignored. A new outbound call or port needs the
   NetworkPolicy and `scripts/k8s_netpol_check.sh` updated together.
-- `scripts/k8s_netpol_check.sh` builds the image, applies `infra/local/` in its own Terraform
-  workspace, checks ingress, egress (PostgreSQL included), PostgreSQL's policy (only the API pods
-  reach 5432; a probe pod in the namespace and one outside are blocked; from the PostgreSQL pod,
-  DNS and the internet are blocked) and the breached password flow end to end, then deletes both
-  NetworkPolicies as a negative control; a trap always deletes the cluster, the workspace and the
-  image. It needs the internet, so CI runs it only on demand (`.github/workflows/netpol.yml`,
+- `scripts/k8s_netpol_check.sh [local|external]` (both by default) builds the image, creates the
+  cluster in its own Terraform workspace, starts two PostgreSQL containers on kind's Docker network
+  (the external database and another one), then for each mode installs the chart and checks
+  ingress, egress (the database included, the other 5432 blocked), PostgreSQL's policy in local
+  mode (only the API pods reach 5432; a probe pod in the namespace and one outside are blocked;
+  from the PostgreSQL pod, DNS and the internet are blocked), that external mode renders no
+  PostgreSQL object, the PDB, and the breached password flow end to end (in external mode, the
+  users land in the outside database), then deletes the NetworkPolicies as a negative control and
+  uninstalls; a trap always deletes the cluster, the workspace, the containers and the image. It
+  needs the internet, so CI runs it only on demand (`.github/workflows/netpol.yml`,
   `workflow_dispatch`, tools pinned by version and checksum).
 - The deployment follows the Pod Security "restricted" profile: UID/GID 1000 (the image's
   `appuser`), `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `seccompProfile:
-  RuntimeDefault`, `readOnlyRootFilesystem: true` with the two claims and an `emptyDir` on `/tmp`
-  as the only writable paths, `automountServiceAccountToken: false`, and
+  RuntimeDefault`, `readOnlyRootFilesystem: true` with the logs and `/tmp` `emptyDir`s as the only
+  writable paths, `automountServiceAccountToken: false`, and
   `command: ["/app/.venv/bin/serve"]`. A new path the app writes to needs a volume.
   PostgreSQL runs under the same profile with no exception: UID/GID 70 (the alpine image's
   `postgres` user, whose entrypoint then needs no root), `fsGroup: 70`, read-only root, and
   `emptyDir`s on `/var/run/postgresql` and `/tmp`.
-  The deployment pins the image to the release version CI publishes (`:2.0.0`, not `latest`), in
-  the container and the init container; each release bumps both tags in `k8s/deployment.yaml` and
-  in the README (both languages).
+  The chart's `version` and `appVersion` follow the app's version (`tests/test_pins.py` checks
+  `appVersion`), and `appVersion` is the default image tag: each release bumps both.
 - The API runs `replicas: 2`: it keeps no state (users and tokens in PostgreSQL, access tokens
   checked with the shared key), so the second pod buys a zero-downtime rolling update and survives
   one pod's loss. PostgreSQL stays a single instance; replicas, failover and backups belong to a
@@ -441,7 +479,7 @@ constants in `db/connection.py`, not settings.
   (called as functions: uvicorn and the MCP stdio loop replaced, `seed` and `create-admin` on the
   test database, prompts through monkeypatched `input`/`getpass`), `test_config.py` the settings
   and `setup_logger()`, `test_properties.py` the Hypothesis properties of the validators and
-  `_to_response()`, and `test_pins.py` the PostgreSQL pin.
+  `_to_response()`, and `test_pins.py` the PostgreSQL pin and the chart's version.
 - Hypothesis profiles live in `tests/conftest.py`: `dev` (50 examples) locally, `ci` (200) when
   `CI` is set, both without a deadline. A strategy that must cross a boundary (the 72-byte cap)
   draws its way there on purpose; check that both sides come up.
@@ -512,10 +550,13 @@ ran on DuckDB) and only report; they never change code.
 - If something contradicts the code or is ambiguous, ask instead of guessing.
 - Release checklist: `uv run pre-commit run --all-files`, `uv run pytest`, the Playwright QA
   (`uv run pytest qa --qa-report docs/qa-vX.Y.Z.png`) and the network check
-  (`scripts/k8s_netpol_check.sh`, or the **Network policy check** workflow), all passing; then
-  bump the version (next item) and the image tag (see Docker and Kubernetes).
-- Versions follow SemVer and live in two places: `pyproject.toml` and the `version=` of the
-  FastAPI app in `main.py`. Run `uv lock` after changing the first.
+  (`scripts/k8s_netpol_check.sh`, both modes, or the **Network policy check** workflow), `helm lint`
+  and `helm template | kubeconform -strict` for both modes, all passing; then bump the version
+  (next item). The tag `vX.Y.Z` publishes the image and then the chart.
+- Versions follow SemVer and live in four places: `pyproject.toml`, the `version=` of the FastAPI
+  app in `main.py`, and the chart's `version` and `appVersion` in
+  `charts/dummy-user-manager/Chart.yaml` (`appVersion` is the default image tag; `chart-release`
+  refuses a tag that does not match both). Run `uv lock` after changing the first.
 
 ## Non-Goals
 
@@ -523,8 +564,9 @@ ran on DuckDB) and only report; they never change code.
 - complex domain modeling: two tables, `users` and `refresh_tokens`, are enough
 - microservices
 - an ORM for queries: SQLAlchemy is there only because Alembic runs on it
-- database replicas, failover or backups in `k8s/`: one PostgreSQL pod; use a managed service or
-  an operator for more
+- database replicas, failover or backups in the chart: one PostgreSQL pod; use a managed service
+  or an operator (CloudNativePG) with `database.mode: external` for more
+- a Bitnami (or any) PostgreSQL subchart: the chart's own StatefulSet on the official image
 - public sign-up: only an admin creates users
 - an access token denylist: logout revokes the refresh token, and access tokens are short-lived
 - a manual block endpoint (`POST /users/{id}/block`): blocking only happens through login

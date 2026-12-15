@@ -70,7 +70,8 @@ Regras fáceis de quebrar:
 - As convenções de código do CLAUDE.md (tipos anotados nas variáveis locais, formato das
   docstrings, constantes `Final`, imports pelo `__init__.py` do pacote).
 - Uma variável de ambiente nova entra no README (nos dois idiomas), no `.env.example`, no
-  `docker/docker-compose.yml` e no `k8s/configmap.yaml` (ou no exemplo de secret).
+  `docker/docker-compose.yml` e nos values de `config` do chart Helm, com o schema (um segredo vai
+  por um Secret, nunca por um value).
 - Nunca `latest`: imagens fixadas por tag e digest; runners, ferramentas e actions pela versão
   exata.
 - Toda mudança num documento bilíngue (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, este

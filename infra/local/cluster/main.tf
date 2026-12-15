@@ -1,4 +1,4 @@
-# A throwaway kind cluster for testing the manifests in k8s/, mainly the NetworkPolicy.
+# A throwaway kind cluster for testing the Helm chart in charts/, mainly its NetworkPolicies.
 #
 # The cluster is made with the kind CLI through terraform_data instead of a kind provider: loading
 # the image needs the CLI anyway, so this stack adds no third-party provider, and the Kubernetes
@@ -6,7 +6,7 @@
 # in a provider.
 #
 # kind's default CNI, kindnet, enforces NetworkPolicy since kind v0.24, so no Calico is needed.
-# scripts/k8s_netpol_check.sh proves it: it deletes the policy and shows the blocked traffic going
+# scripts/k8s_netpol_check.sh proves it: it deletes the policies and shows the blocked traffic going
 # through.
 
 locals {
