@@ -1172,9 +1172,9 @@ público.
 
 ## QA
 
-![Reporte de QA v2.0.0](docs/qa-v2.0.0.png)
+![Reporte de QA v3.0.0](docs/qa-v3.0.0.png)
 
-El reporte de v2.0.0 viene de la suite de Playwright en `qa/` (consulta [Calidad del código](#qa)), ejecutada contra una instancia en vivo, y cubre escenarios de éxito y de falla:
+El reporte de v3.0.0 viene de la suite de Playwright en `qa/` (consulta [Calidad del código](#qa)), ejecutada contra una instancia en vivo, y cubre escenarios de éxito y de falla:
 
 - **Login**: formulario OAuth2, contraseña incorrecta y email desconocido con la misma respuesta, cuerpo JSON rechazado, el `/login` de la v1 ya no existe
 - **Tokens**: rotación del refresh, reutilización de un refresh token ya usado que revoca todas las sesiones, logout, y bearer tokens ausentes, mal formados, alterados o de tipo incorrecto
@@ -1184,7 +1184,7 @@ El reporte de v2.0.0 viene de la suite de Playwright en `qa/` (consulta [Calidad
 - **Último admin**: no se puede inactivar, eliminar ni degradar
 - **Swagger UI**: el botón **Authorize** inicia sesión y después las rutas protegidas funcionan en el navegador
 
-El [reporte de v1.0.0](docs/qa-v1.0.0.png) se conserva como referencia.
+Los reportes de [v1.0.0](docs/qa-v1.0.0.png) y [v2.0.0](docs/qa-v2.0.0.png) se conservan como referencia.
 
 ---
 

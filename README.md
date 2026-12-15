@@ -1136,9 +1136,9 @@ The 26 seed users have public passwords: never run `uv run seed` on a public dep
 
 ## QA
 
-![QA Report v2.0.0](docs/qa-v2.0.0.png)
+![QA Report v3.0.0](docs/qa-v3.0.0.png)
 
-The v2.0.0 report comes from the Playwright suite in `qa/` (see [Code Quality](#qa)), run against a live instance, covering both success and failure scenarios:
+The v3.0.0 report comes from the Playwright suite in `qa/` (see [Code Quality](#qa)), run against a live instance, covering both success and failure scenarios:
 
 - **Login** — OAuth2 form, wrong password and unknown email with the same answer, JSON body refused, the v1 `/login` gone
 - **Tokens** — refresh rotation, reuse of a spent refresh token revoking every session, logout, and missing, malformed, tampered or wrong-type bearer tokens
@@ -1148,7 +1148,7 @@ The v2.0.0 report comes from the Playwright suite in `qa/` (see [Code Quality](#
 - **Last admin** — cannot be inactivated, deleted or demoted
 - **Swagger UI** — the **Authorize** button logs in and protected routes then work in the browser
 
-The [v1.0.0 report](docs/qa-v1.0.0.png) is kept for reference.
+The [v1.0.0](docs/qa-v1.0.0.png) and [v2.0.0](docs/qa-v2.0.0.png) reports are kept for reference.
 
 ---
 
