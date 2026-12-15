@@ -455,13 +455,13 @@ Rewritten from zero in the three languages: what it is, "built overkill on purpo
 (API, database, local or external), then the rest by subject with a table of contents. Long details
 move to the site.
 
-It gets the XOK (eXtreme OverKill Engineering) manifesto, the answer to XGH (eXtreme Go Horse), ending with the
+It gets the XOK (eXtreme OverKill engineering) manifesto, the answer to XGH (eXtreme Go Horse), ending with the
 real lesson: take the patterns, skip the excess. The joke must sound natural in Portuguese and Spanish;
 the English version explains XGH in one sentence.
 
-The manifesto opens with its badge, `assets/xok.svg` (and `.png`): "eXtreme OverKill Engineering", a
+The manifesto opens with its badge, `assets/xok.svg` (and `.png`): "eXtreme OverKill engineering", a
 parody of the Go Horse Process seal, with lightning striking the duck, who keeps his tie on. Give it
-alt text in each language.
+alt text in each language. Always write the name with this exact case: X, O and K are the capitals.
 
 Next to the duck goes a joke about him being a polyglot and a perfectionist. Each language has its own
 version, not a translation. Drafts, to polish in the phase:
