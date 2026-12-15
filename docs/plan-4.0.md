@@ -29,7 +29,8 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [ ] | 2a | Go: foundation, auth and health | 1a |
 | [ ] | 2b | Go: users, tokens and invites | 2a |
 | [ ] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
-| [ ] | 4 | Images, Helm, Compose | 3 |
+| [ ] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
+| [ ] | 4 | Images, Helm, Compose | 3, B4 |
 | [ ] | 5 | Architecture doc, ADRs and site | 4 |
 | [ ] | 6 | New README | 5 |
 | [ ] | R | Version bump, release notes, full QA, then the tag | 6 |
@@ -68,6 +69,8 @@ Made by the maintainer:
 - A new password cannot end in a line break (2026-12-15, phase 0b).
 - MySQL 9.7 LTS, the only MySQL line tested (2026-12-15, phase 1a).
 - The admin bypass of the `main` ruleset goes away (2026-12-15, phase 5).
+- The MCP server can also run as a service next to the API, chosen at install time and off by default
+  (2026-12-15, phase B4). The stdio server stays.
 
 Waiting for the maintainer:
 
@@ -299,6 +302,27 @@ Decided while building it, for the phases that copy or freeze this behavior:
 - **Errors of a change:** one request, never repeated. A lost answer, a 5xx or a body that is not a user
   says that the change may have been made. A 422 now shows each field and the API's message, which
   never quotes the input; this also applies to the read-only tools.
+
+### B4: the MCP server as a service
+
+Today each person's MCP host starts the server over stdio. As a service it runs next to the API, over the
+protocol's HTTP transport, and whoever installs decides whether it goes up: `mcp.enabled` in Helm and a
+variable in Compose, both off by default, so a 3.x install sees nothing new. Phase 4 adds those switches; this
+phase is the server. It can run at the same time as 1b and the Go phases. Start with a short proposal.
+
+- **Whose token:** each client sends its own personal token, and the server passes it on to the API. The
+  service has no token of its own, or everyone who connects would have its powers. No token, or one that is
+  not a personal token, is a 401. Nothing about one caller may reach another: not the client, not the list of
+  tools, not a cached answer. Test two callers at once.
+- **The same tools and questions** as over stdio, from the same code. The confirmation must work with more than
+  one replica: find out which of the two protocol versions needs a session, and say what happens to it.
+- **The address of the API:** `DUM_API_URL` refuses plain `http` to another host, and inside a cluster or a Compose
+  network the API is exactly that. Allow it on purpose and narrowly, never by default.
+- **Exposure:** checks of `Host` and `Origin`, as the protocol asks, a health check, and no token in a log.
+  TLS and the rate limit stay at the ingress.
+- **NetworkPolicy, in phase 4:** the service talks only to the API and DNS, and the API accepts it. The API needs
+  no new way out.
+- The same image as the stdio one, with another command.
 
 ## Phase 0: contract and Go proposal
 
@@ -535,7 +559,7 @@ last admin, with the same proof as in Python (they fail without the lock).
 - MCP image: Python with the `mcp` extra, non-root, base pinned by digest, same version tags as the
   others. The API images still leave the extra out.
   - It speaks stdio, so the MCP host starts it: `docker run -i --rm -e DUM_API_URL -e DUM_API_TOKEN
-    <image>`. It is not a service, so it stays out of Helm and Compose.
+    <image>`. With another command it is the service of phase B4.
   - In the container, `127.0.0.1` is the container itself, and `DUM_API_URL` refuses plain `http` to any
     other host. So an API on the same machine needs `--network host`, or a narrow exception for
     `host.docker.internal`. Choose in the phase, without allowing `http` to remote hosts.
