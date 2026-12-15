@@ -10,7 +10,7 @@ Python API defines it, and CI fails when that API changes without it. English on
 | `api/cases/` | The exact answer to almost 1,400 requests |
 | This page | What neither can say: what is stored, in which order, how long, what is logged |
 
-When this page and the code disagree, the code is right and this page has a bug.
+When this page and the code disagree, the code is right, and this page has a bug.
 
 ## The schema
 
@@ -67,7 +67,7 @@ until every status a route declares, and a 422 for each field, has a case.
 
 - Characters that entered Unicode after version 15.1. Python 3.13 and 3.15 already disagree on them.
 - How deep JSON may nest before it is the 400 of an unreadable body. Python has no fixed limit.
-- A `.` or `..` segment in a path, encoded or not: clients and proxies remove it on the way.
+- The segments `.` and `..` in a path, encoded or not: clients and proxies remove them on the way.
 - The HTML of `/docs` and `/redoc`.
 
 ## Order of the checks
@@ -92,7 +92,7 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
   but compares only the first 72 bytes: without the check, a longer password logs in.
 - An unknown email costs one bcrypt comparison with a fixed hash of the same cost, so the time taken
   does not tell which emails exist. A pending user has the hash of a secret nobody keeps.
-- No connection and no transaction is open during bcrypt or the breach check. What was read before is
+- Neither a connection nor a transaction stays open during bcrypt or the breach check. What was read before is
   compared again under the row's lock. See `UserService.login()` and `change_password()`, and
   `tests/test_concurrency.py`.
 
@@ -109,8 +109,8 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
 
 `PwnedPasswordsClient` and `UserService._ensure_not_breached()`; `tests/test_breached_passwords.py`.
 
-- Only the first 5 characters of the password's SHA-1 leave, with `Add-Padding: true` and a `User-Agent`
-  of name and version. An entry with a count of 0 is padding, not a breach.
+- Only the first 5 characters of the password's SHA-1 leave, with the headers
+  `Add-Padding: true` and `User-Agent` (name and version). An entry with a count of 0 is padding, not a breach.
 - 3 seconds for each step (connect, send, each read). A proxy in `HTTPS_PROXY` is used. Redirects are
   not followed: any status but 200 counts as no answer.
 - With no answer the password is accepted, with a warning. The warning has the kind of error or the
@@ -128,12 +128,12 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
 | Personal | `dum_pat_` and 43 (32 random bytes) | SHA-256 of the whole token | 1 to 365 days |
 | Invite | `dum_inv_` and 43 | SHA-256 of the whole invite | 24 hours |
 
-- **Claims of an access token:** `sub` (the user's id), `role`, `type` (`access`), `jti` (a random UUID),
+- **Claims of an access token:** `sub` (the user's ID), `role`, `type` (`access`), `jti` (a random UUID),
   `iat` and `exp`, in whole seconds. `sub`, `type`, `iat` and `exp` are required. A token with an
   `aud`, or with an `nbf` in the future, is refused; an `iat` in the future is not. `role` is not trusted:
   the user is read on every request.
 - The prefix alone tells a personal token from a JWT. Its last use is written after the owner's state is
-  checked and before the scope is, at most every 5 minutes.
+  checked, but before the scope is, at most every 5 minutes.
 - **Rotation:** lock the owner's row, revoke the token only if it is still usable, store the next one, commit.
   If the owner may not log in, the old token stays revoked and the error comes after the commit.
 - **Reuse:** a known token that could not be consumed revokes every refresh token of its owner, under the
@@ -146,10 +146,10 @@ See `TokenService`, `PersonalTokenService` and `InviteService`, with `tests/test
 
 ## Locks and the last admin
 
-- The order is always the usable admins, by id, and then the user's row. Whoever already holds a user's
+- The order is always the usable admins, by ID, then the user's row. Whoever already holds a user's
   row never asks for the admins. An invite or a token is touched only under its owner's lock.
 - An admin is usable when active, not blocked and not pending. The last one is never blocked, inactivated,
-  deleted or demoted. The check compares ids, not a count, and reads the user after both locks: see
+  deleted or demoted. The check compares IDs, not a count, and reads the user after both locks: see
   `UserService._lock_user()`.
 - A failed login counts in a statement of its own, which commits whatever happens next. The block that may
   follow is another transaction, which reads the state and the count again.
@@ -162,7 +162,7 @@ Each race has a test that fails without its lock, in `tests/test_concurrency.py`
 
 Every answer has the headers of `setup.json`, with three exceptions. An HTML page has no
 `Content-Security-Policy`, only paths that start with `/auth/` or `/users` have `Cache-Control: no-store`,
-and an answer with no body has no `Content-Type`.
+and an empty answer has no `Content-Type`.
 
 An unexpected error is a 500 with the text `Internal Server Error`, the same headers and nothing about
 what happened. There is no CORS, HSTS, rate limit or limit on the size of a body: those belong to the
@@ -217,7 +217,7 @@ The levels and what each event carries are part of the contract; the layout of a
 | `INFO` | Start, stop and pool open. A user created (`id`, email, role, pending), updated (`id`, names of the fields), inactivated, reactivated, unblocked or deleted. Login, refresh and password changed (`id`). An invite created or accepted (`id`). A personal token created (`id`, token `id`, scope) or revoked (`id`, token `id`). The first admin created |
 | `WARNING` | Anything refused: a token, an invite or a refresh token (the reason), a login (the email), the state, the role or the scope (`id`), not found, conflicts, a breached password. A block after failed logins, and the last admin not blocked (count, `id`). A reused refresh token (`id`). A breach check with no answer, or a breached password allowed. Not ready (the kind of error) |
 
-- Never a password, a hash, a token, an invite or the 5 characters of a SHA-1.
+- Never a password, a hash, a token, an invite or the first characters of the SHA-1 digest.
 - A user is an `id`. The email appears only where it is the subject: a creation, a duplicate, a failed login.
 - The username of a failed login is cut to 254 characters and escaped, so it cannot forge a line.
 - The reason a token or an invite was refused is only in the log: the client gets one message for all.
