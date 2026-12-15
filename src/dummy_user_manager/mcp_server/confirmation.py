@@ -9,7 +9,7 @@ The model has no argument that could stand in for the answer.
 
 from __future__ import annotations
 
-from typing import Annotated
+from typing import Annotated, Final
 from uuid import UUID
 
 from mcp.server.mcpserver import Context
@@ -22,25 +22,27 @@ from mcp.server.mcpserver.resolve import (
     Resolve,
 )
 from mcp.types import ClientCapabilities
-from pydantic import BaseModel, Field
+from pydantic import BaseModel
 
 from dummy_user_manager.schemas import Role, UserResponse
 
 from .api_client import ApiClient
 from .tool_calls import read
 
+# A longer name would push the email out of what a host shows.
+MAX_SHOWN_NAME: Final[int] = 60
+
 
 class Confirmation(BaseModel):
     """
-    The form the host shows with the question.
+    Accept to make the change, decline to leave everything as it is.
     """
-
-    confirm: bool = Field(title="Confirm", description="Check this to make the change")
 
 
 def describe(user: UserResponse) -> str:
     """
-    Describe a user to the person who decides, one field per line.
+    Describe a user to the person who decides, in two lines: who they are, then their role and
+    state. Some hosts cut a question after three lines, and the first says what will happen.
 
     The name and the email are quoted, with line breaks and invisible characters escaped, so
     neither can add a line or pass for another part of the question. Every character of the email
@@ -50,8 +52,9 @@ def describe(user: UserResponse) -> str:
         user (UserResponse): The user.
 
     Returns:
-        str: The name, the email, the role and the state.
+        str: The name (cut when very long), the email, the role and the state.
     """
+    cut: str = "…" if len(user.name) > MAX_SHOWN_NAME else ""
     state: list[str] = ["active" if user.is_active else "inactive"]
 
     if user.is_blocked:
@@ -61,8 +64,8 @@ def describe(user: UserResponse) -> str:
         state.append("no password set yet")
 
     return (
-        f"Name: {user.name!r}\nEmail: {user.email!a}\n"
-        f"Role: {user.role.value}\nState: {', '.join(state)}"
+        f"Name: {user.name[:MAX_SHOWN_NAME]!r}{cut} | Email: {user.email!a}\n"
+        f"Role: {user.role.value} | State: {', '.join(state)}"
     )
 
 
@@ -87,7 +90,8 @@ TargetUser = Annotated[UserResponse, Resolve(target_user)]
 
 def _question(ctx: Context[ApiClient], user: UserResponse, change: str) -> Elicit[Confirmation]:
     """
-    Build the question: first what will happen, in our words, then the user.
+    Build the question: first what will happen, in one short line of ours, then the user. The form
+    has no fields, so accepting it is the yes.
 
     Args:
         ctx (Context[ApiClient]): The call's context, which knows what the host can do.
@@ -110,7 +114,7 @@ def _question(ctx: Context[ApiClient], user: UserResponse, change: str) -> Elici
             "does not support elicitation). Nothing was changed: use the API instead."
         )
 
-    return Elicit(f"{change}\n\n{describe(user)}", Confirmation)
+    return Elicit(f"{change}\n{describe(user)}", Confirmation)
 
 
 async def ask_inactivation(target: TargetUser, ctx: Context[ApiClient]) -> Elicit[Confirmation]:
@@ -127,7 +131,7 @@ async def ask_inactivation(target: TargetUser, ctx: Context[ApiClient]) -> Elici
     return _question(
         ctx,
         target,
-        "Inactivate this user? They lose access at once, and any invite they have is cancelled.",
+        "Inactivate this user? Access ends at once, and any invite is cancelled.",
     )
 
 
@@ -145,8 +149,7 @@ async def ask_reactivation(target: TargetUser, ctx: Context[ApiClient]) -> Elici
     return _question(
         ctx,
         target,
-        "Reactivate this user? They can get in again, and a block after too many failed logins is "
-        "lifted too.",
+        "Reactivate this user? Access is restored, and any block is lifted.",
     )
 
 
@@ -165,15 +168,15 @@ async def ask_role_change(
         Confirmation | Elicit[Confirmation]: The question, or a yes when the role stays the same.
     """
     if role == target.role:
-        return Confirmation(confirm=True)
+        return Confirmation()
 
     effect: str = (
-        "They will be able to read and change every user."
+        "They will manage every user."
         if role == Role.ADMIN
         else "They will no longer manage other users."
     )
 
-    return _question(ctx, target, f"Change this user's role from {target.role} to {role}? {effect}")
+    return _question(ctx, target, f"Change the role from {target.role} to {role}? {effect}")
 
 
 async def ask_email_change(
@@ -191,13 +194,12 @@ async def ask_email_change(
         Confirmation | Elicit[Confirmation]: The question, or a yes when the email stays the same.
     """
     if email is None or email.strip().lower() == target.email:
-        return Confirmation(confirm=True)
+        return Confirmation()
 
     return _question(
         ctx,
         target,
-        f"Change this user's email to {email.strip().lower()!a}? They log in with the new one "
-        "from then on, and no longer with the old one.",
+        f"Change the login email to {email.strip().lower()!a}?",
     )
 
 
@@ -209,9 +211,9 @@ def ensure_confirmed(answer: ElicitationResult[Confirmation]) -> None:
         answer (ElicitationResult[Confirmation]): What the person answered.
 
     Raises:
-        ToolError: If they declined, left the box unchecked or closed the question.
+        ToolError: If they declined or closed the question.
     """
-    if isinstance(answer, AcceptedElicitation) and answer.data.confirm:
+    if isinstance(answer, AcceptedElicitation):
         return
 
     reason: str = (

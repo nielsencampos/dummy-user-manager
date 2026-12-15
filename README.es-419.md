@@ -1039,10 +1039,11 @@ Estas tools solo aparecen cuando el token tiene el alcance `read:write` y su due
 | `change_user_role` | `PUT /users/{user_id}` | sí |
 
 - **La pregunta va primero.** Antes de un cambio que decide quién puede entrar, el host te muestra una
-  pregunta con el nombre, el email, el rol y el estado del usuario, y con lo que va a pasar. Sin tu sí,
-  nada cambia. El modelo no puede responder por ti y, si el usuario cambia mientras la pregunta está
-  abierta, no se guarda nada o recibes la pregunta otra vez. El host debe ser compatible con la
-  `elicitation` de MCP; si no lo es, la tool se niega a hacer el cambio.
+  pregunta con el nombre, el email, el rol y el estado del usuario, y con lo que va a pasar. Aceptarla
+  es tu confirmación, sin nada que llenar; si la rechazas o la cierras, nada cambia. El modelo no
+  puede responder por ti y, si el usuario cambia mientras la pregunta está abierta, no se guarda nada
+  o recibes la pregunta otra vez. El host debe ser compatible con la `elicitation` de MCP; si no lo
+  es, la tool se niega a hacer el cambio.
 - **Sin contraseñas ni invitaciones.** `create_user` crea un
   [usuario sin contraseña](#usuarios-sin-contraseña), siempre con el rol `user`, y avisa que falta crear
   la invitación: un admin inicia sesión en la API y la pide. Ninguna tool define una contraseña ni

@@ -268,17 +268,25 @@ Decided while building it, for the phases that copy or freeze this behavior:
   server in the host. A hidden tool that is called anyway ends in the API's 403. With a `read` token
   that 403 comes after the question, which is harmless: nothing is written.
 - **What asks:** every change of role, state or email, for any user. A new name does not, nor does the
-  same email or role. The form has one required box, and accepting without checking it is a no.
+  same email or role. The form has no fields: accepting it is the yes, declining or
+  closing it is the no. A first version had a required box, which confused the person (below).
 - **Two protocols:** up to 2025-11-25 the question is a request in the middle of the call; from
   2026-07-28 on, the host repeats the call with the answer. `ctx.elicit()` only works in the first, so
   the server uses the SDK's `Resolve` and `Elicit`, and the tests run both.
-- **The question** starts with what will happen, in our words. The name and the email come after it,
+- **The question** has three lines and no blank one: what will happen, in our words (with the new email,
+  when that is the change); the name and the email; the role and the state. Only the first 60 characters
+  of a name are shown, so that a long one cannot push the email out of sight. Names and emails are
   quoted, with line breaks and invisible characters escaped; in an email, so is every character
   outside ASCII, since a look-alike letter would go unnoticed.
 - **A user who changes while the question is open:** the server reads them again after the yes and
   refuses if what the person saw changed (the newer protocol asks again by itself). This narrows the
   race and does not close it: the API has no conditional update. The last admin rule holds in the API
   either way.
+- **Tried in a real host**, Claude Code 2.1.345, by the planning session, with the first version of the
+  question. The tools were listed, a decline wrote nothing and an accept inactivated the user with one
+  `PATCH`. But it shows only the first three lines ("… (+3 more lines)"), which hid the email, the role
+  and the state, and accepting with the box unchecked gave "This field is required". Hence the three
+  lines and the form with no fields.
 - **What the server cannot know:** whether a person or the host itself answered. And whoever holds a
   `read:write` token can call the API with no question at all. The README says both.
 - **Errors of a change:** one request, never repeated. A lost answer, a 5xx or a body that is not a user

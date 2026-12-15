@@ -67,7 +67,7 @@ class Person:
     def __init__(
         self,
         action: Literal["accept", "decline", "cancel"] = "accept",
-        confirm: bool = True,
+        sends_form: bool = True,
         meanwhile: Callable[[], Any] | None = None,
     ) -> None:
         """
@@ -75,12 +75,12 @@ class Person:
 
         Args:
             action (Literal["accept", "decline", "cancel"]): What they do with the form.
-            confirm (bool): Whether they check the box, when they accept.
+            sends_form (bool): Whether the host sends the form, empty, with an accept.
             meanwhile (Callable[[], Any] | None): Something that happens once, while the first
                 question is open.
         """
         self.action: Literal["accept", "decline", "cancel"] = action
-        self.confirm: bool = confirm
+        self.sends_form: bool = sends_form
         self.meanwhile: Callable[[], Any] | None = meanwhile
         self.questions: list[str] = []
 
@@ -101,7 +101,9 @@ class Person:
             self.meanwhile()
             self.meanwhile = None
 
-        content: Any = {"confirm": self.confirm} if self.action == "accept" else None
+        assert params.requested_schema["properties"] == {}
+
+        content: Any = {} if self.action == "accept" and self.sends_form else None
 
         return ElicitResult(action=self.action, content=content)
 
@@ -615,12 +617,11 @@ class TestNotConfirmed:
     @mark.parametrize(
         ("person", "message"),
         [
-            (("decline", True), "did not confirm"),
-            (("accept", False), "did not confirm"),
-            (("cancel", True), "closed without an answer"),
+            ("decline", "did not confirm"),
+            ("cancel", "closed without an answer"),
             (None, "cannot ask"),
         ],
-        ids=["declined", "unchecked", "cancelled", "no elicitation"],
+        ids=["declined", "cancelled", "no elicitation"],
     )
     def test_nothing_is_written(
         self,
@@ -630,22 +631,36 @@ class TestNotConfirmed:
         transport: RecordingTransport,
         tool: str,
         mode: Mode,
-        person: tuple[Any, bool] | None,
+        person: Literal["decline", "cancel"] | None,
         message: str,
     ) -> None:
         """
-        A no, an unchecked box, a closed question and a host that cannot ask all end in a clear
+        A no, a closed question and a host that cannot ask all end in a clear
         error, with no request that changes anything.
         """
         before: list[Any] = rows(db)
         result: CallToolResult = call(
-            api, tool, arguments_for(tool, user), Person(*person) if person else None, mode
+            api, tool, arguments_for(tool, user), Person(person) if person else None, mode
         )
 
         assert message in error_text(result)
         assert "othing was changed" in error_text(result)
         assert writes(transport) == []
         assert rows(db) == before
+
+    @mark.parametrize("mode", MODES)
+    def test_an_accept_without_the_form(
+        self, api: ApiClient, user: UserResponse, transport: RecordingTransport, mode: Mode
+    ) -> None:
+        """
+        A host that accepts without sending the form breaks the protocol: the SDK refuses it.
+        """
+        result: CallToolResult = call(
+            api, "inactivate_user", {"user_id": user.id}, Person(sends_form=False), mode
+        )
+
+        assert "no content" in error_text(result)
+        assert writes(transport) == []
 
     @mark.parametrize("tool", ASKING)
     def test_the_model_cannot_confirm(
@@ -692,9 +707,9 @@ class TestQuestion:
         call(api, "change_user_role", {"user_id": user.id, "role": "admin"}, person)
 
         assert person.questions == [
-            "Change this user's role from user to admin? They will be able to read and change "
-            f"every user.\n\nName: '{user.name}'\nEmail: '{user.email}'\n"
-            "Role: user\nState: active"
+            "Change the role from user to admin? They will manage every user.\n"
+            f"Name: '{user.name}' | Email: '{user.email}'\n"
+            "Role: user | State: active"
         ]
 
     def test_data_cannot_fake_the_layout(
@@ -718,16 +733,30 @@ class TestQuestion:
         )
         lines: list[str] = person.questions[0].split("\n")
 
-        assert len(person.questions[0].splitlines()) == len(lines) == 6
+        assert len(person.questions[0].splitlines()) == len(lines) == 3
         assert lines[0].startswith(
-            r"""Change this user's email to "\u0430na@example.com\n\nname: 'ana'"?"""
+            r"""Change the login email to "\u0430na@example.com\n\nname: 'ana'"?"""
         )
-        assert lines[2:] == [
-            r'''Name: "Bia'\nRole: admin\u2028\u202eState"''',
-            r"Email: 'b\u0456a@example.com\nState: ok'",
-            "Role: user",
-            "State: active",
+        assert lines[1:] == [
+            r'''Name: "Bia'\nRole: admin\u2028\u202eState"'''
+            r" | Email: 'b\u0456a@example.com\nState: ok'",
+            "Role: user | State: active",
         ]
+
+    def test_long_name_does_not_hide_the_email(
+        self, api: ApiClient, user: UserResponse, service: UserService
+    ) -> None:
+        """
+        Only the start of a very long name is shown, so the email stays near the start of its line.
+        """
+        service.update_user(user.id, UserUpdate(name="Bia " + "S" * 200))
+
+        person: Person = Person("decline")
+        call(api, "inactivate_user", {"user_id": user.id}, person)
+
+        shown: str = f"Name: 'Bia {'S' * 56}'\u2026 | Email: '{user.email}'"
+
+        assert person.questions[0].split("\n")[1] == shown
 
     def test_pending_is_shown(self, api: ApiClient, service: UserService) -> None:
         """
@@ -751,8 +780,8 @@ class TestQuestion:
         drive(api, scenario, person)
 
         assert [question.splitlines()[-1] for question in person.questions] == [
-            "State: active, no password set yet",
-            "State: inactive, no password set yet",
+            "Role: user | State: active, no password set yet",
+            "Role: user | State: inactive, no password set yet",
         ]
 
     def test_changed_while_open_legacy(

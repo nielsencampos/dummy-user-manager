@@ -1017,10 +1017,10 @@ These tools appear only when the token has the `read:write` scope and its owner 
 | `change_user_role` | `PUT /users/{user_id}` | yes |
 
 - **Asking first.** Before a change that decides who can get in, the host shows you a question with
-  the user's name, email, role and state, and what will happen. Without your yes, nothing changes.
-  The model cannot answer for you, and if the user changed while the question was open, the
-  tool refuses to go on or asks you again. The host must support MCP `elicitation`; if it does not,
-  the tool refuses.
+  the user's name, email, role and state, and what will happen. Accepting it is your yes, with nothing
+  to fill in; if you decline or close it, nothing changes. The model cannot answer for you, and if the
+  user changed while the question was open, the tool refuses to go on or asks you again. The host must
+  support MCP `elicitation`; if it does not, the tool refuses.
 - **No passwords, no invites.** `create_user` makes a [user without a password](#users-without-a-password),
   always with the `user` role, and says that the invite is still to be made: an admin logs in to the
   API and asks for it. No tool sets a password or shows an invite.

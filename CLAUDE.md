@@ -191,9 +191,10 @@ Each layer talks only to its direct neighbor:
     them. Hiding is not the protection: a hidden tool can be called, and the API's 403 is.
   - `confirmation.py` asks the person, through the SDK's `Resolve`/`Elicit`, never `ctx.elicit()`, which
     does not work in the 2026-07-28 protocol; the tests run both protocols. Every change of role, state
-    or email asks. No tool takes an argument that could stand in for the answer. The question says
-    first what will happen, then the user, through `describe()`, which quotes and escapes what users
-    typed. After a yes the user is read again and compared: that narrows the race but does not close
+    or email asks. No tool takes an argument that could stand in for the answer. The form has no fields:
+    accepting is the yes. The question has three lines and no blank one, since Claude Code cuts the
+    rest: what will happen, then the user, through `describe()`, which quotes and escapes what users
+    typed and shortens a very long name. After a yes the user is read again and compared: that narrows the race but does not close
     it, since the API has no conditional update. No elicitation in the host: the tool refuses.
   - A change is sent once. When it may have been made in spite of the error (an answer lost, a 5xx, a
     body that is not a user), the error says so (`MAYBE_CHANGED`).
