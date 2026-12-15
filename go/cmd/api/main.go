@@ -1,0 +1,149 @@
+// Command api is the Go version of the Dummy User Manager API. It reads its settings from the environment,
+// never creates the schema (the Python package's `migrate` does) and stops cleanly on SIGTERM.
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"os/signal"
+	"strconv"
+	"syscall"
+	"time"
+
+	"dummy-user-manager/internal/api"
+	"dummy-user-manager/internal/client"
+	"dummy-user-manager/internal/config"
+	"dummy-user-manager/internal/repository"
+	"dummy-user-manager/internal/service"
+)
+
+// version is set by the build: go build -ldflags "-X main.version=4.0.0" ./cmd/api.
+var version = "dev"
+
+const (
+	// A client that sends its request too slowly is cut. A slow answer of the database is not: the limit of
+	// the answer is far above what any request takes, and only frees a connection whose client stopped
+	// reading.
+	headerTimeout = 10 * time.Second
+	requestTime   = 60 * time.Second
+	answerTimeout = 5 * time.Minute
+	idleTimeout   = 2 * time.Minute
+	// Below the 30 seconds that Kubernetes waits before it kills a pod.
+	shutdownTimeout = 25 * time.Second
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
+	err := run(ctx, os.Stdout)
+
+	stop()
+
+	if err != nil {
+		fmt.Fprintln(os.Stderr, err)
+		os.Exit(1)
+	}
+}
+
+// run starts the API and serves until the context ends. Every error it returns is safe to print.
+func run(ctx context.Context, output io.Writer) (err error) {
+	settings, err := config.Load()
+	if err != nil {
+		return err
+	}
+
+	log := slog.New(slog.NewTextHandler(output, &slog.HandlerOptions{Level: settings.LogLevel}))
+	log.Info("Starting up Dummy User Manager", "version", version)
+
+	database, err := repository.Open(ctx, settings.Database, log)
+	if err != nil {
+		return err
+	}
+
+	defer func() { err = errors.Join(err, database.Close()) }()
+
+	if err := database.CheckSchema(ctx); err != nil {
+		return err
+	}
+
+	handler, err := build(ctx, settings, database, log)
+	if err != nil {
+		return err
+	}
+
+	address := net.JoinHostPort(settings.Host, strconv.Itoa(settings.Port))
+
+	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", address)
+	if err != nil {
+		return fmt.Errorf("cannot listen on %s: %w", address, err)
+	}
+
+	return serve(ctx, listener, handler, log)
+}
+
+// build puts the layers together and creates the first admin.
+func build(
+	ctx context.Context, settings config.Settings, database *repository.Database, log *slog.Logger,
+) (http.Handler, error) {
+	users, err := service.NewUserService(database, client.NewPwnedPasswords(nil, version), service.UserRules{
+		MaxLoginAttempts: settings.MaxLoginAttempts,
+		BreachCheck:      settings.BreachCheck,
+		BcryptCost:       service.BcryptCost,
+	}, log)
+	if err != nil {
+		return nil, err
+	}
+
+	if err := api.CreateFirstAdmin(ctx, users, settings.Admin, log); err != nil {
+		return nil, err
+	}
+
+	tokens := service.NewTokenService(database, settings.Auth, time.Now, log)
+
+	return api.New(api.Dependencies{
+		Auth:    service.NewAuthService(database, users, tokens, log),
+		Ping:    database.Ping,
+		Version: version,
+		Log:     log,
+	})
+}
+
+// serve answers requests until the context ends. Then it takes no new one, and waits for those in progress.
+func serve(ctx context.Context, listener net.Listener, handler http.Handler, log *slog.Logger) error {
+	server := &http.Server{
+		Handler:           handler,
+		ReadHeaderTimeout: headerTimeout,
+		ReadTimeout:       requestTime,
+		WriteTimeout:      answerTimeout,
+		IdleTimeout:       idleTimeout,
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
+	failed := make(chan error, 1)
+
+	go func() { failed <- server.Serve(listener) }()
+
+	log.Info("Listening", "address", listener.Addr().String())
+
+	select {
+	case err := <-failed:
+		return err
+	case <-ctx.Done():
+	}
+
+	log.Info("Shutting down Dummy User Manager")
+
+	// The context that ended must not cut the requests in progress.
+	waiting, cancel := context.WithTimeout(context.WithoutCancel(ctx), shutdownTimeout)
+	defer cancel()
+
+	if err := server.Shutdown(waiting); err != nil {
+		return errors.Join(fmt.Errorf("requests still in progress after %s: %w", shutdownTimeout, err), server.Close())
+	}
+
+	return nil
+}
