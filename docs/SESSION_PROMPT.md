@@ -1,6 +1,6 @@
 # Session prompt
 
-**English** · [Português (Brasil)](SESSION_PROMPT.pt-BR.md)
+**English** · [Português (Brasil)](SESSION_PROMPT.pt-BR.md) · [Español (Latinoamérica)](SESSION_PROMPT.es-419.md)
 
 Paste the block below at the start of a new development session with an AI coding assistant, then
 write your request at the end. It works for anyone: the assistant first asks which language to talk
@@ -46,7 +46,8 @@ Testing:
   (codespell, ruff check, ruff format, pyright)
 - Tests: `uv run pytest` (PostgreSQL through testcontainers; a new warning fails the suite)
 - Docs, after changing any *.md (needs Java 17+):
-  `scripts/languagetool.sh --background && uv run python scripts/check_text.py`
+  `scripts/languagetool.sh --background && uv run python scripts/check_text.py`, then
+  `uv run python scripts/check_docs.py` (links, anchors, same structure in every language)
 - A change to the API: start it with `uv run serve` and try the endpoint in Swagger UI
   (`/docs`) or with curl, the success and the error paths.
 
@@ -65,12 +66,12 @@ Rules that are easy to break:
   lock), never with a check before writing.
 - The coding conventions in CLAUDE.md (type annotations on locals, docstring format, `Final`
   constants, imports through the package `__init__.py`).
-- A new environment variable goes into the README (both languages), `.env.example`,
+- A new environment variable goes into the README (all three languages), `.env.example`,
   `docker/docker-compose.yml` and the Helm chart's `config` values and schema (a secret goes
   through a Secret, never a value).
 - Never `latest`: images pinned by tag and digest, runners, tools and actions by exact version.
-- Every change to a bilingual doc (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, this prompt)
-  updates the English and the Brazilian Portuguese versions in the same PR.
+- Every change to a translated doc (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, this prompt)
+  updates the English, Brazilian Portuguese and Latin American Spanish versions in the same PR.
 
 For a review, use the `ponytail-review` skill (a change) or `ponytail-audit` (the whole repo).
 

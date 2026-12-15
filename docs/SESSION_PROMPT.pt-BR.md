@@ -1,6 +1,6 @@
 # Prompt de sessão
 
-[English](SESSION_PROMPT.md) · **Português (Brasil)**
+[English](SESSION_PROMPT.md) · **Português (Brasil)** · [Español (Latinoamérica)](SESSION_PROMPT.es-419.md)
 
 Cole o bloco abaixo no começo de uma nova sessão de desenvolvimento com um assistente de IA e
 escreva seu pedido no final. Ele serve para qualquer pessoa: o assistente pergunta primeiro em que
@@ -49,7 +49,8 @@ Testes:
   (codespell, ruff check, ruff format, pyright)
 - Testes: `uv run pytest` (PostgreSQL via testcontainers; um aviso novo faz a suíte falhar)
 - Documentos, depois de mudar qualquer *.md (precisa de Java 17+):
-  `scripts/languagetool.sh --background && uv run python scripts/check_text.py`
+  `scripts/languagetool.sh --background && uv run python scripts/check_text.py` e depois
+  `uv run python scripts/check_docs.py` (links, âncoras e a mesma estrutura em todos os idiomas)
 - Uma mudança na API: suba com `uv run serve` e teste o endpoint no Swagger UI (`/docs`) ou com
   curl, tanto o caminho de sucesso quanto os de erro.
 
@@ -69,13 +70,14 @@ Regras fáceis de quebrar:
   único, um único comando atômico ou um lock de linha), nunca com uma checagem antes da escrita.
 - As convenções de código do CLAUDE.md (tipos anotados nas variáveis locais, formato das
   docstrings, constantes `Final`, imports pelo `__init__.py` do pacote).
-- Uma variável de ambiente nova entra no README (nos dois idiomas), no `.env.example`, no
+- Uma variável de ambiente nova entra no README (nos três idiomas), no `.env.example`, no
   `docker/docker-compose.yml` e nos values de `config` do chart Helm, com o schema (um segredo vai
   por um Secret, nunca por um value).
 - Nunca `latest`: imagens fixadas por tag e digest; runners, ferramentas e actions pela versão
   exata.
-- Toda mudança num documento bilíngue (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, este
-  prompt) atualiza as versões em inglês e em português do Brasil no mesmo PR.
+- Toda mudança num documento traduzido (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, este
+  prompt) atualiza as versões em inglês, em português do Brasil e em espanhol latino-americano no
+  mesmo PR.
 
 Para uma revisão, use a skill `ponytail-review` (uma mudança) ou a `ponytail-audit` (o repo
 inteiro).

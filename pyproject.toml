@@ -64,9 +64,10 @@ packages = ["src/dummy_user_manager"]
 # codespell
 # ---------------------------------------------------------------------------
 [tool.codespell]
-# codespell only knows English, so the Brazilian Portuguese docs (*.pt-BR.*) are skipped
-# instead of flooding it with false positives; LanguageTool checks them.
-skip = "./.git,./.venv,./.cache,./data,./logs,*.lock,*.svg,*.png,*.pt-BR.*"
+# codespell only knows English, so the Brazilian Portuguese (*.pt-BR.*) and Latin American
+# Spanish (*.es-419.*) docs are skipped instead of flooding it with false positives; LanguageTool
+# checks them.
+skip = "./.git,./.venv,./.cache,./data,./logs,*.lock,*.svg,*.png,*.pt-BR.*,*.es-419.*"
 # "inactivate" is the domain's verb (PATCH /users/{id}/inactivate); "hel" is part of a seed
 # password ("Hel@12345"); "dum" (Dummy User Manager) is the PostgreSQL user and the DUM_API_* prefix.
 ignore-words-list = "inactivate,hel,dum"

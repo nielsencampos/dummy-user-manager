@@ -1,15 +1,15 @@
 """
 Check Text
 
-Checks the grammar and spelling of the docs, in English and in Brazilian Portuguese, with a local
-LanguageTool server.
+Checks the grammar and spelling of the docs, in English, Brazilian Portuguese and Latin American
+Spanish, with a local LanguageTool server.
 
 Every Markdown doc at the root and under `docs/` goes through LanguageTool's HTTP API in the
-language its name gives (`README.pt-BR.md` is pt-BR, `README.md` is en-US), and any match that
-`scripts/text_check.toml` does not allow fails the check. Markdown that is not prose (code, link
-targets, HTML, table rules, file and identifier names) is not checked. A fenced block marked
-`text` is prose, such as the session prompt, and is checked. CLAUDE.md holds instructions for AI
-assistants, dense with identifiers, and is not checked.
+language its name gives (`README.pt-BR.md` is pt-BR, `README.es-419.md` is es-419, `README.md` is
+en-US), and any match that `scripts/text_check.toml` does not allow fails the check. Markdown that
+is not prose (code, link targets, HTML, table rules, file and identifier names) is not checked. A
+fenced block marked `text` is prose, such as the session prompt, and is checked. CLAUDE.md holds
+instructions for AI assistants, dense with identifiers, and is not checked.
 
 Start the server first (`scripts/languagetool.sh`, which needs Java 17 or newer), then:
 
@@ -32,7 +32,9 @@ from typing import Any, Final
 ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 CONFIG: Final[Path] = ROOT / "scripts" / "text_check.toml"
 DEFAULT_LANGUAGE: Final[str] = "en-US"
-LANGUAGES: Final[frozenset[str]] = frozenset({"en-US", "pt-BR"})
+# The language in a doc's name and in text_check.toml, and LanguageTool's code for it: it has no
+# Latin American Spanish, so those docs are checked as plain Spanish.
+LANGUAGES: Final[dict[str, str]] = {"en-US": "en-US", "pt-BR": "pt-BR", "es-419": "es"}
 NOT_CHECKED: Final[frozenset[str]] = frozenset({"CLAUDE.md"})
 
 # Markdown that is not prose, by what it stands for in a sentence: a word (inline code, URLs,
@@ -69,7 +71,7 @@ def language_of(path: Path) -> str:
         path (Path): The doc.
 
     Returns:
-        str: The LanguageTool language code; en-US when the name has none.
+        str: The language, a key of `LANGUAGES`; en-US when the name has none.
     """
     suffix: str = path.name.split(".")[-2] if path.name.count(".") > 1 else DEFAULT_LANGUAGE
 
@@ -251,7 +253,7 @@ def main() -> int:
         whole: str = "".join(chunk for _, chunk, _ in parts)
         utf16: bytes = whole.encode("utf-16-le")  # LanguageTool counts offsets in UTF-16 units
 
-        for match in check(args.url, language, parts):
+        for match in check(args.url, LANGUAGES[language], parts):
             start: int = 2 * match["offset"]
             end: int = 2 * (match["offset"] + match["length"])
             flagged: str = utf16[start:end].decode("utf-16-le")

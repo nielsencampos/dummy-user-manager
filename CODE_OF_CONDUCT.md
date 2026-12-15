@@ -1,6 +1,6 @@
 # Code of Conduct
 
-**English** · [Português (Brasil)](CODE_OF_CONDUCT.pt-BR.md)
+**English** · [Português (Brasil)](CODE_OF_CONDUCT.pt-BR.md) · [Español (Latinoamérica)](CODE_OF_CONDUCT.es-419.md)
 
 ## Our Pledge
 

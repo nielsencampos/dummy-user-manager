@@ -1,6 +1,6 @@
 # Como contribuir
 
-[English](CONTRIBUTING.md) · **Português (Brasil)**
+[English](CONTRIBUTING.md) · **Português (Brasil)** · [Español (Latinoamérica)](CONTRIBUTING.es-419.md)
 
 Obrigado pelo interesse em contribuir com este projeto!
 
@@ -59,21 +59,24 @@ ajustadas para este serviço.
 - Nenhum banco vai para o repositório. Localmente, suba o PostgreSQL com o Docker Compose,
   depois rode `uv run --env-file .env migrate` e, para ter dados fictícios,
   `uv run --env-file .env seed`.
-- A documentação é bilíngue: `README.md` e `README.pt-BR.md`, e o mesmo vale para CONTRIBUTING,
-  CODE_OF_CONDUCT, SECURITY e o prompt de sessão. Mude as duas versões no mesmo pull request.
-- Se mudar qualquer documento, confira com o LanguageTool, em inglês e em português do Brasil
-  (precisa de Java 17+; o script baixa o LanguageTool uma vez em `.cache/`):
+- A documentação é trilíngue: `README.md` em inglês, `README.pt-BR.md` em português do Brasil e
+  `README.es-419.md` em espanhol latino-americano, e o mesmo vale para CONTRIBUTING,
+  CODE_OF_CONDUCT, SECURITY e o prompt de sessão. Mude as três versões no mesmo pull request.
+- Se mudar qualquer documento, confira o texto com o LanguageTool nos três idiomas (precisa de
+  Java 17+; o script baixa o LanguageTool uma vez em `.cache/`) e os links, as âncoras e a
+  estrutura das traduções com o `check_docs.py`:
   ```bash
   scripts/languagetool.sh --background && uv run python scripts/check_text.py
+  uv run python scripts/check_docs.py
   ```
-  O CI também roda essa checagem. Se ela apontar algo que não é erro de verdade, como o nome de
+  O CI também roda as duas checagens. Se o LanguageTool apontar algo que não é erro de verdade, como o nome de
   um produto, libere o termo no `scripts/text_check.toml` com um comentário.
 
 ## Enviando um pull request
 
 1. Faça push da sua branch e abra um pull request contra a `main`.
 2. Preencha o template do pull request: o que mudou, o motivo e como você testou.
-3. O CI (lint, formatação, ortografia, checagem de tipos, testes e a checagem do LanguageTool)
+3. O CI (lint, formatação, ortografia, checagem de tipos, testes e as checagens da documentação)
    precisa passar antes do merge.
 
 ## Relatando bugs ou sugerindo funcionalidades

@@ -29,15 +29,17 @@ uv run pytest qa                    # QA: Playwright against a live API, report 
 scripts/k8s_netpol_check.sh         # NetworkPolicy check on a throwaway kind cluster, both DB modes
 helm lint charts/dummy-user-manager --set image.repository=ghcr.io/example/dummy-user-manager
 
-# Docs grammar and spelling, en and pt-BR (needs Java 17+; downloads LanguageTool once)
+# Docs grammar and spelling, en, pt-BR and es-419 (needs Java 17+; downloads LanguageTool once)
 scripts/languagetool.sh --background && uv run python scripts/check_text.py
+uv run python scripts/check_docs.py # docs links, anchors and same structure per language, offline
 ```
 
 CI (`.github/workflows/ci.yml`) runs on every push and pull request, on `ubuntu-24.04`, with a
 read-only token by default and every action pinned to a full commit SHA (the version in a trailing
 comment; Dependabot updates both): ruff check, ruff format --check, codespell, pyright,
 `terraform fmt -check` and `terraform validate` on `infra/` once (`lint`, no apply and no
-credentials), the LanguageTool check (`text`), and pytest with branch coverage (`test`, `pytest --cov`, failing under the
+credentials), the docs checks (`text`: `check_docs.py`, then LanguageTool), and pytest
+with branch coverage (`test`, `pytest --cov`, failing under the
 `fail_under` of `[tool.coverage.report]`) on a Python matrix that a
 `python-versions` job reads from the files: the floor in `requires-python` and the minor in
 `docker/Dockerfile`'s `FROM python:X.Y-slim` (one entry when they match), set through
@@ -354,8 +356,8 @@ constants in `db/connection.py`, not settings.
   letters and digits only. No secret is ever a value.
 - `HOST` defaults to `127.0.0.1`, so `uv run serve` is reachable only from the machine; the
   Docker image (`ENV HOST=0.0.0.0`), the compose file and the chart set `0.0.0.0`.
-- When you add a variable, update the README (both languages), `.env.example`, the compose file
-  and the chart (`config` in `values.yaml` and `values.schema.json`; a secret goes through a
+- When you add a variable, update the README (all three languages), `.env.example`, the compose
+  file and the chart (`config` in `values.yaml` and `values.schema.json`; a secret goes through a
   Secret, never a value).
 - The MCP server reads its own variables, `DUM_API_URL` (default `http://127.0.0.1:8000`; plain
   `http` only to a loopback host), `DUM_API_EMAIL` and `DUM_API_PASSWORD`, from the environment
@@ -535,19 +537,27 @@ constants in `db/connection.py`, not settings.
 
 - Code, identifiers, comments, docstrings, commits, branch names, PR and issue titles and
   descriptions are in **English**.
-- The docs are **bilingual**, English and Brazilian Portuguese, side by side: `README.md` and
-  `README.pt-BR.md`, and the same for `CONTRIBUTING`, `CODE_OF_CONDUCT`, `SECURITY` and
-  `docs/SESSION_PROMPT`. Each file links to the other language at the top.
-- **Every change to a bilingual doc updates both versions in the same PR.** The pt-BR text is
-  written for Brazilian readers, not machine-translated: natural phrasing, the dev jargon
-  Brazilians use in English (commit, branch, deploy, endpoint), and the same structure as the
-  English file (headings, tables, code blocks).
+- The docs are **trilingual**, English, Brazilian Portuguese and Latin American Spanish, side by
+  side: `README.md`, `README.pt-BR.md` and `README.es-419.md`, and the same for `CONTRIBUTING`,
+  `CODE_OF_CONDUCT`, `SECURITY` and `docs/SESSION_PROMPT`. Each file links to the other two
+  languages at the top, and its other links go to docs in its own language and to its own heading
+  anchors. The release notes of v2.0.0 stay in the two languages they were written in.
+- **Every change to a translated doc updates all three versions in the same PR.** The translations
+  are written for their readers, not machine-translated: natural phrasing, the dev jargon they use
+  in English (commit, branch, deploy, endpoint), jokes adapted instead of translated word by word,
+  and the same structure as the English file (headings, tables, code blocks).
+- Spanish style (`es-419`): neutral Latin American Spanish. Address the reader as "tú" (never
+  "vos"), and several people as "ustedes" (never "vosotros"); no words used only in Spain
+  ("archivo" and "computadora", not "fichero" or "ordenador"). Jargon kept in English is mostly
+  masculine ("el branch", "el release", "el deploy"), but "la API", "la URL", "la tool". Code blocks are the same as in English, comments included; only
+  the session prompt's `text` block is translated.
 - This file (`CLAUDE.md`) is English only.
-- After changing any doc, run the LanguageTool check. When it flags something that is not a
-  real error (a product name, accepted jargon), allow it in `scripts/text_check.toml` with a
-  comment; never allow a real error.
-- codespell checks English text and code; `*.pt-BR.*` files are skipped there and checked by
-  LanguageTool instead.
+- After changing any doc, run `scripts/check_docs.py` (links, anchors, and the same headings, code
+  blocks and tables in every language) and the LanguageTool check. When LanguageTool flags
+  something that is not a real error (a product name, accepted jargon), allow it in
+  `scripts/text_check.toml` with a comment; never allow a real error.
+- codespell checks English text and code; `*.pt-BR.*` and `*.es-419.*` files are skipped there and
+  checked by LanguageTool instead.
 
 ## Reviews
 
