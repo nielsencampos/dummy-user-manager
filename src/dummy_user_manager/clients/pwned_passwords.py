@@ -9,6 +9,7 @@ suffix for that prefix, and the match happens here.
 from __future__ import annotations
 
 from hashlib import sha1
+from importlib.metadata import PackageMetadata, metadata
 from typing import Final
 
 from httpx2 import BaseTransport, Client, HTTPError, Response, Timeout
@@ -18,13 +19,25 @@ from dummy_user_manager.core import BreachCheckUnavailableError
 BASE_URL: Final[str] = "https://api.pwnedpasswords.com"
 PREFIX_LENGTH: Final[int] = 5
 TIMEOUT_SECONDS: Final[float] = 3.0
-HEADERS: Final[dict[str, str]] = {
-    # Padding makes every answer about the same size, so the response length does not hint at
-    # the prefix; the padded entries come back with a count of 0.
-    "Add-Padding": "true",
-    "User-Agent": "dummy-user-manager (breached password check; "
-    "+https://github.com/nielsencampos/dummy-user-manager)",
-}
+
+
+def default_user_agent() -> str:
+    """
+    Build the User-Agent from the installed distribution's own name and version, so a project
+    made from this template names itself (after renaming its package) and never someone else's
+    repository. No URL and no personal data.
+
+    Returns:
+        str: For example `dummy-user-manager/2.0.0 (breached password check)`.
+    """
+    package: PackageMetadata = metadata(__name__.partition(".")[0])
+
+    return f"{package['Name']}/{package['Version']} (breached password check)"
+
+
+# Padding makes every answer about the same size, so the response length does not hint at the
+# prefix; the padded entries come back with a count of 0.
+HEADERS: Final[dict[str, str]] = {"Add-Padding": "true"}
 
 
 class PwnedPasswordsClient:
@@ -32,7 +45,9 @@ class PwnedPasswordsClient:
     Tell whether a password appears in a known data breach.
     """
 
-    def __init__(self, transport: BaseTransport | None = None) -> None:
+    def __init__(
+        self, transport: BaseTransport | None = None, user_agent: str | None = None
+    ) -> None:
         """
         Initialize the client on the HIBP API, with the padding and User-Agent headers and a
         short timeout.
@@ -40,10 +55,11 @@ class PwnedPasswordsClient:
         Args:
             transport (BaseTransport | None): The transport to send requests through; tests pass
                 a mocked one. By default, the network (honoring HTTPS_PROXY, for an egress proxy).
+            user_agent (str | None): The User-Agent to send. By default, `default_user_agent()`.
         """
         self.client: Client = Client(
             base_url=BASE_URL,
-            headers=HEADERS,
+            headers={**HEADERS, "User-Agent": user_agent or default_user_agent()},
             timeout=Timeout(TIMEOUT_SECONDS),
             transport=transport,
         )
