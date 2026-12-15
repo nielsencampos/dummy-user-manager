@@ -25,7 +25,7 @@ var pendingCases = map[string]int{
 	"GET /users":                         114,
 	"GET /users/me":                      57,
 	"GET /users/me/tokens":               14,
-	"GET /users/{user_id}":               41,
+	"GET /users/{user_id}":               44,
 	"PATCH /users/{user_id}/inactivate":  18,
 	"PATCH /users/{user_id}/reactivate":  19,
 	"PATCH /users/{user_id}/unblock":     19,

@@ -376,7 +376,12 @@ def test_case(
     """
     with connection.transaction(force_rollback=True):
         for request in case.get("before", []):
-            assert send(contract_client, request).is_success
+            response: Response = send(contract_client, request)
+
+            if "status" in request:  # one that must fail
+                assert response.status_code == request["status"]
+            else:
+                assert response.is_success
 
         actual: dict[str, Any] = answer(send(contract_client, case["request"]))
 

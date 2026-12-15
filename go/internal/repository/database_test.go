@@ -7,6 +7,7 @@ import (
 	"net"
 	"net/url"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -413,5 +414,65 @@ func TestQueryErrorsShowNothing(t *testing.T) {
 
 		require.ErrorAs(t, err, &failure)
 		assert.Contains(t, []string{"database: SQLSTATE 23505", "database: MySQL error 1062"}, err.Error())
+	})
+}
+
+// What each write of a user changes, column by column, as the Python repository does. Every write of the users
+// table needs its line here: a date that moves when it should not, or the opposite, shows in GET /users.
+func TestColumnsThatEachWriteChanges(t *testing.T) {
+	writes := map[string]struct {
+		run      func(ctx context.Context, users repository.UserRepository, userID uuid.UUID) error
+		expected []string
+	}{
+		"IncrementFailedAttempts": {
+			func(ctx context.Context, users repository.UserRepository, userID uuid.UUID) error {
+				_, err := users.IncrementFailedAttempts(ctx, userID)
+
+				return err
+			}, []string{"FailedLoginAttempts"},
+		},
+		"ResetFailedAttempts": {
+			func(ctx context.Context, users repository.UserRepository, userID uuid.UUID) error {
+				return users.ResetFailedAttempts(ctx, userID)
+			}, []string{"FailedLoginAttempts", "UpdatedAt"},
+		},
+		"Block": {
+			func(ctx context.Context, users repository.UserRepository, userID uuid.UUID) error {
+				return users.Block(ctx, userID)
+			}, []string{"IsBlocked", "UpdatedAt"},
+		},
+	}
+
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		database := server.Open(t)
+
+		created, err := database.Users().Create(t.Context(), newUser("bia@example.com"))
+		require.NoError(t, err)
+
+		for name, write := range writes {
+			_, err := database.Execute(t.Context(),
+				"UPDATE users SET updated_at = ?, failed_login_attempts = 3, is_blocked = FALSE WHERE id = ?",
+				time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC), created.ID)
+			require.NoError(t, err)
+
+			before, err := database.Users().GetByID(t.Context(), created.ID)
+			require.NoError(t, err)
+			require.NoError(t, write.run(t.Context(), database.Users(), created.ID))
+
+			after, err := database.Users().GetByID(t.Context(), created.ID)
+			require.NoError(t, err)
+
+			var changed []string
+
+			for column := range reflect.TypeFor[repository.User]().Fields() {
+				old := reflect.ValueOf(before).FieldByIndex(column.Index).Interface()
+
+				if old != reflect.ValueOf(after).FieldByIndex(column.Index).Interface() {
+					changed = append(changed, column.Name)
+				}
+			}
+
+			assert.Equal(t, write.expected, changed, name)
+		}
 	})
 }

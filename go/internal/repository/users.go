@@ -13,7 +13,8 @@ const (
 	userColumns = "id, name, email, password, role, is_active, is_blocked, is_pending, " +
 		"failed_login_attempts, created_at, updated_at"
 	emailIndex = "users_email_key"
-	// The same in both databases: the start of the transaction in PostgreSQL, of the statement in MySQL.
+	// touch moves the date that GET /users shows. A wrong password must not: anybody who knows an email could
+	// then change it. The time is the start of the transaction in PostgreSQL, and of the statement in MySQL.
 	touch = "updated_at = CURRENT_TIMESTAMP(6)"
 )
 
@@ -154,7 +155,8 @@ func (r UserRepository) Create(ctx context.Context, user NewUser) (User, error) 
 }
 
 // IncrementFailedAttempts counts one more wrong password and returns the new count. The UPDATE locks the
-// row until the count is read, so two at the same moment both count, and each gets its own number.
+// row until the count is read, so two at the same moment both count, and each gets its own number. It leaves
+// updated_at alone: see touch.
 func (r UserRepository) IncrementFailedAttempts(ctx context.Context, userID uuid.UUID) (int, error) {
 	var user User
 
@@ -174,17 +176,18 @@ func (r UserRepository) IncrementFailedAttempts(ctx context.Context, userID uuid
 
 // ResetFailedAttempts forgets the wrong passwords.
 func (r UserRepository) ResetFailedAttempts(ctx context.Context, userID uuid.UUID) error {
-	return r.set(ctx, userID, "failed_login_attempts = 0")
+	return r.set(ctx, userID, "failed_login_attempts = 0, "+touch)
 }
 
 // Block blocks a user.
 func (r UserRepository) Block(ctx context.Context, userID uuid.UUID) error {
-	return r.set(ctx, userID, "is_blocked = TRUE")
+	return r.set(ctx, userID, "is_blocked = TRUE, "+touch)
 }
 
-// set changes one user. The assignments are fixed SQL from this file, never a value.
+// set changes one user, and only the columns that it is told to. The assignments are fixed SQL from this
+// file, never a value.
 func (r UserRepository) set(ctx context.Context, userID uuid.UUID, assignments string) error {
-	matched, err := r.database.Execute(ctx, "UPDATE users SET "+assignments+", "+touch+" WHERE id = ?", userID)
+	matched, err := r.database.Execute(ctx, "UPDATE users SET "+assignments+" WHERE id = ?", userID)
 
 	if err == nil && matched == 0 {
 		return ErrUserNotFound

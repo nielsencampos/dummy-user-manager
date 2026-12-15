@@ -86,6 +86,7 @@ type contractRequest struct {
 	Body    *string           `json:"body"`
 	Base64  *string           `json:"base64"`
 	Headers map[string]string `json:"headers"`
+	Status  int               `json:"status"` // of a request in `before`, when it must not succeed
 }
 
 type contractAnswer struct {
@@ -574,7 +575,12 @@ func (c *contractRunner) before(
 	}
 
 	status := c.send(t, request).Status
-	require.Less(t, status, http.StatusMultipleChoices)
+
+	if request.Status != 0 {
+		require.Equal(t, request.Status, status)
+	} else {
+		require.Less(t, status, http.StatusMultipleChoices)
+	}
 }
 
 func (c *contractRunner) createUser(t *testing.T, tx *repository.Database, request contractRequest) {

@@ -53,7 +53,8 @@ The other files are lists of cases:
 - **Response:** `headers` has only what differs from the setup's, and `null` is a header that must be
   missing. No other header may appear, except `Content-Length`, `Date` and `Server`. `Allow` is in
   alphabetical order, and `<base>` is the address of the server.
-- **Before:** a few cases have `before`, a list of requests to send first, which must succeed.
+- **Before:** a few cases have `before`, a list of requests to send first. Each must succeed, or answer exactly
+  the `status` it has, when it has one: a login that must fail says 401.
 - **Body:** compared as JSON, with `1`, `1.0` and `true` all different; the order of keys is free.
   A string such as `<uuid>` or `<time>` is a placeholder, whose pattern is in the setup. A body of
   `<any>` is not compared.
@@ -173,6 +174,9 @@ See `TokenService`, `PersonalTokenService` and `InviteService`, with `tests/test
   `UserService._lock_user()`.
 - A failed login counts in a statement of its own, which commits whatever happens next. The block that may
   follow is another transaction, which reads the state and the count again.
+- **`updated_at` moves with every write of a user but one:** a wrong password, which only counts. If it did,
+  anybody who knows an email could change a date that `GET /users` shows. The block that may follow moves it, and so
+  does a login, which clears the count. The cases about `updated_at` in `routes.json` prove it.
 - The unique index decides who gets an email, not a query before the insert.
 - Every connection is in `READ COMMITTED`: what is read after waiting for a lock is what is there now.
 - A deadlock runs the whole transaction again, up to 3 attempts, and only the outermost one: a nested one is
