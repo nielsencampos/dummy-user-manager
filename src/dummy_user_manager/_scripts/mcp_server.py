@@ -11,6 +11,7 @@ Usage:
 
 from __future__ import annotations
 
+from logging import WARNING, getLogger
 from sys import exit, stderr
 
 from anyio import run
@@ -46,6 +47,8 @@ def main() -> None:
     """
     logger.remove()
     logger.add(stderr, level="INFO")
+    # It logs each URL, and a search has part of a name or an email in it.
+    getLogger("httpx2").setLevel(WARNING)
 
     try:
         settings: McpSettings = load_mcp_settings()

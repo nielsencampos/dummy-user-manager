@@ -10,6 +10,7 @@ the test PostgreSQL and the breached password check against the fake range API. 
 from __future__ import annotations
 
 from collections.abc import Iterator
+from logging import INFO, WARNING, getLogger
 from os import environ
 from pathlib import Path
 from sys import stderr
@@ -720,7 +721,7 @@ class TestMcpServerScript:
     def test_serves_then_closes_the_client(self, monkeypatch: MonkeyPatch) -> None:
         """
         It builds the server on an API client, runs it over stdio and closes the client after,
-        even when the loop fails.
+        even when the loop fails. The HTTP client does not log the URLs, which may hold an email.
 
         Args:
             monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
@@ -765,6 +766,7 @@ class TestMcpServerScript:
 
         monkeypatch.setenv("DUM_API_TOKEN", "dum_pat_" + "x" * 43)
         monkeypatch.delenv("DUM_API_URL", raising=False)
+        monkeypatch.setattr(getLogger("httpx2"), "level", INFO)
         monkeypatch.setattr(mcp_server, "ApiClient", FakeApi)
         monkeypatch.setattr(mcp_server, "build_server", lambda api: FakeServer())
 
@@ -772,3 +774,4 @@ class TestMcpServerScript:
             mcp_server.main()
 
         assert events == ["api http://127.0.0.1:8000", "serving", "closed"]
+        assert getLogger("httpx2").level == WARNING
