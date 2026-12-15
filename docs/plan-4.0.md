@@ -573,6 +573,15 @@ last admin, with the same proof as in Python (they fail without the lock).
 - `docs/architecture.md` in the three languages: goals, C4 diagrams in Mermaid, sequences (login,
   refresh, password change, MCP tool call), data model, migrations, security, deployment, parity, known
   limits. One ADR per file in `docs/adr/`, also in three languages, from this plan's decisions.
+  It is the most technical and descriptive document of the project: it explains why, not only what, and
+  shows the limits with the strengths.
+- Its deployment part has three views, each with a Mermaid diagram: Compose on one machine, the chart with
+  the database in the cluster, and a reference for a managed cloud (EKS with RDS, either API, either
+  database). The last one shows the ingress, the pods, the init container, the Secrets, what each
+  NetworkPolicy allows and the database outside, then what scales by adding pods, what does not (one
+  primary for every write and read, connections per pod, the search by part of a name), and the service's
+  place as one piece of a larger system. The steps stay in phase 4's guide, linked from here, with the same
+  warning about what was tested.
 - Site generator: the PyPI page of MkDocs Material 9.8.2 announces its end of life for 2027-05-05, and
   MkDocs itself has had no release since 2024. Its successor, Zensical, is at 0.1.6. Compare them when
   the phase starts, i18n and Mermaid first, and choose with the maintainer.
