@@ -1,8 +1,8 @@
 """
 Configuration
 
-Settings read from environment variables: the database URL, the token signing key and lifetimes,
-the breached password check mode, and the optional first admin.
+Settings read from environment variables: the database URL, the server's port, the token signing key
+and lifetimes, the login lockout, the breached password check mode, and the optional first admin.
 """
 
 from __future__ import annotations
@@ -12,6 +12,9 @@ from enum import StrEnum
 from os import getenv
 from typing import Final
 
+from psycopg import ProgrammingError
+from psycopg.conninfo import conninfo_to_dict
+
 from .exceptions import ConfigurationError
 
 MIN_SECRET_KEY_LENGTH: Final[int] = 32
@@ -19,6 +22,7 @@ DATABASE_URL_SCHEMES: Final[tuple[str, ...]] = ("postgresql://", "postgres://")
 ADMIN_VARIABLES: Final[tuple[str, ...]] = ("ADMIN_NAME", "ADMIN_EMAIL", "ADMIN_PASSWORD")
 LOG_LEVELS: Final[tuple[str, ...]] = ("DEBUG", "INFO", "WARNING")
 DEFAULT_LOG_LEVEL: Final[str] = "INFO"
+MAX_PORT: Final[int] = 65535
 
 
 class BreachCheckMode(StrEnum):
@@ -84,7 +88,7 @@ def load_database_url() -> str:
         str: The URL, as `postgresql://user:password@host:port/database`.
 
     Raises:
-        ConfigurationError: If DATABASE_URL is missing or is not a PostgreSQL URL.
+        ConfigurationError: If DATABASE_URL is missing or is not a valid PostgreSQL URL.
     """
     url: str = getenv("DATABASE_URL", "").strip()
 
@@ -96,7 +100,47 @@ def load_database_url() -> str:
     if not url.startswith(DATABASE_URL_SCHEMES):
         raise ConfigurationError("DATABASE_URL must start with postgresql:// or postgres://.")
 
+    try:
+        conninfo_to_dict(url)
+    except ProgrammingError:
+        # The driver's message quotes the part it could not read, which may be the password.
+        raise ConfigurationError(
+            "DATABASE_URL is not a valid PostgreSQL URL: check its options, and URL-encode the "
+            "special characters of the password."
+        ) from None
+
     return url
+
+
+def load_port() -> int:
+    """
+    Read PORT, the port `uv run serve` listens on.
+
+    Returns:
+        int: The port; 8000 when the variable is not set.
+
+    Raises:
+        ConfigurationError: If the value is not a port number, 1 to 65535.
+    """
+    port: int = _positive_int("PORT", "8000")
+
+    if port > MAX_PORT:
+        raise ConfigurationError(f"PORT must be at most {MAX_PORT}, got '{port}'.")
+
+    return port
+
+
+def load_max_login_attempts() -> int:
+    """
+    Read MAX_LOGIN_ATTEMPTS, how many wrong passwords in a row block a user.
+
+    Returns:
+        int: The limit; 5 when the variable is not set.
+
+    Raises:
+        ConfigurationError: If the value is not a positive integer.
+    """
+    return _positive_int("MAX_LOGIN_ATTEMPTS", "5")
 
 
 def load_auth_settings() -> AuthSettings:
@@ -114,7 +158,7 @@ def load_auth_settings() -> AuthSettings:
     if len(secret_key) < MIN_SECRET_KEY_LENGTH:
         raise ConfigurationError(
             f"JWT_SECRET_KEY must be set to at least {MIN_SECRET_KEY_LENGTH} characters. "
-            'Generate one with: python -c "import secrets; print(secrets.token_urlsafe(48))"'
+            'Generate one with: python3 -c "import secrets; print(secrets.token_urlsafe(48))"'
         )
 
     return AuthSettings(

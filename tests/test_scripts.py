@@ -10,6 +10,7 @@ the test PostgreSQL and the breached password check against the fake range API. 
 from __future__ import annotations
 
 from collections.abc import Iterator
+from os import environ
 from pathlib import Path
 from subprocess import CompletedProcess
 from sys import stderr
@@ -65,8 +66,10 @@ class TestServe:
 
         monkeypatch.setattr(serve, "run", lambda *args, **kwargs: calls.append((args, kwargs)))
 
-        for name in ("HOST", "PORT", "LOG_LEVEL", "RELOAD"):
-            monkeypatch.delenv(name, raising=False)
+        for name in ("HOST", "PORT", "LOG_LEVEL", "RELOAD", "MAX_LOGIN_ATTEMPTS"):
+            # Set, then unset: monkeypatch then also undoes what a test's .env puts in os.environ.
+            monkeypatch.setenv(name, "")
+            monkeypatch.delenv(name)
 
         return calls
 
@@ -96,20 +99,19 @@ class TestServe:
                     "port": 8000,
                     "log_level": "info",
                     "reload": False,
-                    "env_file": None,
                 },
             )
         ]
 
-    def test_environment_and_env_file(
+    def test_environment_wins_over_env_file(
         self,
         uvicorn_calls: list[tuple[tuple[Any, ...], dict[str, Any]]],
         monkeypatch: MonkeyPatch,
         tmp_path: Path,
     ) -> None:
         """
-        HOST, PORT, LOG_LEVEL (any case, lowercased for uvicorn) and RELOAD are read, and a .env
-        in the current directory is passed on.
+        HOST, PORT, LOG_LEVEL (any case, lowercased for uvicorn) and RELOAD are read, and win
+        over a .env in the current directory.
 
         Args:
             uvicorn_calls (list[tuple[tuple[Any, ...], dict[str, Any]]]): The recorded calls.
@@ -131,30 +133,73 @@ class TestServe:
         assert kwargs["port"] == 9001
         assert kwargs["log_level"] == "warning"
         assert kwargs["reload"] is True
-        assert kwargs["env_file"] == tmp_path / ".env"
 
-    def test_invalid_log_level(
+    def test_env_file(
+        self,
+        uvicorn_calls: list[tuple[tuple[Any, ...], dict[str, Any]]],
+        monkeypatch: MonkeyPatch,
+        tmp_path: Path,
+    ) -> None:
+        """
+        The server's own settings are read from a .env too, the app's are in the environment
+        before uvicorn starts, and an empty HOST means this machine only, not every interface.
+
+        Args:
+            uvicorn_calls (list[tuple[tuple[Any, ...], dict[str, Any]]]): The recorded calls.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            tmp_path (Path): Pytest's per-test temporary directory.
+        """
+        (tmp_path / ".env").write_text(
+            "HOST=\nPORT=9001\nLOG_LEVEL=DEBUG\nRELOAD=true\nMAX_LOGIN_ATTEMPTS=3\n"
+        )
+        monkeypatch.chdir(tmp_path)
+
+        serve.main()
+
+        assert uvicorn_calls[0][1] == {
+            "host": "127.0.0.1",
+            "port": 9001,
+            "log_level": "debug",
+            "reload": True,
+        }
+        assert environ["MAX_LOGIN_ATTEMPTS"] == "3"
+
+    @mark.parametrize(
+        ("variable", "value", "message"),
+        [
+            ("LOG_LEVEL", "critical", "LOG_LEVEL must be one of"),
+            ("PORT", "abc", "PORT must be a positive integer, got 'abc'"),
+            ("PORT", "65536", "PORT must be at most 65535"),
+        ],
+    )
+    def test_invalid_settings(
         self,
         uvicorn_calls: list[tuple[tuple[Any, ...], dict[str, Any]]],
         monkeypatch: MonkeyPatch,
         capsys: CaptureFixture[str],
+        variable: str,
+        value: str,
+        message: str,
     ) -> None:
         """
-        An unknown LOG_LEVEL is one line on stderr and exit 1, before uvicorn starts: the same
-        rule as the app's.
+        An unknown LOG_LEVEL or a PORT that is not a port is one line on stderr and exit 1,
+        before uvicorn starts.
 
         Args:
             uvicorn_calls (list[tuple[tuple[Any, ...], dict[str, Any]]]): The recorded calls.
             monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
             capsys (CaptureFixture[str]): Pytest's output capture.
+            variable (str): The variable to break.
+            value (str): Its invalid value.
+            message (str): What the error says.
         """
-        monkeypatch.setenv("LOG_LEVEL", "critical")
+        monkeypatch.setenv(variable, value)
 
         with raises(SystemExit) as exit_info:
             serve.main()
 
         assert exit_info.value.code == 1
-        assert "LOG_LEVEL must be one of" in capsys.readouterr().err
+        assert message in capsys.readouterr().err
         assert uvicorn_calls == []
 
 

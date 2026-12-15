@@ -14,6 +14,7 @@ from typing import Any
 
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from loguru import logger
 from psycopg import Connection, OperationalError
 from pydantic import ValidationError
 from pytest import CaptureFixture, MonkeyPatch, fixture, mark, raises
@@ -66,6 +67,26 @@ class TestDatabaseUrl:
             load_database_url()
 
         assert "s3cret" not in str(caught.value)
+
+    @mark.parametrize(
+        "url", ["postgresql://app:s3cret%zz@db/users", "postgresql://app:s3cret@db/users?nope=1"]
+    )
+    def test_malformed_url(self, monkeypatch: MonkeyPatch, url: str) -> None:
+        """
+        A URL libpq cannot parse (a stray `%` in the password, an unknown option) is a
+        configuration error too, without the driver's message, which quotes the URL.
+
+        Args:
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            url (str): The malformed URL.
+        """
+        monkeypatch.setenv("DATABASE_URL", url)
+
+        with raises(ConfigurationError, match="not a valid PostgreSQL URL") as caught:
+            load_database_url()
+
+        assert "s3cret" not in str(caught.value)
+        assert caught.value.__suppress_context__
 
     def test_accepts_both_schemes(self, monkeypatch: MonkeyPatch) -> None:
         """
@@ -296,8 +317,8 @@ class TestLifespan:
         self, app_env: None, db: Connection[Any], service: UserService
     ) -> None:
         """
-        When ADMIN_EMAIL belongs to a plain user (as when another replica won the race), startup
-        goes on without creating or promoting anyone.
+        When ADMIN_EMAIL belongs to a plain user, startup goes on without creating or promoting
+        anyone, and the log says there is still no admin.
 
         Args:
             app_env (None): The lifespan's environment fixture.
@@ -310,10 +331,50 @@ class TestLifespan:
             )
         )
 
-        with TestClient(app) as client:
-            assert client.get("/health").status_code == 200
+        messages: list[str] = []
+        sink: int = logger.add(messages.append, level="WARNING", format="{message}")
 
+        try:
+            with TestClient(app) as client:
+                assert client.get("/health").status_code == 200
+        finally:
+            logger.remove(sink)
+
+        assert any("No admin exists" in message for message in messages)
         assert db.execute("SELECT role FROM users").fetchall() == [("user",)]
+
+    def test_another_replica_creates_the_admin_first(
+        self, app_env: None, db: Connection[Any], monkeypatch: MonkeyPatch, service: UserService
+    ) -> None:
+        """
+        When another replica creates the admin between this one's check and its insert, startup
+        goes on, with one admin and no warning.
+
+        Args:
+            app_env (None): The lifespan's environment fixture.
+            db (Connection[Any]): The test database connection fixture.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            service (UserService): User service fixture.
+        """
+        service.create_admin(
+            UserCreate(name="Ana Admin", email="admin@example.com", password=ADMIN_PASSWORD)
+        )
+
+        answers: list[bool] = [False, True]  # before the other replica's insert, then after
+        messages: list[str] = []
+        sink: int = logger.add(messages.append, level="WARNING", format="{message}")
+
+        monkeypatch.setattr(UserService, "has_admin", lambda _: answers.pop(0))
+
+        try:
+            with TestClient(app):
+                pass
+        finally:
+            logger.remove(sink)
+
+        assert answers == []
+        assert messages == []
+        assert db.execute("SELECT role FROM users").fetchall() == [("admin",)]
 
     def test_partial_admin_variables(self, app_env: None, monkeypatch: MonkeyPatch) -> None:
         """
@@ -371,14 +432,16 @@ class TestLifespan:
             ("BREACHED_PASSWORD_CHECK", "maybe", "BREACHED_PASSWORD_CHECK"),
             ("DATABASE_URL", "sqlite:///users.db", "DATABASE_URL"),
             ("LOG_LEVEL", "verbose", "LOG_LEVEL"),
+            ("MAX_LOGIN_ATTEMPTS", "abc", "MAX_LOGIN_ATTEMPTS"),
+            ("MAX_LOGIN_ATTEMPTS", "0", "MAX_LOGIN_ATTEMPTS"),
         ],
     )
     def test_bad_settings_stop_startup(
         self, app_env: None, monkeypatch: MonkeyPatch, variable: str, value: str, message: str
     ) -> None:
         """
-        A weak key, an unknown breach check mode, a non-PostgreSQL URL or an unknown log level
-        stops startup before any request is served.
+        A weak key, an unknown breach check mode, a non-PostgreSQL URL, an unknown log level or a
+        login limit that is not a positive integer stops startup before any request is served.
 
         Args:
             app_env (None): The lifespan's environment fixture.
