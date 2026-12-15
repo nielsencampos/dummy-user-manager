@@ -668,6 +668,22 @@ And the golden rule, which closes the manifesto:
 
 The 4.0.0 tag follows it.
 
+### A statement that is not a joke
+
+From the maintainer, for the README (next to the known limits), the architecture document (the opening of
+its limits) and SECURITY (before how to report a problem). Same meaning in each language, no joke near it:
+
+- pt-BR: "Não existe solução sem falhas. Este projeto faz o possível para evitar cada uma, encontrar cedo as
+  que escaparem e limitar o estrago. As que conhecemos estão escritas aqui."
+- en: "No solution is free of bugs. This project does what it can to prevent each one, to find early those that
+  slip through, and to limit the damage. The ones we know about are written here."
+- es-419: "No existe una solución sin fallas. Este proyecto busca evitar cada una, encontrar
+  pronto las que se escapen y limitar el daño. Las que conocemos están escritas aquí."
+
+Each verb needs its proof next to it: prevent (locks in the database, the contract, pinned versions), find
+early (tests on both engines, readiness, the review of each phase), limit (network policies, short tokens,
+the last usable admin, no secret in a log).
+
 ### Stories worth telling
 
 Picked from the planning of 4.0, for the README (one or two, short) and the site's overkill page (the
