@@ -412,6 +412,53 @@ The API is down between the delete and the rollout. The namespace keeps its Pod 
 
 ---
 
+## Using this template
+
+This repository is a GitHub template: **Use this template** creates a new repository with its files
+and none of its history. The code names no owner: CI publishes the image to
+`ghcr.io/<owner>/<repo>` and the chart to `oci://ghcr.io/<owner>/charts`, both taken from the
+repository it runs in, and the Helm chart has no default image. A few files do name the
+maintainer, though. In your new repository:
+
+- [ ] **Funding:** `.github/FUNDING.yml` points to the maintainer's GitHub Sponsors. Put your own
+  account there or delete the file, and do the same with the [Support](#support) section.
+- [ ] **Links:** the CI badge and the `git clone` URL in `README.md` and `README.pt-BR.md` point to
+  this repository; change them to yours.
+- [ ] **License and security contact:** replace the copyright line in `LICENSE`. `SECURITY.md` and
+  `SECURITY.pt-BR.md` ask for a private report to the repository owner: turn on private
+  vulnerability reporting in the repository's security settings, or write a contact there.
+- [ ] **Secrets:** generate your own `JWT_SECRET_KEY` for each environment (at least 32
+  characters), never one from an example:
+
+  ```bash
+  python -c "import secrets; print(secrets.token_urlsafe(48))"
+  ```
+
+- [ ] **Pwned Passwords User-Agent:** there is nothing to set. The breached password check sends
+  the installed package's name and version (`dummy-user-manager/<version>`). To have it name your
+  project, rename the distribution (`name` in `pyproject.toml`) and the
+  `src/dummy_user_manager` package too, since the name is looked up through the package, then run
+  `uv lock`; or change `default_user_agent()` in `clients/pwned_passwords.py`.
+- [ ] **GHCR publishing:** keep GitHub Actions enabled. The jobs that publish ask for
+  `packages: write` themselves, so the default read-only token permission is enough; in an
+  organization, its policy must allow Actions to publish packages. The first push creates the image
+  and the chart as private packages: make them public in each package's settings, or give the
+  cluster a pull secret (`imagePullSecrets` in the chart's values).
+- [ ] **Image repository:** when you install the chart from your copy, set `image.repository` to
+  your image (`ghcr.io/<owner>/<repo>`); the chart refuses to render without it. The chart that CI
+  publishes already has it set. Docker Compose builds and tags a local image, so it needs no change.
+- [ ] **Versions:** the version lives in `pyproject.toml`, the FastAPI app in `main.py`, and the
+  chart's `version` and `appVersion` in `charts/dummy-user-manager/Chart.yaml`. Reset them
+  together if you want to start your own numbering (and run `uv lock`): the release tag (`vX.Y.Z`) must
+  match the chart, or CI refuses to publish it.
+- [ ] **Dependabot:** `.github/dependabot.yml` opens weekly grouped updates for uv, GitHub Actions,
+  the Docker images, the Helm chart and the Terraform providers; keep it, change the schedule, or
+  remove what you do not use. No `CODEOWNERS` file ships; add one if you want required reviewers.
+- [ ] **History:** `docs/releases/` and the `docs/qa-v*.png` reports belong to this project's
+  releases. Keep them as examples, or remove them and the [QA](#qa-1) section.
+
+---
+
 ## API Reference
 
 | Method | Endpoint | Access | Description |

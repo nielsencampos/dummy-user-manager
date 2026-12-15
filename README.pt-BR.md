@@ -35,8 +35,8 @@ O código em si continua pequeno e fácil de ler. As rotas chamam os serviços, 
 repositórios e os repositórios rodam SQL parametrizado no PostgreSQL. Sem ORM, sem abstração
 escondida.
 
-Ele também é um template do GitHub: [Usando este template](#usando-este-template) lista o que
-mudar num repositório criado a partir dele.
+Ele também é um template do GitHub: a seção [Usando este template](#usando-este-template) lista o
+que mudar num repositório criado a partir dele.
 
 > Escolhi um domínio simples de propósito, para que as decisões de engenharia fiquem fáceis de examinar. O objetivo do projeto não é a complexidade do negócio, e sim mostrar uma implementação limpa, um design moderno de API em Python, contêineres, testes e prontidão para deploy.
 
@@ -63,10 +63,10 @@ mudar num repositório criado a partir dele.
 - **Reativação e desbloqueio**: endpoints próprios para recuperar usuários inativados por um administrador ou bloqueados no login
 - **Paginação e filtros**: listagem com limit/offset e filtros opcionais por nome, e-mail e status
 - **Validação de entrada e tratamento de erros**: 400, 401, 403, 404, 409 e 422, todos cobertos
-- **Headers de segurança**: `nosniff`, `X-Frame-Options`, `Referrer-Policy`, uma CSP restrita no JSON e `no-store` em `/auth` e `/users`
+- **Cabeçalhos de segurança**: `nosniff`, `X-Frame-Options`, `Referrer-Policy`, uma CSP restrita no JSON e `no-store` em `/auth` e `/users`
 - **Logs estruturados**: loguru com rotação de arquivos por data e hora e nível configurável por variável de ambiente
 - **Swagger UI**: documentação interativa da API em `/docs`, sem configuração extra
-- **Docker**: `Dockerfile` (sem root, imagens base fixadas por digest) e `docker-compose.yml` com o PostgreSQL e as migrations
+- **Docker**: `Dockerfile` (sem root, imagens-base fixadas por digest) e `docker-compose.yml` com o PostgreSQL e as migrations
 - **PostgreSQL com migrations**: pool de conexões, SQL direto e parametrizado, chave estrangeira com cascata, row locks onde duas requisições disputam a mesma linha, e migrations com Alembic (`uv run migrate`)
 - **Chart Helm**: deployment com hardening (Pod Security `restricted`) e duas réplicas que rodam as migrations num init container, PodDisruptionBudget, NetworkPolicies e, à escolha, um StatefulSet do PostgreSQL no cluster ou um banco externo (URL e CA vindos de Secrets, `sslmode=verify-full`); publicado no GHCR como chart OCI a cada release
 - **Terraform e uma rede testada**: um cluster kind descartável em `infra/local/` e um script que prova que as NetworkPolicies bloqueiam o que devem, nos dois modos de banco
@@ -414,6 +414,55 @@ A 3.0.0 troca o DuckDB pelo PostgreSQL. Nada migra sozinho:
 5. **Tags da imagem:** o CI não publica mais a `latest`; fixe uma versão (`:3.0.0`).
 6. **Kubernetes:** os manifests do `k8s/` viraram um chart Helm; veja
    [Atualizando a partir dos manifests puros](#atualizando-a-partir-dos-manifests-puros-k8s).
+
+---
+
+## Usando este template
+
+Este repositório é um template do GitHub: o **Use this template** cria um repositório novo com os
+arquivos dele e nada do histórico. O código não cita nenhum dono: o CI publica a imagem em
+`ghcr.io/<owner>/<repo>` e o chart em `oci://ghcr.io/<owner>/charts`, ambos tirados do repositório
+onde ele roda, e o chart Helm não tem imagem padrão. Mas alguns arquivos citam o mantenedor. No
+seu repositório novo:
+
+- [ ] **Patrocínio:** o `.github/FUNDING.yml` aponta para o GitHub Sponsors do mantenedor. Coloque
+  a sua conta nele ou apague o arquivo, e faça o mesmo com a seção [Apoie](#apoie).
+- [ ] **Links:** o badge do CI e o URL do `git clone` no `README.md` e no `README.pt-BR.md` apontam
+  para este repositório; troque pelos do seu.
+- [ ] **Licença e contato de segurança:** troque a linha de copyright do `LICENSE`. O `SECURITY.md`
+  e o `SECURITY.pt-BR.md` pedem um relato privado ao dono do repositório: ative o private
+  vulnerability reporting nas configurações de segurança do repositório, ou escreva um contato ali.
+- [ ] **Segredos:** gere o seu próprio `JWT_SECRET_KEY` para cada ambiente (pelo menos 32
+  caracteres), nunca um tirado de exemplo:
+
+  ```bash
+  python -c "import secrets; print(secrets.token_urlsafe(48))"
+  ```
+
+- [ ] **`User-Agent` do Pwned Passwords:** não há nada para configurar. A checagem de senhas vazadas
+  envia o nome e a versão do pacote instalado (`dummy-user-manager/<version>`). Para ela citar o
+  seu projeto, renomeie a distribuição (o `name` do `pyproject.toml`) e também o pacote
+  `src/dummy_user_manager`, já que o nome é buscado pelo pacote, e depois rode `uv lock`; ou mude
+  o `default_user_agent()` em `clients/pwned_passwords.py`.
+- [ ] **Publicação no GHCR:** deixe o GitHub Actions ativado. Os jobs que publicam pedem o
+  `packages: write` por conta própria, então a permissão padrão do token, só de leitura, basta;
+  numa organização, a política dela precisa deixar o Actions publicar pacotes. O primeiro push cria
+  a imagem e o chart como pacotes privados: deixe-os públicos nas configurações de cada pacote, ou
+  dê ao cluster um pull secret (`imagePullSecrets` nos values do chart).
+- [ ] **Repositório da imagem:** ao instalar o chart a partir da sua cópia, defina o
+  `image.repository` com a sua imagem (`ghcr.io/<owner>/<repo>`); sem ele, o chart se recusa a
+  renderizar. O chart que o CI publica já vem com ele definido. O Docker Compose gera e nomeia
+  uma imagem local, então não precisa de mudança.
+- [ ] **Versões:** a versão fica no `pyproject.toml`, na aplicação FastAPI do `main.py` e no `version` e
+  no `appVersion` do `charts/dummy-user-manager/Chart.yaml`. Redefina todas juntas se quiser começar a
+  sua própria numeração (e rode `uv lock`): a tag da release (`vX.Y.Z`) precisa bater com o chart,
+  senão o CI se recusa a publicá-la.
+- [ ] **Dependabot:** o `.github/dependabot.yml` abre atualizações semanais agrupadas para o uv, o
+  GitHub Actions, as imagens Docker, o chart Helm e os providers do Terraform; mantenha, mude a
+  frequência ou tire o que você não usa. Nenhum arquivo `CODEOWNERS` vem junto; crie um se quiser
+  revisores obrigatórios.
+- [ ] **Histórico:** o `docs/releases/` e os relatórios `docs/qa-v*.png` são das releases deste
+  projeto. Mantenha-os como exemplo, ou apague-os e também a seção [QA](#qa-1).
 
 ---
 
