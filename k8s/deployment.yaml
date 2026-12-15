@@ -6,12 +6,19 @@ metadata:
   labels:
     app: dummy-user-manager
 spec:
-  # DuckDB is a single-file embedded database — only 1 replica to avoid concurrent write conflicts.
-  replicas: 1
-  # Stop the old pod before starting the new one: the volumes are ReadWriteOnce and DuckDB takes
-  # one writer at a time.
+  # Two replicas: the API keeps no state of its own (users and refresh tokens are in PostgreSQL,
+  # access tokens are checked with the shared key, each pod has its own small pool), so a second
+  # pod costs 128Mi and buys a rolling update with no downtime and a pod that can die without an
+  # outage. Concurrent writes are safe: unique email by index, refresh rotation and the last admin
+  # rule by row locks. More is pointless for a demo; PostgreSQL itself stays a single instance.
+  replicas: 2
+  # A new pod starts (and migrates, and passes readiness) before an old one stops. Each migration
+  # must therefore work with the previous version's code still running (add, then remove later).
   strategy:
-    type: Recreate
+    type: RollingUpdate
+    rollingUpdate:
+      maxSurge: 1
+      maxUnavailable: 0
   selector:
     matchLabels:
       app: dummy-user-manager
@@ -30,6 +37,43 @@ spec:
         fsGroup: 1000
         seccompProfile:
           type: RuntimeDefault
+      # Prefer the two replicas on different nodes (a single-node cluster still runs both).
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app: dummy-user-manager
+      # Brings the schema up to date before the API starts (alembic upgrade head, which waits up
+      # to 60s for PostgreSQL). Replicas starting together take turns through an advisory lock.
+      initContainers:
+        - name: migrate
+          # The same image as the API below; bump both tags together.
+          image: ghcr.io/nielsencampos/dummy-user-manager:2.0.0
+          imagePullPolicy: Always
+          command: ["/app/.venv/bin/migrate"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: dummy-user-manager-secrets
+                  key: DATABASE_URL
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
       containers:
         - name: api
           # The image CI publishes for the release; bump the tag with each new version.
@@ -40,7 +84,7 @@ spec:
           command: ["/app/.venv/bin/serve"]
           securityContext:
             allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true # only data, logs and /tmp below are writable
+            readOnlyRootFilesystem: true # only logs and /tmp below are writable
             capabilities:
               drop: ["ALL"]
           ports:
@@ -74,19 +118,16 @@ spec:
             timeoutSeconds: 3
             failureThreshold: 3
           volumeMounts:
-            - name: data
-              mountPath: /app/data
             - name: logs
               mountPath: /app/logs
             - name: tmp
               mountPath: /tmp
       volumes:
-        - name: data
-          persistentVolumeClaim:
-            claimName: dummy-user-manager-data
+        # Per pod and gone with it: the logs that matter are on stdout (kubectl logs). A shared
+        # ReadWriteOnce claim cannot follow two replicas onto different nodes.
         - name: logs
-          persistentVolumeClaim:
-            claimName: dummy-user-manager-logs
+          emptyDir:
+            sizeLimit: 128Mi
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi
