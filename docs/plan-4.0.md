@@ -20,7 +20,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 |---|---|---|---|
 | [x] | A | Open findings of the PR 39 review | - |
 | [x] | B1 | Personal access tokens in the API; the MCP server uses one | A |
-| [ ] | B2 | Users without a password, and invites | B1 |
+| [x] | B2 | Users without a password, and invites | B1 |
 | [ ] | B3 | Write tools in the MCP server | B1, B2 |
 | [ ] | 0 | Frozen OpenAPI contract, unwritten behavior, Go stack proposal | B3 |
 | [ ] | 1a | MySQL in the Python version | 0 |
