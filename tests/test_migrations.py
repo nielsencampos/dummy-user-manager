@@ -29,6 +29,7 @@ TABLES: Final[set[str]] = {
     "users",
     "refresh_tokens",
     "personal_access_tokens",
+    "user_invites",
 }
 EXPECTED_COLUMNS: Final[dict[str, dict[str, tuple[str, str]]]] = {
     "users": {
@@ -39,6 +40,7 @@ EXPECTED_COLUMNS: Final[dict[str, dict[str, tuple[str, str]]]] = {
         "role": ("text", "NO"),
         "is_active": ("boolean", "NO"),
         "is_blocked": ("boolean", "NO"),
+        "is_pending": ("boolean", "NO"),
         "failed_login_attempts": ("integer", "NO"),
         "created_at": ("timestamp with time zone", "NO"),
         "updated_at": ("timestamp with time zone", "NO"),
@@ -59,6 +61,12 @@ EXPECTED_COLUMNS: Final[dict[str, dict[str, tuple[str, str]]]] = {
         "expires_at": ("timestamp with time zone", "NO"),
         "last_used_at": ("timestamp with time zone", "YES"),
         "revoked_at": ("timestamp with time zone", "YES"),
+        "created_at": ("timestamp with time zone", "NO"),
+    },
+    "user_invites": {
+        "user_id": ("uuid", "NO"),
+        "invite_hash": ("text", "NO"),
+        "expires_at": ("timestamp with time zone", "NO"),
         "created_at": ("timestamp with time zone", "NO"),
     },
 }
@@ -185,10 +193,11 @@ class TestRoundTrip:
         with open_connection(empty_database_url) as connection:
             assert tables(connection) == TABLES
 
-    def test_second_revision_only_adds(self, empty_database_url: str) -> None:
+    def test_later_revisions_only_add(self, empty_database_url: str) -> None:
         """
-        Upgrading a 3.x database keeps its users and leaves its tables as they were, since 3.x pods
-        still run on it during a rolling update; downgrading gives the 3.x schema back.
+        Upgrading a 3.x database keeps its users and its columns as they were, since 3.x pods still
+        run on it during a rolling update: a new column has a default, which makes their users not
+        pending. Downgrading gives the 3.x schema back.
 
         Args:
             empty_database_url (str): A new database with no schema.
@@ -206,14 +215,25 @@ class TestRoundTrip:
         upgrade(empty_database_url)
 
         with open_connection(empty_database_url) as connection:
-            assert [columns(connection, t) for t in old] == before
-            assert connection.execute("SELECT email FROM users").fetchall() == [("a@b.com",)]
+            after: list[dict[str, tuple[str, str]]] = [columns(connection, t) for t in old]
+
+            assert after[0].pop("is_pending") == ("boolean", "NO")
+            assert after == before
+
+            connection.execute(
+                "INSERT INTO users (name, email, password) VALUES ('Bia Lima', 'b@b.com', 'hash')"
+            )
+
+            assert connection.execute(
+                "SELECT email, is_pending FROM users ORDER BY email"
+            ).fetchall() == [("a@b.com", False), ("b@b.com", False)]
 
         command.downgrade(alembic_config(empty_database_url), "0001")
 
         with open_connection(empty_database_url) as connection:
-            assert tables(connection) == TABLES - {"personal_access_tokens"}
-            assert connection.execute("SELECT email FROM users").fetchall() == [("a@b.com",)]
+            assert tables(connection) == TABLES - {"personal_access_tokens", "user_invites"}
+            assert [columns(connection, t) for t in old] == before
+            assert connection.execute("SELECT COUNT(1) FROM users").fetchone() == (2,)
 
 
 class TestSchema:
@@ -281,10 +301,10 @@ class TestSchema:
                 "VALUES (gen_random_uuid(), 'CI', 'hash', 'admin', now())"
             )
 
-    @mark.parametrize("table", ["refresh_tokens", "personal_access_tokens"])
+    @mark.parametrize("table", ["refresh_tokens", "personal_access_tokens", "user_invites"])
     def test_tokens_cascade_from_users(self, db: Connection[Any], table: str) -> None:
         """
-        Each table of tokens references users with ON DELETE CASCADE.
+        Each table of tokens or invites references users with ON DELETE CASCADE.
 
         Args:
             db (Connection[Any]): The test database connection fixture.

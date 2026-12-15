@@ -274,7 +274,7 @@ def db(database_url: str) -> Iterator[Connection[Any]]:
         yield connection
     finally:
         connection.rollback()
-        connection.execute("TRUNCATE personal_access_tokens, refresh_tokens, users")
+        connection.execute("TRUNCATE user_invites, personal_access_tokens, refresh_tokens, users")
         connection.close()
 
 
