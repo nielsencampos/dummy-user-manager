@@ -16,6 +16,7 @@ from httpx2 import (
     ConnectError,
     ConnectTimeout,
     HTTPError,
+    PoolTimeout,
     Response,
 )
 
@@ -107,8 +108,11 @@ class ApiClient:
     Sends requests to the REST API with the configured personal token.
 
     The token cannot be renewed from here: when the API refuses it, the call fails and says so, and
-    nothing is retried.
+    nothing is retried. `token()`, `token_refused` and `unreachable` are what the HTTP service
+    changes, since there each request brings its own token (see http_service.py).
     """
+
+    token_refused: str = TOKEN_REFUSED
 
     def __init__(self, settings: McpSettings, transport: AsyncBaseTransport | None = None) -> None:
         """
@@ -121,10 +125,36 @@ class ApiClient:
         self._settings: McpSettings = settings
         self._http: AsyncClient = AsyncClient(
             base_url=settings.api_url,
-            headers={"Authorization": f"Bearer {settings.token}"},
             transport=transport,
             timeout=TIMEOUT_SECONDS,
         )
+
+    def token(self) -> str:
+        """
+        Return the personal token to send.
+
+        Returns:
+            str: The token.
+        """
+        return self._settings.token
+
+    def unreachable(self) -> str:
+        """
+        Say that the API did not answer.
+
+        Returns:
+            str: The message, which names the configured URL only.
+        """
+        return f"Cannot reach the API at {self._settings.api_url}."
+
+    def _headers(self) -> dict[str, str]:
+        """
+        Build the headers of one request.
+
+        Returns:
+            dict[str, str]: The authorization header.
+        """
+        return {"Authorization": f"Bearer {self.token()}"}
 
     async def get(self, path: str, params: dict[str, Any] | None = None) -> Any:
         """
@@ -143,7 +173,7 @@ class ApiClient:
         query: dict[str, Any] = {k: v for k, v in (params or {}).items() if v is not None}
 
         try:
-            response: Response = await self._http.get(path, params=query)
+            response: Response = await self._http.get(path, params=query, headers=self._headers())
         except HTTPError as exception:
             raise self._unreachable() from exception
 
@@ -167,8 +197,10 @@ class ApiClient:
                 message says so.
         """
         try:
-            response: Response = await self._http.request(method, path, json=body)
-        except (ConnectError, ConnectTimeout) as exception:  # nothing was sent
+            response: Response = await self._http.request(
+                method, path, json=body, headers=self._headers()
+            )
+        except (ConnectError, ConnectTimeout, PoolTimeout) as exception:  # nothing was sent
             raise self._unreachable() from exception
         except HTTPError as exception:
             raise ApiError(
@@ -188,12 +220,11 @@ class ApiClient:
         Build the error of a request that got no answer.
 
         Returns:
-            ApiError: The error, which names the configured URL only.
+            ApiError: The error.
         """
-        return ApiError(UNREACHABLE, f"Cannot reach the API at {self._settings.api_url}.")
+        return ApiError(UNREACHABLE, self.unreachable())
 
-    @staticmethod
-    def _body(response: Response) -> Any:
+    def _body(self, response: Response) -> Any:
         """
         Return the JSON body of a successful response.
 
@@ -209,7 +240,7 @@ class ApiClient:
         status_code: int = response.status_code
 
         if status_code == 401:
-            raise ApiError(401, TOKEN_REFUSED)
+            raise ApiError(401, self.token_refused)
 
         if response.is_error:
             raise _error_from(response)
