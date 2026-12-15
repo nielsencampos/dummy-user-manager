@@ -21,7 +21,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | A | Open findings of the PR 39 review | - |
 | [x] | B1 | Personal access tokens in the API; the MCP server uses one | A |
 | [x] | B2 | Users without a password, and invites | B1 |
-| [ ] | B3 | Write tools in the MCP server | B1, B2 |
+| [x] | B3 | Write tools in the MCP server | B1, B2 |
 | [ ] | 0 | Frozen OpenAPI contract, unwritten behavior, Go stack proposal | B3 |
 | [ ] | 1a | MySQL in the Python version | 0 |
 | [ ] | 1b | `migrate-db`, both directions | 1a |
@@ -252,6 +252,49 @@ admin role; the API enforces both anyway. Inactivate and change role ask for con
 flow and say so in their description. A host that cannot ask gets a refusal, not a silent write.
 Nothing sensitive in logs or answers. Tests for each tool: admin, plain user, no token, read scope,
 and the last admin rule; the read-only tools behave as before.
+
+Decided while building it, for the phases that copy or freeze this behavior:
+
+- **`GET /users/me` has `token_scope`**: the scope of the personal token in the request, or `null` after a
+  login. It has its own response model, so `PUT /users/me` and the admin routes keep theirs. Part of the
+  contract. The MCP server treats a missing field as "may not write".
+- **The tools:** `create_user`, `update_user` (name and email), `reactivate_user`, `inactivate_user`
+  and `change_user_role`. Unblock and delete stay out: reactivating already unblocks, as in the API, and
+  a deletion has no way back.
+- **`create_user` takes no role**: always a pending `user`. An admin is made with `change_user_role`,
+  which asks. Its answer says that an admin must log in to the API for the invite.
+- **Hidden, not refused:** the server asks `GET /users/me` on every listing. When the API is down or
+  refuses the token, it lists only the read-only tools and logs a warning; the person reconnects the
+  server in the host. A hidden tool that is called anyway ends in the API's 403. With a `read` token
+  that 403 comes after the question, which is harmless: nothing is written.
+- **What asks:** every change of role, state or email, for any user. A new name does not, nor does the
+  same email or role. The form has no fields: accepting it is the yes, declining or
+  closing it is the no. A first version had a required box, which confused the person (below).
+- **Two protocols:** up to 2025-11-25 the question is a request in the middle of the call; from
+  2026-07-28 on, the host repeats the call with the answer. `ctx.elicit()` only works in the first, so
+  the server uses the SDK's `Resolve` and `Elicit`, and the tests run both.
+- **The question** has three lines and no blank one: what will happen, in our words (with the new email,
+  when that is the change); the name and the email; the role and the state. Only the first 60 characters
+  of a name are shown, so that a long one cannot push the email out of sight. Names and emails are
+  quoted, with line breaks and invisible characters escaped; in an email, so is every character
+  outside ASCII, since a look-alike letter would go unnoticed.
+- **A user who changes while the question is open:** the server reads them again after the yes and
+  refuses if what the person saw changed (the newer protocol asks again by itself). This narrows the
+  race and does not close it: the API has no conditional update. The last admin rule holds in the API
+  either way.
+- **Tried in a real host**, Claude Code 2.1.345, by the planning session, with the first version of the
+  question. The tools were listed, a decline wrote nothing and an accept inactivated the user with one
+  `PATCH`. But it shows only the first three lines ("… (+3 more lines)"), which hid the email, the role
+  and the state, and accepting with the box unchecked gave "This field is required". Hence the three
+  lines and the form with no fields.
+  A second try with them, same host: the reactivation question showed its three lines, uncut, with only
+  Accept and Decline. Accepting the empty form wrote a reactivation and an email change, with one
+  `PATCH` and one `PUT`; declining a change of role wrote nothing.
+- **What the server cannot know:** whether a person or the host itself answered. And whoever holds a
+  `read:write` token can call the API with no question at all. The README says both.
+- **Errors of a change:** one request, never repeated. A lost answer, a 5xx or a body that is not a user
+  says that the change may have been made. A 422 now shows each field and the API's message, which
+  never quotes the input; this also applies to the read-only tools.
 
 ## Phase 0: contract and Go proposal
 

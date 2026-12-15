@@ -530,6 +530,33 @@ class TestRoutes:
         assert refused.json() == garbage.json()
         assert refused.headers["www-authenticate"] == "Bearer"
 
+    def test_profile_shows_the_token_scope(
+        self, client: TestClient, live: PersonalTokenService, user: UserResponse
+    ) -> None:
+        """
+        GET /users/me says what the request's token may do, null after a login, and nothing else
+        about it. No other route has the field.
+        """
+        logged_in: dict[str, str] = login(client, "bia@example.com", USER_PASSWORD)
+        write: dict[str, str] = bearer(make(live, user, scope=TokenScope.READ_WRITE).token)
+        read: dict[str, str] = bearer(make(live, user).token)
+
+        scopes: list[str | None] = [
+            client.get("/users/me", headers=headers).json()["token_scope"]
+            for headers in (logged_in, read, write)
+        ]
+
+        assert scopes == [None, "read", "read:write"]
+        assert set(client.get("/users/me", headers=read).json()) == {
+            *UserResponse.model_fields,
+            "token_scope",
+        }
+
+        for headers in (logged_in, write):
+            updated: Response = client.put("/users/me", json={"name": "Bia Lima"}, headers=headers)
+
+            assert set(updated.json()) == set(UserResponse.model_fields)
+
     def test_expired_token_is_listed(
         self,
         client: TestClient,

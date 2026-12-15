@@ -1,10 +1,11 @@
 """
 MCP Server Tests
 
-The read-only MCP server, driven by the SDK's in-process client. Its HTTP calls go to the app
-through an ASGI transport, on the same test database as the other tests, so no network is
-used: each tool, a token that is refused, a non-admin account, clean API
-errors, and that no password, hash or token appears in what a tool returns.
+The MCP server and its read-only tools, driven by the SDK's in-process client. Its HTTP calls go to
+the app through an ASGI transport, on the same test database as the other tests, so no network is
+used: each tool, a token that is refused, a non-admin account, clean API errors, and that no
+password, hash or token appears in what a tool returns. The tools that change users are in
+test_mcp_write_tools.py.
 """
 
 from __future__ import annotations
@@ -35,7 +36,7 @@ from dummy_user_manager.mcp_server import (
 )
 from dummy_user_manager.mcp_server import server as server_module
 from dummy_user_manager.repositories import PersonalTokenRepository, UserRepository
-from dummy_user_manager.schemas import PersonalTokenCreate, UserCreate, UserResponse
+from dummy_user_manager.schemas import PersonalTokenCreate, TokenScope, UserCreate, UserResponse
 from dummy_user_manager.services import PersonalTokenService, UserService
 
 from .conftest import ADMIN_PASSWORD, USER_PASSWORD
@@ -101,13 +102,14 @@ def make_api(token: str, transport: AsyncBaseTransport) -> ApiClient:
     return ApiClient(McpSettings(api_url=API_URL, token=token), transport)
 
 
-def make_token(database: Database, owner: UserResponse) -> str:
+def make_token(database: Database, owner: UserResponse, scope: TokenScope = TokenScope.READ) -> str:
     """
-    Create a `read` token, which is all the tools need.
+    Create a personal token.
 
     Args:
         database (Database): The test Database.
         owner (UserResponse): The token's owner.
+        scope (TokenScope): The scope; `read` is all the read-only tools need.
 
     Returns:
         str: The token.
@@ -116,7 +118,7 @@ def make_token(database: Database, owner: UserResponse) -> str:
         PersonalTokenRepository(database), UserRepository(database)
     )
 
-    return service.create(owner.id, PersonalTokenCreate(name="MCP server")).token
+    return service.create(owner.id, PersonalTokenCreate(name="MCP server", scope=scope)).token
 
 
 @fixture()
@@ -194,7 +196,7 @@ def error_text(result: CallToolResult) -> str:
 
 def test_tools_are_listed_read_only(admin_token: str, transport: RecordingTransport) -> None:
     """
-    The four tools are listed, each marked read-only and not destructive.
+    With a `read` token the four tools are listed, each marked read-only and not destructive.
     """
     api: ApiClient = make_api(admin_token, transport)
     tools: list[Any] = drive(api, lambda mcp: mcp.list_tools()).tools
@@ -461,6 +463,8 @@ def test_no_secret_in_any_output(
     [
         (lambda request: Response(500, json={"detail": "psycopg: pool timeout"}), "status 500"),
         (lambda request: Response(418, text="<html>teapot</html>"), "status 418"),
+        (lambda request: Response(200, text="<html>login</html>"), "status 200"),
+        (lambda request: Response(422, json={"detail": [{"loc": []}]}), "status 422"),
     ],
 )
 def test_api_errors_become_clean_tool_errors(

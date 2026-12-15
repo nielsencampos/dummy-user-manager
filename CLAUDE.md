@@ -18,7 +18,7 @@ uv run serve                     # API on http://localhost:8000, Swagger UI at /
 uv run --env-file .env seed      # create the 26 dummy users (skips existing ones)
 uv run --env-file .env create-admin   # create an admin (ADMIN_* env vars, or asks)
 uv run clean                     # remove the project's own caches and logs
-uv run --extra mcp mcp-server    # read-only MCP server over stdio (an MCP host starts it)
+uv run --extra mcp mcp-server    # MCP server over stdio (an MCP host starts it)
 uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb   # 2.x upgrade, once
 uv run --env-file .env alembic revision -m "..."   # a new migration (see alembic.ini)
 
@@ -173,16 +173,33 @@ Each layer talks only to its direct neighbor:
   a migrated database: one transaction, `ON CONFLICT DO NOTHING` (idempotent), ids and hashes kept,
   naive DuckDB timestamps read as UTC, orphan tokens skipped, 1.x files (no `role`, no tokens)
   accepted.
-- **`mcp_server/`**: the optional, read-only MCP server (stdio), outside the request path above. It
+- **`mcp_server/`**: the optional MCP server (stdio), outside the request path above. It
   is an HTTP client of the REST API (`ApiClient`, httpx2), never a layer of it: it must not import
   `api`, `services`, `repositories` or `db`, nor connect to the database. `config.py` reads
   `DUM_API_*`, `api_client.py` sends the personal token and turns a 401 into an error that names
-  `DUM_API_TOKEN`, with no retry (it cannot be renewed), and `server.py` registers the tools
-  (`whoami`, `list_users`, `get_user`, `user_counts`), all with read-only annotations, validated
-  arguments and outputs built from `UserResponse` and `UserListResponse`, so no password, hash or
-  token can reach the model. An API error becomes a `ToolError` with the API's public `detail` only
-  (a generic message for 5xx and network errors). No write tools, and a `read` token is enough for
-  the four. The `mcp` SDK is the optional extra `mcp` (also pulled into the dev group), so `uv sync
+  `DUM_API_TOKEN`, with no retry (it cannot be renewed), `tool_calls.py` has `read()` and `change()`,
+  the only ways a tool calls the API, and `server.py` registers the read-only tools (`whoami`,
+  `list_users`, `get_user`, `user_counts`). Arguments are validated and outputs are built from the
+  API's schemas, so no password, invite, hash or token can reach the model. An API error becomes a
+  `ToolError` with the API's public `detail` only (a 422's list as `field: msg`; a generic message for
+  5xx and network errors).
+  - `write_tools.py` has `create_user` (no password and no role: always a pending `user`),
+    `update_user` (name and email), `reactivate_user` (which also unblocks), `inactivate_user` and
+    `change_user_role`. No tool unblocks by itself, deletes, sets a password or reads an invite.
+  - `UserManagerServer.list_tools()` shows them only when `GET /users/me` says `token_scope`
+    `read:write` and role `admin`, asked on every listing; any doubt (the API down included) hides
+    them. Hiding is not the protection: a hidden tool can be called, and the API's 403 is.
+  - `confirmation.py` asks the person, through the SDK's `Resolve`/`Elicit`, never `ctx.elicit()`, which
+    does not work in the 2026-07-28 protocol; the tests run both protocols. Every change of role, state
+    or email asks. No tool takes an argument that could stand in for the answer. The form has no fields:
+    accepting is the yes. The question has three lines and no blank one, since Claude Code cuts the
+    rest: what will happen, then the user, through `describe()`, which quotes and escapes what users
+    typed and shortens a very long name. After a yes the user is read again and compared: that narrows the race but does not close
+    it, since the API has no conditional update. No elicitation in the host: the tool refuses.
+  - A change is sent once. When it may have been made in spite of the error (an answer lost, a 5xx, a
+    body that is not a user), the error says so (`MAYBE_CHANGED`).
+
+  The `mcp` SDK is the optional extra `mcp` (also pulled into the dev group), so `uv sync
   --no-dev` in the image never installs it. Logs go to stderr: stdout is the protocol.
 
 ### Concurrency
@@ -357,7 +374,8 @@ Public:
 
 Any authenticated user:
 
-- `GET /users/me`, `PUT /users/me` (name and email only), `PUT /users/me/password` (needs the
+- `GET /users/me` (`ProfileResponse`: the user and `token_scope`, the scope of the personal token in the
+  request or `null`; no other route has it), `PUT /users/me` (name and email only), `PUT /users/me/password` (needs the
   current password)
 - `GET` and `POST /users/me/tokens`, `DELETE /users/me/tokens/{token_id}`: their own personal
   tokens
@@ -622,7 +640,8 @@ constants in `db/connection.py`, not settings.
   check and a change of the user, the last usable admin under attack, and that no connection is held
   during slow work (a pool of one), `test_errors.py` the 422 and 500 bodies, readiness and the
   OpenAPI responses, `test_mcp_server.py` the MCP server through the SDK's in-process client, its
-  HTTP calls sent to the app with an ASGI transport (no network), `test_database.py` `DATABASE_URL`
+  HTTP calls sent to the app with an ASGI transport (no network), `test_mcp_write_tools.py` its tools
+  that change users, with a client that answers the confirmation, in both protocols, `test_database.py` `DATABASE_URL`
   and the lifespan on a real pool, `test_migrations.py` the Alembic round trip, concurrent `migrate`
   processes, the schema and the `migrate` command, `test_migrate_from_duckdb.py` the 2.x copy,
   `test_scripts.py` the other `_scripts/` entry points (called as functions: uvicorn and the MCP

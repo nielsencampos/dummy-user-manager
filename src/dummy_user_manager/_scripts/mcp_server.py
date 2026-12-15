@@ -1,7 +1,7 @@
 """
 MCP Server Script
 
-Runs the read-only MCP server over stdio, for an MCP host such as Claude Code or Claude Desktop
+Runs the MCP server over stdio, for an MCP host such as Claude Code or Claude Desktop
 to start. It calls the REST API at DUM_API_URL with the personal token in DUM_API_TOKEN.
 stdout carries the protocol, so logs go to stderr.
 
@@ -11,6 +11,7 @@ Usage:
 
 from __future__ import annotations
 
+from logging import WARNING, getLogger
 from sys import exit, stderr
 
 from anyio import run
@@ -46,6 +47,8 @@ def main() -> None:
     """
     logger.remove()
     logger.add(stderr, level="INFO")
+    # It logs each URL, and a search has part of a name or an email in it.
+    getLogger("httpx2").setLevel(WARNING)
 
     try:
         settings: McpSettings = load_mcp_settings()

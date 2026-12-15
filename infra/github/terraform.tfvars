@@ -3,7 +3,7 @@
 # ruleset on its default branch (otherwise deletes the line).
 owner       = "nielsencampos"
 repository  = "dummy-user-manager"
-description = "Dummy User Manager: a small user management API, built overkill on purpose: FastAPI, PostgreSQL 19 with Alembic, JWT access and refresh tokens, admin and user roles, breached-password checks, a read-only MCP server, and Docker, Helm, Kubernetes and Terraform with tested network policies."
+description = "Dummy User Manager: a small user management API, built overkill on purpose: FastAPI, PostgreSQL 19 with Alembic, JWT access and refresh tokens, admin and user roles, breached-password checks, an MCP server, and Docker, Helm, Kubernetes and Terraform with tested network policies."
 homepage    = "https://github.com/nielsencampos/dummy-user-manager"
 topics = [
   "alembic",

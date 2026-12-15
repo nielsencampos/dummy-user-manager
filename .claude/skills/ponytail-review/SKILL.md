@@ -53,8 +53,9 @@ fixed later. This is a report the user asked for, so give it in full.
    on input, a route without its token or role check, a token accepted after
    it expired or was revoked, a refresh token stored in plain text, secrets in
    code, errors swallowed, a connection never given back to the pool, writes
-   that must be atomic outside a `transaction()`, an MCP tool that writes, or
-   that returns a password, hash or token.
+   that must be atomic outside a `transaction()`, an MCP tool that changes
+   access without asking the person, or that takes or returns a password,
+   invite, hash or token.
 4. **Infrastructure:** a container that needs root or a writable root, a new
    outbound call or port without its NetworkPolicy rule (and its check in
    `scripts/k8s_netpol_check.sh`), a value missing from `values.schema.json`, a
