@@ -160,6 +160,9 @@ all = []
 en-US = [
     # Ranges such as "8-32 characters" are written with a hyphen, as in the code and the API.
     "HYPHEN_TO_EN",
+    # "Invite" is the name of the thing in the API (the field, the routes, the dum_inv_ prefix), so
+    # the docs call it that and not "invitation".
+    "AN_INVITE",
 ]
 pt-BR = [
     # Prefers "após" to "depois de"; both are correct Portuguese.

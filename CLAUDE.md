@@ -94,14 +94,15 @@ Each layer talks only to its direct neighbor:
 - **`api/responses.py`**: the error responses for OpenAPI. Every route has an explicit `description`
   (never its docstring) and `responses=error_responses({...})` with each error status it may answer;
   `tests/test_errors.py` lists them per route.
-- **`api/routes/`** (`users.py`, `auth.py`, `personal_tokens.py`): HTTP only. Declare the route,
+- **`api/routes/`** (`users.py`, `auth.py`, `personal_tokens.py`, `invites.py`): HTTP only. Declare the route,
   require `CurrentUser`, `AdminUser` or their `OrToken` version, inject the service, call one
   service method, and map domain exceptions to `HTTPException` with the right status code. No
   business logic, no SQL. `/users/me` routes are declared before `/users/{user_id}`.
 - **`services/`**: business rules.
   - `UserService`: password hashing (bcrypt), the breached password check, login and lockout,
     roles, the last admin protection, refresh token revocation when a user changes password or is
-    inactivated (in the same transaction; a delete cascades to the tokens), and conversion of repository dicts into response schemas through the
+    inactivated (in the same transaction; a delete cascades to the tokens), users without a
+    password (`create_user()`), and conversion of repository dicts into response schemas through the
     module-level `_to_response()` helper.
   - `TokenService`: signs and checks the JWT access tokens (HS256) and issues, rotates and
     revokes refresh tokens. `rotate_refresh_token()` consumes the old token and stores the next
@@ -109,6 +110,11 @@ Each layer talks only to its direct neighbor:
     time instead of waiting.
   - `PersonalTokenService`: creates, lists, revokes and checks personal tokens. `check()` finds one
     by its hash; `record_use()` stores the last use at most every 5 minutes (`LAST_USE_INTERVAL`).
+    Every new password goes through `hash_new_password()` (breach check and bcrypt, outside any
+    transaction) and then `store_password()` (inside one: ends the pending state, cancels the
+    invite, revokes the refresh tokens).
+  - `InviteService`: creates an invite for a pending user and accepts one (`INVITE_LIFETIME`, 24
+    hours, a constant).
   - `AuthService`: login, refresh, logout, and `authenticate()`, which reads the user again on
     every request and returns an `Identity`: the user, and the scope of a personal token (`None`
     for an access token). The `dum_pat_` prefix tells the two kinds apart.
@@ -121,7 +127,8 @@ Each layer talks only to its direct neighbor:
   Its transport is injectable, so tests pass a mocked one. `api/dependencies.py` builds one shared
   instance (`get_pwned_passwords_client()`) and hands it, with `get_breach_check_mode()`, to
   `UserService`; the lifespan closes it on shutdown. No business rule lives there.
-- **`repositories/`** (`UserRepository`, `RefreshTokenRepository`, `PersonalTokenRepository`): raw
+- **`repositories/`** (`UserRepository`, `RefreshTokenRepository`, `PersonalTokenRepository`,
+  `InviteRepository`): raw
   parameterized SQL through psycopg 3; rows come back as plain `dict[str, Any]` (`dict_row`), ids as
   text (`id::text`). No HTTP, no hashing, no ORM. Never build SQL from user input: values always go
   through `%s` parameters, and the column names `update()` sets are checked against
@@ -205,10 +212,16 @@ whoever writes locks the row and compares first.
   (`UserRepository.lock()`), deletes their expired and revoked tokens, counts and inserts, in one
   transaction. Using a token takes no lock on that row: the last use is a conditional `UPDATE` of
   the token's own row, on its own.
+- **Invites:** `InviteService.accept()` looks the invite up before the slow work (an unknown one costs
+  no hash and no outbound call), then, in one transaction, locks the user's row, checks their state,
+  deletes the invite if it is still there and not expired, and stores the password. `create()` takes
+  the same lock, and so does whoever cancels an invite, always before touching `user_invites`.
 - **Last admin:** `UserService` deletes, inactivates, demotes or blocks a user inside
   `repository.transaction()`, after `_lock_user()`: `lock_active_admins()` (`SELECT ... FOR UPDATE` of
   the usable admins, in id order), then the user's row, read after both locks. So two at once
-  serialize and the second sees one admin left. **Lock order:** the admins first, then the user's row;
+  serialize and the second sees one admin left. It compares ids, not a count: a pending admin who
+  accepts an invite while being removed is usable when their row is read, but was not when the admins
+  were locked. Accepting takes no admins' lock, since it only adds a usable one. **Lock order:** the admins first, then the user's row;
   a transaction that already holds a user's row never asks for the admins.
 - **Migrations:** `env.py` takes `pg_advisory_xact_lock` before running them.
 
@@ -221,8 +234,9 @@ calls become savepoints.
   (`UserNotFoundError`, `EmailAlreadyExistsError`, `InvalidCredentialsError`, `UserBlockedError`,
   `UserInactiveError`, `UserEmailNotFoundError`, `InvalidTokenError`, `IncorrectPasswordError`,
   `LastAdminError`, `BreachedPasswordError`, `BreachCheckUnavailableError`,
-  `PersonalTokenLimitError`, `PersonalTokenNotFoundError`, `ConfigurationError`). Each takes the
-  identifying value (`user_id`, `token_id`, `email` or, for `InvalidTokenError` and
+  `PersonalTokenLimitError`, `PersonalTokenNotFoundError`, `InvalidInviteError`,
+  `UserNotPendingError`, `ConfigurationError`). Each takes the
+  identifying value (`user_id`, `token_id`, `email` or, for `InvalidTokenError`, `InvalidInviteError` and
   `BreachCheckUnavailableError`, a `reason` for the log), keeps it as an attribute and builds its
   own message.
 - `BreachCheckUnavailableError` never reaches HTTP: `UserService` catches it, logs a warning and
@@ -230,14 +244,14 @@ calls become savepoints.
   never the exception's message, which may carry the URL and so the prefix.
 - Repositories and services raise them; only routes translate them, with
   `raise HTTPException(status_code=..., detail=str(exception)) from exception`.
-- Status codes: 400 wrong current password, 401 invalid credentials or token (with
+- Status codes: 400 wrong current password or an invite that does not work, 401 invalid credentials or token (with
   `WWW-Authenticate: Bearer`; also a current user deleted during their own request), 403 blocked,
   inactive (at login, only after the right password), not an admin, or a personal token that does
-  not allow the request, 404 not found, 409 duplicated email, last admin or too many personal
-  tokens, 422 invalid payload (Pydantic) or a breached password (`BreachedPasswordError`), 503 only
+  not allow the request, 404 not found, 409 duplicated email, last admin, too many personal
+  tokens or an invite for a user who is not pending, blocked or inactive, 422 invalid payload (Pydantic) or a breached password (`BreachedPasswordError`), 503 only
   on `/health/ready`.
-- `InvalidTokenError` always has the same message ("Invalid or expired token."); the reason goes
-  only to the log.
+- `InvalidTokenError` and `InvalidInviteError` always have the same message ("Invalid or expired
+  token.", "Invalid or expired invite."); the reason goes only to the log.
 - `UserEmailNotFoundError` never reaches HTTP: login turns it into `InvalidCredentialsError` so
   the API does not reveal which emails exist.
 - `UserBlockedError` and `UserInactiveError` keep the `user_id` for the log, but their messages
@@ -251,7 +265,7 @@ calls become savepoints.
   expected client errors logged in routes (not found, duplicate email, failed login), for a
   lockout, for the last usable admin not blocked and for a failed readiness check (the exception's
   class only: the driver's message may carry the host).
-- Never log passwords, hashes, tokens (personal ones included: log their `id`), or the SHA-1 prefix
+- Never log passwords, hashes, tokens (personal ones included: log their `id`), invites, or the SHA-1 prefix
   sent to Pwned Passwords. Identify users by `id`; log the email only where it is the subject of the
   error (duplicate email, failed login).
 - A value that did not pass validation (the login `username`) is logged through `repr()` and
@@ -263,7 +277,7 @@ calls become savepoints.
 ## Data Model
 
 The schema belongs to Alembic (`src/dummy_user_manager/db/migrations/versions/`); the API never
-creates or changes it. Three tables. `users`:
+creates or changes it. Four tables. `users`:
 
 | Column | Type | Notes |
 |---|---|---|
@@ -274,6 +288,7 @@ creates or changes it. Three tables. `users`:
 | `role` | TEXT NOT NULL DEFAULT 'user' | check: `admin` or `user` |
 | `is_active` | BOOLEAN NOT NULL DEFAULT TRUE | |
 | `is_blocked` | BOOLEAN NOT NULL DEFAULT FALSE | |
+| `is_pending` | BOOLEAN NOT NULL DEFAULT FALSE | no password set yet (revision 0003) |
 | `failed_login_attempts` | INTEGER NOT NULL DEFAULT 0 | check: `>= 0` |
 | `created_at` | TIMESTAMPTZ NOT NULL DEFAULT now() | |
 | `updated_at` | TIMESTAMPTZ NOT NULL DEFAULT now() | set by the repository on every update |
@@ -302,8 +317,19 @@ creates or changes it. Three tables. `users`:
 | `revoked_at` | TIMESTAMPTZ | `NULL` while not revoked |
 | `created_at` | TIMESTAMPTZ NOT NULL DEFAULT now() | |
 
+`user_invites` (revision 0003):
+
+| Column | Type | Notes |
+|---|---|---|
+| `user_id` | UUID PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE | one invite per user |
+| `invite_hash` | TEXT NOT NULL UNIQUE | SHA-256 hex of the whole invite, prefix included |
+| `expires_at` | TIMESTAMPTZ NOT NULL | |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT now() | |
+
+An invite that was used, replaced or cancelled is deleted.
+
 Times are aware and come back in UTC (the pool sets `TimeZone=UTC`); the code uses aware UTC
-datetimes too (`utc_now()`). Deleting a user deletes their tokens through the foreign key.
+datetimes too (`utc_now()`). Deleting a user deletes their tokens and invite through the foreign keys.
 
 A schema change is a new Alembic revision (`uv run alembic revision -m "..."`, raw SQL in
 `op.execute`, with a working `downgrade()`), never an edit of a released one. With a rolling update
@@ -326,6 +352,8 @@ Public:
   refresh token
 - `POST /auth/refresh`: exchange a refresh token for a new pair (rotation)
 - `POST /auth/logout`: revoke a refresh token; always 204
+- `POST /auth/accept-invite`: set a password with an invite; 204, with no login. Every invite that
+  does not work is the same 400
 
 Any authenticated user:
 
@@ -339,7 +367,10 @@ Admin only:
 - `GET /users`: list users (pagination with `limit`/`offset`, filters on `name`, `email`,
   `is_active`)
 - `GET /users/{user_id}`: get a user by id
-- `POST /users`: create a user, with a role (there is no public sign-up)
+- `POST /users`: create a user, with a role (there is no public sign-up). Without a password (missing
+  or `null`) the user is pending
+- `POST /users/{user_id}/invite`: create an invite for a pending user, shown this one time; it
+  replaces the previous one
 - `PUT /users/{user_id}`: update a user (partial: only the fields sent), role and password
   included
 - `PATCH /users/{user_id}/inactivate`: set `is_active` to `false`
@@ -348,8 +379,8 @@ Admin only:
 - `PATCH /users/{user_id}/unblock`: same behavior as reactivate
 - `DELETE /users/{user_id}`: delete a user
 
-A personal token gets 403 on `PUT /users/me/password`, `POST /users` and every `/users/me/tokens`
-route, and on `PUT /users/{user_id}` with a `password`. A `read` one also on anything but a `GET`.
+A personal token gets 403 on `PUT /users/me/password`, `POST /users/{user_id}/invite` and every
+`/users/me/tokens` route, and on `POST /users` and `PUT /users/{user_id}` with a `password`. A `read` one also on anything but a `GET`.
 
 ## Business Rules
 
@@ -374,7 +405,7 @@ route, and on `PUT /users/{user_id}` with a `password`. A `read` one also on any
 - After `MAX_LOGIN_ATTEMPTS` (default 5, env var) consecutive wrong passwords, the user is
   blocked; the attempt that blocks still gets 401. A wrong password on a user that is already
   blocked or inactive changes nothing (no count, no state). A successful login resets the counter.
-- An admin is usable when active and not blocked. The last usable admin is never blocked: the failed
+- An admin is usable when active, not blocked and not pending. The last usable admin is never blocked: the failed
   login still counts and gets the same 401, and a warning is logged. Guessing on that account is
   slowed by bcrypt and by the rate limit at the ingress.
 - A login deletes the user's expired refresh tokens, revoked or not.
@@ -384,10 +415,11 @@ route, and on `PUT /users/{user_id}` with a `password`. A `read` one also on any
 - Roles: `admin` manages every user; `user` only reads and edits their own profile and changes
   their own password. `role` defaults to `user`, and `uv run seed` only creates users.
 - The last usable admin cannot be inactivated, deleted or demoted (`LastAdminError`, 409). A blocked
-  admin does not count, and can be removed.
+  or pending admin does not count, and can be removed.
 - The first admin comes from `uv run create-admin` or from `ADMIN_NAME`, `ADMIN_EMAIL` and
-  `ADMIN_PASSWORD` on startup (only when no admin exists). Never a password in the code. An `ADMIN_EMAIL` that
-  belongs to a plain user promotes nobody: startup logs a warning. An invalid value stops startup with a
+  `ADMIN_PASSWORD` on startup (only when no admin exists; a pending one does not count). Never a
+  password in the code. An `ADMIN_EMAIL` that belongs to a plain user, or to the pending admin, changes
+  nobody: startup logs a warning. An invalid value stops startup with a
   `ConfigurationError` that names the variable and never quotes the value.
 - Access tokens are JWT (HS256) with `sub`, `role`, `type="access"`, `jti`, `iat` and `exp`,
   valid for `ACCESS_TOKEN_EXPIRE_MINUTES` (default 15). The user is read again on every request,
@@ -399,17 +431,25 @@ route, and on `PUT /users/{user_id}` with a `password`. A `read` one also on any
   once and stored as a SHA-256 hash. Scope `read` (default) or `read:write`, `expires_in_days` 1 to
   365 (default 90), a `name` of 1 to 100 characters without control characters, at most 20 usable
   ones per user (409). These are constants, not settings.
-- A personal token acts as its owner, whatever the role. It never manages tokens nor sets a password
-  (so it cannot create a user either): a leaked one could otherwise get a login and outlive its
+- A personal token acts as its owner, whatever the role. It never manages tokens, reads an invite nor
+  sets a password (so it only creates pending users): a leaked one could otherwise get a login and outlive its
   revocation. An unknown, expired or revoked one gets the 401 of a bad access token.
 - A password change does not revoke personal tokens, nor does inactivating or blocking: the owner's
   state gives 403 meanwhile, and they work again after a reactivation. Only the owner lists and
   revokes them; someone else's token id is a 404 like an unknown one.
 - The list has the expired tokens but not the revoked ones; creating one deletes both kinds.
+- Pending users: created without a password, `is_pending` true, with the bcrypt hash of a random secret
+  that is thrown away, so a login is a wrong password like any other. Those do not count and never
+  block them. Any new password ends the state.
+- Invites: `dum_inv_` and `secrets.token_urlsafe(32)`, single use, 24 hours, stored as a SHA-256 hash.
+  The creation of the user never makes nor mentions one: an admin who logged in asks for it, and it is
+  shown once. Never put it in a URL or a log. Setting a password and inactivating cancel it. A blocked
+  or inactive user cannot accept one nor get one, and an invite never lifts either state. A refused
+  password does not spend it.
 - Changing a password (own or by an admin), inactivating and deleting a user revoke their
   refresh tokens, in the same transaction as the change.
 - Breached passwords: every new password (admin create, admin update with a password, own
-  password change, `create-admin` and the first admin from the environment) is checked against
+  password change, an accepted invite, `create-admin` and the first admin from the environment) is checked against
   HIBP Pwned Passwords with k-anonymity. `BREACHED_PASSWORD_CHECK`: `enforce` (default) refuses a
   breached password with `BreachedPasswordError` (422), `warn` logs a warning and accepts it, `off`
   sends nothing. On a network error, timeout or non-200 the password is accepted with a warning
@@ -574,7 +614,8 @@ constants in `db/connection.py`, not settings.
   `test_service_roles.py` roles, the last admin (and two removed at once) and token revocation,
   `test_tokens.py` the token and auth services (with threads racing the same refresh token, and a
   reuse landing mid-rotation), `test_personal_tokens.py` personal tokens and what each scope may do
-  on every route (a new route fails it until it is classified there), `test_api.py` the HTTP layer:
+  on every route (a new route fails it until it is classified there), `test_invites.py` pending users,
+  invites, the last usable admin next to a pending one, and the races between them, `test_api.py` the HTTP layer:
   login, refresh, logout, bad tokens, and every route for each role, `test_middleware.py` the
   security headers, `test_breached_passwords.py` the Pwned Passwords client, the check's modes and
   the 422 on each route that sets a password, `test_concurrency.py` the races between a password
@@ -684,7 +725,8 @@ code. When the stack changes, update them too.
 ## Non-Goals
 
 - frontend
-- complex domain modeling: `users` and two tables of tokens are enough
+- complex domain modeling: `users`, two tables of tokens and one of invites are enough
+- sending email: an admin passes an invite on
 - microservices
 - an ORM for queries: SQLAlchemy is there only because Alembic runs on it
 - database replicas, failover or backups in the chart: one PostgreSQL pod; use a managed service

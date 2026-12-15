@@ -23,7 +23,7 @@
 
 ## ¿Qué es esto?
 
-Dummy User Manager es una API de gestión de usuarios con tres tablas y diecinueve endpoints, envuelta
+Dummy User Manager es una API de gestión de usuarios con cuatro tablas y veintiún endpoints, envuelta
 en todo lo que se espera de un servicio en producción: access tokens JWT, refresh tokens rotativos y
 tokens personales, roles de admin y de usuario, un bloqueo de login que no revela qué cuentas existen, una verificación
 de contraseñas filtradas, PostgreSQL con migraciones de Alembic, un chart de Helm con hardening,
@@ -58,6 +58,7 @@ que cambiar en un repositorio creado a partir de ella.
 - **Ciclo CRUD completo**: crear, consultar, actualizar, inactivar, reactivar, desbloquear y eliminar usuarios
 - **OAuth2 + JWT**: flujo de contraseña en `/auth/token` (funciona con el botón **Authorize** de Swagger), access tokens de corta duración, refresh tokens rotativos con detección de reutilización, y logout
 - **Tokens personales**: al estilo de GitHub, para programas: se muestran una sola vez, tienen un alcance (`read` o `read:write`) y un vencimiento, y no sirven para crear otros tokens ni para definir una contraseña
+- **Invitaciones**: crea un usuario sin contraseña y deja que la defina con una invitación de un solo uso, que solo puede ver un admin con login
 - **Roles**: `admin` gestiona a todos los usuarios; `user` solo consulta y edita su propio perfil y cambia su propia contraseña; el último admin que puede iniciar sesión no se puede quitar ni bloquear
 - **Bloqueo por intentos**: cuenta los intentos fallidos y bloquea al usuario después de N fallas seguidas, con el mismo `401` para un email desconocido, así que no se puede averiguar qué cuentas existen
 - **Verificación de contraseñas filtradas**: cada contraseña nueva se consulta en Pwned Passwords, de Have I Been Pwned, con k-anonimato (solo salen 5 caracteres de su SHA-1) y se rechaza cuando aparece en una filtración
@@ -117,14 +118,17 @@ src/
         users.py             # handlers HTTP de /users
         auth.py              # handlers HTTP de /auth
         personal_tokens.py   # handlers HTTP de /users/me/tokens
+        invites.py           # handlers HTTP para crear y aceptar invitaciones
     schemas/
       user.py                # modelos Pydantic de solicitud y respuesta
       personal_token.py      # tokens personales, sus alcances y su formato
+      invite.py              # invitaciones y su formato
       common.py              # respuestas de estado y de error
     services/
       user_service.py        # reglas de usuario: hash, bloqueo, roles, último admin
       token_service.py       # access tokens JWT, rotación y revocación de los refresh tokens
       personal_token_service.py   # tokens personales: límite, último uso y revocación
+      invite_service.py      # invitaciones: vigencia y uso único
       auth_service.py        # login, refresh, logout y usuario actual
     clients/
       pwned_passwords.py     # API de rangos de Pwned Passwords (verificación de contraseñas filtradas)
@@ -132,6 +136,7 @@ src/
       user_repository.py     # SQL sobre la tabla users
       token_repository.py    # SQL sobre la tabla refresh_tokens (rotación con bloqueo de fila)
       personal_token_repository.py   # SQL sobre la tabla personal_access_tokens
+      invite_repository.py   # SQL sobre la tabla user_invites
     db/
       connection.py          # pool de conexiones, conexiones de los scripts, espera a la base de datos
       database.py            # presta una conexión por unidad de trabajo
@@ -162,6 +167,7 @@ tests/
   test_service_roles.py
   test_tokens.py
   test_personal_tokens.py    # tokens personales, y cada alcance en todas las rutas
+  test_invites.py            # usuarios sin contraseña, invitaciones y sus condiciones de carrera
   test_api.py
   test_errors.py             # cuerpo del 422 y del 500, readiness, respuestas en OpenAPI
   test_concurrency.py        # solicitudes que compiten, y ninguna conexión retenida durante el hash
@@ -504,6 +510,7 @@ nombran a quien mantiene este proyecto. En tu repositorio nuevo:
 | `POST` | `/auth/token` | público | Iniciar sesión (formulario de contraseña OAuth2) y obtener un par de tokens |
 | `POST` | `/auth/refresh` | refresh token | Cambiar un refresh token por un par nuevo |
 | `POST` | `/auth/logout` | refresh token | Revocar un refresh token |
+| `POST` | `/auth/accept-invite` | invitación | Definir una contraseña con una invitación |
 | `GET` | `/users/me` | cualquier usuario | Ver mi perfil |
 | `PUT` | `/users/me` | cualquier usuario | Actualizar mi nombre y mi email |
 | `PUT` | `/users/me/password` | cualquier usuario, con login | Cambiar mi contraseña |
@@ -512,7 +519,8 @@ nombran a quien mantiene este proyecto. En tu repositorio nuevo:
 | `DELETE` | `/users/me/tokens/{token_id}` | cualquier usuario, con login | Revocar un token personal |
 | `GET` | `/users` | admin | Listar usuarios (paginación y filtros) |
 | `GET` | `/users/{user_id}` | admin | Ver un usuario por su ID |
-| `POST` | `/users` | admin, con login | Crear un usuario (con un rol) |
+| `POST` | `/users` | admin | Crear un usuario (con un rol, con o sin contraseña) |
+| `POST` | `/users/{user_id}/invite` | admin, con login | Crear una invitación para un usuario sin contraseña, que se muestra solo esta vez |
 | `PUT` | `/users/{user_id}` | admin | Actualizar un usuario, incluidos el rol y la contraseña |
 | `PATCH` | `/users/{user_id}/inactivate` | admin | Inactivar un usuario |
 | `PATCH` | `/users/{user_id}/reactivate` | admin | Reactivar un usuario |
@@ -590,8 +598,10 @@ guarda únicamente su hash SHA-256. Envíalo como un access token, en `Authoriza
 - Actúa como su dueño, que se vuelve a leer en cada solicitud. Si el dueño está bloqueado o inactivo,
   la respuesta es `403`, y el token vuelve a funcionar cuando lo reactivan. Cambiar la contraseña no lo
   revoca.
-- Nunca gestiona tokens, define una contraseña ni crea un usuario, sea cual sea su alcance. De lo
+- Nunca gestiona tokens, define una contraseña ni lee una invitación, sea cual sea su alcance. De lo
   contrario, quien robara uno podría conseguir un login y conservar el acceso después de la revocación.
+  Por eso, el token `read:write` de un admin solo crea usuarios
+  [sin contraseña](#usuarios-sin-contraseña).
 - `GET /users/me/tokens` lista los tuyos, con el último uso (con hasta 5 minutos de retraso). Los
   vencidos siguen en la lista hasta que crees otro. `DELETE /users/me/tokens/{token_id}` revoca uno de
   inmediato.
@@ -625,10 +635,47 @@ Content-Type: application/json
   "role": "user",
   "is_active": true,
   "is_blocked": false,
+  "is_pending": false,
   "created_at": "2026-03-20T21:00:00Z",
   "updated_at": "2026-03-20T21:00:00Z"
 }
 ```
+
+### Usuarios sin contraseña
+
+Omite `password` (o envía `null`) y el usuario se crea con `is_pending: true`: nadie conoce una
+contraseña para él, así que no puede iniciar sesión. La define con una invitación, que pide un admin:
+
+```bash
+curl -X POST http://localhost:8000/users/$USER_ID/invite -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+```json
+{
+  "invite": "dum_inv_...",
+  "expires_at": "2026-03-21T21:00:00Z"
+}
+```
+
+Entrega la invitación a la persona, que elige la contraseña y luego inicia sesión como siempre:
+
+```bash
+curl -X POST http://localhost:8000/auth/accept-invite \
+  -H "Content-Type: application/json" -d '{"invite": "dum_inv_...", "password": "Secret@123"}'
+```
+
+- Una invitación funciona una sola vez, durante 24 horas. Solo se muestra esta vez: la base de datos
+  guarda únicamente su hash SHA-256. Pedir otra reemplaza la anterior.
+- Vale tanto como una contraseña, así que un token personal no puede pedir una: el admin inicia sesión.
+  La API no envía emails. Entrégala por un canal de confianza.
+- Una invitación desconocida, vencida, usada, reemplazada o cancelada recibe siempre el mismo `400`. Una
+  contraseña rechazada no gasta la invitación.
+- Cuando un admin define la contraseña (`PUT /users/{user_id}`), el usuario deja de estar pendiente y la
+  invitación se cancela. Inactivar al usuario también la cancela: después de reactivarlo, pide otra.
+- Las contraseñas incorrectas no bloquean a un usuario pendiente: no hay nada que adivinar, y quien
+  conociera el email podría bloquearlo antes de que empiece.
+- Un admin pendiente no cuenta como un admin que puede iniciar sesión, así que el último que puede sigue
+  protegido.
 
 ### Listar usuarios
 
@@ -665,7 +712,7 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 | `role` | `admin` o `user` |
 
 **Contraseñas filtradas.** Cuando se define una contraseña (`POST /users`, `PUT /users/{user_id}` con
-una contraseña, `PUT /users/me/password` y el primer admin), la API la consulta en
+una contraseña, `PUT /users/me/password`, una invitación aceptada y el primer admin), la API la consulta en
 [Pwned Passwords, de Have I Been Pwned](https://haveibeenpwned.com/Passwords), y la rechaza con `422`
 cuando aparece en una filtración conocida. Solo se envían los primeros 5 caracteres hexadecimales del
 SHA-1 de la contraseña (k-anonimato, con padding); la comparación ocurre en la API. El login nunca
@@ -679,11 +726,11 @@ directamente en la base de datos, así que nunca hace la verificación.
 
 | Estado | Situación |
 |--------|----------|
-| `400 Bad Request` | La contraseña actual es incorrecta en un cambio de contraseña |
+| `400 Bad Request` | La contraseña actual es incorrecta en un cambio de contraseña; la invitación no funciona |
 | `401 Unauthorized` | Email o contraseña inválidos; token ausente, inválido, vencido o revocado |
 | `403 Forbidden` | El usuario está bloqueado o inactivo (en el login, solo con la contraseña correcta); la ruta es solo para admins; el token personal no lo permite |
 | `404 Not Found` | El usuario no existe; no tienes ningún token personal con ese ID |
-| `409 Conflict` | El email ya está registrado; la acción dejaría el sistema sin ningún admin que pueda iniciar sesión; ya tienes 20 tokens personales |
+| `409 Conflict` | El email ya está registrado; la acción dejaría el sistema sin ningún admin que pueda iniciar sesión; ya tienes 20 tokens personales; una invitación para quien ya tiene contraseña, está bloqueado o está inactivo |
 | `422 Unprocessable Entity` | La solicitud es inválida; la contraseña nueva aparece en una filtración de datos |
 | `503 Service Unavailable` | Solo en `/health/ready`: la base de datos no responde |
 
@@ -719,6 +766,7 @@ CREATE TABLE users (
     role                  TEXT        NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
     is_active             BOOLEAN     NOT NULL DEFAULT TRUE,
     is_blocked            BOOLEAN     NOT NULL DEFAULT FALSE,
+    is_pending            BOOLEAN     NOT NULL DEFAULT FALSE,   -- todavía sin contraseña definida
     failed_login_attempts INTEGER     NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0),
     created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -746,9 +794,16 @@ CREATE TABLE personal_access_tokens (
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX personal_access_tokens_user_id_idx ON personal_access_tokens (user_id);
+
+CREATE TABLE user_invites (
+    user_id     UUID        PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,  -- una invitación por usuario
+    invite_hash TEXT        NOT NULL UNIQUE,
+    expires_at  TIMESTAMPTZ NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 ```
 
-Eliminar un usuario elimina todos sus tokens mediante las claves foráneas. Las fechas y horas se
+Eliminar un usuario elimina todos sus tokens y su invitación mediante las claves foráneas. Las fechas y horas se
 guardan con su zona horaria y se devuelven en UTC.
 
 ---
@@ -880,7 +935,7 @@ uv resuelve e instala dependencias en milisegundos, genera lockfiles reproducibl
 Abrir una conexión a PostgreSQL cuesta un viaje de ida y vuelta por la red y un proceso en el servidor, así que el lifespan abre un pool (`psycopg_pool.ConnectionPool`, de 1 a 10 conexiones por réplica) y los repositorios toman prestada una por unidad de trabajo: una sentencia o una transacción. Ninguna solicitud retiene una conexión mientras corre bcrypt o responde Pwned Passwords, así que un login lento no frena a los demás. Las conexiones están en autocommit: un login fallido debe contar aunque la solicitud termine en un 401. Las pocas operaciones que deben ser atómicas abren una transacción de forma explícita.
 
 **¿Por qué los bloqueos de fila?**
-Un refresh consume el token viejo y guarda el siguiente en una sola transacción, mientras mantiene un bloqueo sobre la fila del usuario; una revocación total (un token reutilizado, un cambio de contraseña) toma el mismo bloqueo. Así, un token robado que se usa en el mismo momento que el verdadero nunca puede dejar vivo un sucesor. El login y el cambio de contraseña verifican la contraseña sin conexión; luego bloquean esa misma fila y la comparan con lo que verificaron, antes de escribir. Quitar o bloquear a un admin bloquea primero las filas de los admins que pueden iniciar sesión, así que hacerlo con dos a la vez no puede dejar el sistema sin ninguno.
+Un refresh consume el token viejo y guarda el siguiente en una sola transacción, mientras mantiene un bloqueo sobre la fila del usuario; una revocación total (un token reutilizado, un cambio de contraseña) toma el mismo bloqueo. Así, un token robado que se usa en el mismo momento que el verdadero nunca puede dejar vivo un sucesor. El login y el cambio de contraseña verifican la contraseña sin conexión; luego bloquean esa misma fila y la comparan con lo que verificaron, antes de escribir; aceptar una invitación hace lo mismo con la invitación. Quitar o bloquear a un admin bloquea primero las filas de los admins que pueden iniciar sesión, así que hacerlo con dos a la vez no puede dejar el sistema sin ninguno.
 
 **¿Por qué las migraciones en un paso aparte?**
 `uv run migrate` (un init container en Kubernetes, un servicio de una sola ejecución en Compose) ejecuta `alembic upgrade head` con un advisory lock, así que las réplicas que arrancan juntas se turnan. La API nunca cambia el esquema y, con una actualización gradual, una migración debe funcionar con la versión anterior todavía en ejecución.
@@ -897,8 +952,11 @@ Los access tokens duran poco y se verifican por su firma, así que la mayoría d
 **¿Por qué no hay registro público?**
 Esta es una API de gestión de usuarios operada por admins. `POST /users` es solo para admins, y el primer admin viene de `uv run create-admin` o de las variables `ADMIN_*`, nunca de una contraseña en el código.
 
+**¿Por qué nadie ve la invitación cuando se crea un usuario?**
+Quien tiene una invitación puede definir la contraseña, así que vale tanto como una. Un programa con un token personal puede crear el usuario, pero no debería poder iniciar sesión como él. Por eso, la creación solo responde `is_pending: true`, y la invitación exige otra solicitud, de un admin que inició sesión.
+
 **¿Por qué no se puede quitar ni bloquear al último admin?**
-Inactivar, eliminar o degradar al único admin que puede iniciar sesión (activo y no bloqueado) dejaría el sistema sin nadie que pueda gestionar usuarios, así que se rechaza con `409`. Bloquearlo tendría el mismo efecto, y cualquiera que conozca su email podría lograrlo con unas pocas contraseñas incorrectas. Por eso un login fallido nunca lo bloquea: recibe el `401` de siempre y deja una advertencia en el log.
+Inactivar, eliminar o degradar al único admin que puede iniciar sesión (activo, no bloqueado y con una contraseña definida) dejaría el sistema sin nadie que pueda gestionar usuarios, así que se rechaza con `409`. Bloquearlo tendría el mismo efecto, y cualquiera que conozca su email podría lograrlo con unas pocas contraseñas incorrectas. Por eso un login fallido nunca lo bloquea: recibe el `401` de siempre y deja una advertencia en el log.
 
 **¿Por qué dos verificaciones de estado?**
 `/health` solo dice que el proceso está activo, y Kubernetes reinicia el pod que falla en ella: un reinicio no arregla una base de datos caída. `/health/ready` consulta la base de datos, y el pod que falla en ella solo deja de recibir tráfico hasta que vuelve a pasar.
@@ -1223,6 +1281,8 @@ Lo que el repo ya hace:
   contraseña, ni su hash, ni el prefijo enviado se registran nunca en los logs. El `User-Agent` de la
   solicitud es el nombre y la versión del paquete instalado (`dummy-user-manager/<version>`), sin URL
   ni datos personales, así que un proyecto creado a partir de la plantilla se nombra a sí mismo.
+- **Invitaciones:** solo se guarda el hash SHA-256. La invitación va en el cuerpo de la solicitud, nunca en
+  una URL, así que ningún log de acceso la registra, y la API nunca la escribe en el log.
 - **Base de datos:** cada valor pasa por un parámetro, nunca por el texto del SQL; `DATABASE_URL` (con
   su contraseña) nunca se registra en los logs ni se repite en un error.
 - **CI:** cada action de GitHub está fijada a un SHA de commit, y cada imagen, a un tag y un digest.
