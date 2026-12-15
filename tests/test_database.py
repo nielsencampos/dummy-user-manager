@@ -10,13 +10,13 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from pathlib import Path
+from traceback import format_exception
 from typing import Any
 
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from loguru import logger
 from psycopg import Connection, OperationalError
-from pydantic import ValidationError
 from pytest import CaptureFixture, MonkeyPatch, fixture, mark, raises
 
 from dummy_user_manager import main
@@ -409,9 +409,9 @@ class TestLifespan:
     @mark.parametrize(
         ("variable", "value"),
         [
-            ("ADMIN_NAME", "Ana"),
+            ("ADMIN_NAME", "Zuleica7"),
             ("ADMIN_EMAIL", "not-an-email"),
-            ("ADMIN_PASSWORD", "password"),
+            ("ADMIN_PASSWORD", "weakvalue"),
         ],
     )
     def test_invalid_admin_variables(
@@ -423,7 +423,8 @@ class TestLifespan:
         value: str,
     ) -> None:
         """
-        An ADMIN_* value that breaks the validation rules stops startup and creates nobody.
+        An ADMIN_* value that breaks the validation rules stops startup and creates nobody. The
+        error names the variable, and the traceback the server logs does not have the value.
 
         Args:
             app_env (None): The lifespan's environment fixture.
@@ -434,9 +435,10 @@ class TestLifespan:
         """
         monkeypatch.setenv(variable, value)
 
-        with raises(ValidationError), TestClient(app):
+        with raises(ConfigurationError, match=f"^{variable}: ") as error, TestClient(app):
             pass
 
+        assert value not in "".join(format_exception(error.value))
         assert app.state.pool.closed
         assert db.execute("SELECT COUNT(1) FROM users").fetchone() == (0,)
 
