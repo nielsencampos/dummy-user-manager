@@ -29,6 +29,9 @@ all = [
     # Infrastructure as code (infra/) and the network check: the tool, the network plugin of kind,
     # the plural of the resource kind, the manifest format and the check results.
     "Terraform", "kindnet", "NetworkPolicies", "YAML", "VM", "PASS", "FAIL",
+    # The Helm chart: the tool, its OCI registry format, the Kubernetes kinds it renders, the
+    # PostgreSQL client library and the operator suggested for production.
+    "Helm", "OCI", "ConfigMap", "PodDisruptionBudget", "libpq", "CloudNativePG",
     # Technical terms: types of the query parameters, abbreviations.
     "int", "bool", "string", "CRUD", "ORM", "ORMs", "QA", "IDs",
     # PostgreSQL: the driver, the migration tool and the library under it, the test containers,
@@ -71,6 +74,9 @@ pt-BR = [
     "migration", "migrations", "Migrations", "migrate", "schema", "Schema", "lock", "advisory",
     "container", "claim", "services", "label", "port", "operator", "hardening", "failover",
     "socket", "dict", "runners", "actions", "refreshes",
+    # Helm jargon kept in English: the chart, its values, the labels on objects, the Secrets, and
+    # the commands and states around a release (rollout, uninstall, a node drain).
+    "chart", "Chart", "value", "values", "labels", "Secrets", "rollout", "uninstall", "drain",
 ]
 
 [ignore]

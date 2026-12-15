@@ -20,7 +20,7 @@ give it in full.
 - Audit what the user names: a layer, a folder, or the whole repo. Nothing
   named: the whole repo.
 - Read CLAUDE.md (layers, business rules, conventions, non-goals), README.md,
-  `pyproject.toml`, `docker/`, `k8s/`, the CI workflow, the entry points
+  `pyproject.toml`, `docker/`, `charts/`, the CI workflow, the entry points
   (`main.py`, `api/routes/`, `_scripts/`) and the tests.
 - The load is a demo service: one replica (DuckDB allows a single writer), a
   new DuckDB connection per request, a few users at once. Judge scale against
