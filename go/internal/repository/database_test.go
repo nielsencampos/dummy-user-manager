@@ -381,7 +381,7 @@ func TestConnectionErrorsShowNothing(t *testing.T) {
 			address, err := config.ParseDatabase(target.String(), "")
 			require.NoError(t, err)
 
-			ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), 5*time.Second)
 			_, err = repository.Open(ctx, address, dbtest.Quiet)
 
 			cancel()

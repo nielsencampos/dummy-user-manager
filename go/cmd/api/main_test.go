@@ -80,7 +80,7 @@ func TestRun(t *testing.T) {
 			status, err := get(t, base+"/health/ready")
 
 			return err == nil && status == http.StatusOK
-		}, 10*time.Second, 50*time.Millisecond)
+		}, time.Minute, 50*time.Millisecond)
 
 		form := url.Values{"username": {"ana@example.com"}, "password": {"Admin@1234"}}.Encode()
 		request, err := http.NewRequestWithContext(

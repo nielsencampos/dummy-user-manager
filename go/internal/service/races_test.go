@@ -412,7 +412,7 @@ func TestAdminsAreLockedWithoutThePlainUsers(t *testing.T) {
 				})
 			})
 
-			assert.False(t, other.isWaiting())
+			assert.True(t, other.endsByItself())
 			assert.NoError(t, other.end())
 		})
 	})
@@ -445,7 +445,9 @@ func TestStateChangedAfterTheCount(t *testing.T) {
 						return err
 					})
 					require.True(t, guess.isWaiting())
-					require.Equal(t, 3, w.read(t, user.ID).FailedLoginAttempts)
+					require.Eventually(t, func() bool {
+						return w.read(t, user.ID).FailedLoginAttempts == 3
+					}, 10*time.Second, 10*time.Millisecond)
 
 					w.change(t, user.ID, assignment)
 				})
@@ -473,11 +475,19 @@ func TestLoginSurvivesADeadlock(t *testing.T) {
 
 		var (
 			rivalHasOther = make(chan struct{})
-			loginWaits    = make(chan struct{})
+			loginHasUser  = make(chan struct{})
 		)
 
 		rival := start(func() error {
 			return w.database.Run(t.Context(), func(tx *repository.Database) error {
+				// PostgreSQL gives up whoever looks for a deadlock first, one second after it started to wait. This
+				// one waits longer before it looks, so it is the login.
+				if server.Name == dbtest.PostgreSQL {
+					if _, err := tx.Execute(t.Context(), "SET LOCAL deadlock_timeout = '1min'"); err != nil {
+						return err
+					}
+				}
+
 				// MySQL gives up the transaction that wrote less. This one writes more than the login.
 				for i := range 20 {
 					if _, err := tx.Users().Create(t.Context(), repository.NewUser{
@@ -492,7 +502,7 @@ func TestLoginSurvivesADeadlock(t *testing.T) {
 				}
 
 				close(rivalHasOther)
-				<-loginWaits
+				<-loginHasUser
 
 				_, err := tx.Users().Lock(t.Context(), user.ID)
 
@@ -506,18 +516,10 @@ func TestLoginSurvivesADeadlock(t *testing.T) {
 			ctx context.Context, tx *repository.Database, user User,
 		) (TokenPair, error) {
 			if sessions++; sessions == 1 {
-				waiting := start(func() error {
-					_, err := tx.Users().Lock(ctx, other.ID)
+				close(loginHasUser)
+				assert.True(t, rival.isWaiting())
 
-					return err
-				})
-
-				// PostgreSQL looks for a deadlock after one second of waiting, and gives up whoever looked. So the
-				// rival starts to wait a little later than the login, and well before that second.
-				time.Sleep(300 * time.Millisecond)
-				close(loginWaits)
-
-				if err := waiting.end(); err != nil {
+				if _, err := tx.Users().Lock(ctx, other.ID); err != nil {
 					return TokenPair{}, err
 				}
 			}
@@ -570,7 +572,7 @@ func TestSlowStepsHoldNoConnection(t *testing.T) {
 			steps = append(steps, step)
 			answered := start(func() error { return w.database.Ping(t.Context()) })
 
-			assert.False(t, answered.isWaiting(), step)
+			assert.True(t, answered.endsByItself(), step)
 		}
 
 		w.users.rules.BreachCheck = "enforce"

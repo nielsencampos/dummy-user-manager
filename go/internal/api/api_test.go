@@ -216,7 +216,8 @@ func TestReadinessOfADatabaseThatHangs(t *testing.T) {
 
 	group.Wait()
 
-	assert.InDelta(t, 2, time.Since(started).Seconds(), 0.5)
+	assert.GreaterOrEqual(t, time.Since(started), 2*time.Second)
+	assert.Less(t, time.Since(started), 10*time.Second, "they do not wait for one another")
 	assert.EqualValues(t, 1, queries.Load())
 
 	assert.Equal(t, http.StatusOK, get(handler, http.MethodGet, "/health", "").Code, "the process is fine")

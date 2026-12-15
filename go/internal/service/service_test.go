@@ -163,6 +163,19 @@ func (a *attempt) isWaiting() bool {
 	}
 }
 
+// endsByItself tells whether the call ends with nobody letting it go. The limit is only for a call that is
+// held back: one that is not ends at once.
+func (a *attempt) endsByItself() bool {
+	select {
+	case err := <-a.ended:
+		a.ended <- err
+
+		return true
+	case <-time.After(10 * time.Second):
+		return false
+	}
+}
+
 // end waits for the call and returns its error.
 func (a *attempt) end() error { return <-a.ended }
 

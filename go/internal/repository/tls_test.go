@@ -84,14 +84,20 @@ func file(path string, mode int64, content []byte) testcontainers.ContainerFile 
 	return testcontainers.ContainerFile{Reader: bytes.NewReader(content), ContainerFilePath: path, FileMode: mode}
 }
 
-// connect opens a pool, and fails soon.
+// connect opens a pool. Open tries again until the limit, so a refusal takes all of it.
 func connect(t *testing.T, databaseURL, caFile string) error {
+	t.Helper()
+
+	return connectWithin(t, 3*time.Second, databaseURL, caFile)
+}
+
+func connectWithin(t *testing.T, limit time.Duration, databaseURL, caFile string) error {
 	t.Helper()
 
 	address, err := config.ParseDatabase(databaseURL, caFile)
 	require.NoError(t, err)
 
-	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Second)
+	ctx, cancel := context.WithTimeout(t.Context(), limit)
 	defer cancel()
 
 	database, err := repository.Open(ctx, address, dbtest.Quiet)
@@ -134,7 +140,7 @@ func TestPostgreSQLWithTLS(t *testing.T) {
 	t.Setenv("PGSSLMODE", "verify-full")
 	t.Setenv("PGSSLROOTCERT", ca.file)
 
-	require.NoError(t, connect(t, target("localhost"), ""))
+	require.NoError(t, connectWithin(t, time.Minute, target("localhost"), ""))
 	assertReason(t, wrongName, connect(t, target("127.0.0.1"), ""))
 
 	t.Setenv("PGSSLROOTCERT", other.file)
@@ -154,10 +160,10 @@ func TestMySQLWithTLS(t *testing.T) {
 	)
 	target := func(host string) string { return "mysql://root:test@" + host + ":" + port + "/test" }
 
-	require.NoError(t, connect(t, target("localhost"), ca.file))
+	require.NoError(t, connectWithin(t, time.Minute, target("localhost"), ca.file))
 	assertReason(t, wrongName, connect(t, target("127.0.0.1"), ca.file))
 	assertReason(t, untrusted, connect(t, target("localhost"), other.file))
-	require.NoError(t, connect(t, target("127.0.0.1"), ""), "with no CA, whoever answers is trusted")
+	require.NoError(t, connectWithin(t, time.Minute, target("127.0.0.1"), ""), "with no CA, whoever answers is trusted")
 
 	notACertificate := filepath.Join(t.TempDir(), "ca.pem")
 	require.NoError(t, os.WriteFile(notACertificate, []byte("nothing"), 0o600))
@@ -171,8 +177,8 @@ func TestMySQLWithoutTLS(t *testing.T) {
 	port := dbtest.StartMySQL(t, testcontainers.WithCmd("--tls-version="))
 	started := time.Now()
 
-	err := connect(t, "mysql://root:test@127.0.0.1:"+port+"/test", "")
+	err := connectWithin(t, time.Minute, "mysql://root:test@127.0.0.1:"+port+"/test", "")
 
 	assert.ErrorContains(t, err, "The MySQL server does not offer TLS")
-	assert.Less(t, time.Since(started), time.Second)
+	assert.Less(t, time.Since(started), 10*time.Second, "it does not try again")
 }

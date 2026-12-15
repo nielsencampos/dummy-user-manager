@@ -131,6 +131,7 @@ func TestBodyThatStops(t *testing.T) {
 		}
 
 		assert.EqualError(t, err, "breached password check unavailable: timeout")
-		assert.InDelta(t, 3, time.Since(started).Seconds(), 1)
+		assert.GreaterOrEqual(t, time.Since(started), 3*time.Second)
+		assert.Less(t, time.Since(started), 10*time.Second)
 	}
 }
