@@ -69,7 +69,7 @@ a repository made from it.
 - **Helm chart** — a hardened two-replica deployment (Pod Security `restricted`) that migrates in an init container, a PodDisruptionBudget, NetworkPolicies, and either an in-cluster PostgreSQL StatefulSet or an external database (URL and CA from Secrets, `sslmode=verify-full`); published to GHCR as an OCI chart on each release
 - **Terraform and a tested network** — a throwaway kind cluster in `infra/local/`, and a script that proves the NetworkPolicies block what they should, in both database modes
 - **GitHub settings as code** — the repository's settings, security features and the ruleset that protects `main` in `infra/github/`, imported from what GitHub has and applied only by the maintainer
-- **Tests** — pytest against a real PostgreSQL (testcontainers), Hypothesis properties, races checked with real row locks, a 95% branch coverage gate, and a Playwright QA suite for releases
+- **Tests** — pytest against a real PostgreSQL (testcontainers), Hypothesis properties, races checked with real row locks, a 97% branch coverage gate, and a Playwright QA suite for releases
 - **CI/CD** — GitHub Actions pipeline on Python 3.13 and the image's Python, with lint, format, spelling, type-check, tests, Helm lint and schema validation, Terraform checks, a grammar check of the docs, and image push to GHCR (the commit SHA from `main`; the version from `v*` tags; never `latest`)
 - **Pre-commit hooks** — codespell, ruff, pyright, and standard file hygiene checks
 - **Trilingual docs** — English, Brazilian Portuguese and Latin American Spanish, checked with LanguageTool and a script that compares their structure and links
@@ -108,6 +108,7 @@ src/
     main.py                  # FastAPI app, lifespan (settings check, pool, first admin)
     api/
       dependencies.py        # connection from the pool, services, current user, admin guard
+      middleware.py          # security headers on the responses
       routes/
         users.py             # HTTP route handlers for /users
         auth.py              # HTTP route handlers for /auth
@@ -127,7 +128,7 @@ src/
       migrate.py             # runs the Alembic migrations
       migrations/            # Alembic env.py and versions/ (the schema)
     core/
-      config.py              # database URL, token settings, breach check mode, first admin
+      config.py              # every setting, read from the environment and checked on startup
       exceptions.py          # Domain exceptions
     utils/
       setup_logger.py        # loguru configuration
@@ -145,7 +146,6 @@ src/
       server.py              # the read-only MCP tools
 tests/
   conftest.py
-  test_dummy.py
   test_schemas.py
   test_repository.py
   test_service.py
@@ -161,7 +161,7 @@ tests/
   test_database.py           # DATABASE_URL and the lifespan on a real pool
   test_migrations.py         # Alembic round trip and the schema
   test_migrate_from_duckdb.py
-  test_pins.py               # the PostgreSQL image is pinned the same everywhere
+  test_pins.py               # PostgreSQL and uv pinned the same everywhere, and the chart's version
 qa/
   conftest.py                # throwaway PostgreSQL, migrate, then the API; writes the report
   report.py                  # renders the QA report (HTML and PNG)
@@ -221,8 +221,8 @@ uv sync
 # Configure: copy the example and set JWT_SECRET_KEY and POSTGRES_PASSWORD (DATABASE_URL is
 # built from it)
 cp .env.example .env
-python -c "import secrets; print(secrets.token_urlsafe(48))"   # JWT_SECRET_KEY
-python -c "import secrets; print(secrets.token_hex(24))"       # POSTGRES_PASSWORD
+uv run python -c "import secrets; print(secrets.token_urlsafe(48))"   # JWT_SECRET_KEY
+uv run python -c "import secrets; print(secrets.token_hex(24))"       # POSTGRES_PASSWORD
 
 # Start PostgreSQL (the compose service, on 127.0.0.1:5432)
 docker compose --env-file .env -f docker/docker-compose.yml up -d postgres
@@ -314,9 +314,9 @@ generate new secrets. Create them yourself and pass their names instead:
 
 ```bash
 kubectl -n dummy-user-manager create secret generic dum-postgres \
-  --from-literal=postgres-password="$(python -c 'import secrets; print(secrets.token_hex(24))')"
+  --from-literal=postgres-password="$(uv run python -c 'import secrets; print(secrets.token_hex(24))')"
 kubectl -n dummy-user-manager create secret generic dum-api \
-  --from-literal=JWT_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+  --from-literal=JWT_SECRET_KEY="$(uv run python -c 'import secrets; print(secrets.token_urlsafe(48))')"
 
 helm install dummy-user-manager charts/dummy-user-manager --namespace dummy-user-manager \
   --set image.repository=ghcr.io/<owner>/dummy-user-manager \
@@ -369,7 +369,7 @@ same `data-dummy-user-manager-postgres-0` volume.
 
 ```bash
 # Everything but the Secrets and the PostgreSQL volume (a StatefulSet leaves its claims behind)
-kubectl -n dummy-user-manager delete deployment/dummy-user-manager \
+kubectl -n dummy-user-manager delete --ignore-not-found deployment/dummy-user-manager \
   statefulset/dummy-user-manager-postgres service/dummy-user-manager \
   service/dummy-user-manager-postgres configmap/dummy-user-manager-config \
   networkpolicy/dummy-user-manager networkpolicy/dummy-user-manager-postgres
@@ -383,7 +383,11 @@ helm install dummy-user-manager charts/dummy-user-manager --namespace dummy-user
   --set auth.existingSecret=dummy-user-manager-secrets
 ```
 
-The API is down between the delete and the rollout. The namespace keeps its Pod Security labels.
+The API is down between the delete and the rollout. The namespace keeps its labels; add the Pod
+Security ones if they are missing (see [Run on Kubernetes](#run-on-kubernetes)).
+
+Coming straight from 2.0.0, there is no PostgreSQL Secret yet: leave the two `postgresql.auth` lines
+out, and the chart generates the password. Copy the DuckDB file out first (next section).
 
 ### Upgrading from 2.x
 
@@ -402,13 +406,13 @@ The API is down between the delete and the rollout. The namespace keeps its Pod 
    uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb
    ```
 
-   On Kubernetes, the DuckDB file was on the `dummy-user-manager-data` claim (2.0.0) or, before
-   it, in the node's `hostPath`: copy it out (`kubectl cp` from a pod that mounts it) and run the
-   command from your machine with a port-forward to PostgreSQL. The old
-   `dummy-user-manager-data` and `dummy-user-manager-logs` claims are no longer used: delete them
-   once the copy is checked.
-4. **Network:** the API's NetworkPolicy now allows egress to the PostgreSQL pods on 5432, besides
-   DNS and the HTTPS of the breached password check; PostgreSQL gets its own policy.
+   On Kubernetes, 2.0.0 kept the DuckDB file in the node's `hostPath` directory
+   (`<LOCAL_PATH>/data`): copy it from there, or with `kubectl cp` from the old pod, before you
+   delete the old deployment. Then run the command from your machine, with a port-forward to
+   PostgreSQL.
+4. **Network:** 2.0.0 had no NetworkPolicy; the chart adds one to the API and one to PostgreSQL. Only
+   port 8000 of the API accepts traffic, and it can reach only the database, DNS and public HTTPS
+   (the breached password check).
 5. **Image tags:** CI no longer publishes `latest`; pin a version (`:3.0.0`).
 6. **Kubernetes:** the `k8s/` manifests became a Helm chart; see
    [Upgrading from the raw manifests](#upgrading-from-the-raw-manifests-k8s).
@@ -434,7 +438,7 @@ maintainer, though. In your new repository:
   characters), never one from an example:
 
   ```bash
-  python -c "import secrets; print(secrets.token_urlsafe(48))"
+  uv run python -c "import secrets; print(secrets.token_urlsafe(48))"
   ```
 
 - [ ] **Pwned Passwords User-Agent:** there is nothing to set. The breached password check sends
@@ -679,7 +683,7 @@ The MCP server's variables are in [MCP Server](#configuration-1).
 | `LOGS_PATH` | resolved via `__file__` to `<project-root>/logs` | Directory for log files |
 | `LOG_LEVEL` | `INFO` | Logging level: `DEBUG`, `INFO`, or `WARNING` |
 | `HOST` | `127.0.0.1` | Server host. `uv run serve` listens only on this machine; the Docker image, Compose and the Helm chart set `0.0.0.0` |
-| `PORT` | `8000` | Server port |
+| `PORT` | `8000` | Server port, from 1 to 65535 |
 | `RELOAD` | `false` | Enable hot reload (development only) |
 | `MAX_LOGIN_ATTEMPTS` | `5` | Failed attempts before a user is blocked |
 | `BREACHED_PASSWORD_CHECK` | `enforce` | Breached password check when a password is set: `off`, `warn` (log only) or `enforce` (refuse with 422). Needs outbound HTTPS to `api.pwnedpasswords.com` |
@@ -691,7 +695,7 @@ The MCP server's variables are in [MCP Server](#configuration-1).
 
 ```bash
 uv run pytest                 # run tests
-uv run pytest --cov           # with branch coverage per file (fails under 95%)
+uv run pytest --cov           # with branch coverage per file (fails under 97%)
 uv run ruff check .           # lint
 uv run ruff format --check .  # format
 uv run codespell              # English spelling
@@ -709,7 +713,7 @@ concurrent runs), the DuckDB copy, the startup (first admin, bad settings), the 
 scripts, and the races that row locks close: two refreshes with the same token, a reuse during a
 rotation, two admins removed at once. [Hypothesis](https://hypothesis.readthedocs.io/) generates
 names, emails and passwords for property-based tests of the validators (the 72-byte bcrypt limit
-included). CI runs the tests with branch coverage and fails under 95%.
+included). CI runs the tests with branch coverage and fails under 97%.
 
 The docs are checked with [LanguageTool](https://languagetool.org/), in English, Brazilian Portuguese and Latin American Spanish (needs Java 17+; the script downloads LanguageTool once into `.cache/`). A second script, with no network, checks that every relative link and anchor resolves and that each translation has the same headings, code blocks and tables as the English file:
 
@@ -821,19 +825,19 @@ v1 had no authorization, so its routes were a thin mapping of exceptions. With t
 uv run serve
 
 # Create or upgrade the schema (alembic upgrade head; waits up to 60s for the database)
-uv run migrate
+uv run --env-file .env migrate
 
 # Seed the database with 26 dummy users (one per letter A-Z), all with the user role
-uv run seed
+uv run --env-file .env seed
 
 # Create an admin (reads ADMIN_* from the environment, asks for anything missing)
-uv run create-admin
+uv run --env-file .env create-admin
 
 # Clean Python caches, tool caches and logs
 uv run clean
 
 # Copy a 2.x DuckDB file into PostgreSQL, once (see Upgrading from 2.x)
-uv run --extra duckdb migrate-from-duckdb data/users.duckdb
+uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb
 
 # Run the read-only MCP server over stdio (an MCP host starts it; see MCP Server)
 uv run --extra mcp mcp-server
@@ -1054,7 +1058,7 @@ need it.
 
 What the repo already does:
 
-- **API:** every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and
+- **API:** every response (except an unexpected `500`) carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and
   `Referrer-Policy: no-referrer`. JSON responses also get `Content-Security-Policy: default-src
   'none'`; the Swagger UI and ReDoc pages do not, because they load their JS and CSS from a CDN.
   Responses under `/auth` and `/users` get `Cache-Control: no-store`.
@@ -1121,7 +1125,8 @@ What belongs at the edge (ingress, gateway or reverse proxy), not in the app:
 - **TLS and HSTS.** The app serves plain HTTP.
 - **Rate limiting**, above all on `/auth/token` and `/auth/refresh`. After `MAX_LOGIN_ATTEMPTS`
   wrong passwords a user stays blocked until an admin calls `/unblock`, so a per-IP limit there
-  also keeps an attacker from locking accounts in bulk.
+  also keeps an attacker from locking accounts in bulk. This includes admins: if the only one is
+  blocked, run `create-admin` with another email and unblock the first with it.
 - **Request body size limit.** The app does not cap the body size; a small limit (a few KB is
   plenty for this API) at the proxy rejects oversized requests before they reach it.
 

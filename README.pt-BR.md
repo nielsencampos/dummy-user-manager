@@ -71,7 +71,7 @@ que mudar num repositório criado a partir dele.
 - **Chart Helm**: deployment com hardening (Pod Security `restricted`) e duas réplicas que rodam as migrations num init container, PodDisruptionBudget, NetworkPolicies e, à escolha, um StatefulSet do PostgreSQL no cluster ou um banco externo (URL e CA vindos de Secrets, `sslmode=verify-full`); publicado no GHCR como chart OCI a cada release
 - **Terraform e uma rede testada**: um cluster kind descartável em `infra/local/` e um script que prova que as NetworkPolicies bloqueiam o que devem, nos dois modos de banco
 - **Configurações do GitHub como código**: as configurações do repositório, os recursos de segurança e o ruleset que protege a `main` ficam em `infra/github/`, importados do que o GitHub já tem e aplicados só pelo mantenedor
-- **Testes**: pytest contra um PostgreSQL de verdade (testcontainers), propriedades com Hypothesis, disputas checadas com row locks de verdade, um mínimo de 95% de cobertura de branches e uma suíte de QA com Playwright para as releases
+- **Testes**: pytest contra um PostgreSQL de verdade (testcontainers), propriedades com Hypothesis, disputas checadas com row locks de verdade, um mínimo de 97% de cobertura de branches e uma suíte de QA com Playwright para as releases
 - **CI/CD**: pipeline no GitHub Actions no Python 3.13 e no Python da imagem, com lint, formatação, ortografia, checagem de tipos, testes, lint e validação de schema do Helm, checagens do Terraform, revisão gramatical da documentação e push da imagem para o GHCR (o SHA do commit a partir da `main`; a versão a partir das tags `v*`; nunca `latest`)
 - **Hooks de pre-commit**: codespell, ruff, pyright e checagens básicas dos arquivos
 - **Documentação trilíngue**: em inglês, em português do Brasil e em espanhol latino-americano, revisada com o LanguageTool e com um script que compara a estrutura e os links
@@ -110,6 +110,7 @@ src/
     main.py                  # app FastAPI, lifespan (checa a config, abre o pool, cria o primeiro admin)
     api/
       dependencies.py        # conexão emprestada do pool, serviços, usuário atual e guarda de admin
+      middleware.py          # cabeçalhos de segurança nas respostas
       routes/
         users.py             # handlers HTTP de /users
         auth.py              # handlers HTTP de /auth
@@ -129,7 +130,7 @@ src/
       migrate.py             # roda as migrations do Alembic
       migrations/            # env.py e versions/ do Alembic (o schema)
     core/
-      config.py              # URL do banco, tokens, modo da checagem de vazamento, primeiro admin
+      config.py              # todas as configurações, lidas do ambiente e validadas na subida
       exceptions.py          # exceções de domínio
     utils/
       setup_logger.py        # configuração do loguru
@@ -147,7 +148,6 @@ src/
       server.py              # as tools MCP somente leitura
 tests/
   conftest.py
-  test_dummy.py
   test_schemas.py
   test_repository.py
   test_service.py
@@ -163,7 +163,7 @@ tests/
   test_database.py           # DATABASE_URL e o lifespan num pool de verdade
   test_migrations.py         # ida e volta do Alembic e o schema
   test_migrate_from_duckdb.py
-  test_pins.py               # a imagem do PostgreSQL está fixada igual em todo lugar
+  test_pins.py               # PostgreSQL e uv fixados igual em todo lugar, e a versão do chart
 qa/
   conftest.py                # PostgreSQL descartável, migrate e depois a API; grava o relatório
   report.py                  # monta o relatório de QA (HTML e PNG)
@@ -223,8 +223,8 @@ uv sync
 # Configure: copie o exemplo e defina o JWT_SECRET_KEY e o POSTGRES_PASSWORD (o DATABASE_URL é
 # montado a partir dele)
 cp .env.example .env
-python -c "import secrets; print(secrets.token_urlsafe(48))"   # JWT_SECRET_KEY
-python -c "import secrets; print(secrets.token_hex(24))"       # POSTGRES_PASSWORD
+uv run python -c "import secrets; print(secrets.token_urlsafe(48))"   # JWT_SECRET_KEY
+uv run python -c "import secrets; print(secrets.token_hex(24))"       # POSTGRES_PASSWORD
 
 # Suba o PostgreSQL (o service do compose, em 127.0.0.1:5432)
 docker compose --env-file .env -f docker/docker-compose.yml up -d postgres
@@ -316,9 +316,9 @@ secrets novos. Crie os secrets você mesmo e passe os nomes:
 
 ```bash
 kubectl -n dummy-user-manager create secret generic dum-postgres \
-  --from-literal=postgres-password="$(python -c 'import secrets; print(secrets.token_hex(24))')"
+  --from-literal=postgres-password="$(uv run python -c 'import secrets; print(secrets.token_hex(24))')"
 kubectl -n dummy-user-manager create secret generic dum-api \
-  --from-literal=JWT_SECRET_KEY="$(python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+  --from-literal=JWT_SECRET_KEY="$(uv run python -c 'import secrets; print(secrets.token_urlsafe(48))')"
 
 helm install dummy-user-manager charts/dummy-user-manager --namespace dummy-user-manager \
   --set image.repository=ghcr.io/<owner>/dummy-user-manager \
@@ -373,7 +373,7 @@ volume `data-dummy-user-manager-postgres-0`.
 
 ```bash
 # Tudo menos os Secrets e o volume do PostgreSQL (o StatefulSet deixa os claims para trás)
-kubectl -n dummy-user-manager delete deployment/dummy-user-manager \
+kubectl -n dummy-user-manager delete --ignore-not-found deployment/dummy-user-manager \
   statefulset/dummy-user-manager-postgres service/dummy-user-manager \
   service/dummy-user-manager-postgres configmap/dummy-user-manager-config \
   networkpolicy/dummy-user-manager networkpolicy/dummy-user-manager-postgres
@@ -387,7 +387,13 @@ helm install dummy-user-manager charts/dummy-user-manager --namespace dummy-user
   --set auth.existingSecret=dummy-user-manager-secrets
 ```
 
-A API fica fora do ar entre o delete e o rollout. O namespace mantém os labels do Pod Security.
+A API fica fora do ar entre o delete e o rollout. O namespace mantém os labels dele; se os do
+Pod Security ainda não estiverem lá, adicione-os (veja
+[Rodando no Kubernetes](#rodando-no-kubernetes)).
+
+Quem vem direto da 2.0.0 ainda não tem o Secret do PostgreSQL: deixe de fora as duas linhas
+`postgresql.auth`, e o chart gera a senha. Antes disso, copie o arquivo do DuckDB para fora (próxima
+seção).
 
 ### Atualizando a partir da 2.x
 
@@ -407,13 +413,13 @@ A 3.0.0 troca o DuckDB pelo PostgreSQL. Nada migra sozinho:
    uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb
    ```
 
-   No Kubernetes, o arquivo do DuckDB ficava no claim `dummy-user-manager-data` (2.0.0) ou num
-   `hostPath` (antes disso): copie-o para fora (`kubectl cp` de um pod que o monte) e rode o comando
-   da sua máquina, com um port-forward para o PostgreSQL. Os claims antigos
-   `dummy-user-manager-data` e `dummy-user-manager-logs` não são mais usados: apague-os depois de
-   conferir a cópia.
-4. **Rede:** a NetworkPolicy da API agora libera a saída para os pods do PostgreSQL na 5432, além
-   do DNS e do HTTPS da checagem de senhas vazadas; o PostgreSQL ganha a própria policy.
+   No Kubernetes, a 2.0.0 guardava o arquivo do DuckDB numa pasta `hostPath` do nó
+   (`<LOCAL_PATH>/data`): copie-o de lá, ou com `kubectl cp` a partir do pod antigo, antes de apagar
+   o deployment antigo. Depois, rode o comando da sua máquina, com um port-forward para o
+   PostgreSQL.
+4. **Rede:** a 2.0.0 não tinha NetworkPolicy; o chart cria uma para a API e outra para o PostgreSQL.
+   Só a porta 8000 da API recebe tráfego, e ela só alcança o banco, o DNS e o HTTPS público (a
+   checagem de senhas vazadas).
 5. **Tags da imagem:** o CI não publica mais a `latest`; fixe uma versão (`:3.0.0`).
 6. **Kubernetes:** os manifests do `k8s/` viraram um chart Helm; veja
    [Atualizando a partir dos manifests puros](#atualizando-a-partir-dos-manifests-puros-k8s).
@@ -439,7 +445,7 @@ seu repositório novo:
   caracteres), nunca um tirado de exemplo:
 
   ```bash
-  python -c "import secrets; print(secrets.token_urlsafe(48))"
+  uv run python -c "import secrets; print(secrets.token_urlsafe(48))"
   ```
 
 - [ ] **`User-Agent` do Pwned Passwords:** não há nada para configurar. A checagem de senhas vazadas
@@ -462,7 +468,7 @@ seu repositório novo:
   senão o CI se recusa a publicá-la.
 - [ ] **Configurações do GitHub:** o `infra/github/terraform.tfvars` tem o dono, o nome, a
   descrição, a homepage e os topics deste repositório, e `is_template = true`; coloque os seus, e
-  apague a linha do `main_ruleset_id`, exceto se a sua branch padrão já tenha um ruleset (aí
+  apague a linha do `main_ruleset_id`, exceto se a sua branch padrão já tiver um ruleset (aí
   coloque o id dele). Olhe o `main.tf` também: ele espelha este repositório (público, com wiki,
   discussions e todos os métodos de merge ligados). Rode `terraform plan`, revise e só depois rode
   `terraform apply` (veja [Configurações do GitHub](#configurações-do-github-infragithub)). Não vai
@@ -686,7 +692,7 @@ As variáveis do servidor MCP estão em [Servidor MCP](#configuração-1).
 | `LOGS_PATH` | resolvido via `__file__` para `<raiz-do-projeto>/logs` | Pasta dos arquivos de log |
 | `LOG_LEVEL` | `INFO` | Nível de log: `DEBUG`, `INFO` ou `WARNING` |
 | `HOST` | `127.0.0.1` | Host do servidor. O `uv run serve` só escuta nesta máquina; a imagem Docker, o Compose e o chart Helm usam `0.0.0.0` |
-| `PORT` | `8000` | Porta do servidor |
+| `PORT` | `8000` | Porta do servidor, de 1 a 65535 |
 | `RELOAD` | `false` | Ativa o hot reload (só em desenvolvimento) |
 | `MAX_LOGIN_ATTEMPTS` | `5` | Tentativas com falha antes de o usuário ser bloqueado |
 | `BREACHED_PASSWORD_CHECK` | `enforce` | Checagem de senhas vazadas quando uma senha é definida: `off`, `warn` (só registra no log) ou `enforce` (recusa com 422). Precisa de saída HTTPS para `api.pwnedpasswords.com` |
@@ -698,7 +704,7 @@ As variáveis do servidor MCP estão em [Servidor MCP](#configuração-1).
 
 ```bash
 uv run pytest                 # roda os testes
-uv run pytest --cov           # com cobertura de branches por arquivo (falha abaixo de 95%)
+uv run pytest --cov           # com cobertura de branches por arquivo (falha abaixo de 97%)
 uv run ruff check .           # lint
 uv run ruff format --check .  # formatação
 uv run codespell              # ortografia em inglês
@@ -717,7 +723,7 @@ admin, configurações inválidas), os scripts de linha de comando e as condiç�
 row locks fecham: dois refreshes com o mesmo token, um reuso durante uma rotação e dois admins
 removidos ao mesmo tempo. O [Hypothesis](https://hypothesis.readthedocs.io/) gera nomes, e-mails e
 senhas para testes baseados em propriedades dos validadores (incluindo o limite de 72 bytes do
-bcrypt). O CI roda os testes com cobertura de branches e falha abaixo de 95%.
+bcrypt). O CI roda os testes com cobertura de branches e falha abaixo de 97%.
 
 A documentação é revisada com o [LanguageTool](https://languagetool.org/), em inglês, em português do Brasil e em espanhol latino-americano (precisa de Java 17+; o script baixa o LanguageTool uma vez em `.cache/`). Um segundo script, sem usar a rede, confere se todos os links relativos e âncoras funcionam e se cada tradução tem os mesmos títulos, blocos de código e tabelas do arquivo em inglês:
 
@@ -730,8 +736,8 @@ uv run python scripts/check_docs.py
 
 Antes de cada release, uma suíte do [Playwright](https://playwright.dev/python/) em `qa/` testa a
 API rodando, de ponta a ponta: sobe um PostgreSQL descartável, roda o `migrate`, sobe a API nele
-com chave e admin aleatórios, percorre todos os fluxos por HTTP, faz login pelo botão **Authorize** do Swagger UI num navegador
-headless e grava um relatório. Ela não faz parte do `uv run pytest`, que roda só a pasta `tests/`.
+com chave e admin aleatórios, percorre todos os fluxos por HTTP, faz login pelo botão
+**Authorize** do Swagger UI num navegador headless e grava um relatório. Ela não faz parte do `uv run pytest`, que roda só a pasta `tests/`.
 
 ```bash
 uv run playwright install chromium   # uma vez; sem ele, a suíte usa o Google Chrome instalado
@@ -809,7 +815,7 @@ Os access tokens têm vida curta e são verificados pela assinatura, então a ma
 Esta é uma API de gestão de usuários operada por admins. O `POST /users` é só para admins, e o primeiro admin vem do `uv run create-admin` ou das variáveis `ADMIN_*`, nunca de uma senha fixa no código.
 
 **Por que o último admin não pode ser removido?**
-Inativar, excluir ou rebaixar o único admin ativo deixaria ninguém capaz de gerenciar os usuários, então a ação é recusada com `409`.
+Inativar, excluir ou rebaixar o único admin ativo deixaria o sistema sem ninguém capaz de gerenciar os usuários, então a ação é recusada com `409`.
 
 **Por que a checagem de senhas vazadas libera a senha quando falha?**
 Ela protege contra uma escolha fraca, não contra um ataque na requisição, e depende de um serviço de
@@ -817,7 +823,7 @@ fora. Se uma queda desse serviço travasse toda troca de senha, os admins não c
 usuários nem redefinir senhas; por isso, a senha é aceita e um aviso vai para o log. Use
 `BREACHED_PASSWORD_CHECK=off` onde a API não tem nenhum acesso de saída.
 
-**Por que agora há testes HTTP?**
+**Por que há testes HTTP agora?**
 A v1 não tinha autorização, então as rotas só convertiam exceções. Com tokens e papéis, a camada HTTP decide quem pode chamar o quê, e os testes com `TestClient` verificam isso diretamente.
 
 ---
@@ -829,19 +835,19 @@ A v1 não tinha autorização, então as rotas só convertiam exceções. Com to
 uv run serve
 
 # Cria ou atualiza o schema (alembic upgrade head; espera até 60s pelo banco)
-uv run migrate
+uv run --env-file .env migrate
 
 # Popula o banco com 26 usuários fictícios (um para cada letra de A a Z), todos com o papel user
-uv run seed
+uv run --env-file .env seed
 
 # Cria um admin (lê as variáveis ADMIN_* do ambiente e pergunta o que faltar)
-uv run create-admin
+uv run --env-file .env create-admin
 
 # Limpa caches do Python e das ferramentas e logs
 uv run clean
 
 # Copia um arquivo DuckDB da 2.x para o PostgreSQL, uma vez só (veja Atualizando a partir da 2.x)
-uv run --extra duckdb migrate-from-duckdb data/users.duckdb
+uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb
 
 # Roda o servidor MCP somente leitura via stdio (quem o inicia é um host MCP; veja Servidor MCP)
 uv run --extra mcp mcp-server
@@ -1068,7 +1074,7 @@ duas caixinhas. Aproveite os padrões; dispense o exagero quando o seu projeto n
 
 O que o repo já faz:
 
-- **API:** toda resposta leva `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` e
+- **API:** toda resposta (exceto um `500` inesperado) leva `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` e
   `Referrer-Policy: no-referrer`. As respostas JSON também recebem `Content-Security-Policy:
   default-src 'none'`; as páginas do Swagger UI e do ReDoc não, porque carregam o JS e o CSS de uma
   CDN. As respostas em `/auth` e `/users` recebem `Cache-Control: no-store`.
@@ -1079,8 +1085,8 @@ O que o repo já faz:
   root, sem escalada de privilégios, sem capabilities do Linux, com o perfil seccomp
   `RuntimeDefault` e com a raiz somente leitura (só `logs` e `/tmp` aceitam escrita), e sem token
   de service account. O PostgreSQL roda sob o mesmo perfil, sem exceção (UID 70, o usuário
-  `postgres` da imagem; só o volume de dados, a pasta do socket e o `/tmp` aceitam escrita). O
-  A NetworkPolicy do chart só libera a entrada na porta 8000, e a saída só para o banco (TCP 5432:
+  `postgres` da imagem; só o volume de dados, a pasta do socket e o `/tmp` aceitam escrita). A
+  NetworkPolicy do chart só libera a entrada na porta 8000, e a saída só para o banco (TCP 5432:
   os pods do PostgreSQL, ou os `externalDatabase.cidrs`) e para a checagem de senhas vazadas: DNS
   para os pods do `kube-dns` do cluster e HTTPS (TCP 443) para endereços públicos, sem as faixas
   privadas e sem `169.254.0.0/16` (metadados da nuvem), em `networkPolicy.httpsExcept`; com
@@ -1126,7 +1132,7 @@ O que o repo já faz:
   [checagem da network policy](#checagem-da-network-policy).
 - **Senhas:** toda senha nova é consultada no Pwned Passwords com k-anonimato; nem a senha, nem o
   hash, nem o prefixo enviado vão para o log. O `User-Agent` da requisição é o nome e a versão do
-  pacote instalado (`dummy-user-manager/<versão>`), sem URL nem dados pessoais, então um projeto
+  pacote instalado (`dummy-user-manager/<version>`), sem URL nem dados pessoais, então um projeto
   criado a partir do template se identifica com o próprio nome.
 - **Banco de dados:** todo valor passa por um parâmetro, nunca entra no texto do SQL; o
   `DATABASE_URL` (com a senha) nunca vai para o log nem aparece numa mensagem de erro.
@@ -1139,7 +1145,9 @@ O que fica na borda (ingress, gateway ou proxy reverso), e não na API:
 - **TLS e HSTS.** A API serve HTTP puro.
 - **Rate limiting**, principalmente em `/auth/token` e `/auth/refresh`. Depois de
   `MAX_LOGIN_ATTEMPTS` senhas erradas, o usuário fica bloqueado até um admin chamar o `/unblock`;
-  um limite por IP ali também impede que alguém bloqueie contas em massa.
+  um limite por IP ali também impede que alguém bloqueie contas em massa. Isso vale para os admins:
+  se o único que existe for bloqueado, rode o `create-admin` com outro e-mail e desbloqueie o
+  primeiro com a conta nova.
 - **Limite de tamanho do corpo da requisição.** A API não limita o tamanho do corpo; um limite
   pequeno no proxy (poucos kB bastam aqui) barra as requisições grandes demais antes de chegarem
   à API.
