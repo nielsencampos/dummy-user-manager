@@ -2,7 +2,7 @@
 MCP Server Script
 
 Runs the read-only MCP server over stdio, for an MCP host such as Claude Code or Claude Desktop
-to start. It signs in to the REST API with DUM_API_EMAIL and DUM_API_PASSWORD at DUM_API_URL.
+to start. It calls the REST API at DUM_API_URL with the personal token in DUM_API_TOKEN.
 stdout carries the protocol, so logs go to stderr.
 
 Usage:
@@ -27,10 +27,10 @@ from dummy_user_manager.mcp_server import (
 
 async def _serve(settings: McpSettings) -> None:
     """
-    Serve over stdio until the host closes the connection, then sign out.
+    Serve over stdio until the host closes the connection.
 
     Args:
-        settings (McpSettings): The API URL and the account.
+        settings (McpSettings): The API URL and the personal token.
     """
     api: ApiClient = ApiClient(settings)
 

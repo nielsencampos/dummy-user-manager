@@ -35,9 +35,19 @@ from dummy_user_manager.core import (
 from dummy_user_manager.db import Database
 from dummy_user_manager.db.connection import CONNECTION_KWARGS
 from dummy_user_manager.main import app
-from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
+from dummy_user_manager.repositories import (
+    PersonalTokenRepository,
+    RefreshTokenRepository,
+    UserRepository,
+)
 from dummy_user_manager.schemas import PasswordChange, Role, UserCreate, UserResponse, UserUpdate
-from dummy_user_manager.services import AuthService, TokenService, UserService, user_service
+from dummy_user_manager.services import (
+    AuthService,
+    PersonalTokenService,
+    TokenService,
+    UserService,
+    user_service,
+)
 
 from .conftest import (
     ADMIN_PASSWORD,
@@ -122,8 +132,12 @@ def other(database_url: str, db: Connection[Any], clock: Clock) -> Iterator[Auth
     database: Database = database_on(connection)
     tokens: RefreshTokenRepository = RefreshTokenRepository(database)
 
+    users: UserRepository = UserRepository(database)
+
     yield AuthService(
-        UserService(UserRepository(database), tokens), TokenService(TEST_SETTINGS, tokens, clock)
+        UserService(users, tokens),
+        TokenService(TEST_SETTINGS, tokens, clock),
+        PersonalTokenService(PersonalTokenRepository(database), users, clock),
     )
 
     connection.close()

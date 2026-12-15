@@ -492,6 +492,99 @@ def test_me(api: APIRequestContext, report: QaReport) -> None:
     report.check("POST", "Login with the new password", new_password.status, 200)
 
 
+def test_personal_tokens(api: APIRequestContext, server: Server, report: QaReport) -> None:
+    """
+    A personal token works where a login does, within its scope, until it is revoked.
+
+    Args:
+        api (APIRequestContext): The HTTP client.
+        server (Server): The running API.
+        report (QaReport): The QA report.
+    """
+    report.section("/users/me/tokens — personal tokens")
+    headers: dict[str, str] = admin(api, server)
+    created: dict[str, dict[str, Any]] = {}
+
+    for scope in ("read", "read:write"):
+        response: APIResponse = api.post(
+            "/users/me/tokens", data={"name": f"QA {scope}", "scope": scope}, headers=headers
+        )
+        created[scope] = response.json()
+        prefix: str = created[scope]["token"][:8]
+        report.check(
+            "POST",
+            f"/users/me/tokens — scope {scope}",
+            response.status,
+            201 if prefix == "dum_pat_" else 0,
+            f"{prefix}…, shown once",
+        )
+
+    read: dict[str, str] = bearer(created["read"]["token"])
+    write: dict[str, str] = bearer(created["read:write"]["token"])
+    bob: str = f"/users/{STATE['bob']}"
+
+    used: APIResponse = api.get("/users", headers=read)
+    report.check("GET", "/users with a read token", used.status, 200)
+
+    refused: APIResponse = api.put(bob, data={"name": "Bob Souza"}, headers=read)
+    report.check("PUT", "/users/{id} with a read token", refused.status, 403, detail(refused))
+
+    allowed: APIResponse = api.put(bob, data={"name": "Bob Santos"}, headers=write)
+    report.check("PUT", "/users/{id} with a read:write token", allowed.status, 200)
+
+    password: APIResponse = api.put(bob, data={"password": "Hack@1234"}, headers=write)
+    report.check(
+        "PUT",
+        "/users/{id} with a read:write token and a password",
+        password.status,
+        403,
+        detail(password),
+    )
+
+    login_only: list[tuple[str, str, dict[str, str] | None]] = [
+        ("GET", "/users/me/tokens", None),
+        ("POST", "/users/me/tokens", {"name": "Copy"}),
+        ("DELETE", f"/users/me/tokens/{created['read']['id']}", None),
+        (
+            "PUT",
+            "/users/me/password",
+            {"current_password": server.admin_password, "new_password": "Hack@1234"},
+        ),
+        ("POST", "/users", {**PEOPLE["alice"], "email": "eva@example.com"}),
+    ]
+
+    for method, path, body in login_only:
+        denied: APIResponse = api.fetch(path, method=method, data=body, headers=write)
+        label: str = path.replace(created["read"]["id"], "{id}")
+        report.check(method, f"{label} with a read:write token", denied.status, 403, detail(denied))
+
+    listed: APIResponse = api.get("/users/me/tokens", headers=headers)
+    tokens: list[dict[str, Any]] = listed.json()["tokens"]
+    hidden: bool = not any(token["token"] in listed.text() for token in created.values())
+    report.check(
+        "GET",
+        "/users/me/tokens — with the last use, without the tokens",
+        listed.status,
+        200 if hidden and all(token["last_used_at"] for token in tokens) else 0,
+        f"{len(tokens)} tokens",
+    )
+
+    path = f"/users/me/tokens/{created['read']['id']}"
+    other: dict[str, str] = bearer(
+        login(api, PEOPLE["alice"]["email"], "Alice@456").json()["access_token"]
+    )
+    foreign: APIResponse = api.delete(path, headers=other)
+    report.check(
+        "DELETE", "/users/me/tokens/{id} of another user", foreign.status, 404, detail(foreign)
+    )
+
+    revoked: APIResponse = api.delete(path, headers=headers)
+    report.check("DELETE", "/users/me/tokens/{id}", revoked.status, 204)
+
+    after: APIResponse = api.get("/users/me", headers=read)
+    report.check("GET", "/users/me with the revoked token", after.status, 401, detail(after))
+
+
 def test_manage_state(api: APIRequestContext, server: Server, report: QaReport) -> None:
     """
     Inactivating cuts access at once, even for a token issued before; reactivating restores it.

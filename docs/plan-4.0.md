@@ -19,7 +19,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | Done | Phase | Content | Needs |
 |---|---|---|---|
 | [x] | A | Open findings of the PR 39 review | - |
-| [ ] | B1 | Personal access tokens in the API; the MCP server uses one | A |
+| [x] | B1 | Personal access tokens in the API; the MCP server uses one | A |
 | [ ] | B2 | Users without a password, and invites | B1 |
 | [ ] | B3 | Write tools in the MCP server | B1, B2 |
 | [ ] | 0 | Frozen OpenAPI contract, unwritten behavior, Go stack proposal | B3 |
@@ -156,6 +156,39 @@ The server keeps calling the API with the user's credential and never opens the 
 - Changing the password does not revoke them.
 - `DUM_API_TOKEN` replaces `DUM_API_EMAIL` and `DUM_API_PASSWORD`. The old pair gets an error that
   names the new variable. This breaks MCP hosts set up on 3.x: it goes in the upgrade guide.
+
+Decided while building it, for the phases that copy or freeze this behavior:
+
+- **The token** is `dum_pat_` and 43 random URL-safe characters (256 bits). The hash covers the whole
+  string, prefix included. The prefix alone decides whether a bearer token is a personal one or a JWT.
+- **Limits**, all constants: `expires_in_days` 1 to 365, default 90; scope `read` by default; a name of
+  1 to 100 characters after trimming, with no control character (U+0000 to U+001F, U+007F to U+009F)
+  and not unique; 20 usable tokens per user, then 409. The creation locks the owner's row to count.
+- **A personal token never sets a password**, which is wider than the list above: `PUT /users/{id}`
+  with a `password` is a 403, and so is `POST /users`, since it needs one today. Otherwise an admin's
+  leaked token could set a password and log in. B2 opens `POST /users` to a `read:write` token, but
+  only without a password.
+- **Personal tokens are refused by default.** A route opts in by taking `CurrentUserOrToken` or
+  `AdminUserOrToken`, so the route that reads an invite in B2 is safe as long as it does not. The
+  `read` scope is checked once, against the method. Go needs the same default, and the same test that
+  goes through every route with each scope.
+- **Order of the answers:** 401 for the token, 403 for the owner's state, 403 for the scope, 403 for a
+  route that needs a login, 403 for the role. A valid body is needed to reach the password 403.
+- **The list** (`{"tokens": [...]}`, no pages) has the expired tokens and not the revoked ones. Creating
+  a token deletes both kinds of that user. Revoking twice, another user's id and an id that is not a
+  UUID are the same 404.
+- **The last use** is written once the owner is accepted, before the scope is checked, and at most every
+  5 minutes: the request compares the value it read, and the `UPDATE` repeats the condition. It never
+  locks or writes the owner's row. MySQL's `FOUND_ROWS` does not matter here: nobody reads the count.
+- **Inactivating and blocking do not revoke** personal tokens, unlike refresh tokens: the owner's state
+  gives the 403, and they work again after a reactivation.
+- **The MCP server** refuses to start when an old variable is set, even next to `DUM_API_TOKEN`, so no
+  password is left behind. It checks the token's whole format and never quotes it.
+- **Rolling back to 3.x:** 3.0.0 was run on the new schema and works, deleting a user who has personal
+  tokens included. But its init container fails there: 3.x Alembic does not know revision 0002. So a
+  3.x pod that (re)starts after the migration does not come up, and a rollback needs a downgrade to
+  0001 with the 4.0 image first, which drops the personal tokens. This holds for any new revision; the
+  upgrade guide must say it.
 
 ### B2: users without a password, and invites
 
@@ -342,9 +375,13 @@ Rewritten from zero in the three languages: what it is, "built overkill on purpo
 (API, database, local or external), then the rest by subject with a table of contents. Long details
 move to the site.
 
-It gets the XOK (eXtreme OverKill) manifesto, the answer to XGH (eXtreme Go Horse), ending with the
+It gets the XOK (eXtreme Overkill Engineer) manifesto, the answer to XGH (eXtreme Go Horse), ending with the
 real lesson: take the patterns, skip the excess. The joke must sound natural in Portuguese and Spanish;
 the English version explains XGH in one sentence.
+
+The manifesto opens with its badge, `assets/xok.svg` (and `.png`): "eXtreme Overkill Engineer", a
+parody of the Go Horse Process seal, with lightning striking the duck, who keeps his tie on. Give it
+alt text in each language.
 
 Every command is run and every link checked.
 

@@ -23,9 +23,9 @@
 
 ## O que é isto?
 
-O Dummy User Manager é uma API de gerenciamento de usuários com duas tabelas e quinze endpoints,
-cercada de tudo o que se espera de um serviço em produção: access tokens JWT e refresh tokens
-rotativos, papéis de admin e de usuário, um bloqueio de login que não revela quais contas existem,
+O Dummy User Manager é uma API de gerenciamento de usuários com três tabelas e dezenove endpoints,
+cercada de tudo o que se espera de um serviço em produção: access tokens JWT, refresh tokens
+rotativos e tokens pessoais, papéis de admin e de usuário, um bloqueio de login que não revela quais contas existem,
 uma checagem de senhas vazadas, PostgreSQL com migrations do Alembic, um chart Helm com hardening,
 Terraform para um cluster local, NetworkPolicies testadas em vez de presumidas e um servidor MCP
 somente leitura. É muito mais do que algumas dezenas de usuários precisam: é
@@ -57,6 +57,7 @@ que mudar num repositório criado a partir dele.
 
 - **Ciclo CRUD completo**: criar, consultar, atualizar, inativar, reativar, desbloquear e excluir usuários
 - **OAuth2 + JWT**: fluxo de senha em `/auth/token` (funciona com o botão **Authorize** do Swagger), access tokens de vida curta, refresh tokens rotativos com detecção de reuso, e logout
+- **Tokens pessoais**: no estilo do GitHub, para programas: mostrados uma única vez, com escopo (`read` ou `read:write`) e prazo de validade, e inúteis para criar outros tokens ou definir uma senha
 - **Papéis**: o `admin` gerencia todos os usuários; o `user` só consulta e edita o próprio perfil e troca a própria senha; o último admin que consegue entrar não pode ser removido nem bloqueado
 - **Bloqueio por tentativas**: conta as tentativas de login que falharam e bloqueia o usuário depois de N falhas seguidas, com o mesmo `401` para um e-mail desconhecido, então não dá para descobrir quais contas existem
 - **Checagem de senhas vazadas**: toda senha nova é consultada no Pwned Passwords do Have I Been Pwned com k-anonimato (só 5 caracteres do SHA-1 saem) e recusada quando aparece em um vazamento
@@ -115,18 +116,22 @@ src/
       routes/
         users.py             # handlers HTTP de /users
         auth.py              # handlers HTTP de /auth
+        personal_tokens.py   # handlers HTTP de /users/me/tokens
     schemas/
       user.py                # modelos Pydantic de requisição e resposta
+      personal_token.py      # tokens pessoais, seus escopos e seu formato
       common.py              # respostas de saúde e de erro
     services/
       user_service.py        # regras de usuário: hash, bloqueio, papéis, último admin
       token_service.py       # access tokens JWT, rotação e revogação dos refresh tokens
+      personal_token_service.py   # tokens pessoais: limite, último uso e revogação
       auth_service.py        # login, refresh, logout e usuário atual
     clients/
       pwned_passwords.py     # API de faixas do Pwned Passwords (checagem de senhas vazadas)
     repositories/
       user_repository.py     # SQL na tabela users
       token_repository.py    # SQL na tabela refresh_tokens (rotação sob row lock)
+      personal_token_repository.py   # SQL na tabela personal_access_tokens
     db/
       connection.py          # pool de conexões, conexões dos scripts, espera pelo banco
       database.py            # empresta uma conexão por unidade de trabalho
@@ -147,7 +152,7 @@ src/
       mcp_server.py          # entry point do servidor MCP (uv run --extra mcp mcp-server)
     mcp_server/
       config.py              # configurações DUM_API_*
-      api_client.py          # cliente HTTP da API: login, refresh, erros
+      api_client.py          # cliente HTTP da API: token e erros
       server.py              # as tools MCP somente leitura
 tests/
   conftest.py
@@ -156,6 +161,7 @@ tests/
   test_service.py
   test_service_roles.py
   test_tokens.py
+  test_personal_tokens.py    # tokens pessoais, e cada escopo em todas as rotas
   test_api.py
   test_errors.py             # corpo do 422 e do 500, readiness, respostas no OpenAPI
   test_concurrency.py        # requisições que disputam, e nenhuma conexão presa durante o hash
@@ -498,17 +504,21 @@ seu repositório novo:
 | `POST` | `/auth/logout` | refresh token | Revoga um refresh token |
 | `GET` | `/users/me` | qualquer usuário | Consulta o próprio perfil |
 | `PUT` | `/users/me` | qualquer usuário | Atualiza o próprio nome e e-mail |
-| `PUT` | `/users/me/password` | qualquer usuário | Troca a própria senha |
+| `PUT` | `/users/me/password` | qualquer usuário, com login | Troca a própria senha |
+| `GET` | `/users/me/tokens` | qualquer usuário, com login | Lista os próprios tokens pessoais |
+| `POST` | `/users/me/tokens` | qualquer usuário, com login | Cria um token pessoal, mostrado só desta vez |
+| `DELETE` | `/users/me/tokens/{token_id}` | qualquer usuário, com login | Revoga um token pessoal |
 | `GET` | `/users` | admin | Lista usuários (paginação e filtros) |
 | `GET` | `/users/{user_id}` | admin | Busca um usuário pelo ID |
-| `POST` | `/users` | admin | Cria um usuário (com papel) |
+| `POST` | `/users` | admin, com login | Cria um usuário (com papel) |
 | `PUT` | `/users/{user_id}` | admin | Atualiza um usuário, inclusive papel e senha |
 | `PATCH` | `/users/{user_id}/inactivate` | admin | Inativa um usuário |
 | `PATCH` | `/users/{user_id}/reactivate` | admin | Reativa um usuário |
 | `PATCH` | `/users/{user_id}/unblock` | admin | Desbloqueia um usuário |
 | `DELETE` | `/users/{user_id}` | admin | Exclui um usuário |
 
-Não existe cadastro público: só um admin cria usuários.
+Não existe cadastro público: só um admin cria usuários. "Com login" quer dizer que a rota recusa um
+[token pessoal](#tokens-pessoais).
 
 ### Autenticação
 
@@ -556,6 +566,33 @@ token continua válido até expirar, por isso a vida dele é curta.
 - Uma senha errada recebe o mesmo `401`, seja o e-mail desconhecido, seja o usuário bloqueado ou
   inativo; o `403` de usuário bloqueado ou inativo só vem com a senha certa. Assim, a API não
   revela quais contas existem nem o estado delas.
+
+### Tokens pessoais
+
+Um programa, como o [servidor MCP](#servidor-mcp), não deveria guardar a sua senha. Faça login e crie
+um token pessoal para ele:
+
+```bash
+curl -X POST http://localhost:8000/users/me/tokens \
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name": "servidor MCP", "scope": "read", "expires_in_days": 90}'
+```
+
+A resposta traz o token, que começa com `dum_pat_`. Ele só aparece desta vez: o banco guarda apenas o
+hash SHA-256. Mande-o como um access token, em `Authorization: Bearer`.
+
+- O `scope` é `read` (o padrão), que só permite `GET`, ou `read:write`. O que o escopo não permite
+  recebe `403`.
+- Ele expira depois de `expires_in_days`, de 1 a 365 (padrão 90), e não pode ser renovado. Cada usuário
+  tem no máximo 20 que ainda funcionam; um a mais recebe `409`.
+- Ele age como o dono, relido do banco em toda requisição. Com o dono bloqueado ou inativo, a
+  resposta é `403`, e o token volta a funcionar quando ele é reativado. Trocar a senha não o revoga.
+- Ele nunca gerencia tokens, define uma senha nem cria um usuário, seja qual for o escopo. Senão, quem
+  roubasse um conseguiria um login e continuaria com acesso depois da revogação.
+- `GET /users/me/tokens` lista os seus, com o último uso (com até 5 minutos de atraso). Os expirados
+  ficam na lista até você criar outro. `DELETE /users/me/tokens/{token_id}` revoga um na hora.
+- Ninguém mais vê ou revoga os seus tokens, nem um admin. Para cortar todos de uma vez, um admin inativa
+  o usuário.
 
 ### Criar usuário
 
@@ -638,10 +675,10 @@ aviso (`warn`). O `uv run seed` grava direto no banco, então nunca passa pela c
 | Status | Situação |
 |--------|----------|
 | `400 Bad Request` | Senha atual errada na troca de senha |
-| `401 Unauthorized` | E-mail ou senha inválidos; token ausente, inválido ou expirado |
-| `403 Forbidden` | Usuário bloqueado ou inativo (no login, só com a senha certa); rota só para admins |
-| `404 Not Found` | O usuário não existe |
-| `409 Conflict` | E-mail já cadastrado; a ação deixaria o sistema sem nenhum admin que consiga entrar |
+| `401 Unauthorized` | E-mail ou senha inválidos; token ausente, inválido, expirado ou revogado |
+| `403 Forbidden` | Usuário bloqueado ou inativo (no login, só com a senha certa); rota só para admins; o token pessoal não permite |
+| `404 Not Found` | O usuário não existe; você não tem nenhum token pessoal com esse ID |
+| `409 Conflict` | E-mail já cadastrado; a ação deixaria o sistema sem nenhum admin que consiga entrar; você já tem 20 tokens pessoais |
 | `422 Unprocessable Entity` | Requisição inválida; a senha nova aparece em um vazamento |
 | `503 Service Unavailable` | Só em `/health/ready`: o banco não responde |
 
@@ -665,8 +702,8 @@ volta na resposta:
 
 ## Modelo de dados
 
-O schema pertence às migrations do Alembic em `src/dummy_user_manager/db/migrations/`; a primeira
-revisão cria:
+O schema pertence às migrations do Alembic em `src/dummy_user_manager/db/migrations/`, que
+criam:
 
 ```sql
 CREATE TABLE users (
@@ -691,9 +728,22 @@ CREATE TABLE refresh_tokens (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX refresh_tokens_user_id_idx ON refresh_tokens (user_id);
+
+CREATE TABLE personal_access_tokens (
+    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id      UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    name         TEXT        NOT NULL,
+    token_hash   TEXT        NOT NULL UNIQUE,  -- também em SHA-256
+    scope        TEXT        NOT NULL CHECK (scope IN ('read', 'read:write')),
+    expires_at   TIMESTAMPTZ NOT NULL,
+    last_used_at TIMESTAMPTZ,
+    revoked_at   TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX personal_access_tokens_user_id_idx ON personal_access_tokens (user_id);
 ```
 
-Excluir um usuário apaga os refresh tokens dele pela chave estrangeira. Os horários são gravados
+Excluir um usuário apaga todos os tokens dele pelas chaves estrangeiras. Os horários são gravados
 com o fuso horário e voltam em UTC.
 
 ---
@@ -833,7 +883,7 @@ As duas operações devolvem o usuário a um estado totalmente operacional: `is_
 Bloquear não é uma ação administrativa: só acontece automaticamente depois de `MAX_LOGIN_ATTEMPTS` falhas seguidas no login, e nunca com o último admin que consegue entrar. O endpoint `/unblock` existe como caminho manual de recuperação. A API é assimétrica de propósito: o bloqueio é automático e o desbloqueio é manual.
 
 **Por que access tokens JWT e refresh tokens guardados no banco?**
-Os access tokens têm vida curta e são verificados pela assinatura, então a maioria das requisições não precisa consultar token nenhum. Os refresh tokens ficam guardados (como hash) para poderem ser revogados: no logout, na troca de senha, quando o usuário é inativado ou excluído e quando um token vazado é reusado.
+Os access tokens têm vida curta e são verificados pela assinatura, então a maioria das requisições não precisa consultar token nenhum. Os refresh tokens ficam guardados (como hash) para poderem ser revogados: no logout, na troca de senha, quando o usuário é inativado ou excluído e quando um token vazado é reusado. Um token pessoal é buscado pelo hash em toda requisição, porque dura meses e precisa poder ser revogado na hora; o último uso é gravado no máximo a cada 5 minutos, para que ler não vire escrever.
 
 **Por que não existe cadastro público?**
 Esta é uma API de gestão de usuários operada por admins. O `POST /users` é só para admins, e o primeiro admin vem do `uv run create-admin` ou das variáveis `ADMIN_*`, nunca de uma senha fixa no código.
@@ -887,8 +937,8 @@ uv run --extra mcp mcp-server
 Um servidor [MCP](https://modelcontextprotocol.io) opcional e somente leitura deixa um host de IA,
 como o Claude Code ou o Claude Desktop, consultar usuários por meio desta API. Ele roda na sua
 máquina via stdio: o host o inicia como processo filho, e ele chama a API REST por HTTP com um
-bearer token, como qualquer outro cliente. Ele nunca se conecta ao banco, então todas as
-regras (papéis, bloqueio, o que uma resposta pode conter) continuam sendo aplicadas pela API.
+[token pessoal](#tokens-pessoais), como qualquer outro cliente. Ele nunca se conecta ao banco, então
+todas as regras (papéis, escopos, o que uma resposta pode conter) continuam sendo aplicadas pela API.
 
 | Tool | Chamada à API | Quem pode usar |
 |---|---|---|
@@ -912,12 +962,12 @@ O servidor lê estas variáveis do ambiente que o host passa para ele (não do `
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
 | `DUM_API_URL` | `http://127.0.0.1:8000` | URL base da API. `http` puro só para `localhost`, `127.0.0.1` ou `::1`; qualquer outro host exige `https` |
-| `DUM_API_EMAIL` | **obrigatória** | E-mail da conta com que o servidor faz login |
-| `DUM_API_PASSWORD` | **obrigatória** | Senha dessa conta |
+| `DUM_API_TOKEN` | **obrigatória** | Um [token pessoal](#tokens-pessoais) da conta que o servidor usa. O escopo `read` basta |
 
-Ele faz login uma vez, guarda os tokens só em memória, renova-os quando recebe um `401` e revoga
-o refresh token ao encerrar. Se a API recusar o login, ele não tenta de novo até que você o
-reinicie, então uma senha errada não bloqueia a conta sozinha.
+O token não pode ser renovado: quando ele expira ou é revogado, as tools respondem com um erro que
+diz isso, e você cria outro e reinicia o servidor. Até a 3.x, o servidor fazia login com
+`DUM_API_EMAIL` e `DUM_API_PASSWORD`; agora ele se recusa a iniciar enquanto uma delas estiver
+definida, para nenhuma senha ficar esquecida na configuração do host.
 
 ### Como adicionar ao Claude
 
@@ -933,8 +983,7 @@ Desktop. Troque o caminho pela pasta onde você clonou o repositório:
       "args": ["run", "--directory", "/path/to/dummy-user-manager", "--extra", "mcp", "mcp-server"],
       "env": {
         "DUM_API_URL": "http://127.0.0.1:8000",
-        "DUM_API_EMAIL": "mcp@example.com",
-        "DUM_API_PASSWORD": "change-me"
+        "DUM_API_TOKEN": "dum_pat_..."
       }
     }
   }
@@ -943,18 +992,16 @@ Desktop. Troque o caminho pela pasta onde você clonou o repositório:
 
 ### Notas de segurança
 
-- **Uma conta admin é admin de verdade.** A API não tem papel somente leitura, então as
-  credenciais que fazem o `list_users` funcionar também criam, alteram e excluem usuários pela API
-  REST. O servidor MCP não expõe nenhuma tool de escrita, mas quem ler o arquivo de configuração
-  do host fica com essa senha.
-- **Use uma conta dedicada**, criada só para o servidor MCP (`POST /users` ou
-  `uv run create-admin`), nunca a sua. Para cortar o acesso na hora, inative-a
-  (`PATCH /users/{id}/inactivate`); os refresh tokens dela também são revogados. Uma conta `user`
-  basta se você só precisa do `whoami`.
-- **Mantenha a senha fora de arquivos compartilhados.** Não faça commit de um `.mcp.json` que a
-  contenha.
+- **Use um token `read`.** É tudo de que as tools precisam, e a API recusa qualquer alteração que ele
+  tente fazer. Quem ler o arquivo de configuração do host fica com esse token: se o dono for admin,
+  essa pessoa consegue ler todos os usuários, mas não altera nada.
+- **Corte o acesso na hora** revogando o token (`DELETE /users/me/tokens/{token_id}`). O seu login e os
+  seus outros tokens não são afetados. O token de uma conta `user` basta se você só precisa do
+  `whoami`.
+- **Mantenha o token fora de arquivos compartilhados.** Não faça commit de um `.mcp.json` que o
+  contenha. Com o prefixo `dum_pat_`, um scanner de segredos encontra um token que vazou.
 - **Feito para localhost.** O servidor foi pensado para uma API na mesma máquina. Uma API remota
-  exige `https`, e aí a mesma conta passa a ter acesso de qualquer lugar para onde o arquivo de
+  exige `https`, e aí o mesmo token passa a dar acesso de qualquer lugar para onde o arquivo de
   configuração for copiado.
 - **Nomes e e-mails são dados de usuário.** Qualquer pessoa com perfil escreve o próprio nome,
   então as tools os devolvem como campos estruturados, e as descrições delas dizem ao modelo para

@@ -18,14 +18,32 @@ BREACHED_PASSWORD: Final[str] = (
     "message)"
 )
 
-# What any route behind CurrentUser, and behind AdminUser, may answer.
+# What any route behind CurrentUser, CurrentUserOrToken, AdminUser and AdminUserOrToken may answer.
 USER_ERRORS: Final[dict[int, str]] = {
-    status.HTTP_401_UNAUTHORIZED: "The access token is missing, invalid or expired",
-    status.HTTP_403_FORBIDDEN: "The current user is blocked or inactive",
+    status.HTTP_401_UNAUTHORIZED: "The bearer token is missing, invalid, expired or revoked",
+    status.HTTP_403_FORBIDDEN: (
+        "The current user is blocked or inactive, or sent a personal token instead of logging in"
+    ),
+}
+USER_OR_TOKEN_ERRORS: Final[dict[int, str]] = {
+    **USER_ERRORS,
+    status.HTTP_403_FORBIDDEN: (
+        "The current user is blocked or inactive, or their personal token does not allow this"
+    ),
 }
 ADMIN_ERRORS: Final[dict[int, str]] = {
     **USER_ERRORS,
-    status.HTTP_403_FORBIDDEN: "The current user is blocked, inactive or not an admin",
+    status.HTTP_403_FORBIDDEN: (
+        "The current user is blocked, inactive or not an admin, or sent a personal token instead "
+        "of logging in"
+    ),
+}
+ADMIN_OR_TOKEN_ERRORS: Final[dict[int, str]] = {
+    **USER_ERRORS,
+    status.HTTP_403_FORBIDDEN: (
+        "The current user is blocked, inactive or not an admin, or their personal token does not "
+        "allow this"
+    ),
 }
 
 

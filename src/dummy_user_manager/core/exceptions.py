@@ -98,8 +98,8 @@ class InvalidCredentialsError(Exception):
 
 class InvalidTokenError(Exception):
     """
-    Raised when an access or refresh token is missing, malformed, expired, revoked or of the
-    wrong type.
+    Raised when an access, refresh or personal token is missing, malformed, expired, revoked
+    or of the wrong type.
     """
 
     def __init__(self, reason: str) -> None:
@@ -129,6 +129,41 @@ class LastAdminError(Exception):
         self.user_id: str = user_id
 
         super().__init__(f"User with id {user_id} is the last admin who can log in.")
+
+
+class PersonalTokenLimitError(Exception):
+    """
+    Raised when a user already has as many usable personal tokens as allowed.
+    """
+
+    def __init__(self, limit: int) -> None:
+        """
+        Initialize PersonalTokenLimitError with the limit.
+
+        Args:
+            limit (int): How many usable personal tokens a user may have.
+        """
+        self.limit: int = limit
+
+        super().__init__(f"You already have {limit} personal tokens. Revoke one first.")
+
+
+class PersonalTokenNotFoundError(Exception):
+    """
+    Raised when the user has no personal token with the given ID: it does not exist, was revoked,
+    or belongs to someone else, which the message does not tell apart.
+    """
+
+    def __init__(self, token_id: str) -> None:
+        """
+        Initialize PersonalTokenNotFoundError with the missing token ID.
+
+        Args:
+            token_id (str): The ID that was not found.
+        """
+        self.token_id: str = token_id
+
+        super().__init__(f"Personal token with id {token_id} not found.")
 
 
 class UserBlockedError(Exception):

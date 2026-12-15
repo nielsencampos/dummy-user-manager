@@ -702,15 +702,14 @@ class TestMcpServerScript:
         mcp_server.logger.remove()
         mcp_server.logger.add(stderr)
 
-    def test_missing_credentials(self, monkeypatch: MonkeyPatch) -> None:
+    def test_missing_token(self, monkeypatch: MonkeyPatch) -> None:
         """
-        Without DUM_API_EMAIL and DUM_API_PASSWORD it exits with an error before serving.
+        Without DUM_API_TOKEN it exits with an error before serving.
 
         Args:
             monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
         """
-        monkeypatch.delenv("DUM_API_EMAIL", raising=False)
-        monkeypatch.delenv("DUM_API_PASSWORD", raising=False)
+        monkeypatch.delenv("DUM_API_TOKEN", raising=False)
         monkeypatch.setattr(mcp_server, "run", must_not_be_called)
 
         with raises(SystemExit) as exit_info:
@@ -740,7 +739,7 @@ class TestMcpServerScript:
                 Args:
                     settings (McpSettings): The settings.
                 """
-                events.append(f"api {settings.email}")
+                events.append(f"api {settings.api_url}")
 
             async def aclose(self) -> None:
                 """
@@ -764,8 +763,7 @@ class TestMcpServerScript:
 
                 raise RuntimeError("stdin closed")
 
-        monkeypatch.setenv("DUM_API_EMAIL", "mcp@example.com")
-        monkeypatch.setenv("DUM_API_PASSWORD", "x")
+        monkeypatch.setenv("DUM_API_TOKEN", "dum_pat_" + "x" * 43)
         monkeypatch.delenv("DUM_API_URL", raising=False)
         monkeypatch.setattr(mcp_server, "ApiClient", FakeApi)
         monkeypatch.setattr(mcp_server, "build_server", lambda api: FakeServer())
@@ -773,4 +771,4 @@ class TestMcpServerScript:
         with raises(RuntimeError, match="stdin closed"):
             mcp_server.main()
 
-        assert events == ["api mcp@example.com", "serving", "closed"]
+        assert events == ["api http://127.0.0.1:8000", "serving", "closed"]

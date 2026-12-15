@@ -34,16 +34,16 @@ UPDATABLE_COLUMNS: Final[frozenset[str]] = frozenset({"name", "email", "password
 NUL: Final[str] = "\x00"
 
 
-def _parse_uuid(value: str) -> UUID | None:
+def parse_uuid(value: str) -> UUID | None:
     """
-    Parse a user ID. A string that is not a UUID cannot match a user, and PostgreSQL would refuse
+    Parse an ID. A string that is not a UUID cannot match a row, and PostgreSQL would refuse
     it as a uuid parameter instead of finding nothing.
 
     Queries take the parsed UUID, never the string: Python accepts spellings that PostgreSQL does
     not, such as `urn:uuid:...`.
 
     Args:
-        value (str): The candidate user ID.
+        value (str): The candidate ID.
 
     Returns:
         UUID | None: The UUID, or None when the string is not one.
@@ -140,7 +140,7 @@ class UserRepository:
         Raises:
             UserNotFoundError: If the ID is not a UUID or no user has it.
         """
-        parsed: UUID | None = _parse_uuid(user_id)
+        parsed: UUID | None = parse_uuid(user_id)
         row: dict[str, Any] | None = None if parsed is None else self._fetch_user(query, [parsed])
 
         if row is None:

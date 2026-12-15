@@ -3,24 +3,28 @@ MCP Server Tests
 
 The read-only MCP server, driven by the SDK's in-process client. Its HTTP calls go to the app
 through an ASGI transport, on the same test database as the other tests, so no network is
-used: each tool, the refresh on a 401, a sign-in that is refused, a non-admin account, clean API
+used: each tool, a token that is refused, a non-admin account, clean API
 errors, and that no password, hash or token appears in what a tool returns.
 """
 
 from __future__ import annotations
 
 from collections.abc import Awaitable, Callable
+from hashlib import sha256
 from json import dumps
 from typing import Any, Final
 
 from anyio import run
 from fastapi.testclient import TestClient
 from httpx2 import ASGITransport, AsyncBaseTransport, ConnectError, MockTransport, Request, Response
+from loguru import logger
 from mcp import Client
 from mcp.types import CallToolResult
+from psycopg import Connection
 from pytest import MonkeyPatch, fixture, mark, raises
 
 from dummy_user_manager.core import ConfigurationError
+from dummy_user_manager.db import Database
 from dummy_user_manager.main import app
 from dummy_user_manager.mcp_server import (
     ApiClient,
@@ -30,14 +34,15 @@ from dummy_user_manager.mcp_server import (
     load_mcp_settings,
 )
 from dummy_user_manager.mcp_server import server as server_module
-from dummy_user_manager.repositories import UserRepository
-from dummy_user_manager.schemas import UserCreate, UserResponse
-from dummy_user_manager.services import UserService
+from dummy_user_manager.repositories import PersonalTokenRepository, UserRepository
+from dummy_user_manager.schemas import PersonalTokenCreate, UserCreate, UserResponse
+from dummy_user_manager.services import PersonalTokenService, UserService
 
 from .conftest import ADMIN_PASSWORD, USER_PASSWORD
 
 API_URL: Final[str] = "http://127.0.0.1:8000"
 USER_FIELDS: Final[set[str]] = set(UserResponse.model_fields)
+UNKNOWN_TOKEN: Final[str] = "dum_pat_" + "x" * 43
 TOOLS: Final[set[str]] = {"whoami", "list_users", "get_user", "user_counts"}
 
 
@@ -82,19 +87,51 @@ def transport(client: TestClient) -> RecordingTransport:
     return RecordingTransport()
 
 
-def make_api(email: str, password: str, transport: AsyncBaseTransport) -> ApiClient:
+def make_api(token: str, transport: AsyncBaseTransport) -> ApiClient:
     """
-    Build an API client for the given account and transport.
+    Build an API client for the given token and transport.
 
     Args:
-        email (str): The account's email.
-        password (str): The account's password.
+        token (str): The personal token.
         transport (AsyncBaseTransport): Where the requests go.
 
     Returns:
         ApiClient: The client.
     """
-    return ApiClient(McpSettings(api_url=API_URL, email=email, password=password), transport)
+    return ApiClient(McpSettings(api_url=API_URL, token=token), transport)
+
+
+def make_token(database: Database, owner: UserResponse) -> str:
+    """
+    Create a `read` token, which is all the tools need.
+
+    Args:
+        database (Database): The test Database.
+        owner (UserResponse): The token's owner.
+
+    Returns:
+        str: The token.
+    """
+    service: PersonalTokenService = PersonalTokenService(
+        PersonalTokenRepository(database), UserRepository(database)
+    )
+
+    return service.create(owner.id, PersonalTokenCreate(name="MCP server")).token
+
+
+@fixture()
+def admin_token(database: Database, admin: UserResponse) -> str:
+    """
+    A `read` token of the admin.
+
+    Args:
+        database (Database): The test Database fixture.
+        admin (UserResponse): An active admin.
+
+    Returns:
+        str: The token.
+    """
+    return make_token(database, admin)
 
 
 def drive(api: ApiClient, scenario: Callable[[Client], Awaitable[Any]]) -> Any:
@@ -155,11 +192,11 @@ def error_text(result: CallToolResult) -> str:
     return " ".join(getattr(block, "text", "") for block in result.content)
 
 
-def test_tools_are_listed_read_only(transport: RecordingTransport) -> None:
+def test_tools_are_listed_read_only(admin_token: str, transport: RecordingTransport) -> None:
     """
     The four tools are listed, each marked read-only and not destructive.
     """
-    api: ApiClient = make_api("admin@example.com", ADMIN_PASSWORD, transport)
+    api: ApiClient = make_api(admin_token, transport)
     tools: list[Any] = drive(api, lambda mcp: mcp.list_tools()).tools
 
     assert {tool.name for tool in tools} == TOOLS
@@ -170,13 +207,11 @@ def test_tools_are_listed_read_only(transport: RecordingTransport) -> None:
         assert tool.output_schema is not None
 
 
-def test_whoami(admin: UserResponse, transport: RecordingTransport) -> None:
+def test_whoami(admin: UserResponse, admin_token: str, transport: RecordingTransport) -> None:
     """
     whoami returns the signed-in account as structured content, without its password.
     """
-    result: CallToolResult = call(
-        make_api("admin@example.com", ADMIN_PASSWORD, transport), "whoami"
-    )
+    result: CallToolResult = call(make_api(admin_token, transport), "whoami")
 
     assert not result.is_error
     assert result.structured_content is not None
@@ -186,13 +221,13 @@ def test_whoami(admin: UserResponse, transport: RecordingTransport) -> None:
 
 
 def test_list_users_with_filters(
-    admin: UserResponse, user: UserResponse, transport: RecordingTransport
+    admin: UserResponse, user: UserResponse, admin_token: str, transport: RecordingTransport
 ) -> None:
     """
     list_users passes the filters on and returns the page with its total.
     """
     result: CallToolResult = call(
-        make_api("admin@example.com", ADMIN_PASSWORD, transport),
+        make_api(admin_token, transport),
         "list_users",
         {"limit": 5, "name": "souza", "is_active": True},
     )
@@ -210,25 +245,25 @@ def test_list_users_with_filters(
     [{"limit": 0}, {"limit": 101}, {"offset": -1}, {"name": ""}, {"email": "x" * 256}],
 )
 def test_list_users_rejects_invalid_arguments(
-    admin: UserResponse, transport: RecordingTransport, arguments: dict[str, Any]
+    admin: UserResponse, admin_token: str, transport: RecordingTransport, arguments: dict[str, Any]
 ) -> None:
     """
     Arguments outside the limits fail before any request reaches the API.
     """
-    result: CallToolResult = call(
-        make_api("admin@example.com", ADMIN_PASSWORD, transport), "list_users", arguments
-    )
+    result: CallToolResult = call(make_api(admin_token, transport), "list_users", arguments)
 
     assert result.is_error
     assert transport.calls == []
 
 
-def test_get_user(admin: UserResponse, user: UserResponse, transport: RecordingTransport) -> None:
+def test_get_user(
+    admin: UserResponse, user: UserResponse, admin_token: str, transport: RecordingTransport
+) -> None:
     """
     get_user returns one user by id.
     """
     result: CallToolResult = call(
-        make_api("admin@example.com", ADMIN_PASSWORD, transport), "get_user", {"user_id": user.id}
+        make_api(admin_token, transport), "get_user", {"user_id": user.id}
     )
 
     assert not result.is_error
@@ -237,13 +272,15 @@ def test_get_user(admin: UserResponse, user: UserResponse, transport: RecordingT
     assert set(result.structured_content) == USER_FIELDS
 
 
-def test_get_user_not_found(admin: UserResponse, transport: RecordingTransport) -> None:
+def test_get_user_not_found(
+    admin: UserResponse, admin_token: str, transport: RecordingTransport
+) -> None:
     """
     An unknown id becomes a tool error with the API's message.
     """
     missing: str = "00000000-0000-4000-8000-000000000000"
     result: CallToolResult = call(
-        make_api("admin@example.com", ADMIN_PASSWORD, transport),
+        make_api(admin_token, transport),
         "get_user",
         {"user_id": missing},
     )
@@ -254,13 +291,13 @@ def test_get_user_not_found(admin: UserResponse, transport: RecordingTransport) 
 
 @mark.parametrize("user_id", ["../auth/token", "not-a-uuid", "me"])
 def test_get_user_rejects_what_is_not_a_uuid(
-    admin: UserResponse, transport: RecordingTransport, user_id: str
+    admin: UserResponse, admin_token: str, transport: RecordingTransport, user_id: str
 ) -> None:
     """
     An id that is not a UUID never becomes a path, so it cannot reach another route.
     """
     result: CallToolResult = call(
-        make_api("admin@example.com", ADMIN_PASSWORD, transport),
+        make_api(admin_token, transport),
         "get_user",
         {"user_id": user_id},
     )
@@ -274,6 +311,7 @@ def test_user_counts(
     user: UserResponse,
     service: UserService,
     repository: UserRepository,
+    admin_token: str,
     transport: RecordingTransport,
     monkeypatch: MonkeyPatch,
 ) -> None:
@@ -290,9 +328,7 @@ def test_user_counts(
     repository.block(blocked.id)
     monkeypatch.setattr(server_module, "PAGE_SIZE", 1)
 
-    result: CallToolResult = call(
-        make_api("admin@example.com", ADMIN_PASSWORD, transport), "user_counts"
-    )
+    result: CallToolResult = call(make_api(admin_token, transport), "user_counts")
 
     assert not result.is_error
     assert result.structured_content == {
@@ -306,11 +342,13 @@ def test_user_counts(
     assert transport.calls.count("GET /users") == 4
 
 
-def test_non_admin_gets_only_whoami(user: UserResponse, transport: RecordingTransport) -> None:
+def test_non_admin_gets_only_whoami(
+    database: Database, user: UserResponse, transport: RecordingTransport
+) -> None:
     """
     A user-role account can call whoami; the admin tools return a clean permission error.
     """
-    api: ApiClient = make_api("bia@example.com", USER_PASSWORD, transport)
+    api: ApiClient = make_api(make_token(database, user), transport)
 
     async def scenario(mcp: Client) -> list[CallToolResult]:
         """
@@ -339,108 +377,45 @@ def test_non_admin_gets_only_whoami(user: UserResponse, transport: RecordingTran
         assert "Admin role required." in error_text(result)
 
 
-def test_expired_access_token_is_refreshed(
-    admin: UserResponse, transport: RecordingTransport
+@mark.parametrize("state", ["unknown", "revoked", "expired"])
+def test_refused_token_is_a_clear_error(
+    admin: UserResponse,
+    admin_token: str,
+    db: Connection[Any],
+    transport: RecordingTransport,
+    state: str,
 ) -> None:
     """
-    On a 401 the client refreshes the pair once and retries, without signing in again.
+    A token the API refuses is an error that says what to do, after one request: there is nothing
+    to refresh and no password to sign in again with.
     """
-    api: ApiClient = make_api("admin@example.com", ADMIN_PASSWORD, transport)
+    if state == "revoked":
+        db.execute("UPDATE personal_access_tokens SET revoked_at = now()")
+    elif state == "expired":
+        db.execute("UPDATE personal_access_tokens SET expires_at = now()")
 
-    async def scenario(mcp: Client) -> CallToolResult:
-        """
-        Sign in, spoil the access token, then call again.
+    token: str = UNKNOWN_TOKEN if state == "unknown" else admin_token
+    result: CallToolResult = call(make_api(token, transport), "whoami")
 
-        Args:
-            mcp (Client): The MCP client.
-
-        Returns:
-            CallToolResult: The second call's result.
-        """
-        await mcp.call_tool("whoami")
-        api._access_token = "expired"  # pyright: ignore[reportPrivateUsage]
-
-        return await mcp.call_tool("whoami")
-
-    result: CallToolResult = drive(api, scenario)
-
-    assert not result.is_error
-    assert transport.calls == [
-        "POST /auth/token",
-        "GET /users/me",
-        "GET /users/me",
-        "POST /auth/refresh",
-        "GET /users/me",
-        "POST /auth/logout",
-    ]
-
-
-def test_failed_refresh_signs_in_again(admin: UserResponse, transport: RecordingTransport) -> None:
-    """
-    When the refresh token is refused too, the client signs in again once.
-    """
-    api: ApiClient = make_api("admin@example.com", ADMIN_PASSWORD, transport)
-
-    async def scenario(mcp: Client) -> CallToolResult:
-        """
-        Sign in, spoil both tokens, then call again.
-
-        Args:
-            mcp (Client): The MCP client.
-
-        Returns:
-            CallToolResult: The second call's result.
-        """
-        await mcp.call_tool("whoami")
-        api._access_token = "expired"  # pyright: ignore[reportPrivateUsage]
-        api._refresh_token = "revoked"  # pyright: ignore[reportPrivateUsage]
-
-        return await mcp.call_tool("whoami")
-
-    result: CallToolResult = drive(api, scenario)
-
-    assert not result.is_error
-    assert transport.calls.count("POST /auth/token") == 2
-    assert transport.calls.count("POST /auth/refresh") == 1
-
-
-def test_refused_sign_in_is_not_retried(admin: UserResponse, transport: RecordingTransport) -> None:
-    """
-    A wrong password fails cleanly and is not sent again, so it cannot lock the account.
-    """
-    api: ApiClient = make_api("admin@example.com", "Wrong@1234", transport)
-
-    async def scenario(mcp: Client) -> list[CallToolResult]:
-        """
-        Call a tool three times.
-
-        Args:
-            mcp (Client): The MCP client.
-
-        Returns:
-            list[CallToolResult]: The results.
-        """
-        return [await mcp.call_tool("whoami") for _ in range(3)]
-
-    results: list[CallToolResult] = drive(api, scenario)
-
-    assert "restart the MCP server" not in error_text(results[0])  # the API's own message
-    assert "restart the MCP server" in error_text(results[1])
-    assert transport.calls == ["POST /auth/token"]
+    assert "DUM_API_TOKEN" in error_text(result)
+    assert token not in error_text(result)
+    assert transport.calls == ["GET /users/me"]
 
 
 def test_no_secret_in_any_output(
-    admin: UserResponse, user: UserResponse, transport: RecordingTransport
+    admin: UserResponse, user: UserResponse, admin_token: str, transport: RecordingTransport
 ) -> None:
     """
-    No tool output, success or error, holds a password, a hash or a token.
+    No tool output, success or error, nor any log line, holds a password, a hash or the token.
     """
-    api: ApiClient = make_api("admin@example.com", ADMIN_PASSWORD, transport)
-    seen: dict[str, str] = {}
+    api: ApiClient = make_api(admin_token, transport)
+    refused: ApiClient = make_api(UNKNOWN_TOKEN, transport)
+    messages: list[str] = []
+    sink: int = logger.add(messages.append, level="TRACE")
 
     async def scenario(mcp: Client) -> list[CallToolResult]:
         """
-        Call every tool, plus one failing call, and keep the tokens in use.
+        Call every tool, plus one failing call.
 
         Args:
             mcp (Client): The MCP client.
@@ -448,27 +423,36 @@ def test_no_secret_in_any_output(
         Returns:
             list[CallToolResult]: The results.
         """
-        results: list[CallToolResult] = [
+        return [
             await mcp.call_tool("whoami"),
             await mcp.call_tool("list_users"),
             await mcp.call_tool("get_user", {"user_id": user.id}),
             await mcp.call_tool("user_counts"),
             await mcp.call_tool("get_user", {"user_id": "00000000-0000-4000-8000-000000000000"}),
         ]
-        seen["access"] = api._access_token or ""  # pyright: ignore[reportPrivateUsage]
-        seen["refresh"] = api._refresh_token or ""  # pyright: ignore[reportPrivateUsage]
 
-        return results
+    try:
+        results: list[CallToolResult] = [*drive(api, scenario), call(refused, "whoami")]
+    finally:
+        logger.remove(sink)
 
-    results: list[CallToolResult] = drive(api, scenario)
     output: str = dumps([result.model_dump(mode="json") for result in results])
 
-    assert seen["access"] and seen["refresh"]
+    assert [result.is_error for result in results] == [False] * 4 + [True] * 2
+    assert messages
 
-    for secret in (seen["access"], seen["refresh"], ADMIN_PASSWORD, USER_PASSWORD, "$2b$"):
+    for secret in (
+        admin_token,
+        UNKNOWN_TOKEN,
+        sha256(admin_token.encode()).hexdigest(),
+        ADMIN_PASSWORD,
+        USER_PASSWORD,
+        "$2b$",
+    ):
         assert secret not in output
+        assert secret not in "".join(messages)
 
-    for forbidden in ('"password"', "access_token", "refresh_token", "failed_login_attempts"):
+    for forbidden in ('"password"', "token_hash", "failed_login_attempts"):
         assert forbidden not in output
 
 
@@ -485,9 +469,7 @@ def test_api_errors_become_clean_tool_errors(
     """
     A server error or an unexpected body gives a generic message, never the API's internals.
     """
-    result: CallToolResult = call(
-        make_api("admin@example.com", ADMIN_PASSWORD, MockTransport(handler)), "whoami"
-    )
+    result: CallToolResult = call(make_api(UNKNOWN_TOKEN, MockTransport(handler)), "whoami")
 
     assert message in error_text(result)
     assert "psycopg" not in error_text(result)
@@ -511,9 +493,7 @@ def test_unreachable_api() -> None:
         """
         raise ConnectError("connection refused", request=request)
 
-    result: CallToolResult = call(
-        make_api("admin@example.com", ADMIN_PASSWORD, MockTransport(refuse)), "whoami"
-    )
+    result: CallToolResult = call(make_api(UNKNOWN_TOKEN, MockTransport(refuse)), "whoami")
 
     assert error_text(result).endswith(f"Cannot reach the API at {API_URL}.")
 
@@ -550,27 +530,69 @@ def test_api_url_refused(url: str) -> None:
         check_api_url(url)
 
 
-def test_settings_from_env(monkeypatch: MonkeyPatch) -> None:
+@fixture()
+def clean_env(monkeypatch: MonkeyPatch) -> MonkeyPatch:
     """
-    The settings come from the environment, and the password stays out of their repr.
+    An environment with no DUM_API_* variable.
+
+    Args:
+        monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+
+    Returns:
+        MonkeyPatch: The same fixture, to set what the test needs.
     """
-    monkeypatch.delenv("DUM_API_URL", raising=False)
-    monkeypatch.setenv("DUM_API_EMAIL", "mcp@example.com")
-    monkeypatch.setenv("DUM_API_PASSWORD", ADMIN_PASSWORD)
+    for name in ("DUM_API_URL", "DUM_API_TOKEN", "DUM_API_EMAIL", "DUM_API_PASSWORD"):
+        monkeypatch.delenv(name, raising=False)
+
+    return monkeypatch
+
+
+def test_settings_from_env(clean_env: MonkeyPatch) -> None:
+    """
+    The settings come from the environment, and the token stays out of their repr.
+    """
+    clean_env.setenv("DUM_API_TOKEN", f" {UNKNOWN_TOKEN} ")
 
     settings: McpSettings = load_mcp_settings()
 
     assert settings.api_url == API_URL
-    assert settings.email == "mcp@example.com"
-    assert ADMIN_PASSWORD not in repr(settings)
+    assert settings.token == UNKNOWN_TOKEN
+    assert UNKNOWN_TOKEN not in repr(settings)
 
 
-def test_settings_need_the_credentials(monkeypatch: MonkeyPatch) -> None:
+@mark.parametrize("token", [None, "eyJhbGciOi.secret.jwt", UNKNOWN_TOKEN[:-1], f"{UNKNOWN_TOKEN}é"])
+def test_settings_need_a_personal_token(clean_env: MonkeyPatch, token: str | None) -> None:
     """
-    The server does not start without an email and a password.
+    The server does not start without a whole personal token, and does not quote what it got.
     """
-    monkeypatch.setenv("DUM_API_EMAIL", "mcp@example.com")
-    monkeypatch.delenv("DUM_API_PASSWORD", raising=False)
+    if token is not None:
+        clean_env.setenv("DUM_API_TOKEN", token)
 
-    with raises(ConfigurationError):
+    with raises(ConfigurationError, match="DUM_API_TOKEN") as error:
         load_mcp_settings()
+
+    assert token is None or token not in str(error.value)
+
+
+@mark.parametrize(
+    "old", [["DUM_API_EMAIL"], ["DUM_API_PASSWORD"], ["DUM_API_EMAIL", "DUM_API_PASSWORD"]]
+)
+@mark.parametrize("with_token", [False, True])
+def test_old_credentials_are_refused(
+    clean_env: MonkeyPatch, old: list[str], with_token: bool
+) -> None:
+    """
+    The 3.x variables stop the server with an error that names the new one, even next to a token,
+    so no password is left behind in the host's settings.
+    """
+    for name in old:
+        clean_env.setenv(name, "Old@12345")
+
+    if with_token:
+        clean_env.setenv("DUM_API_TOKEN", UNKNOWN_TOKEN)
+
+    with raises(ConfigurationError, match="DUM_API_TOKEN") as error:
+        load_mcp_settings()
+
+    assert all(name in str(error.value) for name in old)
+    assert "Old@12345" not in str(error.value)
