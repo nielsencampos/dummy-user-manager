@@ -1,6 +1,6 @@
 # Contributing
 
-**English** · [Português (Brasil)](CONTRIBUTING.pt-BR.md)
+**English** · [Português (Brasil)](CONTRIBUTING.pt-BR.md) · [Español (Latinoamérica)](CONTRIBUTING.es-419.md)
 
 Thanks for your interest in contributing to this project!
 
@@ -57,23 +57,25 @@ this service.
   the QA section of the README).
 - No database goes into the repository. Locally, start PostgreSQL with Docker Compose, then
   `uv run --env-file .env migrate` and, for dummy data, `uv run --env-file .env seed`.
-- Docs are bilingual: `README.md` and `README.pt-BR.md`, and the same for CONTRIBUTING,
-  CODE_OF_CONDUCT, SECURITY and the session prompt. Change both versions in the same pull
-  request.
-- If you change any doc, check it with LanguageTool, in English and in Brazilian Portuguese
-  (needs Java 17+; the script downloads LanguageTool once into `.cache/`):
+- Docs are trilingual: `README.md` in English, `README.pt-BR.md` in Brazilian Portuguese and
+  `README.es-419.md` in Latin American Spanish, and the same for CONTRIBUTING, CODE_OF_CONDUCT,
+  SECURITY and the session prompt. Change all three versions in the same pull request.
+- If you change any doc, check the text with LanguageTool in the three languages (needs Java 17+;
+  the script downloads LanguageTool once into `.cache/`), and the links, the anchors and the
+  structure of the translations with `check_docs.py`:
   ```bash
   scripts/languagetool.sh --background && uv run python scripts/check_text.py
+  uv run python scripts/check_docs.py
   ```
-  CI runs it too. If it flags something that is not a real error, such as a product name, allow
-  it in `scripts/text_check.toml` with a comment.
+  CI runs both too. If LanguageTool flags something that is not a real error, such as a product
+  name, allow it in `scripts/text_check.toml` with a comment.
 
 ## Submitting a Pull Request
 
 1. Push your branch and open a pull request against `main`.
 2. Fill in the pull request template: what changed, why, and how you tested it.
-3. CI (lint, format, spelling, type check, tests and the LanguageTool check) must pass before a
-   PR is merged.
+3. CI (lint, format, spelling, type check, tests and the docs checks) must pass before a PR is
+   merged.
 
 ## Reporting Bugs or Suggesting Features
 
