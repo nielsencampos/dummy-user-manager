@@ -266,7 +266,7 @@ jobs:
   # SHA). Never a `latest` tag: deployments pin an exact version (flavor latest=false turns off
   # metadata-action's latest=auto on tags).
   build-and-push:
-    needs: [lint, helm, test]
+    needs: [lint, helm, test, text]
     runs-on: ubuntu-24.04
     if: >-
       github.event_name == 'push' &&
