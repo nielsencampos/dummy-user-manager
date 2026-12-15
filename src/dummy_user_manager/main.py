@@ -18,6 +18,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from loguru import logger
 from psycopg_pool import ConnectionPool
+from pydantic import ValidationError
 
 from dummy_user_manager.api.dependencies import (
     DbDep,
@@ -27,6 +28,7 @@ from dummy_user_manager.api.dependencies import (
 from dummy_user_manager.api.middleware import SecurityHeadersMiddleware, internal_server_error
 from dummy_user_manager.api.routes import AUTH_ROUTER, USERS_ROUTER
 from dummy_user_manager.core import (
+    ConfigurationError,
     EmailAlreadyExistsError,
     admin_from_env,
     load_auth_settings,
@@ -67,8 +69,8 @@ def bootstrap_admin(database: Database) -> None:
         database (Database): The application's database.
 
     Raises:
-        ConfigurationError: If only some of the ADMIN_* variables are set.
-        pydantic.ValidationError: If the name, email or password break the validation rules.
+        ConfigurationError: If only some of the ADMIN_* variables are set, or one breaks the
+            validation rules.
         BreachedPasswordError: If the password appears in a data breach (enforce mode).
     """
     values: dict[str, str] | None = admin_from_env()
@@ -89,9 +91,19 @@ def bootstrap_admin(database: Database) -> None:
         return
 
     try:
-        admin: UserResponse = service.create_admin(
-            UserCreate(name=values["name"], email=values["email"], password=values["password"])
+        payload: UserCreate = UserCreate(
+            name=values["name"], email=values["email"], password=values["password"]
         )
+    except ValidationError as exception:
+        # Pydantic's own text quotes the rejected value, and this error ends up in the log.
+        problems: list[str] = [
+            f"ADMIN_{str(error['loc'][0]).upper()}: {error['msg']}" for error in exception.errors()
+        ]
+
+        raise ConfigurationError("\n".join(problems)) from None
+
+    try:
+        admin: UserResponse = service.create_admin(payload)
     except EmailAlreadyExistsError:
         if service.has_admin():
             logger.info("First admin already created by another replica; nothing to do.")

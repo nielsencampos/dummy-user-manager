@@ -355,7 +355,8 @@ Admin only:
   admin does not count, and can be removed.
 - The first admin comes from `uv run create-admin` or from `ADMIN_NAME`, `ADMIN_EMAIL` and
   `ADMIN_PASSWORD` on startup (only when no admin exists). Never a password in the code. An `ADMIN_EMAIL` that
-  belongs to a plain user promotes nobody: startup logs a warning.
+  belongs to a plain user promotes nobody: startup logs a warning. An invalid value stops startup with a
+  `ConfigurationError` that names the variable and never quotes the value.
 - Access tokens are JWT (HS256) with `sub`, `role`, `type="access"`, `jti`, `iat` and `exp`,
   valid for `ACCESS_TOKEN_EXPIRE_MINUTES` (default 15). The user is read again on every request,
   so blocking, inactivating or deleting a user cuts access at once.
