@@ -9,7 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from typing import Any
 
-from pytest import MonkeyPatch, raises
+from pytest import MonkeyPatch, mark, raises
 
 from dummy_user_manager.core import (
     EmailAlreadyExistsError,
@@ -19,7 +19,7 @@ from dummy_user_manager.core import (
     UserNotFoundError,
 )
 from dummy_user_manager.schemas import UserCreate, UserResponse, UserUpdate
-from dummy_user_manager.services import UserService
+from dummy_user_manager.services import UserService, user_service
 
 from .conftest import same
 
@@ -250,6 +250,87 @@ class TestLogin:
         """
         with raises(InvalidCredentialsError):
             service.login("ghost@example.com", "Secret@123", same)
+
+    @mark.parametrize(
+        ("registered", "stored"),
+        [
+            ("eva@xn--bcher-kva.com", "eva@b\u00fccher.com"),
+            ("jose\u0301@example.com", "jos\u00e9@example.com"),
+            ("eva@\uff45xample.com", "eva@example.com"),
+            ("Eva <Eva@example.com>", "eva@example.com"),
+            # Storing this one again would give another email: its accents compose in lowercase.
+            ("\u03aa\u0301@example.com", "\u03ca\u0301@example.com"),
+        ],
+    )
+    def test_login_with_the_email_as_registered(
+        self, service: UserService, registered: str, stored: str
+    ) -> None:
+        """
+        A user logs in with the email they were registered with, and with the one that is stored.
+
+        Args:
+            service (UserService): User service fixture.
+            registered (str): The email the user was created with.
+            stored (str): The form it is stored in.
+        """
+        service.create_user(UserCreate(name="Eva Dias", email=registered, password="Secret@123"))
+
+        assert service.login(registered, "Secret@123", same).email == stored
+        assert service.login(stored, "Secret@123", same).email == stored
+
+    def test_wrong_password_counts_whatever_the_spelling(self, service: UserService) -> None:
+        """
+        A wrong password counts toward the lockout with another spelling of the email too.
+
+        Args:
+            service (UserService): User service fixture.
+        """
+        service.create_user(
+            UserCreate(name="Eva Dias", email="eva@xn--bcher-kva.com", password="Secret@123")
+        )
+
+        with raises(InvalidCredentialsError):
+            service.login("eva@xn--bcher-kva.com", "Wrong@1234", same)
+
+        data: dict[str, Any] = service.repository.get_by_email("eva@b\u00fccher.com")
+
+        assert data["failed_login_attempts"] == 1
+
+    @mark.parametrize("email", ["ghost@xn--bcher-kva.com", "not an email", "a\x00@example.com"])
+    def test_unknown_spelling_costs_one_bcrypt_check(
+        self, service: UserService, monkeypatch: MonkeyPatch, email: str
+    ) -> None:
+        """
+        An unknown email gets one bcrypt check, whether it has another spelling or is not valid.
+
+        Args:
+            service (UserService): User service fixture.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            email (str): The email of nobody.
+        """
+        checks: list[bytes] = []
+
+        def count(_: str, hashed: bytes) -> bool:
+            """
+            Record a password check.
+
+            Args:
+                _ (str): Ignored.
+                hashed (bytes): The hash checked.
+
+            Returns:
+                bool: Always False.
+            """
+            checks.append(hashed)
+
+            return False
+
+        monkeypatch.setattr(user_service, "_verify_password", count)
+
+        with raises(InvalidCredentialsError):
+            service.login(email, "Secret@123", same)
+
+        assert len(checks) == 1
 
     def test_password_over_72_bytes_counts_as_wrong(self, service: UserService) -> None:
         """

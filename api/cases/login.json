@@ -27,7 +27,7 @@
   {
     "name": "login: the email as in a display name",
     "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=Bia+%3Cbia%40example.com%3E&password=User%4012345"},
-    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
   },
   {
     "name": "login: blocked, right password",
@@ -258,5 +258,69 @@
     "name": "login: multipart part without a name",
     "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data; boundary=XX"}, "body": "--XX\r\nContent-Disposition: form-data; x=\"y\"\r\n\r\nz\r\n--XX--\r\n"},
     "response": {"status": 400, "body": {"detail": "The Content-Disposition header field \"name\" must be provided."}}
+  },
+  {
+    "name": "login: an xn-- domain, as registered",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@xn--bcher-kva.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=eva%40xn--bcher-kva.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: an xn-- domain, as stored",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@xn--bcher-kva.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=eva%40b%C3%BCcher.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: an xn-- domain, registered without it",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@b\u00fccher.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=eva%40xn--bcher-kva.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: an xn-- domain, wrong password",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@xn--bcher-kva.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=eva%40xn--bcher-kva.com&password=Wrong%401234"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: an xn-- domain, unknown",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=eva%40xn--bcher-kva.com&password=Secret%40123"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: an accent as two characters, as registered",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "jose\u0301@example.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=jose%CC%81%40example.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: an accent as two characters, as stored",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "jose\u0301@example.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=jos%C3%A9%40example.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: full width, as registered",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@\uff45xample.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=eva%40%EF%BD%85xample.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: Greek accents that compose in lowercase, as registered",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "\u03aa\u0301@example.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=%CE%AA%CC%81%40example.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: Greek accents that compose in lowercase, as stored",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "\u03aa\u0301@example.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=%CF%8A%CC%81%40example.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: an email that is not valid",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40%40example.com&password=Secret%40123"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
   }
 ]

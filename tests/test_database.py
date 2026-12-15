@@ -449,6 +449,7 @@ class TestLifespan:
             ("ADMIN_NAME", "Zuleica7"),
             ("ADMIN_EMAIL", "not-an-email"),
             ("ADMIN_PASSWORD", "weakvalue"),
+            ("ADMIN_PASSWORD", f"{ADMIN_PASSWORD}\n"),
         ],
     )
     def test_invalid_admin_variables(

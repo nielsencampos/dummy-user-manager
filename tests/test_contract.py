@@ -355,6 +355,9 @@ def test_case(
         recording (bool): Whether to record the answer instead of checking it.
     """
     with connection.transaction(force_rollback=True):
+        for request in case.get("before", []):
+            assert send(contract_client, request).is_success
+
         actual: dict[str, Any] = answer(send(contract_client, case["request"]))
 
     expected: dict[str, Any] = case.get("response", {})

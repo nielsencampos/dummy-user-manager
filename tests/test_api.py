@@ -11,13 +11,14 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any, Final
 
+from bcrypt import gensalt, hashpw
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from jwt import encode
 from loguru import logger
 from pytest import mark
 
-from dummy_user_manager.repositories import RefreshTokenRepository
+from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import UserCreate, UserResponse
 from dummy_user_manager.services import TokenService, UserService, utc_now
 
@@ -835,6 +836,32 @@ class TestMe:
             ).status_code
             == 401
         )
+
+    def test_old_password_ending_in_a_line_break(
+        self, client: TestClient, repository: UserRepository
+    ) -> None:
+        """
+        A password set before a final line break was refused still logs in, and is accepted as the
+        current one to set another.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            repository (UserRepository): User repository fixture.
+        """
+        old: str = f"{USER_PASSWORD}\n"
+        form: dict[str, str] = {"username": "eva@example.com", "password": old}
+        repository.create("Eva Dias", "eva@example.com", hashpw(old.encode(), gensalt(4)).decode())
+
+        login: Response = client.post("/auth/token", data=form)
+        change: Response = client.put(
+            "/users/me/password",
+            json={"current_password": old, "new_password": "Novo@12345"},
+            headers={"Authorization": f"Bearer {login.json()['access_token']}"},
+        )
+
+        assert login.status_code == 200
+        assert change.status_code == 204
+        assert client.post("/auth/token", data=form).status_code == 401
 
     def test_change_password_wrong_current(self, client: TestClient, user: UserResponse) -> None:
         """

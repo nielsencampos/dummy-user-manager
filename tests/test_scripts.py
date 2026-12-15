@@ -507,8 +507,13 @@ class TestCreateAdmin:
         assert secret_prompts == ["Password: "]
         assert db.execute("SELECT email FROM users WHERE role = 'admin'").fetchone() == ("a@b.com",)
 
+    @mark.parametrize("password", ["weak", f"{ADMIN_PASSWORD}\n"])
     def test_invalid_values(
-        self, database_env: None, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+        self,
+        database_env: None,
+        monkeypatch: MonkeyPatch,
+        capsys: CaptureFixture[str],
+        password: str,
     ) -> None:
         """
         Each invalid field is reported and the script exits before touching the database.
@@ -517,10 +522,11 @@ class TestCreateAdmin:
             database_env (None): The database environment fixture.
             monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
             capsys (CaptureFixture[str]): Pytest's output capture.
+            password (str): An invalid password: weak, or with a line break at the end.
         """
         monkeypatch.setenv("ADMIN_NAME", "Ana")
         monkeypatch.setenv("ADMIN_EMAIL", "not-an-email")
-        monkeypatch.setenv("ADMIN_PASSWORD", "weak")
+        monkeypatch.setenv("ADMIN_PASSWORD", password)
         monkeypatch.setattr(create_admin, "get_connection", must_not_be_called)
 
         with raises(SystemExit) as exit_info:
