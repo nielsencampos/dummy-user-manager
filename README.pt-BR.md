@@ -325,7 +325,8 @@ precisa fazer login de novo nem pedir outro token, desde que a `JWT_SECRET_KEY` 
    uv run --env-file .env migrate-db           # a cópia
    ```
 
-4. Suba a API, veja se está tudo funcionando e tire o `SOURCE_DATABASE_URL` do `.env`.
+4. Suba a API, veja se está tudo funcionando e tire o `SOURCE_DATABASE_URL` do `.env`: ele ainda tem a senha do
+   banco antigo.
 
 - **Tudo ou nada:** a cópia é uma transação só e, antes do commit, cada linha é lida de volta e
   comparada. O banco antigo só é lido, então para desfazer a mudança basta a URL antiga, mas as
@@ -340,6 +341,8 @@ precisa fazer login de novo nem pedir outro token, desde que a `JWT_SECRET_KEY` 
 - **O que não cabe:** o PostgreSQL não limita o tamanho de um texto, e o MySQL limita. Um valor grande demais é
   recusado antes de qualquer gravação, e o erro traz a coluna e o ID da linha, nunca o valor. Nada que a
   API aceita é grande demais.
+- **Códigos de saída**, também com `--check`: 0 quando as linhas foram copiadas, podem ser ou já estavam lá; 1
+  quando a cópia foi recusada ou falhou; 2 para uma opção que não existe.
 - **Dois bancos do mesmo tipo:** use `pg_dump` ou `mysqldump`.
 
 ### Rodando com Docker

@@ -323,7 +323,8 @@ has to log in again or ask for a new token, as long as `JWT_SECRET_KEY` stays th
    uv run --env-file .env migrate-db           # the copy
    ```
 
-4. Start the API, see that it works, and remove `SOURCE_DATABASE_URL` from `.env`.
+4. Start the API, see that it works, and remove `SOURCE_DATABASE_URL` from `.env`: it still has the old
+   database's password.
 
 - **All or nothing:** the copy is one transaction, and before it commits every row is read back and
   compared. The old database is only read, so going back is a matter of the old URL, without what was
@@ -338,6 +339,8 @@ has to log in again or ask for a new token, as long as `JWT_SECRET_KEY` stays th
 - **What does not fit:** PostgreSQL has no limit for a text and MySQL does. A value that is too long is
   refused before anything is written, and the error has the column and the ID of the row, never the value. Nothing
   that the API accepts is too long.
+- **Exit codes**, with `--check` too: 0 when the rows were copied, could be, or were already there; 1 when the
+  copy was refused or failed; 2 for an option that does not exist.
 - **Two databases of the same kind:** use `pg_dump` or `mysqldump`.
 
 ### Run with Docker

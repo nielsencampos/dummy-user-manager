@@ -325,7 +325,8 @@ tiene que iniciar sesión de nuevo ni pedir otro token, siempre que `JWT_SECRET_
    uv run --env-file .env migrate-db           # la copia
    ```
 
-4. Inicia la API, comprueba que funciona y quita `SOURCE_DATABASE_URL` de `.env`.
+4. Inicia la API, comprueba que funciona y quita `SOURCE_DATABASE_URL` de `.env`: todavía tiene la
+   contraseña de la base de datos anterior.
 
 - **Todo o nada:** la copia es una sola transacción y, antes del commit, cada fila se vuelve a leer y se
   compara. La base de datos anterior solo se lee, así que para volver atrás basta con la URL anterior, sin
@@ -340,6 +341,8 @@ tiene que iniciar sesión de nuevo ni pedir otro token, siempre que `JWT_SECRET_
 - **Lo que no cabe:** PostgreSQL no limita el tamaño de un texto y MySQL sí. Un valor demasiado largo se
   rechaza antes de escribir nada, y el error trae la columna y el ID de la fila, nunca el valor. Nada de lo
   que la API acepta es demasiado largo.
+- **Códigos de salida**, también con `--check`: 0 cuando las filas se copiaron, se pueden copiar o ya estaban
+  allí; 1 cuando la copia se rechazó o falló; 2 para una opción que no existe.
 - **Dos bases de datos del mismo tipo:** usa `pg_dump` o `mysqldump`.
 
 ### Ejecutar con Docker

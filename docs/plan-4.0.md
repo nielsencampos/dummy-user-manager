@@ -602,6 +602,10 @@ Decided while building it, for the phases that deploy or document it:
 - **What it prints:** one line per table with a count, and what was done. A refusal is one line on stderr, exit code 1,
   with the column and the row's id (the owner's, for a refresh token or an invite). Another error of a
   driver shows only its class.
+- **Exit codes**, for a script that drives it (phase 4), the same with `--check`: 0 for copied, could be copied or
+  already there, 1 for refused or failed, 2 for an unknown option. A script needs no more: after a 0 without
+  `--check`, the destination has exactly the source's rows. A copy and a no-op end with a reminder to
+  remove `SOURCE_DATABASE_URL`, which still has the old password.
 - **The revision** must be this version's, not only the same on both: the copy names the columns it knows, and a
   test fails when a migration adds one that it does not.
 - **Compared before the commit:** every row is read back from the destination. It also catches something else
