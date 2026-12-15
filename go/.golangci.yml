@@ -1,0 +1,44 @@
+# golangci-lint, at the version of .github/workflows/ci.yml. Run it in this directory: golangci-lint run
+version: "2"
+
+linters:
+  # The default ones (errcheck, govet, ineffassign, staticcheck, unused) and these.
+  enable:
+    - bodyclose # a response whose body stays open
+    - contextcheck # a context that is not passed on
+    - copyloopvar
+    - errname
+    - errorlint # errors compared without errors.Is or errors.As
+    - exhaustive
+    - gocritic
+    - gosec # security
+    - misspell
+    - nilerr # an error that is lost
+    - nilnil
+    - noctx # a request or a query without a context
+    - nolintlint # a nolint that says neither which rule nor why
+    - revive
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+    - unparam
+    - usestdlibvars
+    - wastedassign
+  settings:
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+  exclusions:
+    rules:
+      # The queries are fixed text joined with the fixed names of columns: never a value (see arguments()).
+      - path: internal/repository/
+        linters: [gosec]
+        text: "G202"
+
+formatters:
+  enable:
+    - gofmt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes: [dummy-user-manager]

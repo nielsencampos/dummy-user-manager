@@ -68,3 +68,7 @@ logs/*.log
 Thumbs.db
 desktop.ini
 $RECYCLE.BIN/
+
+# ─── Go ───────────────────────────────────────────────────────────────────────
+go/bin/
+go/coverage.out
