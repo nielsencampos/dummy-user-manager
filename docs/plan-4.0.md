@@ -325,6 +325,10 @@ It gets the XOK (eXtreme OverKill) manifesto, the answer to XGH (eXtreme Go Hors
 real lesson: take the patterns, skip the excess. The joke must sound natural in Portuguese and Spanish;
 the English version explains XGH in one sentence.
 
+The manifesto opens with its badge, `assets/xok.svg` (and `.png`): "Go Overengineer Process", a parody
+of the Go Horse Process seal, with lightning striking the duck, who keeps his tie on. The badge has
+its own name; the acronym stays XOK. Give it alt text in each language.
+
 Every command is run and every link checked.
 
 ## Release
