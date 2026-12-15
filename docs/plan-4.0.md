@@ -439,7 +439,13 @@ last admin, with the same proof as in Python (they fail without the lock).
 - CI builds the site on every PR and fails on a broken link or diagram. It publishes only on a `v*`
   tag, so the public site never describes an unreleased version. The `github-pages` environment must
   allow those tags.
-- Pages, `homepage` and the description are Terraform in `infra/github`. The maintainer applies it.
+- Besides the docs, the site has a page about the overkill, in the three languages: what XGH is, why XOK is
+  its answer, the badge and the manifesto, then the serious half. For each excess: what it costs,
+  what it paid back here (the contract found two login bugs, a try by hand found two in the MCP
+  question), and when a project does not need it. The home page links to it. The README has the short
+  version.
+- Pages, `homepage`, the description and the topics are Terraform in `infra/github`. The maintainer applies
+  it.
 - The same apply removes the admin bypass: delete the `bypass_actors` block in `infra/github/main.tf`
   and update its comment, the README in three languages and CLAUDE.md. The last 30 pushes to `main`
   passed without it. In an emergency the owner can still disable the ruleset in the settings. The ADR
@@ -503,6 +509,18 @@ and the checklist in CLAUDE.md over every combination. Then a person tries it by
 data: the MCP write tools in a real host (Claude Code or Claude Desktop), one change declined and one
 accepted, and an invite from creation to the first login. Add this step to the checklist in CLAUDE.md. Update the two `ponytail-*` skills and the
 non-goals in CLAUDE.md. Delete this file. The maintainer tags.
+
+Before the tag, the project's front window has to show what 4.0 is:
+
+- **Description and topics** in `infra/github/terraform.tfvars`: Go, MySQL, the choice of API and
+  database, the MCP server. GitHub takes 20 topics at most and all 20 are in use, so `go`, `golang`, `mysql` and
+  `openapi` need four others to leave. The maintainer applies it.
+- **The logo** (`assets/logo.svg` and `.png`): its text and its badges describe 3.x, Python only. Same
+  duck, new badges. Not the XOK badge, which is the joke's own.
+- **The social preview** of the repository, if it uses the logo: GitHub takes it only in the settings page, by
+  hand.
+- The description in `pyproject.toml`, in `main.py` and in the chart, which say the same thing in
+  other words. The one in `main.py` is in the contract: export it again.
 
 Still open from 3.0.0: the `terraform plan` on `infra/github`, which the maintainer runs with a
 temporary token.
