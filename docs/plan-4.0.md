@@ -499,7 +499,8 @@ CI runs the tests on both engines.
 
 Decided while building it, for 1b, the Go API and the phases that deploy it:
 
-- **The contract holds as it was:** the 1,404 cases pass on MySQL with none changed, skipped or marked.
+- **The contract holds as it was:** the 1,404 cases pass on MySQL with none changed, skipped or marked. Eight
+  new ones fix the lowercase of the filters.
 - **Driver:** PyMySQL 1.2.4, the most used one, with a release in November and an MIT license, as the project's.
   Oracle's and mysqlclient are GPL. It opens on a socket of ours, which Oracle's does not allow by default:
   that is how a dead server is found in about 10 seconds without cutting a slow query. In Go,
@@ -513,7 +514,7 @@ Decided while building it, for 1b, the Go API and the phases that deploy it:
   (`clientFoundRows=true` in Go). A test puts hostile values on the server and checks that none gets in.
 - **Letters:** `LOWER()` of MySQL differs from PostgreSQL's in 114 characters, and turns `Ⱥ` and `Ⱦ` into
   nothing. Every letter a name or an email may be stored with is safe in both. A filter is put in lowercase
-  by the app, one character into one (`unicode.ToLower` in Go), so both engines find the same users.
+  by the app, one character into one (`unicode.ToLower` on each rune in Go), so both engines find the same users.
   PostgreSQL now also finds 69 rare capitals its locale does not know, such as `Ⓐ`. There the condition is
   `ILIKE` with the text as typed or in lowercase, so a database whose locale is `C` loses nothing.
 - **Sizes:** `name` 255, `email` 320 (a local part of `İ` doubles when put in lowercase), hashes 64, `scope` and
@@ -521,7 +522,8 @@ Decided while building it, for 1b, the Go API and the phases that deploy it:
 - **Deadlocks:** a whole transaction runs again, up to 3 attempts, on both engines; a deadlock on PostgreSQL was
   a 500 before. Every transaction is a function given to `run()`. Go needs the same shape. A
   test undoes the first attempt of every write of the API and checks that the answer is the same and that no
-  password is hashed twice. With 16 threads on 8 users for 25 seconds, MySQL had 20 deadlocks and no error;
+  password is hashed twice. Two more force a real deadlock, in a login and in a block, and count the refresh
+  tokens, the failed logins and the log lines. With 16 threads on 8 users for 25 seconds, MySQL had 20 deadlocks and no error;
   PostgreSQL had 37, and 2 requests gave up after the third.
 - **InnoDB's own locks** made four race tests pass without our lock. They were staged again, and now each lock,
   the isolation level and the index have a test that fails without them, on MySQL. Go needs
@@ -534,11 +536,14 @@ Decided while building it, for 1b, the Go API and the phases that deploy it:
   not "one change per revision". Tables carry the comment `dummy-user-manager`: one without it is never taken
   for a leftover. The lock is `GET_LOCK`, whose names are shared by the whole server, so it has the database's
   name in it, hashed with `SHA2` (9.7 has no `SHA1()`).
-- **TLS:** `MYSQL_SSL_CA`. With it the certificate and the name are checked; without it, TLS when the server offers
-  it, as libpq does by default. The URL takes no options, so none is ignored in silence. The tests have a
+- **TLS:** always required on MySQL. With `MYSQL_SSL_CA` the certificate and the name are checked; without it,
+  whoever answers is trusted. The URL takes no options, so none is ignored in silence. The tests have a
   server with a test CA: right, wrong CA, wrong name. Phase 3 still owes the same for PostgreSQL and for Go.
-  - A server with no TLS at all is refused with a clear error: PyMySQL would need the `cryptography` package for
-    its login, 15 MB that no server with default settings calls for.
+  - A server with no TLS at all is refused on startup, with a clear error. Tried on one: PyMySQL logs in to it
+    only while the server remembers the user, so the API worked and then failed after the server's next
+    restart. `PyMySQL[rsa]` would fix that with 15 MB more in the image and everything else in the
+    open, and no server with default settings needs it. In Go, use `tls=skip-verify` or a config with the
+    CA, never `preferred`.
 - **Tests:** one run covers both engines, with bcrypt at its lowest cost except where the cost is the subject.
   It takes less time than one engine did.
 - **For 1b:** `migrate-db` gets two `Database` objects at once, one per engine, and both give and take the same
