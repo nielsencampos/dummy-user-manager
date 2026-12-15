@@ -187,7 +187,7 @@ Each race has a test that fails without its lock, in `tests/test_concurrency.py`
 
 Every answer has the headers of `setup.json`, with three exceptions. An HTML page has no
 `Content-Security-Policy`, only paths that start with `/auth/` or `/users` have `Cache-Control: no-store`,
-and an empty answer has no `Content-Type`.
+and a 307 has no `Content-Type`.
 
 An unexpected error is a 500 with the text `Internal Server Error`, the same headers and nothing about
 what happened. There is no CORS, HSTS, rate limit or limit on the size of a body: those belong to the
