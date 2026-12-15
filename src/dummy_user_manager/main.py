@@ -26,7 +26,12 @@ from dummy_user_manager.api.dependencies import (
     get_pwned_passwords_client,
 )
 from dummy_user_manager.api.middleware import SecurityHeadersMiddleware, internal_server_error
-from dummy_user_manager.api.routes import AUTH_ROUTER, PERSONAL_TOKENS_ROUTER, USERS_ROUTER
+from dummy_user_manager.api.routes import (
+    AUTH_ROUTER,
+    INVITES_ROUTER,
+    PERSONAL_TOKENS_ROUTER,
+    USERS_ROUTER,
+)
 from dummy_user_manager.core import (
     ConfigurationError,
     EmailAlreadyExistsError,
@@ -37,7 +42,11 @@ from dummy_user_manager.core import (
     load_max_login_attempts,
 )
 from dummy_user_manager.db import Database, open_pool
-from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
+from dummy_user_manager.repositories import (
+    InviteRepository,
+    RefreshTokenRepository,
+    UserRepository,
+)
 from dummy_user_manager.schemas import (
     ErrorResponse,
     HealthResponse,
@@ -58,12 +67,13 @@ READINESS_EXECUTOR: Final[ThreadPoolExecutor] = ThreadPoolExecutor(1, "readiness
 
 def bootstrap_admin(database: Database) -> None:
     """
-    Create the first admin from ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD when no admin exists.
+    Create the first admin from ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD when no admin exists. One
+    who has yet to set a password does not count.
 
     Does nothing when the variables are not set or an admin already exists. The password goes
     through the breached password check like any other. Two replicas starting together may both
     try: the unique email lets one win, and the other logs it and goes on. An ADMIN_EMAIL that
-    belongs to a plain user creates no admin and promotes nobody: it logs a warning.
+    belongs to a plain user, or to a pending admin, changes nobody: it logs a warning.
 
     Args:
         database (Database): The application's database.
@@ -81,6 +91,7 @@ def bootstrap_admin(database: Database) -> None:
     service: UserService = UserService(
         UserRepository(database),
         RefreshTokenRepository(database),
+        InviteRepository(database),
         get_pwned_passwords_client(),
         get_breach_check_mode(),
     )
@@ -109,7 +120,8 @@ def bootstrap_admin(database: Database) -> None:
             logger.info("First admin already created by another replica; nothing to do.")
         else:
             logger.warning(
-                "No admin exists, and ADMIN_EMAIL belongs to a user without the admin role: "
+                "No admin exists, and ADMIN_EMAIL belongs to a user without the admin role or "
+                "without a password: "
                 "set another ADMIN_EMAIL, or run create-admin."
             )
 
@@ -174,6 +186,7 @@ app: FastAPI = FastAPI(
 app.add_middleware(SecurityHeadersMiddleware)
 app.add_exception_handler(Exception, internal_server_error)
 app.include_router(AUTH_ROUTER)
+app.include_router(INVITES_ROUTER)
 app.include_router(PERSONAL_TOKENS_ROUTER)
 app.include_router(USERS_ROUTER)
 

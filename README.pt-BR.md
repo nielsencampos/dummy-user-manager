@@ -23,7 +23,7 @@
 
 ## O que é isto?
 
-O Dummy User Manager é uma API de gerenciamento de usuários com três tabelas e dezenove endpoints,
+O Dummy User Manager é uma API de gerenciamento de usuários com quatro tabelas e vinte e um endpoints,
 cercada de tudo o que se espera de um serviço em produção: access tokens JWT, refresh tokens
 rotativos e tokens pessoais, papéis de admin e de usuário, um bloqueio de login que não revela quais contas existem,
 uma checagem de senhas vazadas, PostgreSQL com migrations do Alembic, um chart Helm com hardening,
@@ -58,6 +58,7 @@ que mudar num repositório criado a partir dele.
 - **Ciclo CRUD completo**: criar, consultar, atualizar, inativar, reativar, desbloquear e excluir usuários
 - **OAuth2 + JWT**: fluxo de senha em `/auth/token` (funciona com o botão **Authorize** do Swagger), access tokens de vida curta, refresh tokens rotativos com detecção de reuso, e logout
 - **Tokens pessoais**: no estilo do GitHub, para programas: mostrados uma única vez, com escopo (`read` ou `read:write`) e prazo de validade, e inúteis para criar outros tokens ou definir uma senha
+- **Convites**: crie um usuário sem senha e deixe que ele mesmo a defina, com um convite de uso único que só um admin com login consegue ver
 - **Papéis**: o `admin` gerencia todos os usuários; o `user` só consulta e edita o próprio perfil e troca a própria senha; o último admin que consegue entrar não pode ser removido nem bloqueado
 - **Bloqueio por tentativas**: conta as tentativas de login que falharam e bloqueia o usuário depois de N falhas seguidas, com o mesmo `401` para um e-mail desconhecido, então não dá para descobrir quais contas existem
 - **Checagem de senhas vazadas**: toda senha nova é consultada no Pwned Passwords do Have I Been Pwned com k-anonimato (só 5 caracteres do SHA-1 saem) e recusada quando aparece em um vazamento
@@ -117,14 +118,17 @@ src/
         users.py             # handlers HTTP de /users
         auth.py              # handlers HTTP de /auth
         personal_tokens.py   # handlers HTTP de /users/me/tokens
+        invites.py           # handlers HTTP para criar e aceitar convites
     schemas/
       user.py                # modelos Pydantic de requisição e resposta
       personal_token.py      # tokens pessoais, seus escopos e seu formato
+      invite.py              # convites e seu formato
       common.py              # respostas de saúde e de erro
     services/
       user_service.py        # regras de usuário: hash, bloqueio, papéis, último admin
       token_service.py       # access tokens JWT, rotação e revogação dos refresh tokens
       personal_token_service.py   # tokens pessoais: limite, último uso e revogação
+      invite_service.py      # convites: validade e uso único
       auth_service.py        # login, refresh, logout e usuário atual
     clients/
       pwned_passwords.py     # API de faixas do Pwned Passwords (checagem de senhas vazadas)
@@ -132,6 +136,7 @@ src/
       user_repository.py     # SQL na tabela users
       token_repository.py    # SQL na tabela refresh_tokens (rotação sob row lock)
       personal_token_repository.py   # SQL na tabela personal_access_tokens
+      invite_repository.py   # SQL na tabela user_invites
     db/
       connection.py          # pool de conexões, conexões dos scripts, espera pelo banco
       database.py            # empresta uma conexão por unidade de trabalho
@@ -162,6 +167,7 @@ tests/
   test_service_roles.py
   test_tokens.py
   test_personal_tokens.py    # tokens pessoais, e cada escopo em todas as rotas
+  test_invites.py            # usuários sem senha, convites e suas disputas
   test_api.py
   test_errors.py             # corpo do 422 e do 500, readiness, respostas no OpenAPI
   test_concurrency.py        # requisições que disputam, e nenhuma conexão presa durante o hash
@@ -502,6 +508,7 @@ seu repositório novo:
 | `POST` | `/auth/token` | público | Faz login (formulário de senha do OAuth2) e devolve um par de tokens |
 | `POST` | `/auth/refresh` | refresh token | Troca um refresh token por um par novo |
 | `POST` | `/auth/logout` | refresh token | Revoga um refresh token |
+| `POST` | `/auth/accept-invite` | convite | Define uma senha com um convite |
 | `GET` | `/users/me` | qualquer usuário | Consulta o próprio perfil |
 | `PUT` | `/users/me` | qualquer usuário | Atualiza o próprio nome e e-mail |
 | `PUT` | `/users/me/password` | qualquer usuário, com login | Troca a própria senha |
@@ -510,7 +517,8 @@ seu repositório novo:
 | `DELETE` | `/users/me/tokens/{token_id}` | qualquer usuário, com login | Revoga um token pessoal |
 | `GET` | `/users` | admin | Lista usuários (paginação e filtros) |
 | `GET` | `/users/{user_id}` | admin | Busca um usuário pelo ID |
-| `POST` | `/users` | admin, com login | Cria um usuário (com papel) |
+| `POST` | `/users` | admin | Cria um usuário (com papel, com ou sem senha) |
+| `POST` | `/users/{user_id}/invite` | admin, com login | Cria um convite para um usuário sem senha, mostrado só desta vez |
 | `PUT` | `/users/{user_id}` | admin | Atualiza um usuário, inclusive papel e senha |
 | `PATCH` | `/users/{user_id}/inactivate` | admin | Inativa um usuário |
 | `PATCH` | `/users/{user_id}/reactivate` | admin | Reativa um usuário |
@@ -587,8 +595,9 @@ hash SHA-256. Mande-o como um access token, em `Authorization: Bearer`.
   tem no máximo 20 que ainda funcionam; um a mais recebe `409`.
 - Ele age como o dono, relido do banco em toda requisição. Com o dono bloqueado ou inativo, a
   resposta é `403`, e o token volta a funcionar quando ele é reativado. Trocar a senha não o revoga.
-- Ele nunca gerencia tokens, define uma senha nem cria um usuário, seja qual for o escopo. Senão, quem
-  roubasse um conseguiria um login e continuaria com acesso depois da revogação.
+- Ele nunca gerencia tokens, define uma senha nem lê um convite, seja qual for o escopo. Senão, quem
+  roubasse um conseguiria um login e continuaria com acesso depois da revogação. Por isso, o token
+  `read:write` de um admin só cria usuários [sem senha](#usuários-sem-senha).
 - `GET /users/me/tokens` lista os seus, com o último uso (com até 5 minutos de atraso). Os expirados
   ficam na lista até você criar outro. `DELETE /users/me/tokens/{token_id}` revoga um na hora.
 - Ninguém mais vê ou revoga os seus tokens, nem um admin. Para cortar todos de uma vez, um admin inativa
@@ -621,10 +630,47 @@ O `role` é `admin` ou `user` (padrão `user`).
   "role": "user",
   "is_active": true,
   "is_blocked": false,
+  "is_pending": false,
   "created_at": "2026-03-20T21:00:00Z",
   "updated_at": "2026-03-20T21:00:00Z"
 }
 ```
+
+### Usuários sem senha
+
+Deixe o `password` de fora (ou mande `null`) e o usuário é criado com `is_pending: true`: ninguém sabe
+uma senha para ele, então ele não consegue entrar. Ele define a senha com um convite, que um admin pede:
+
+```bash
+curl -X POST http://localhost:8000/users/$USER_ID/invite -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+```json
+{
+  "invite": "dum_inv_...",
+  "expires_at": "2026-03-21T21:00:00Z"
+}
+```
+
+Entregue o convite à pessoa, que escolhe a senha e depois faz login normalmente:
+
+```bash
+curl -X POST http://localhost:8000/auth/accept-invite \
+  -H "Content-Type: application/json" -d '{"invite": "dum_inv_...", "password": "Secret@123"}'
+```
+
+- Um convite funciona uma vez, por 24 horas. Ele só aparece desta vez: o banco guarda apenas o hash
+  SHA-256. Pedir outro substitui o anterior.
+- Ele vale tanto quanto uma senha, então um token pessoal não consegue pedir um: o admin faz login. A
+  API não manda e-mail. Repasse o convite por um canal de confiança.
+- Um convite desconhecido, expirado, usado, substituído ou cancelado recebe sempre o mesmo `400`. Uma
+  senha recusada não gasta o convite.
+- Quando um admin define a senha (`PUT /users/{user_id}`), o usuário deixa de estar pendente e o convite
+  é cancelado. Inativar o usuário também cancela o convite: depois de reativar, peça outro.
+- Senhas erradas não bloqueiam um usuário pendente: não há o que adivinhar, e quem soubesse o e-mail
+  poderia bloqueá-lo antes mesmo de ele começar.
+- Um admin pendente não conta como admin que consegue entrar, então o último que consegue continua
+  protegido.
 
 ### Listar usuários
 
@@ -661,7 +707,7 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 | `role` | `admin` ou `user` |
 
 **Senhas vazadas.** Sempre que uma senha é definida (`POST /users`, `PUT /users/{user_id}` com
-senha, `PUT /users/me/password` e o primeiro admin), a API a consulta no
+senha, `PUT /users/me/password`, um convite aceito e o primeiro admin), a API a consulta no
 [Pwned Passwords do Have I Been Pwned](https://haveibeenpwned.com/Passwords) e a recusa com `422`
 quando ela aparece em algum vazamento conhecido. Só os 5 primeiros caracteres hexadecimais do SHA-1
 da senha são enviados (k-anonimato, com padding); a comparação acontece na própria API. O login
@@ -674,11 +720,11 @@ aviso (`warn`). O `uv run seed` grava direto no banco, então nunca passa pela c
 
 | Status | Situação |
 |--------|----------|
-| `400 Bad Request` | Senha atual errada na troca de senha |
+| `400 Bad Request` | Senha atual errada na troca de senha; o convite não funciona |
 | `401 Unauthorized` | E-mail ou senha inválidos; token ausente, inválido, expirado ou revogado |
 | `403 Forbidden` | Usuário bloqueado ou inativo (no login, só com a senha certa); rota só para admins; o token pessoal não permite |
 | `404 Not Found` | O usuário não existe; você não tem nenhum token pessoal com esse ID |
-| `409 Conflict` | E-mail já cadastrado; a ação deixaria o sistema sem nenhum admin que consiga entrar; você já tem 20 tokens pessoais |
+| `409 Conflict` | E-mail já cadastrado; a ação deixaria o sistema sem nenhum admin que consiga entrar; você já tem 20 tokens pessoais; um convite para quem já tem senha, está bloqueado ou está inativo |
 | `422 Unprocessable Entity` | Requisição inválida; a senha nova aparece em um vazamento |
 | `503 Service Unavailable` | Só em `/health/ready`: o banco não responde |
 
@@ -714,6 +760,7 @@ CREATE TABLE users (
     role                  TEXT        NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
     is_active             BOOLEAN     NOT NULL DEFAULT TRUE,
     is_blocked            BOOLEAN     NOT NULL DEFAULT FALSE,
+    is_pending            BOOLEAN     NOT NULL DEFAULT FALSE,   -- ainda sem senha definida
     failed_login_attempts INTEGER     NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0),
     created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -741,9 +788,16 @@ CREATE TABLE personal_access_tokens (
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX personal_access_tokens_user_id_idx ON personal_access_tokens (user_id);
+
+CREATE TABLE user_invites (
+    user_id     UUID        PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,  -- um convite por usuário
+    invite_hash TEXT        NOT NULL UNIQUE,
+    expires_at  TIMESTAMPTZ NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 ```
 
-Excluir um usuário apaga todos os tokens dele pelas chaves estrangeiras. Os horários são gravados
+Excluir um usuário apaga todos os tokens e o convite dele pelas chaves estrangeiras. Os horários são gravados
 com o fuso horário e voltam em UTC.
 
 ---
@@ -871,7 +925,7 @@ O uv resolve e instala dependências em milissegundos, gera lockfiles reproduzí
 Abrir uma conexão com o PostgreSQL custa uma ida e volta na rede e um processo no servidor, então o lifespan abre um `psycopg_pool.ConnectionPool` (de 1 a 10 conexões por réplica) e os repositórios pegam uma emprestada por unidade de trabalho: um comando ou uma transação. Nenhuma requisição segura uma conexão enquanto o bcrypt roda ou o Pwned Passwords responde, então um login lento não trava os outros. As conexões ficam em autocommit: um login que falhou precisa continuar contado depois que a requisição termina com 401. As poucas operações que precisam ser atômicas abrem uma transação explicitamente.
 
 **Por que os row locks?**
-Um refresh consome o token antigo e grava o próximo numa só transação, segurando um lock na linha do usuário; uma revogação geral (um token reusado, uma troca de senha) pega o mesmo lock. Assim, um token roubado usado no mesmo instante que o verdadeiro nunca deixa um sucessor válido para trás. O login e a troca de senha conferem a senha sem conexão e só depois travam essa mesma linha e a comparam com os dados já conferidos, antes de gravar. Remover ou bloquear um admin trava antes os admins que conseguem entrar, então dois de uma vez não deixam o sistema sem nenhum.
+Um refresh consome o token antigo e grava o próximo numa só transação, segurando um lock na linha do usuário; uma revogação geral (um token reusado, uma troca de senha) pega o mesmo lock. Assim, um token roubado usado no mesmo instante que o verdadeiro nunca deixa um sucessor válido para trás. O login e a troca de senha conferem a senha sem conexão e só depois travam essa mesma linha e a comparam com os dados já conferidos, antes de gravar; aceitar um convite faz o mesmo com o convite. Remover ou bloquear um admin trava antes os admins que conseguem entrar, então dois de uma vez não deixam o sistema sem nenhum.
 
 **Por que as migrations num passo separado?**
 O `uv run migrate` (um init container no Kubernetes, um service que roda uma vez no Compose) executa `alembic upgrade head` sob um advisory lock, então réplicas que sobem juntas esperam a vez. A API nunca mexe no schema, e, com um rolling update, uma migration precisa funcionar com a versão anterior ainda rodando.
@@ -888,8 +942,11 @@ Os access tokens têm vida curta e são verificados pela assinatura, então a ma
 **Por que não existe cadastro público?**
 Esta é uma API de gestão de usuários operada por admins. O `POST /users` é só para admins, e o primeiro admin vem do `uv run create-admin` ou das variáveis `ADMIN_*`, nunca de uma senha fixa no código.
 
+**Por que ninguém vê o convite quando um usuário é criado?**
+Quem tem um convite consegue definir a senha, então ele vale tanto quanto uma. Um programa com um token pessoal pode criar o usuário, mas não deveria conseguir entrar como ele. Por isso, a criação só responde `is_pending: true`, e o convite exige outra requisição, de um admin que fez login.
+
 **Por que o último admin não pode ser removido nem bloqueado?**
-Inativar, excluir ou rebaixar o único admin que consegue entrar (ativo e não bloqueado) deixaria o sistema sem ninguém capaz de gerenciar os usuários, então a ação é recusada com `409`. Bloqueá-lo teria o mesmo efeito, e qualquer pessoa que soubesse o e-mail dele conseguiria isso com algumas senhas erradas. Por isso, um login que falha nunca o bloqueia: recebe o `401` de sempre e deixa um aviso no log.
+Inativar, excluir ou rebaixar o único admin que consegue entrar (ativo, não bloqueado e com senha definida) deixaria o sistema sem ninguém capaz de gerenciar os usuários, então a ação é recusada com `409`. Bloqueá-lo teria o mesmo efeito, e qualquer pessoa que soubesse o e-mail dele conseguiria isso com algumas senhas erradas. Por isso, um login que falha nunca o bloqueia: recebe o `401` de sempre e deixa um aviso no log.
 
 **Por que duas checagens de saúde?**
 O `/health` só diz que o processo está no ar, e o Kubernetes reinicia o pod que falha nele: reiniciar não conserta um banco fora do ar. O `/health/ready` consulta o banco, e o pod que falha nele só deixa de receber tráfego até voltar a passar.
@@ -1208,6 +1265,8 @@ O que o repo já faz:
   hash, nem o prefixo enviado vão para o log. O `User-Agent` da requisição é o nome e a versão do
   pacote instalado (`dummy-user-manager/<version>`), sem URL nem dados pessoais, então um projeto
   criado a partir do template se identifica com o próprio nome.
+- **Convites:** só o hash SHA-256 fica guardado. O convite viaja no corpo da requisição, nunca em uma URL,
+  então nenhum log de acesso o registra, e a API nunca o escreve no log.
 - **Banco de dados:** todo valor passa por um parâmetro, nunca entra no texto do SQL; o
   `DATABASE_URL` (com a senha) nunca vai para o log nem aparece numa mensagem de erro.
 - **CI:** todas as GitHub Actions estão fixadas pelo SHA do commit, e todas as imagens por tag e

@@ -392,6 +392,7 @@ def test_role_matrix(api: APIRequestContext, report: QaReport) -> None:
         ("PATCH", f"/users/{own}/inactivate"),
         ("PATCH", f"/users/{own}/reactivate"),
         ("PATCH", f"/users/{own}/unblock"),
+        ("POST", f"/users/{own}/invite"),
         ("DELETE", f"/users/{STATE['bob']}"),
     ]
 
@@ -585,6 +586,115 @@ def test_personal_tokens(api: APIRequestContext, server: Server, report: QaRepor
     report.check("GET", "/users/me with the revoked token", after.status, 401, detail(after))
 
 
+def test_invites(api: APIRequestContext, server: Server, report: QaReport) -> None:
+    """
+    A user created without a password sets one with an invite that only a logged in admin can ask
+    for, and that works once.
+
+    Args:
+        api (APIRequestContext): The HTTP client.
+        server (Server): The running API.
+        report (QaReport): The QA report.
+    """
+    report.section("Users without a password, and invites")
+    headers: dict[str, str] = admin(api, server)
+    write: dict[str, str] = bearer(
+        api.post(
+            "/users/me/tokens", data={"name": "QA invites", "scope": "read:write"}, headers=headers
+        ).json()["token"]
+    )
+    email: str = "pia@example.com"
+
+    created: APIResponse = api.post(
+        "/users", data={"name": "Pia Nunes", "email": email}, headers=write
+    )
+    report.check(
+        "POST",
+        "/users without a password, with a read:write token",
+        created.status,
+        201 if created.json().get("is_pending") and "dum_inv_" not in created.text() else 0,
+        "is_pending: true, no invite in the answer",
+    )
+    path: str = f"/users/{created.json()['id']}"
+
+    denied: APIResponse = api.post(f"{path}/invite", headers=write)
+    report.check(
+        "POST", "/users/{id}/invite with a read:write token", denied.status, 403, detail(denied)
+    )
+
+    statuses: list[int] = [login(api, email, "Wrong@1234").status for _ in range(MAX_ATTEMPTS)]
+    still: APIResponse = api.get(path, headers=headers)
+    report.attempts(statuses, [401] * MAX_ATTEMPTS)
+    report.check(
+        "GET",
+        f"Pending user after {MAX_ATTEMPTS} wrong passwords",
+        still.status,
+        200 if still.json().get("is_blocked") is False else 0,
+        "not blocked",
+    )
+
+    first: APIResponse = api.post(f"{path}/invite", headers=headers)
+    second: APIResponse = api.post(f"{path}/invite", headers=headers)
+    invite: str = second.json()["invite"]
+    report.check(
+        "POST",
+        "/users/{id}/invite as a logged in admin",
+        second.status,
+        201 if invite.startswith("dum_inv_") else 0,
+        f"{invite[:8]}…, shown once",
+    )
+
+    def accept(value: str, password: str = "Pia@12345") -> APIResponse:
+        """
+        Accept an invite.
+
+        Args:
+            value (str): The invite.
+            password (str): The new password.
+
+        Returns:
+            APIResponse: The response.
+        """
+        return api.post("/auth/accept-invite", data={"invite": value, "password": password})
+
+    unknown: APIResponse = accept("dum_inv_" + "x" * 43)
+    report.check(
+        "POST", "/auth/accept-invite — unknown invite", unknown.status, 400, detail(unknown)
+    )
+
+    replaced: APIResponse = accept(first.json()["invite"])
+    report.check(
+        "POST",
+        "/auth/accept-invite — replaced invite, same answer",
+        replaced.status,
+        400 if replaced.json() == unknown.json() else 0,
+        detail(replaced),
+    )
+
+    weak: APIResponse = accept(invite, "weak")
+    report.check("POST", "/auth/accept-invite — weak password", weak.status, 422, detail(weak))
+
+    accepted: APIResponse = accept(invite)
+    report.check("POST", "/auth/accept-invite", accepted.status, 204, "the 422 did not spend it")
+
+    again: APIResponse = accept(invite, "Hack@1234")
+    report.check(
+        "POST",
+        "/auth/accept-invite — used invite, same answer",
+        again.status,
+        400 if again.json() == unknown.json() else 0,
+        detail(again),
+    )
+
+    entered: APIResponse = login(api, email, "Pia@12345")
+    report.check("POST", "Login with the chosen password", entered.status, 200)
+
+    late: APIResponse = api.post(f"{path}/invite", headers=headers)
+    report.check(
+        "POST", "/users/{id}/invite once they have a password", late.status, 409, detail(late)
+    )
+
+
 def test_manage_state(api: APIRequestContext, server: Server, report: QaReport) -> None:
     """
     Inactivating cuts access at once, even for a token issued before; reactivating restores it.
@@ -722,6 +832,15 @@ def test_last_admin(api: APIRequestContext, server: Server, report: QaReport) ->
         demoted.status,
         200,
         f"role: {demoted.json().get('role')}",
+    )
+
+    pending: APIResponse = api.post(
+        "/users",
+        data={"name": "Otto Admin", "email": "otto@example.com", "role": "admin"},
+        headers=headers,
+    )
+    report.check(
+        "POST", "Create a pending admin, who does not count", pending.status, 201, "no password yet"
     )
 
     for method, path, label in [

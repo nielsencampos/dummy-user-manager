@@ -125,15 +125,22 @@ def check_password(value: str) -> str:
 
 class UserCreate(BaseModel):
     """
-    Payload for creating a new user (admin only).
+    Payload for creating a new user (admin only). Without a password the user is pending until they
+    set one with an invite.
     """
 
     name: str = Field(
         description="Full name of the user", min_length=1, max_length=255, examples=["Alice Silva"]
     )
     email: Email = Field(description="Email address of the user", examples=["alice@example.com"])
-    password: str = Field(
-        description=PASSWORD_DESCRIPTION, min_length=8, max_length=32, examples=["Secret@123"]
+    password: str | None = Field(
+        description=(
+            f"{PASSWORD_DESCRIPTION} Without one the user is pending: they set it with an invite"
+        ),
+        default=None,
+        min_length=8,
+        max_length=32,
+        examples=["Secret@123"],
     )
     role: Role = Field(description="Role of the user", default=Role.USER, examples=["user"])
 
@@ -170,20 +177,20 @@ class UserCreate(BaseModel):
 
     @field_validator("password")
     @classmethod
-    def validate_password(cls, value: str) -> str:
+    def validate_password(cls, value: str | None) -> str | None:
         """
-        Enforce password complexity rules.
+        Enforce password complexity rules when a password is sent.
 
         Args:
-            value (str): The raw password value from the request.
+            value (str | None): The raw password value from the request, or None without one.
 
         Returns:
-            str: The validated password, unchanged.
+            str | None: The validated password, unchanged, or None.
 
         Raises:
             ValueError: If the password does not meet the complexity requirements.
         """
-        return check_password(value)
+        return None if value is None else check_password(value)
 
 
 class ProfileUpdate(BaseModel):
@@ -312,6 +319,9 @@ class UserResponse(BaseModel):
     role: Role = Field(description="Role of the user", examples=["user"])
     is_active: bool = Field(description="Whether the user account is active", examples=[True])
     is_blocked: bool = Field(description="Whether the user account is blocked", examples=[False])
+    is_pending: bool = Field(
+        description="Whether the user has yet to set a password, with an invite", examples=[False]
+    )
     created_at: datetime = Field(
         description="Timestamp when the user was created", examples=["2024-01-01T12:00:00Z"]
     )

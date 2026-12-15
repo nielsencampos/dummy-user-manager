@@ -23,7 +23,7 @@
 
 ## What is this?
 
-Dummy User Manager is a user management API with three tables and nineteen endpoints, wrapped in
+Dummy User Manager is a user management API with four tables and twenty-one endpoints, wrapped in
 everything a production service is expected to have: JWT access tokens, rotating refresh tokens and
 personal tokens, admin and user roles, a login lockout that does not reveal which accounts exist, a breached
 password check, PostgreSQL with Alembic migrations, a hardened Helm chart, Terraform for a local
@@ -56,6 +56,7 @@ a repository made from it.
 - **Full CRUD lifecycle** — create, read, update, inactivate, reactivate, unblock, and delete users
 - **OAuth2 + JWT** — password flow at `/auth/token` (works with Swagger's **Authorize** button), short-lived access tokens, rotating refresh tokens with reuse detection, and logout
 - **Personal tokens** — GitHub style, for programs: shown once, with a scope (`read` or `read:write`) and an expiration, and useless to create other tokens or set a password
+- **Invites** — create a user without a password, and let them set it with a single-use invite that only a logged in admin can read
 - **Roles** — `admin` manages every user; `user` reads and edits only their own profile and changes their own password; the last admin who can log in cannot be removed, nor locked out
 - **Lockout** — failed attempt tracking and automatic lockout after N consecutive failures, with the same `401` for an unknown email, so accounts cannot be enumerated
 - **Breached password check** — a new password is checked against Have I Been Pwned's Pwned Passwords with k-anonymity (only 5 characters of its SHA-1 leave) and refused when it appears in a breach
@@ -115,14 +116,17 @@ src/
         users.py             # HTTP route handlers for /users
         auth.py              # HTTP route handlers for /auth
         personal_tokens.py   # HTTP route handlers for /users/me/tokens
+        invites.py           # HTTP route handlers for creating and accepting invites
     schemas/
       user.py                # Pydantic request/response models
       personal_token.py      # personal tokens, their scopes and their format
+      invite.py              # invites and their format
       common.py              # health and error responses
     services/
       user_service.py        # User rules: hashing, lockout, roles, last admin
       token_service.py       # JWT access tokens, refresh token rotation and revocation
       personal_token_service.py   # personal tokens: limit, last use, revocation
+      invite_service.py      # invites: lifetime, single use
       auth_service.py        # login, refresh, logout, current user
     clients/
       pwned_passwords.py     # Pwned Passwords range API (breached password check)
@@ -130,6 +134,7 @@ src/
       user_repository.py     # SQL on users
       token_repository.py    # SQL on refresh_tokens (rotation under a row lock)
       personal_token_repository.py   # SQL on personal_access_tokens
+      invite_repository.py   # SQL on user_invites
     db/
       connection.py          # connection pool, script connections, wait for the database
       database.py            # lends a connection per unit of work
@@ -160,6 +165,7 @@ tests/
   test_service_roles.py
   test_tokens.py
   test_personal_tokens.py    # personal tokens, and each scope on every route
+  test_invites.py            # users without a password, invites and their races
   test_api.py
   test_errors.py             # 422 and 500 bodies, readiness, OpenAPI responses
   test_concurrency.py        # requests that race, and no connection held while hashing
@@ -493,6 +499,7 @@ maintainer, though. In your new repository:
 | `POST` | `/auth/token` | public | Log in (OAuth2 password form), get a token pair |
 | `POST` | `/auth/refresh` | refresh token | Exchange a refresh token for a new pair |
 | `POST` | `/auth/logout` | refresh token | Revoke a refresh token |
+| `POST` | `/auth/accept-invite` | invite | Set a password with an invite |
 | `GET` | `/users/me` | any user | Get my profile |
 | `PUT` | `/users/me` | any user | Update my name and email |
 | `PUT` | `/users/me/password` | any user, logged in | Change my password |
@@ -501,7 +508,8 @@ maintainer, though. In your new repository:
 | `DELETE` | `/users/me/tokens/{token_id}` | any user, logged in | Revoke a personal token |
 | `GET` | `/users` | admin | List users (pagination + filters) |
 | `GET` | `/users/{user_id}` | admin | Get user by ID |
-| `POST` | `/users` | admin, logged in | Create user (with a role) |
+| `POST` | `/users` | admin | Create user (with a role, with or without a password) |
+| `POST` | `/users/{user_id}/invite` | admin, logged in | Create an invite for a user without a password, shown this one time |
 | `PUT` | `/users/{user_id}` | admin | Update user, role and password included |
 | `PATCH` | `/users/{user_id}/inactivate` | admin | Inactivate user |
 | `PATCH` | `/users/{user_id}/reactivate` | admin | Reactivate user |
@@ -578,8 +586,9 @@ keeps its SHA-256 hash. Send it like an access token, in `Authorization: Bearer`
   at most 20 that still work; one more gets `409`.
 - It acts as its owner, read again on every request. A blocked or inactive owner gets `403`, and the
   token works again once they are reactivated. Changing the password does not revoke it.
-- It never manages tokens, sets a password or creates a user, whatever its scope. Otherwise, whoever
-  stole one could get a login and outlive its revocation.
+- It never manages tokens, sets a password or reads an invite, whatever its scope. Otherwise, whoever
+  stole one could get a login and outlive its revocation. So an admin's `read:write` token can create
+  a user only [without a password](#users-without-a-password).
 - `GET /users/me/tokens` lists yours, with the last use (up to 5 minutes behind). Expired ones stay
   in the list until you create another. `DELETE /users/me/tokens/{token_id}` revokes one at once.
 - Nobody else sees or revokes your tokens, not even an admin. To cut them all, an admin inactivates
@@ -612,10 +621,46 @@ Content-Type: application/json
   "role": "user",
   "is_active": true,
   "is_blocked": false,
+  "is_pending": false,
   "created_at": "2026-03-20T21:00:00Z",
   "updated_at": "2026-03-20T21:00:00Z"
 }
 ```
+
+### Users without a password
+
+Leave `password` out (or send `null`) and the user is created with `is_pending: true`: nobody knows a
+password for them, so they cannot log in. They set it with an invite, which an admin asks for:
+
+```bash
+curl -X POST http://localhost:8000/users/$USER_ID/invite -H "Authorization: Bearer $ACCESS_TOKEN"
+```
+
+```json
+{
+  "invite": "dum_inv_...",
+  "expires_at": "2026-03-21T21:00:00Z"
+}
+```
+
+Hand the invite to the person, who chooses the password and then logs in as usual:
+
+```bash
+curl -X POST http://localhost:8000/auth/accept-invite \
+  -H "Content-Type: application/json" -d '{"invite": "dum_inv_...", "password": "Secret@123"}'
+```
+
+- An invite works once, for 24 hours. It is shown only this time: the database keeps its SHA-256 hash.
+  Asking for another one replaces it.
+- It is as good as a password, so a personal token cannot ask for one: the admin logs in. The API sends
+  no email. Pass it on through a channel you trust.
+- An invite that is unknown, expired, used, replaced or cancelled always gets the same `400`. A password
+  that is refused does not spend the invite.
+- Setting the password as an admin (`PUT /users/{user_id}`) ends the pending state and cancels the
+  invite. Inactivating the user cancels it too: after a reactivation, ask for a new one.
+- Wrong passwords do not block a pending user: there is nothing to guess, and whoever knows the email
+  could otherwise lock them out before they start.
+- A pending admin does not count as an admin who can log in, so the last one able to log in stays protected.
 
 ### List Users
 
@@ -652,7 +697,7 @@ GET /users?limit=20&offset=0&name=alice&is_active=true
 | `role` | `admin` or `user` |
 
 **Breached passwords.** When a password is set (`POST /users`, `PUT /users/{user_id}` with a
-password, `PUT /users/me/password`, and the first admin), the API checks it against
+password, `PUT /users/me/password`, an accepted invite, and the first admin), the API checks it against
 [Have I Been Pwned's Pwned Passwords](https://haveibeenpwned.com/Passwords) and refuses it with
 `422` when it appears in a known breach. Only the first 5 hex characters of the password's SHA-1
 are sent (k-anonymity, with padding); the match happens in the API. Login never checks, so a user
@@ -665,11 +710,11 @@ straight to the database, so it never runs the check.
 
 | Status | Scenario |
 |--------|----------|
-| `400 Bad Request` | Wrong current password on a password change |
+| `400 Bad Request` | Wrong current password on a password change; the invite does not work |
 | `401 Unauthorized` | Invalid email or password; missing, invalid, expired or revoked token |
 | `403 Forbidden` | User is blocked or inactive (at login, only with the right password); route is for admins only; the personal token does not allow it |
 | `404 Not Found` | User does not exist; you have no personal token with this ID |
-| `409 Conflict` | Email already registered; the action would leave no admin who can log in; you already have 20 personal tokens |
+| `409 Conflict` | Email already registered; the action would leave no admin who can log in; you already have 20 personal tokens; an invite for a user who has a password, is blocked or is inactive |
 | `422 Unprocessable Entity` | Invalid request; the new password appears in a data breach |
 | `503 Service Unavailable` | Only on `/health/ready`: the database does not answer |
 
@@ -705,6 +750,7 @@ CREATE TABLE users (
     role                  TEXT        NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
     is_active             BOOLEAN     NOT NULL DEFAULT TRUE,
     is_blocked            BOOLEAN     NOT NULL DEFAULT FALSE,
+    is_pending            BOOLEAN     NOT NULL DEFAULT FALSE,   -- no password set yet
     failed_login_attempts INTEGER     NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0),
     created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
@@ -732,9 +778,16 @@ CREATE TABLE personal_access_tokens (
     created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX personal_access_tokens_user_id_idx ON personal_access_tokens (user_id);
+
+CREATE TABLE user_invites (
+    user_id     UUID        PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,  -- one invite per user
+    invite_hash TEXT        NOT NULL UNIQUE,
+    expires_at  TIMESTAMPTZ NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
+);
 ```
 
-Deleting a user deletes all their tokens through the foreign keys. Times are stored with their
+Deleting a user deletes all their tokens and their invite through the foreign keys. Times are stored with their
 time zone and come back in UTC.
 
 ---
@@ -861,7 +914,7 @@ uv resolves and installs dependencies in milliseconds, produces reproducible loc
 Opening a PostgreSQL connection costs a network round trip and a process on the server, so the lifespan opens one pool (`psycopg_pool.ConnectionPool`, 1 to 10 connections per replica) and the repositories borrow one per unit of work: a statement, or a transaction. No request holds one while bcrypt runs or Pwned Passwords answers, so a slow login does not starve the others. Connections are in autocommit: a failed login must still count after the request ends with a 401. The few operations that must be atomic open a transaction explicitly.
 
 **Why the row locks?**
-A refresh consumes the old token and stores the next one in one transaction, holding a lock on the user's row; a revoke-all (a reused token, a password change) takes the same lock. So a stolen token used at the same moment as the real one can never leave a live successor behind. A login and a password change check the password without a connection, then lock the same row and compare it with what they checked before they write. Removing or blocking an admin locks the admins who can log in first, so two at once cannot leave none.
+A refresh consumes the old token and stores the next one in one transaction, holding a lock on the user's row; a revoke-all (a reused token, a password change) takes the same lock. So a stolen token used at the same moment as the real one can never leave a live successor behind. A login and a password change check the password without a connection, then lock the same row and compare it with what they checked before they write; accepting an invite does the same with the invite. Removing or blocking an admin locks the admins who can log in first, so two at once cannot leave none.
 
 **Why migrations in a separate step?**
 `uv run migrate` (an init container in Kubernetes, a one-shot service in compose) runs `alembic upgrade head` under an advisory lock, so replicas starting together take turns. The API never changes the schema, and with a rolling update a migration must work with the previous version still running.
@@ -878,8 +931,11 @@ Access tokens are short-lived and checked by signature, so most requests need no
 **Why is there no public sign-up?**
 This is a user management API run by admins. `POST /users` is admin-only, and the first admin comes from `uv run create-admin` or the `ADMIN_*` variables, never from a password in the code.
 
+**Why does nobody see the invite when a user is created?**
+Whoever holds an invite can set the password, so it is as good as one. A program with a personal token may create the user, and should not be able to log in as them. So creating a user only says `is_pending: true`, and the invite needs a separate request from an admin who logged in.
+
 **Why can't the last admin be removed or blocked?**
-Inactivating, deleting or demoting the only admin who can log in (active and not blocked) would leave nobody able to manage users, so it is refused with `409`. Blocking them would do the same, and anyone who knows their email could cause it with a few wrong passwords, so a failed login never blocks them: it gets the usual `401` and logs a warning.
+Inactivating, deleting or demoting the only admin who can log in (active, not blocked and with a password set) would leave nobody able to manage users, so it is refused with `409`. Blocking them would do the same, and anyone who knows their email could cause it with a few wrong passwords, so a failed login never blocks them: it gets the usual `401` and logs a warning.
 
 **Why two health checks?**
 `/health` only says that the process is up, and Kubernetes restarts a pod that fails it: a restart does not fix a database that is down. `/health/ready` queries the database, and a pod that fails it just gets no traffic until it passes again.
@@ -1191,6 +1247,8 @@ What the repo already does:
   password, its hash nor the prefix sent is ever logged. The request's User-Agent is the installed
   package's name and version (`dummy-user-manager/<version>`), with no URL nor personal data, so
   a project made from the template names itself.
+- **Invites:** only the SHA-256 hash is stored. An invite goes in the body of the request, never in a
+  URL, so no access log has it, and it is never logged.
 - **Database:** every value goes through a parameter, never into the SQL text; `DATABASE_URL`
   (with its password) is never logged nor echoed in an error.
 - **CI:** every GitHub Action is pinned to a commit SHA, and every image to a tag and digest.

@@ -36,6 +36,7 @@ from dummy_user_manager.db import Database
 from dummy_user_manager.db.connection import CONNECTION_KWARGS
 from dummy_user_manager.main import app
 from dummy_user_manager.repositories import (
+    InviteRepository,
     PersonalTokenRepository,
     RefreshTokenRepository,
     UserRepository,
@@ -135,7 +136,7 @@ def other(database_url: str, db: Connection[Any], clock: Clock) -> Iterator[Auth
     users: UserRepository = UserRepository(database)
 
     yield AuthService(
-        UserService(users, tokens),
+        UserService(users, tokens, InviteRepository(database)),
         TokenService(TEST_SETTINGS, tokens, clock),
         PersonalTokenService(PersonalTokenRepository(database), users, clock),
     )
@@ -555,7 +556,7 @@ class TestLastUsableAdmin:
         to block the other one waits, then finds it is the last and leaves it alone.
         """
         with service.repository.transaction():
-            assert service.repository.lock_active_admins() == 2
+            assert service.repository.lock_active_admins() == {admin.id, second_admin.id}
 
             service.repository.block(admin.id)
 
@@ -632,14 +633,14 @@ class TestLastUsableAdmin:
             "delete": service.delete_user,
             "demote": lambda user_id: service.update_user(user_id, UserUpdate(role=Role.USER)),
         }
-        real_lock: Callable[[], int] = service.repository.lock_active_admins
+        real_lock: Callable[[], set[str]] = service.repository.lock_active_admins
 
-        def swap_then_lock() -> int:
+        def swap_then_lock() -> set[str]:
             """
             Promote the user and inactivate the admin from another request, then lock.
 
             Returns:
-                int: The number of usable admins.
+                set[str]: The UUIDs of the usable admins.
             """
             other.users.update_user(user.id, UserUpdate(role=Role.ADMIN))
             other.users.inactivate_user(admin.id)
@@ -659,15 +660,15 @@ class TestLastUsableAdmin:
         A user unblocked (the count back to 0), inactivated or blocked between the count and the
         lock is left as that other request put them.
         """
-        real_lock: Callable[[], int] = service.repository.lock_active_admins
+        real_lock: Callable[[], set[str]] = service.repository.lock_active_admins
         states: list[dict[str, Any]] = []
 
-        def change_then_lock() -> int:
+        def change_then_lock() -> set[str]:
             """
             Change the user, then lock the admins.
 
             Returns:
-                int: The number of usable admins.
+                set[str]: The UUIDs of the usable admins.
             """
             states.append(getattr(service.repository, change)(user.id) or {})
 
@@ -791,8 +792,8 @@ class TestNoIdleConnection:
         self, client: TestClient, admin: UserResponse, slow_steps: list[str]
     ) -> None:
         """
-        Login, create, update and password change all run their slow steps with the pool's only
-        connection free.
+        Login, create, update, password change and accepting an invite all run their slow steps
+        with the pool's only connection free.
         """
         login: Response = client.post(
             "/auth/token", data={"username": admin.email, "password": ADMIN_PASSWORD}
@@ -826,6 +827,22 @@ class TestNoIdleConnection:
 
         assert changed.status_code == 204
         assert slow_steps[5:] == ["check", "breach", "hash"]
+
+        pending: Response = client.post(
+            "/users", json={"name": "Pia Nunes", "email": "pia@example.com"}, headers=headers
+        )
+
+        assert pending.status_code == 201
+        assert slow_steps[8:] == ["hash"]
+
+        invite: Response = client.post(f"/users/{pending.json()['id']}/invite", headers=headers)
+        accepted: Response = client.post(
+            "/auth/accept-invite",
+            json={"invite": invite.json()["invite"], "password": NEW_PASSWORD},
+        )
+
+        assert accepted.status_code == 204
+        assert slow_steps[9:] == ["breach", "hash"]
 
     def test_repositories_share_the_connection_of_a_transaction(
         self, pool: ConnectionPool, user: UserResponse
