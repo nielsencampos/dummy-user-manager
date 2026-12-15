@@ -659,6 +659,15 @@ One more, from the API contract, whose recording found two login bugs before any
 - en: "All overkill is pointless, until it finds its first bug."
 - es-419: "Todo exceso es innecesario, hasta que encuentra el primer bug."
 
+And the golden rule, which closes the manifesto:
+
+- pt-BR: "Deploy na sexta à noite, nem com 1.404 testes verdes. O pato também tem fim de semana."
+- en: "No deploy on a Friday night, not even with 1,404 green tests. The duck has weekends too."
+- es-419: "Nada de deploys el viernes por la noche, ni con 1.404 pruebas en verde. El pato también tiene
+  fin de semana."
+
+The 4.0.0 tag follows it.
+
 ### Stories worth telling
 
 Picked from the planning of 4.0, for the README (one or two, short) and the site's overkill page (the
