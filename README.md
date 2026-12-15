@@ -55,7 +55,7 @@ a repository made from it.
 
 - **Full CRUD lifecycle** — create, read, update, inactivate, reactivate, unblock, and delete users
 - **OAuth2 + JWT** — password flow at `/auth/token` (works with Swagger's **Authorize** button), short-lived access tokens, rotating refresh tokens with reuse detection, and logout
-- **Roles** — `admin` manages every user; `user` reads and edits only their own profile and changes their own password; the last active admin cannot be removed
+- **Roles** — `admin` manages every user; `user` reads and edits only their own profile and changes their own password; the last admin who can log in cannot be removed, nor locked out
 - **Lockout** — failed attempt tracking and automatic lockout after N consecutive failures, with the same `401` for an unknown email, so accounts cannot be enumerated
 - **Breached password check** — a new password is checked against Have I Been Pwned's Pwned Passwords with k-anonymity (only 5 characters of its SHA-1 leave) and refused when it appears in a breach
 - **Reactivation and unblock flows** — dedicated endpoints to restore users from either administrative inactivation or login lockout
@@ -107,13 +107,15 @@ src/
   dummy_user_manager/
     main.py                  # FastAPI app, lifespan (settings check, pool, first admin)
     api/
-      dependencies.py        # connection from the pool, services, current user, admin guard
+      dependencies.py        # database, services, current user, admin guard
       middleware.py          # security headers on the responses
+      responses.py           # the error responses each route declares in OpenAPI
       routes/
         users.py             # HTTP route handlers for /users
         auth.py              # HTTP route handlers for /auth
     schemas/
       user.py                # Pydantic request/response models
+      common.py              # health and error responses
     services/
       user_service.py        # User rules: hashing, lockout, roles, last admin
       token_service.py       # JWT access tokens, refresh token rotation and revocation
@@ -125,6 +127,7 @@ src/
       token_repository.py    # SQL on refresh_tokens (rotation under a row lock)
     db/
       connection.py          # connection pool, script connections, wait for the database
+      database.py            # lends a connection per unit of work
       migrate.py             # runs the Alembic migrations
       migrations/            # Alembic env.py and versions/ (the schema)
     core/
@@ -152,6 +155,8 @@ tests/
   test_service_roles.py
   test_tokens.py
   test_api.py
+  test_errors.py             # 422 and 500 bodies, readiness, OpenAPI responses
+  test_concurrency.py        # requests that race, and no connection held while hashing
   test_middleware.py
   test_breached_passwords.py
   test_mcp_server.py
@@ -477,7 +482,8 @@ maintainer, though. In your new repository:
 
 | Method | Endpoint | Access | Description |
 |--------|----------|--------|-------------|
-| `GET` | `/health` | public | Health check |
+| `GET` | `/health` | public | Liveness: the process is up (no database) |
+| `GET` | `/health/ready` | public | Readiness: the database answers a query within 2 seconds, otherwise `503` |
 | `POST` | `/auth/token` | public | Log in (OAuth2 password form), get a token pair |
 | `POST` | `/auth/refresh` | refresh token | Exchange a refresh token for a new pair |
 | `POST` | `/auth/logout` | refresh token | Revoke a refresh token |
@@ -535,6 +541,7 @@ access token stays valid until it expires, so keep its lifetime short.
 - Reusing a refresh token that was already exchanged revokes every refresh token of that user:
   it means the token leaked.
 - Changing a password, inactivating and deleting a user revoke their refresh tokens.
+- Logging in deletes the user's expired refresh tokens from the database.
 - Every request reads the user again, so a blocked, inactive or deleted user loses access at once,
   even with a valid access token.
 - A wrong password gets the same `401` whether the email is unknown or the user is blocked or
@@ -625,8 +632,25 @@ straight to the database, so it never runs the check.
 | `401 Unauthorized` | Invalid email or password; missing, invalid or expired token |
 | `403 Forbidden` | User is blocked or inactive (at login, only with the right password); route is for admins only |
 | `404 Not Found` | User does not exist |
-| `409 Conflict` | Email already registered; the action would leave no active admin |
-| `422 Unprocessable Entity` | Invalid request body; the new password appears in a data breach |
+| `409 Conflict` | Email already registered; the action would leave no admin who can log in |
+| `422 Unprocessable Entity` | Invalid request; the new password appears in a data breach |
+| `503 Service Unavailable` | Only on `/health/ready`: the database does not answer |
+
+`detail` is a message, except in the `422` of an invalid request, where it is a list. Each error
+there has only the keys `type`, `loc` and `msg`, and never repeats what was sent, so a rejected
+password does not come back in the answer:
+
+```json
+{
+  "detail": [
+    {
+      "type": "string_too_short",
+      "loc": ["body", "password"],
+      "msg": "String should have at least 8 characters"
+    }
+  ]
+}
+```
 
 ---
 
@@ -685,7 +709,7 @@ The MCP server's variables are in [MCP Server](#configuration-1).
 | `HOST` | `127.0.0.1` | Server host. `uv run serve` listens only on this machine; the Docker image, Compose and the Helm chart set `0.0.0.0` |
 | `PORT` | `8000` | Server port, from 1 to 65535 |
 | `RELOAD` | `false` | Enable hot reload (development only) |
-| `MAX_LOGIN_ATTEMPTS` | `5` | Failed attempts before a user is blocked |
+| `MAX_LOGIN_ATTEMPTS` | `5` | Failed attempts before a user is blocked (never the last admin who can log in) |
 | `BREACHED_PASSWORD_CHECK` | `enforce` | Breached password check when a password is set: `off`, `warn` (log only) or `enforce` (refuse with 422). Needs outbound HTTPS to `api.pwnedpasswords.com` |
 | `POSTGRES_PASSWORD` | — | Docker Compose and `.env` only: the password of the compose `postgres` service, written once; compose and `.env` build `DATABASE_URL` from it |
 
@@ -711,7 +735,7 @@ with `TestClient` (login, refresh, logout, expired and forged tokens, and every 
 role), the migrations (an upgrade and downgrade round trip, the schema the repositories expect,
 concurrent runs), the DuckDB copy, the startup (first admin, bad settings), the command-line
 scripts, and the races that row locks close: two refreshes with the same token, a reuse during a
-rotation, two admins removed at once. [Hypothesis](https://hypothesis.readthedocs.io/) generates
+rotation, a login during a password change, two admins removed or attacked at once. [Hypothesis](https://hypothesis.readthedocs.io/) generates
 names, emails and passwords for property-based tests of the validators (the 72-byte bcrypt limit
 included). CI runs the tests with branch coverage and fails under 97%.
 
@@ -784,10 +808,10 @@ loguru has a far simpler API than the standard `logging` module, supports struct
 uv resolves and installs dependencies in milliseconds, produces reproducible lockfiles, and doubles as a script runner — replacing pip, virtualenv, and Make targets in one tool.
 
 **Why a connection pool, in autocommit?**
-Opening a PostgreSQL connection costs a network round trip and a process on the server, so the lifespan opens one pool (`psycopg_pool.ConnectionPool`, 1 to 10 connections per replica) and `get_db()` borrows one per request. Connections are in autocommit: a failed login must still count after the request ends with a 401. The few operations that must be atomic open a transaction explicitly.
+Opening a PostgreSQL connection costs a network round trip and a process on the server, so the lifespan opens one pool (`psycopg_pool.ConnectionPool`, 1 to 10 connections per replica) and the repositories borrow one per unit of work: a statement, or a transaction. No request holds one while bcrypt runs or Pwned Passwords answers, so a slow login does not starve the others. Connections are in autocommit: a failed login must still count after the request ends with a 401. The few operations that must be atomic open a transaction explicitly.
 
 **Why the row locks?**
-A refresh consumes the old token and stores the next one in one transaction, holding a lock on the user's row; a revoke-all (a reused token, a password change) takes the same lock. So a stolen token used at the same moment as the real one can never leave a live successor behind. Removing an admin locks the active admins first, so two admins removed at once cannot leave none.
+A refresh consumes the old token and stores the next one in one transaction, holding a lock on the user's row; a revoke-all (a reused token, a password change) takes the same lock. So a stolen token used at the same moment as the real one can never leave a live successor behind. A login and a password change check the password without a connection, then lock the same row and compare it with what they checked before they write. Removing or blocking an admin locks the admins who can log in first, so two at once cannot leave none.
 
 **Why migrations in a separate step?**
 `uv run migrate` (an init container in Kubernetes, a one-shot service in compose) runs `alembic upgrade head` under an advisory lock, so replicas starting together take turns. The API never changes the schema, and with a rolling update a migration must work with the previous version still running.
@@ -796,7 +820,7 @@ A refresh consumes the old token and stores the next one in one transaction, hol
 Both operations restore a user to a fully operational state: `is_active = true`, `is_blocked = false`, and `failed_login_attempts = 0`. The distinction is semantic — `reactivate` is for administratively inactive users, `unblock` is for users locked out by failed login attempts. Since the recovery state is identical, `unblock` delegates to `reactivate` internally rather than duplicating the SQL.
 
 **Why is there no `POST /users/{id}/block` endpoint?**
-Blocking is not an administrative action — it only happens automatically after `MAX_LOGIN_ATTEMPTS` consecutive failed logins. The `/unblock` endpoint exists as the manual recovery path. This keeps the API intentionally asymmetric: blocking is automated, unblocking is manual.
+Blocking is not an administrative action — it only happens automatically after `MAX_LOGIN_ATTEMPTS` consecutive failed logins, and never to the last admin who can log in. The `/unblock` endpoint exists as the manual recovery path. This keeps the API intentionally asymmetric: blocking is automated, unblocking is manual.
 
 **Why JWT access tokens plus stored refresh tokens?**
 Access tokens are short-lived and checked by signature, so most requests need no token lookup. Refresh tokens are stored (as hashes) so they can be revoked: on logout, on a password change, when a user is inactivated or deleted, and when a leaked token is reused.
@@ -804,8 +828,11 @@ Access tokens are short-lived and checked by signature, so most requests need no
 **Why is there no public sign-up?**
 This is a user management API run by admins. `POST /users` is admin-only, and the first admin comes from `uv run create-admin` or the `ADMIN_*` variables, never from a password in the code.
 
-**Why can't the last admin be removed?**
-Inactivating, deleting or demoting the only active admin would leave nobody able to manage users, so it is refused with `409`.
+**Why can't the last admin be removed or blocked?**
+Inactivating, deleting or demoting the only admin who can log in (active and not blocked) would leave nobody able to manage users, so it is refused with `409`. Blocking them would do the same, and anyone who knows their email could cause it with a few wrong passwords, so a failed login never blocks them: it gets the usual `401` and logs a warning.
+
+**Why two health checks?**
+`/health` only says that the process is up, and Kubernetes restarts a pod that fails it: a restart does not fix a database that is down. `/health/ready` queries the database, and a pod that fails it just gets no traffic until it passes again.
 
 **Why does the breached password check fail open?**
 It guards against a weak choice, not against an attacker in the request, and it depends on an outside
@@ -833,7 +860,7 @@ uv run --env-file .env seed
 # Create an admin (reads ADMIN_* from the environment, asks for anything missing)
 uv run --env-file .env create-admin
 
-# Clean Python caches, tool caches and logs
+# Clean the project's Python caches, tool caches and logs (not .venv, nor uv's and pre-commit's caches)
 uv run clean
 
 # Copy a 2.x DuckDB file into PostgreSQL, once (see Upgrading from 2.x)
@@ -1005,8 +1032,8 @@ network: the "external" database and another one nothing may reach), then instal
 each database mode in turn and tests the NetworkPolicies from inside the cluster, printing PASS
 or FAIL for each check:
 
-- **Ingress:** from a pod in another namespace, `/health` on port 8000 answers, and another port
-  on the API pod does not.
+- **Ingress:** from a pod in another namespace, `/health` and `/health/ready` on port 8000
+  answer, and another port on the API pod does not.
 - **Egress** from the API pod: DNS resolves, the database answers on 5432 and HTTPS reaches
   `api.pwnedpasswords.com`; TCP 80 to the internet, `169.254.169.254` (cloud metadata), another
   pod, the Kubernetes API and the other PostgreSQL outside the cluster are blocked.
@@ -1058,7 +1085,7 @@ need it.
 
 What the repo already does:
 
-- **API:** every response (except an unexpected `500`) carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and
+- **API:** every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and
   `Referrer-Policy: no-referrer`. JSON responses also get `Content-Security-Policy: default-src
   'none'`; the Swagger UI and ReDoc pages do not, because they load their JS and CSS from a CDN.
   Responses under `/auth` and `/users` get `Cache-Control: no-store`.
@@ -1125,8 +1152,9 @@ What belongs at the edge (ingress, gateway or reverse proxy), not in the app:
 - **TLS and HSTS.** The app serves plain HTTP.
 - **Rate limiting**, above all on `/auth/token` and `/auth/refresh`. After `MAX_LOGIN_ATTEMPTS`
   wrong passwords a user stays blocked until an admin calls `/unblock`, so a per-IP limit there
-  also keeps an attacker from locking accounts in bulk. This includes admins: if the only one is
-  blocked, run `create-admin` with another email and unblock the first with it.
+  also keeps an attacker from locking accounts in bulk. The last admin who can log in is never
+  blocked, so on that account the limit is also what slows down guessing: watch the log for
+  `Last usable admin not blocked`.
 - **Request body size limit.** The app does not cap the body size; a small limit (a few KB is
   plenty for this API) at the proxy rejects oversized requests before they reach it.
 

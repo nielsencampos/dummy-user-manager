@@ -12,6 +12,7 @@ migrations, and every test starts from empty tables.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import nullcontext
 from datetime import UTC, datetime, timedelta
 from hashlib import sha1
 from os import getenv
@@ -34,7 +35,7 @@ from dummy_user_manager.api.dependencies import (
 )
 from dummy_user_manager.clients import PwnedPasswordsClient
 from dummy_user_manager.core import AuthSettings, BreachCheckMode
-from dummy_user_manager.db import upgrade
+from dummy_user_manager.db import Database, upgrade
 from dummy_user_manager.db.connection import CONNECTION_KWARGS
 from dummy_user_manager.main import app
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
@@ -83,6 +84,19 @@ def sha1_hex(password: str) -> str:
     # there on the CodeQL alert).
     # codeql[py/weak-sensitive-data-hashing]
     return sha1(password.encode(), usedforsecurity=False).hexdigest().upper()
+
+
+def same(user: UserResponse) -> UserResponse:
+    """
+    Return the user: the start_session of a login whose tokens do not matter to the test.
+
+    Args:
+        user (UserResponse): The user who logged in.
+
+    Returns:
+        UserResponse: The same user.
+    """
+    return user
 
 
 class PwnedRange:
@@ -202,6 +216,20 @@ def open_connection(database_url: str) -> Connection[Any]:
     return connect(database_url, **CONNECTION_KWARGS)
 
 
+def database_on(connection: Connection[Any]) -> Database:
+    """
+    Build a Database that always lends the same connection and never closes it, so a test shares
+    the connection with the code it checks.
+
+    Args:
+        connection (Connection[Any]): The connection to lend.
+
+    Returns:
+        Database: The database, as the repositories take it.
+    """
+    return Database(lambda: nullcontext(connection))
+
+
 @fixture()
 def empty_database_url(database_url: str) -> Iterator[str]:
     """
@@ -247,31 +275,45 @@ def db(database_url: str) -> Iterator[Connection[Any]]:
 
 
 @fixture()
-def repository(db: Connection[Any]) -> UserRepository:
+def database(db: Connection[Any]) -> Database:
+    """
+    The Database the repositories share, on the test connection.
+
+    Args:
+        db (Connection[Any]): The test database connection fixture.
+
+    Returns:
+        Database: The database.
+    """
+    return database_on(db)
+
+
+@fixture()
+def repository(database: Database) -> UserRepository:
     """
     UserRepository wired to the test database.
 
     Args:
-        db (Connection[Any]): The test database connection fixture.
+        database (Database): The test Database fixture.
 
     Returns:
         UserRepository: A repository backed by the test database.
     """
-    return UserRepository(db)
+    return UserRepository(database)
 
 
 @fixture()
-def token_repository(db: Connection[Any]) -> RefreshTokenRepository:
+def token_repository(database: Database) -> RefreshTokenRepository:
     """
     RefreshTokenRepository wired to the test database.
 
     Args:
-        db (Connection[Any]): The test database connection fixture.
+        database (Database): The test Database fixture.
 
     Returns:
         RefreshTokenRepository: A repository backed by the test database.
     """
-    return RefreshTokenRepository(db)
+    return RefreshTokenRepository(database)
 
 
 @fixture()
@@ -394,7 +436,7 @@ def user(service: UserService) -> UserResponse:
 
 
 @fixture()
-def client(db: Connection[Any], pwned: PwnedPasswordsClient) -> Iterator[TestClient]:
+def client(database: Database, pwned: PwnedPasswordsClient) -> Iterator[TestClient]:
     """
     TestClient for the app, on the test database and the test settings, with the breached
     password check enforced against the fake range API.
@@ -402,24 +444,14 @@ def client(db: Connection[Any], pwned: PwnedPasswordsClient) -> Iterator[TestCli
     The lifespan does not run (no `with`), so no pool, DATABASE_URL or JWT_SECRET_KEY are needed.
 
     Args:
-        db (Connection[Any]): The test database connection fixture, shared with the other
-            fixtures so tests can arrange data through the services.
+        database (Database): The test Database fixture, shared with the other fixtures so tests can
+            arrange data through the services.
         pwned (PwnedPasswordsClient): The client on the fake range API.
 
     Yields:
         TestClient: The client.
     """
-
-    def shared_db() -> Iterator[Connection[Any]]:
-        """
-        Yield the test's connection without closing it.
-
-        Yields:
-            Connection[Any]: The shared connection.
-        """
-        yield db
-
-    app.dependency_overrides[get_db] = shared_db
+    app.dependency_overrides[get_db] = lambda: database
     app.dependency_overrides[get_auth_settings] = lambda: TEST_SETTINGS
     app.dependency_overrides[get_pwned_passwords_client] = lambda: pwned
     app.dependency_overrides[get_breach_check_mode] = lambda: BreachCheckMode.ENFORCE

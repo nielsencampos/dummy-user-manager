@@ -8,8 +8,8 @@
 # mode, installs the chart (infra/local/app) and checks what the policies allow and what they
 # block, printing PASS or FAIL for each:
 #
-#   ingress     from a pod in another namespace: /health on port 8000 answers, another port on the
-#               API pod does not;
+#   ingress     from a pod in another namespace: /health and /health/ready on port 8000 answer,
+#               another port on the API pod does not;
 #   egress      from the API pod: DNS resolves, the database answers on 5432 and HTTPS reaches
 #               api.pwnedpasswords.com; TCP 80 to the internet, the cloud metadata address, other
 #               pods in the cluster and the other database outside the cluster are blocked;
@@ -422,6 +422,8 @@ run_mode() {
     http "$API_URL/health"
   check "[$mode] ingress: other namespace -> API pod :8000/health" 200 "$PROBE_NS" probe -- \
     http "http://$API_IP:8000/health"
+  check "[$mode] ingress: other namespace -> service /health/ready (queries the database)" 200 \
+    "$PROBE_NS" probe -- http "$API_URL/health/ready"
   check "[$mode] egress: API pod DNS (api.pwnedpasswords.com)" reach "$NS" "$API_POD" -- \
     dns api.pwnedpasswords.com
   if [ "$mode" = local ]; then

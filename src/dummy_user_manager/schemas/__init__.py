@@ -2,6 +2,12 @@
 Schemas package
 """
 
+from .common import (
+    ErrorResponse,
+    HealthResponse,
+    ValidationErrorItem,
+    ValidationErrorResponse,
+)
 from .user import (
     MAX_PASSWORD_BYTES,
     PasswordChange,
@@ -16,6 +22,8 @@ from .user import (
 )
 
 __all__ = [
+    "ErrorResponse",
+    "HealthResponse",
     "MAX_PASSWORD_BYTES",
     "PasswordChange",
     "ProfileUpdate",
@@ -26,4 +34,6 @@ __all__ = [
     "UserListResponse",
     "UserResponse",
     "UserUpdate",
+    "ValidationErrorItem",
+    "ValidationErrorResponse",
 ]

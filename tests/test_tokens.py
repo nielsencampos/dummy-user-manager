@@ -24,11 +24,12 @@ from dummy_user_manager.core import (
     UserBlockedError,
     UserInactiveError,
 )
+from dummy_user_manager.db import Database
 from dummy_user_manager.repositories import RefreshTokenRepository
 from dummy_user_manager.schemas import TokenResponse, UserResponse
 from dummy_user_manager.services import AuthService, TokenService, UserService
 
-from .conftest import TEST_SETTINGS, USER_PASSWORD, Clock, open_connection
+from .conftest import TEST_SETTINGS, USER_PASSWORD, Clock, database_on, open_connection
 
 RACE_ROUNDS: Final[int] = 50
 RACERS: Final[int] = 4
@@ -40,14 +41,14 @@ class InterleavingRepository(RefreshTokenRepository):
     second request between the first request's check and its revocation.
     """
 
-    def __init__(self, connection: Connection[Any]) -> None:
+    def __init__(self, database: Database) -> None:
         """
         Initialize InterleavingRepository with no callback set.
 
         Args:
-            connection (Connection[Any]): An active psycopg connection.
+            database (Database): Lends the connections.
         """
-        super().__init__(connection)
+        super().__init__(database)
         self.between: Callable[[], None] | None = None
 
     def _run_between(self) -> None:
@@ -92,6 +93,21 @@ class InterleavingRepository(RefreshTokenRepository):
         self._run_between()
 
         return user_id
+
+
+def refresh(service: TokenService, token: str, user: UserResponse) -> TokenResponse:
+    """
+    Rotate a refresh token, with its user always allowed.
+
+    Args:
+        service (TokenService): The service.
+        token (str): The refresh token.
+        user (UserResponse): The token's user, what load_user returns.
+
+    Returns:
+        TokenResponse: The next pair.
+    """
+    return service.rotate_refresh_token(token, lambda _: user)
 
 
 def race(racers: list[TokenService], token: str, user: UserResponse) -> tuple[list[str], list[str]]:
@@ -290,7 +306,9 @@ class TestRefreshToken:
         assert len(stored) == 1
         assert stored[0][0] != pair.refresh_token
 
-    def test_consume_rotates(self, token_service: TokenService, user: UserResponse) -> None:
+    def test_refresh_token_works_once(
+        self, token_service: TokenService, user: UserResponse
+    ) -> None:
         """
         A refresh token works once; the second use fails.
 
@@ -300,10 +318,10 @@ class TestRefreshToken:
         """
         pair: TokenResponse = token_service.issue_pair(user)
 
-        assert token_service.consume_refresh_token(pair.refresh_token) == user.id
+        assert refresh(token_service, pair.refresh_token, user).refresh_token
 
         with raises(InvalidTokenError):
-            token_service.consume_refresh_token(pair.refresh_token)
+            refresh(token_service, pair.refresh_token, user)
 
     def test_reuse_revokes_every_token_of_the_user(
         self, token_service: TokenService, user: UserResponse
@@ -318,13 +336,13 @@ class TestRefreshToken:
         first: TokenResponse = token_service.issue_pair(user)
         other_session: TokenResponse = token_service.issue_pair(user)
 
-        token_service.consume_refresh_token(first.refresh_token)
+        refresh(token_service, first.refresh_token, user)
 
         with raises(InvalidTokenError):
-            token_service.consume_refresh_token(first.refresh_token)
+            refresh(token_service, first.refresh_token, user)
 
         with raises(InvalidTokenError):
-            token_service.consume_refresh_token(other_session.refresh_token)
+            refresh(token_service, other_session.refresh_token, user)
 
     def test_expired_refresh_token_is_rejected(
         self, token_service: TokenService, user: UserResponse, clock: Clock
@@ -342,17 +360,20 @@ class TestRefreshToken:
         clock.advance(days=TEST_SETTINGS.refresh_token_days)
 
         with raises(InvalidTokenError):
-            token_service.consume_refresh_token(pair.refresh_token)
+            refresh(token_service, pair.refresh_token, user)
 
-    def test_unknown_refresh_token_is_rejected(self, token_service: TokenService) -> None:
+    def test_unknown_refresh_token_is_rejected(
+        self, token_service: TokenService, user: UserResponse
+    ) -> None:
         """
         A refresh token that was never issued is rejected.
 
         Args:
             token_service (TokenService): Token service fixture with the movable clock.
+            user (UserResponse): An active user with the user role.
         """
         with raises(InvalidTokenError):
-            token_service.consume_refresh_token("never-issued")
+            refresh(token_service, "never-issued", user)
 
     def test_revoked_refresh_token_is_rejected(
         self, token_service: TokenService, user: UserResponse
@@ -369,7 +390,7 @@ class TestRefreshToken:
         token_service.revoke_refresh_token(pair.refresh_token)
 
         with raises(InvalidTokenError):
-            token_service.consume_refresh_token(pair.refresh_token)
+            refresh(token_service, pair.refresh_token, user)
 
     def test_interleaved_second_use_is_reuse(
         self, db: Connection[Any], user: UserResponse, clock: Clock
@@ -383,8 +404,12 @@ class TestRefreshToken:
             user (UserResponse): An active user with the user role.
             clock (Clock): The movable clock fixture.
         """
-        first: TokenService = TokenService(TEST_SETTINGS, InterleavingRepository(db), clock)
-        second: TokenService = TokenService(TEST_SETTINGS, RefreshTokenRepository(db), clock)
+        first: TokenService = TokenService(
+            TEST_SETTINGS, InterleavingRepository(database_on(db)), clock
+        )
+        second: TokenService = TokenService(
+            TEST_SETTINGS, RefreshTokenRepository(database_on(db)), clock
+        )
         pair: TokenResponse = first.issue_pair(user)
         other_session: TokenResponse = first.issue_pair(user)
         outcomes: list[str] = []
@@ -394,7 +419,7 @@ class TestRefreshToken:
             Use the same refresh token from the second service.
             """
             try:
-                second.consume_refresh_token(pair.refresh_token)
+                refresh(second, pair.refresh_token, user)
                 outcomes.append("ok")
             except InvalidTokenError:
                 outcomes.append("rejected")
@@ -403,7 +428,7 @@ class TestRefreshToken:
         first.repository.between = second_request
 
         try:
-            first.consume_refresh_token(pair.refresh_token)
+            refresh(first, pair.refresh_token, user)
             outcomes.append("ok")
         except InvalidTokenError:
             outcomes.append("rejected")
@@ -411,7 +436,7 @@ class TestRefreshToken:
         assert sorted(outcomes) == ["ok", "rejected"]
 
         with raises(InvalidTokenError):
-            second.consume_refresh_token(other_session.refresh_token)
+            refresh(second, other_session.refresh_token, user)
 
     def test_concurrent_refreshes_only_one_wins(
         self, database_url: str, user: UserResponse
@@ -432,10 +457,10 @@ class TestRefreshToken:
 
         try:
             issuer: TokenService = TokenService(
-                TEST_SETTINGS, RefreshTokenRepository(connections[0])
+                TEST_SETTINGS, RefreshTokenRepository(database_on(connections[0]))
             )
             racers: list[TokenService] = [
-                TokenService(TEST_SETTINGS, RefreshTokenRepository(connection))
+                TokenService(TEST_SETTINGS, RefreshTokenRepository(database_on(connection)))
                 for connection in connections[1:]
             ]
 
@@ -449,7 +474,7 @@ class TestRefreshToken:
                 assert sorted(outcomes) == ["ok"] + ["rejected"] * (RACERS - 1)
 
                 with raises(InvalidTokenError):
-                    issuer.consume_refresh_token(successors[0])
+                    refresh(issuer, successors[0], user)
         finally:
             for connection in connections:
                 connection.close()
@@ -471,11 +496,13 @@ class TestRefreshToken:
             user (UserResponse): An active user with the user role.
             clock (Clock): The movable clock fixture.
         """
-        winner: TokenService = TokenService(TEST_SETTINGS, InterleavingRepository(db), clock)
+        winner: TokenService = TokenService(
+            TEST_SETTINGS, InterleavingRepository(database_on(db)), clock
+        )
         pair: TokenResponse = winner.issue_pair(user)
         reuser_connection: Connection[Any] = open_connection(database_url)
         reuser: TokenService = TokenService(
-            TEST_SETTINGS, RefreshTokenRepository(reuser_connection), clock
+            TEST_SETTINGS, RefreshTokenRepository(database_on(reuser_connection)), clock
         )
         outcomes: list[str] = []
 
@@ -484,7 +511,7 @@ class TestRefreshToken:
             Send the same token from another connection.
             """
             try:
-                reuser.consume_refresh_token(pair.refresh_token)
+                refresh(reuser, pair.refresh_token, user)
                 outcomes.append("ok")
             except InvalidTokenError:
                 outcomes.append("rejected")
@@ -512,7 +539,7 @@ class TestRefreshToken:
         assert outcomes == ["rejected"]
 
         with raises(InvalidTokenError):
-            winner.consume_refresh_token(successor.refresh_token)
+            refresh(winner, successor.refresh_token, user)
 
     def test_refused_user_keeps_the_token_revoked(
         self, token_service: TokenService, user: UserResponse
@@ -581,6 +608,41 @@ class TestAuthService:
         pair: TokenResponse = auth_service.login("  BIA@Example.com ", USER_PASSWORD)
 
         assert auth_service.authenticate(pair.access_token).id == user.id
+
+    def test_login_deletes_the_users_expired_tokens(
+        self,
+        db: Connection[Any],
+        auth_service: AuthService,
+        admin: UserResponse,
+        user: UserResponse,
+        clock: Clock,
+    ) -> None:
+        """
+        A login removes the user's expired refresh tokens, revoked or not, so the table does not
+        grow forever; live ones and other users' stay.
+
+        Args:
+            db (Connection[Any]): The test database connection fixture.
+            auth_service (AuthService): Auth service fixture.
+            admin (UserResponse): An active admin.
+            user (UserResponse): An active user with the user role.
+            clock (Clock): The movable clock fixture.
+        """
+        tokens: TokenService = auth_service.tokens
+
+        tokens.issue_pair(user)
+        tokens.revoke_refresh_token(tokens.issue_pair(user).refresh_token)
+        tokens.issue_pair(admin)
+        clock.advance(days=1)
+        live: TokenResponse = tokens.issue_pair(user)
+        clock.advance(days=TEST_SETTINGS.refresh_token_days - 1)  # the first ones expire now
+
+        auth_service.login("bia@example.com", USER_PASSWORD)
+
+        assert db.execute(
+            "SELECT user_id::text, COUNT(1) FROM refresh_tokens GROUP BY user_id ORDER BY 2"
+        ).fetchall() == [(admin.id, 1), (user.id, 2)]
+        assert auth_service.refresh(live.refresh_token).access_token
 
     def test_login_wrong_password(self, auth_service: AuthService, user: UserResponse) -> None:
         """

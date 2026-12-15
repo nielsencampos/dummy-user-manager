@@ -7,6 +7,7 @@ from .connection import (
     open_pool,
     wait_for_database,
 )
+from .database import Database
 from .migrate import (
     alembic_config,
     downgrade,
@@ -14,6 +15,7 @@ from .migrate import (
 )
 
 __all__ = [
+    "Database",
     "alembic_config",
     "downgrade",
     "get_connection",

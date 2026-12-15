@@ -17,7 +17,7 @@ uv run --env-file .env migrate   # alembic upgrade head (the API never creates t
 uv run serve                     # API on http://localhost:8000, Swagger UI at /docs (reads .env)
 uv run --env-file .env seed      # create the 26 dummy users (skips existing ones)
 uv run --env-file .env create-admin   # create an admin (ADMIN_* env vars, or asks)
-uv run clean                     # remove caches and logs
+uv run clean                     # remove the project's own caches and logs
 uv run --extra mcp mcp-server    # read-only MCP server over stdio (an MCP host starts it)
 uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb   # 2.x upgrade, once
 uv run --env-file .env alembic revision -m "..."   # a new migration (see alembic.ini)
@@ -49,7 +49,8 @@ workflow. `test` has a `services: postgres` container (the pinned image) and set
 runs `helm lint --strict` and `helm template` for both database modes (external with dummy
 Secret names) and `kubeconform -strict` on the output. `ci-ok` (`if: always()`) needs every other
 check job and fails unless all of them succeeded: it is the one check the `main` ruleset requires,
-so the required name never depends on the matrix. A new check job goes in its `needs`. It builds and pushes the image to GHCR only
+so the required name never depends on the matrix. A new check job goes in its `needs` and in
+`build-and-push`'s. CI builds and pushes the image to GHCR only
 on a push to `main` (the commit SHA) and on a push of a `v*` tag (the version, e.g. `3.0.0`, and
 the commit SHA); never a `latest` tag (`flavor: latest=false`). On a `v*` tag only, after the
 image, `chart-release` checks that the chart's `version` and `appVersion` match the tag, sets the
@@ -76,16 +77,20 @@ HTTP request → api/routes → services → repositories → db (PostgreSQL, th
 
 Each layer talks only to its direct neighbor:
 
-- **`api/dependencies.py`**: the FastAPI dependencies. `get_db()` borrows a connection from the
-  pool in `app.state.pool` for the request and gives it back after the response; `UserServiceDep` and `AuthServiceDep` wire the services to
+- **`api/dependencies.py`**: the FastAPI dependencies. `get_db()` returns the app's `Database`
+  (`app.state.database`), not a connection; `UserServiceDep` and `AuthServiceDep` wire the services to
   it; `CurrentUser` resolves the bearer token (401, or 403 for a blocked or inactive user) and
   `AdminUser` also requires the admin role (403).
 - **`api/middleware.py`**: `SecurityHeadersMiddleware`, a pure ASGI middleware that adds
-  `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` to every response the app
-  builds (Starlette writes the 500 of an unhandled exception outside it), a
+  `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` to every response (Starlette
+  writes the 500 of an unhandled exception outside it, so `internal_server_error()`, its handler, adds
+  the same headers), a
   `Content-Security-Policy: default-src 'none'` to non-HTML responses (Swagger UI and ReDoc load
   their assets from a CDN, so HTML gets none), and `Cache-Control: no-store` under `/auth/` and
   `/users`. HSTS, rate limiting and the body size limit belong at the ingress, not in the app.
+- **`api/responses.py`**: the error responses for OpenAPI. Every route has an explicit `description`
+  (never its docstring) and `responses=error_responses({...})` with each error status it may answer;
+  `tests/test_errors.py` lists them per route.
 - **`api/routes/`** (`users.py`, `auth.py`): HTTP only. Declare the route, require `CurrentUser`
   or `AdminUser`, inject the service, call one service method, and map domain exceptions to
   `HTTPException` with the right status code. No business logic, no SQL. `/users/me` routes are
@@ -120,8 +125,12 @@ Each layer talks only to its direct neighbor:
   list filters are literal: `%`, `_` and `\` are escaped before `ILIKE`. PostgreSQL text cannot
   hold a NUL character, so an email or filter with one matches nobody, without a query. Each repository has `transaction()` for the
   writes that must be atomic.
-- **`db/`**: `connection.py` has `open_pool()` (a `psycopg_pool.ConnectionPool`, 1 to 10
-  connections, autocommit, `TimeZone=UTC`, checked on checkout), `get_connection()` (one
+- **`db/`**: `database.py` has `Database`, the seam between the repositories and the pool: it lends a
+  connection per unit of work (`connection()` for a statement, `transaction()` for an atomic block)
+  and takes it back right after. Inside a block, every repository on the same `Database` uses the
+  same connection (kept per thread), so a transaction of one covers the others. `Database(pool.connection)`
+  in the app, `Database(get_connection)` in the CLI scripts. `connection.py` has `open_pool()` (a `psycopg_pool.ConnectionPool`, 1 to 10
+  connections, autocommit, `TimeZone=UTC`, checked on checkout, a vanished server given up in about 10 seconds), `get_connection()` (one
   connection, for the CLI scripts) and `wait_for_database()`. `migrate.py` runs Alembic
   (`upgrade()`, `downgrade()`, `alembic_config()`, built in code: the URL goes through
   `config.attributes`, never the ini). `migrations/` holds `env.py` (SQLAlchemy engine on
@@ -129,8 +138,10 @@ Each layer talks only to its direct neighbor:
   `versions/` (raw SQL DDL through `op.execute`). `DATABASE_URL` comes from the environment.
 - **`schemas/`**: Pydantic v2 request/response models and their validators.
 - **`core/exceptions.py`**: domain exceptions.
-- **`main.py`**: the app, its lifespan (checks the settings, opens the pool, creates the first admin)
-  and the handler that keeps a 422 a 422 when the rejected input cannot be written as JSON.
+- **`main.py`**: the app, its lifespan (checks the settings, opens the pool, creates the first admin),
+  the two health checks and the 422 handler, whose body has only `type`, `loc` and `msg` per error
+  (`ValidationErrorResponse`), never the input. No `msg` quotes the input either: a library message
+  that does gets replaced, as `check_email()` does for `EmailStr`.
 - **`core/config.py`**: every environment setting, each raising `ConfigurationError` when wrong:
   `load_database_url()` (`DATABASE_URL`, `postgresql://` or `postgres://`, parsed by libpq on startup,
   never logged nor quoted in the error), `load_port()` (`PORT`, 1 to 65535),
@@ -163,10 +174,20 @@ Each layer talks only to its direct neighbor:
 
 ### Concurrency
 
-The API runs several replicas against one PostgreSQL, so every race is closed in the database:
+The API runs several replicas against one PostgreSQL, so every race is closed in the database.
+
+**No connection is held during slow work** (bcrypt, Pwned Passwords): never call either inside
+`connection()` or `transaction()`. So what was read before the slow step may be stale after it, and
+whoever writes locks the row and compares first.
 
 - **Email uniqueness:** the unique index on `lower(email)`, not a check before the insert.
-- **Failed logins:** `increment_failed_attempts()` is one `UPDATE ... RETURNING`.
+- **Failed logins:** `increment_failed_attempts()` is one `UPDATE ... RETURNING`. The block that may
+  follow is its own transaction: `_lock_user()`, then the state and the count read again, so a user
+  unblocked meanwhile stays unblocked.
+- **Login and password change:** the hash is checked with no connection; then, in one transaction,
+  `UserRepository.lock()` (`FOR NO KEY UPDATE`), the stored hash and the state compared with what was
+  checked, and only then the tokens or the new hash written. `UserService.login()` takes a
+  `start_session` callback that runs under that lock.
 - **Refresh rotation:** `RefreshTokenRepository.consume()` locks the owner's row in `users`
   (`FOR NO KEY UPDATE`), then revokes the token with a conditional `UPDATE ... RETURNING`.
   `TokenService.rotate_refresh_token()` runs it and stores the successor in one transaction, so the
@@ -174,13 +195,14 @@ The API runs several replicas against one PostgreSQL, so every race is closed in
   password change) that lands during a rotation waits for it and then revokes the successor too.
   When the user is refused (blocked, inactive, gone) the transaction still commits (the old token
   stays revoked) and the error is raised after it.
-- **Last admin:** `UserService` removes, inactivates or demotes an admin inside
-  `repository.transaction()`, after `lock_active_admins()` (`SELECT ... FOR UPDATE` in id order),
-  so two removals at once serialize and the second sees one admin left.
+- **Last admin:** `UserService` deletes, inactivates, demotes or blocks a user inside
+  `repository.transaction()`, after `_lock_user()`: `lock_active_admins()` (`SELECT ... FOR UPDATE` of
+  the usable admins, in id order), then the user's row, read after both locks. So two at once
+  serialize and the second sees one admin left. **Lock order:** the admins first, then the user's row;
+  a transaction that already holds a user's row never asks for the admins.
 - **Migrations:** `env.py` takes `pg_advisory_xact_lock` before running them.
 
-Connections are autocommit: each statement commits on its own (a failed login counts even though
-the request ends in 401). Anything that must be atomic opens `transaction()` explicitly; nested
+Connections are autocommit: each statement outside a transaction commits on its own. Anything that must be atomic opens `transaction()` explicitly; nested
 calls become savepoints.
 
 ### Exceptions
@@ -198,10 +220,10 @@ calls become savepoints.
 - Repositories and services raise them; only routes translate them, with
   `raise HTTPException(status_code=..., detail=str(exception)) from exception`.
 - Status codes: 400 wrong current password, 401 invalid credentials or token (with
-  `WWW-Authenticate: Bearer`), 403 blocked, inactive (at login, only after the right password) or
+  `WWW-Authenticate: Bearer`; also a current user deleted during their own request), 403 blocked, inactive (at login, only after the right password) or
   not an admin, 404 not found, 409
   duplicated email or last admin, 422 invalid payload (Pydantic) or a breached password
-  (`BreachedPasswordError`).
+  (`BreachedPasswordError`), 503 only on `/health/ready`.
 - `InvalidTokenError` always has the same message ("Invalid or expired token."); the reason goes
   only to the log.
 - `UserEmailNotFoundError` never reaches HTTP: login turns it into `InvalidCredentialsError` so
@@ -214,8 +236,9 @@ calls become savepoints.
 - Use loguru's `logger` with `{}` placeholders, never f-strings: `logger.info("User created —
   id='{}', email='{}'.", user_id, email)`.
 - Levels: `debug` for reads (list, get), `info` for successful writes and logins, `warning` for
-  expected client errors logged in routes (not found, duplicate email, failed login) and for a
-  lockout.
+  expected client errors logged in routes (not found, duplicate email, failed login), for a
+  lockout, for the last usable admin not blocked and for a failed readiness check (the exception's
+  class only: the driver's message may carry the host).
 - Never log passwords, hashes, tokens, or the SHA-1 prefix sent to Pwned Passwords. Identify users by `id`; log the email only where it is the
   subject of the error (duplicate email, failed login).
 - A value that did not pass validation (the login `username`) is logged through `repr()` and
@@ -268,7 +291,10 @@ the schema the repositories expect.
 
 Public:
 
-- `GET /health`: health check
+- `GET /health`: liveness, the process is up; never touches the database
+- `GET /health/ready`: readiness, a query with a 2-second deadline kept by the app (it also holds for
+  a database that accepts connections and never answers); 503 when it fails. One query at a time, on
+  its own thread: the route is public, so a hung query must not cost one thread per check
 - `POST /auth/token`: OAuth2 password form (`username` is the email); returns an access and a
   refresh token
 - `POST /auth/refresh`: exchange a refresh token for a new pair (rotation)
@@ -316,12 +342,17 @@ Admin only:
 - After `MAX_LOGIN_ATTEMPTS` (default 5, env var) consecutive wrong passwords, the user is
   blocked; the attempt that blocks still gets 401. A wrong password on a user that is already
   blocked or inactive changes nothing (no count, no state). A successful login resets the counter.
+- An admin is usable when active and not blocked. The last usable admin is never blocked: the failed
+  login still counts and gets the same 401, and a warning is logged. Guessing on that account is
+  slowed by bcrypt and by the rate limit at the ingress.
+- A login deletes the user's expired refresh tokens, revoked or not.
 - With the right password, a blocked user gets `UserBlockedError` (403) and an inactive user
   `UserInactiveError` (403). `is_blocked` is checked before `is_active`, so a user that is both
   gets `UserBlockedError`. This precedence is intentional.
 - Roles: `admin` manages every user; `user` only reads and edits their own profile and changes
   their own password. `role` defaults to `user`, and `uv run seed` only creates users.
-- The last active admin cannot be inactivated, deleted or demoted (`LastAdminError`, 409).
+- The last usable admin cannot be inactivated, deleted or demoted (`LastAdminError`, 409). A blocked
+  admin does not count, and can be removed.
 - The first admin comes from `uv run create-admin` or from `ADMIN_NAME`, `ADMIN_EMAIL` and
   `ADMIN_PASSWORD` on startup (only when no admin exists). Never a password in the code. An `ADMIN_EMAIL` that
   belongs to a plain user promotes nobody: startup logs a warning.
@@ -405,7 +436,7 @@ constants in `db/connection.py`, not settings.
   `database` (the selectors). With the release named `dummy-user-manager`, objects keep the old
   names. It renders: the API Deployment (`replicaCount: 2`, `RollingUpdate` with `maxSurge: 1` and
   `maxUnavailable: 0`, a soft topology spread over nodes, a `migrate` init container on the same
-  image, `resources` 100m/500m CPU and 128Mi/256Mi memory, health probes, logs on an `emptyDir`, a
+  image, `resources` 100m/500m CPU and 128Mi/256Mi memory, liveness on `/health` and readiness on `/health/ready`, logs on an `emptyDir`, a
   `checksum/config` annotation), a ClusterIP Service on port 80 → 8000, the ConfigMap, a
   PodDisruptionBudget (`minAvailable: 1`), the API's Secret unless `auth.existingSecret`, and the
   API's NetworkPolicy (ingress only on 8000; egress to the database on 5432, DNS to the
@@ -455,7 +486,7 @@ constants in `db/connection.py`, not settings.
 - `scripts/k8s_netpol_check.sh [local|external]` (both by default) builds the image, creates the
   cluster in its own Terraform workspace, starts two PostgreSQL containers on kind's Docker network
   (the external database and another one), then for each mode installs the chart and checks
-  ingress, egress (the database included, the other 5432 blocked), PostgreSQL's policy in local
+  ingress (readiness included), egress (the database included, the other 5432 blocked), PostgreSQL's policy in local
   mode (only the API pods reach 5432; a probe pod in the namespace and one outside are blocked;
   from the PostgreSQL pod, DNS and the internet are blocked), that external mode renders no
   PostgreSQL object, the PDB, and the breached password flow end to end (in external mode, the
@@ -484,7 +515,8 @@ constants in `db/connection.py`, not settings.
   `TEST_DATABASE_URL` when set, CI's service container, otherwise a testcontainers
   `PostgresContainer` from `POSTGRES_IMAGE`, the pinned image; migrated with Alembic once),
   `empty_database_url` (a new database with no schema, dropped after the test), `open_connection()`
-  (a connection set up like the pool's), `db` (one connection per test; `TRUNCATE refresh_tokens,
+  (a connection set up like the pool's), `database_on()` (a `Database` on one connection), `same` (a
+  `start_session` that returns the user), `db` (one connection per test; `TRUNCATE refresh_tokens,
   users` afterwards), the repositories and services on it, a movable `clock` (aware UTC) for the
   token service, `admin` and `user` fixtures, and `client`: a `TestClient` whose `get_db` and
   `get_auth_settings` are overridden to use the same connection and a test key, and whose breached
@@ -499,7 +531,10 @@ constants in `db/connection.py`, not settings.
   reuse landing mid-rotation), `test_api.py` the HTTP layer: login, refresh, logout, bad tokens,
   and every route for each role, `test_middleware.py` the security headers,
   `test_breached_passwords.py` the Pwned Passwords client, the check's modes and the 422 on each
-  route that sets a password, `test_mcp_server.py` the MCP server through the SDK's in-process
+  route that sets a password, `test_concurrency.py` the races between a password check and a change
+  of the user, the last usable admin under attack, and that no connection is held during slow work (a
+  pool of one), `test_errors.py` the 422 and 500 bodies, readiness and the OpenAPI responses,
+  `test_mcp_server.py` the MCP server through the SDK's in-process
   client, its HTTP calls sent to the app with an ASGI transport (no network),
   `test_database.py` `DATABASE_URL` and the lifespan on a real pool, `test_migrations.py` the
   Alembic round trip, concurrent `migrate` processes, the schema and the `migrate` command,
@@ -507,8 +542,8 @@ constants in `db/connection.py`, not settings.
   (called as functions: uvicorn and the MCP stdio loop replaced, `seed` and `create-admin` on the
   test database, prompts through monkeypatched `input`/`getpass`), `test_config.py` the settings
   and `setup_logger()`, `test_properties.py` the Hypothesis properties of the validators and
-  `_to_response()`, and `test_pins.py` the PostgreSQL and uv pins and the chart's
-  version.
+  `_to_response()`, and `test_pins.py` the PostgreSQL and uv pins, the chart's
+  version and the jobs the image waits for.
 - Hypothesis profiles live in `tests/conftest.py`: `dev` (50 examples) locally, `ci` (200) when
   `CI` is set, both without a deadline. A strategy that must cross a boundary (the 72-byte cap)
   draws its way there on purpose; check that both sides come up.
@@ -567,7 +602,8 @@ constants in `db/connection.py`, not settings.
   masculine ("el branch", "el release", "el deploy"), but "la API", "la URL", "la tool".
 - In code blocks, both translations translate the comments, the placeholders and the session
   prompt's `text` block; commands, names and output stay as in English.
-- This file (`CLAUDE.md`) is English only.
+- This file (`CLAUDE.md`) and `docs/plan-4.0.md` are English only. The plan is temporary: read it
+  before working on 4.0.0, and the release PR deletes it.
 - After changing any doc, run `scripts/check_docs.py` (links, anchors, and the same headings, code
   blocks and tables in every language) and the LanguageTool check. When LanguageTool flags
   something that is not a real error (a product name, accepted jargon), allow it in

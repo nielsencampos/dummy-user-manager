@@ -1,7 +1,7 @@
 """
 API Middleware
 
-Adds security headers to every HTTP response.
+Adds security headers to every HTTP response, the 500 of an unhandled exception included.
 """
 
 from __future__ import annotations
@@ -9,6 +9,8 @@ from __future__ import annotations
 from typing import Final
 
 from starlette.datastructures import MutableHeaders
+from starlette.requests import Request
+from starlette.responses import PlainTextResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 SECURITY_HEADERS: Final[dict[str, str]] = {
@@ -21,6 +23,44 @@ SECURITY_HEADERS: Final[dict[str, str]] = {
 API_CONTENT_SECURITY_POLICY: Final[str] = "default-src 'none'; frame-ancestors 'none'"
 # Responses under these paths carry tokens or personal data: never keep them in a cache.
 NO_STORE_PREFIXES: Final[tuple[str, ...]] = ("/auth/", "/users")
+
+
+def add_security_headers(headers: MutableHeaders, path: str) -> None:
+    """
+    Add the security headers to a response's headers.
+
+    Args:
+        headers (MutableHeaders): The response's headers, changed in place.
+        path (str): The path of the request.
+    """
+    for name, value in SECURITY_HEADERS.items():
+        headers.setdefault(name, value)
+
+    if not headers.get("content-type", "").startswith("text/html"):
+        headers.setdefault("Content-Security-Policy", API_CONTENT_SECURITY_POLICY)
+
+    if path.startswith(NO_STORE_PREFIXES):
+        headers["Cache-Control"] = "no-store"
+
+
+async def internal_server_error(request: Request, _: Exception) -> Response:
+    """
+    Answer 500 to an unhandled exception, with the security headers: Starlette writes this
+    response outside SecurityHeadersMiddleware, then raises the exception again for the server to
+    log.
+
+    Args:
+        request (Request): The request.
+        _ (Exception): What went wrong, never shown to the client.
+
+    Returns:
+        Response: The same 500 as Starlette's own, plus the headers.
+    """
+    response: Response = PlainTextResponse("Internal Server Error", status_code=500)
+
+    add_security_headers(response.headers, request.url.path)
+
+    return response
 
 
 class SecurityHeadersMiddleware:
@@ -66,16 +106,7 @@ class SecurityHeadersMiddleware:
                 message (Message): The ASGI message to send.
             """
             if message["type"] == "http.response.start":
-                headers: MutableHeaders = MutableHeaders(scope=message)
-
-                for name, value in SECURITY_HEADERS.items():
-                    headers.setdefault(name, value)
-
-                if not headers.get("content-type", "").startswith("text/html"):
-                    headers.setdefault("Content-Security-Policy", API_CONTENT_SECURITY_POLICY)
-
-                if path.startswith(NO_STORE_PREFIXES):
-                    headers["Cache-Control"] = "no-store"
+                add_security_headers(MutableHeaders(scope=message), path)
 
             await send(message)
 

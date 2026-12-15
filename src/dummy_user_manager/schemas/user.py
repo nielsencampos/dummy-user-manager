@@ -9,13 +9,16 @@ from __future__ import annotations
 from datetime import datetime
 from enum import StrEnum
 from re import Pattern, compile
-from typing import ClassVar, Final, Literal
+from typing import Annotated, Any, ClassVar, Final, Literal
 
 from pydantic import (
     BaseModel,
     ConfigDict,
     EmailStr,
     Field,
+    ValidationError,
+    ValidatorFunctionWrapHandler,
+    WrapValidator,
     field_validator,
 )
 
@@ -49,6 +52,34 @@ class Role(StrEnum):
 
     ADMIN = "admin"
     USER = "user"
+
+
+def check_email(value: Any, handler: ValidatorFunctionWrapHandler) -> str:
+    """
+    Validate an email address as EmailStr does, with one message for every address it refuses:
+    the library's own messages quote characters of the rejected input.
+
+    Args:
+        value (Any): The raw email.
+        handler (ValidatorFunctionWrapHandler): EmailStr's validation.
+
+    Returns:
+        str: The validated email.
+
+    Raises:
+        ValueError: If the text is not a valid email address.
+        pydantic.ValidationError: If the value is not text.
+    """
+    try:
+        return handler(value)
+    except ValidationError as exception:
+        if exception.errors()[0]["type"] != "value_error":
+            raise
+
+        raise ValueError("Email must be a valid email address.") from None
+
+
+Email = Annotated[EmailStr, WrapValidator(check_email)]
 
 
 def check_name(value: str) -> str:
@@ -100,7 +131,7 @@ class UserCreate(BaseModel):
     name: str = Field(
         description="Full name of the user", min_length=1, max_length=255, examples=["Alice Silva"]
     )
-    email: EmailStr = Field(description="Email address of the user", examples=["alice@example.com"])
+    email: Email = Field(description="Email address of the user", examples=["alice@example.com"])
     password: str = Field(
         description=PASSWORD_DESCRIPTION, min_length=8, max_length=32, examples=["Secret@123"]
     )
@@ -167,7 +198,7 @@ class ProfileUpdate(BaseModel):
         max_length=255,
         examples=["Alice Silva"],
     )
-    email: EmailStr | None = Field(
+    email: Email | None = Field(
         description="Email address of the user",
         default=None,
         examples=["alice@example.com"],

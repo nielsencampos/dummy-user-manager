@@ -9,8 +9,8 @@ Checks what holds the docs together in their three languages, with no network an
 - every doc links to its other languages, and otherwise only to docs in its own language.
 
 The release notes under `docs/releases/` belong to their time: a language they were not written
-in is not missing. CLAUDE.md is in English only, so only its links are checked. Grammar and
-spelling are the job of `scripts/check_text.py`.
+in is not missing. CLAUDE.md and the 4.0 plan are in English only, so only their links are checked.
+Grammar and spelling are the job of `scripts/check_text.py`.
 
     uv run python scripts/check_docs.py
 """
@@ -26,7 +26,7 @@ from urllib.parse import unquote
 
 ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 TRANSLATIONS: Final[tuple[str, ...]] = ("pt-BR", "es-419")
-ENGLISH_ONLY: Final[frozenset[str]] = frozenset({"CLAUDE.md"})
+ENGLISH_ONLY: Final[frozenset[str]] = frozenset({"CLAUDE.md", "plan-4.0.md"})
 OPTIONAL_TRANSLATIONS: Final[Path] = ROOT / "docs" / "releases"
 
 FENCE: Final[re.Pattern[str]] = re.compile(r"^[ \t]*```[ \t]*(\w*)[ \t]*$")

@@ -49,10 +49,18 @@ def check_api_url(url: str) -> str:
     Raises:
         ConfigurationError: If the URL is not http(s), or is plain http to another machine.
     """
-    parts: SplitResult = urlsplit(url.strip())
+    invalid: ConfigurationError = ConfigurationError(
+        f"DUM_API_URL must be an http(s) URL, got '{url}'."
+    )
+
+    try:
+        parts: SplitResult = urlsplit(url.strip())
+        _ = parts.port  # checked only when read
+    except ValueError:  # a malformed IPv6 address or port
+        raise invalid from None
 
     if parts.scheme not in {"http", "https"} or not parts.hostname:
-        raise ConfigurationError(f"DUM_API_URL must be an http(s) URL, got '{url}'.")
+        raise invalid
 
     if parts.scheme == "http" and parts.hostname not in LOOPBACK_HOSTS:
         raise ConfigurationError(

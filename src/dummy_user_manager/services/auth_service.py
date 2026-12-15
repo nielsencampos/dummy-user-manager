@@ -78,9 +78,7 @@ class AuthService:
             UserBlockedError: If the user is blocked.
             UserInactiveError: If the user is inactive.
         """
-        user: UserResponse = self.users.login(email, password)
-
-        return self.tokens.issue_pair(user)
+        return self.users.login(email, password, self.tokens.start_session)
 
     def refresh(self, refresh_token: str) -> TokenResponse:
         """

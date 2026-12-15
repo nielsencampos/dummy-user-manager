@@ -22,6 +22,17 @@ from dummy_user_manager.core import load_database_url
 # columns come back in UTC whatever the server's default is.
 CONNECTION_KWARGS: Final[dict[str, Any]] = {"autocommit": True, "options": "-c TimeZone=UTC"}
 
+# Give up a connection whose server vanished (a node lost, a network cut) after about 10 seconds.
+# The system's defaults take minutes when a query was sent, and hours when one waits for its answer.
+# A slow server is not affected: its system still acknowledges the probes. Readiness needs this: it
+# runs one query at a time, which would otherwise stay on a dead connection with the database back.
+DEAD_PEER_KWARGS: Final[dict[str, int]] = {
+    "keepalives_idle": 5,
+    "keepalives_interval": 2,
+    "keepalives_count": 3,
+    "tcp_user_timeout": 10_000,  # milliseconds; Linux only, ignored elsewhere
+}
+
 # Fixed sizes: a few concurrent requests per replica are plenty for this API, and replicas x
 # POOL_MAX_SIZE stays far below PostgreSQL's default max_connections (100).
 POOL_MIN_SIZE: Final[int] = 1
@@ -49,7 +60,7 @@ def open_pool(url: str | None = None) -> ConnectionPool:
         url or load_database_url(),
         min_size=POOL_MIN_SIZE,
         max_size=POOL_MAX_SIZE,
-        kwargs=CONNECTION_KWARGS,
+        kwargs={**CONNECTION_KWARGS, **DEAD_PEER_KWARGS},
         check=ConnectionPool.check_connection,
         open=False,
         name="dummy-user-manager",

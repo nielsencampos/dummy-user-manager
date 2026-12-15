@@ -14,12 +14,27 @@ from typing import Final
 from fastapi import APIRouter, HTTPException, Query, status
 from loguru import logger
 
-from dummy_user_manager.api.dependencies import AdminUser, CurrentUser, UserServiceDep
+from dummy_user_manager.api.dependencies import (
+    BEARER_CHALLENGE,
+    AdminUser,
+    CurrentUser,
+    UserServiceDep,
+)
+from dummy_user_manager.api.responses import (
+    ADMIN_ERRORS,
+    BREACHED_PASSWORD,
+    INVALID_REQUEST,
+    USER_ERRORS,
+    error_responses,
+)
 from dummy_user_manager.core import (
     BreachedPasswordError,
     EmailAlreadyExistsError,
     IncorrectPasswordError,
+    InvalidTokenError,
     LastAdminError,
+    UserBlockedError,
+    UserInactiveError,
     UserNotFoundError,
 )
 from dummy_user_manager.schemas import (
@@ -33,6 +48,13 @@ from dummy_user_manager.schemas import (
 
 # Far beyond any list, and small enough for PostgreSQL's OFFSET (a bigint).
 MAX_OFFSET: Final[int] = 2**31 - 1
+
+USER_NOT_FOUND: Final[str] = "No user has this ID"
+EMAIL_TAKEN: Final[str] = "The email belongs to another user"
+LAST_ADMIN: Final[str] = "The user is the last admin who can log in"
+EMAIL_TAKEN_OR_LAST_ADMIN: Final[str] = (
+    f"{EMAIL_TAKEN}, or the update would demote the last admin who can log in"
+)
 
 USERS_ROUTER: APIRouter = APIRouter(prefix="/users", tags=["Users"])
 
@@ -51,6 +73,26 @@ def _not_found(exception: UserNotFoundError, action: str) -> HTTPException:
     logger.warning("User not found on {} — id='{}'.", action, exception.user_id)
 
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exception))
+
+
+def _account_gone(exception: UserNotFoundError) -> HTTPException:
+    """
+    Log a current user deleted while their own request was running, and build the 401 response, the
+    one their access token gets from now on.
+
+    Args:
+        exception (UserNotFoundError): The domain exception.
+
+    Returns:
+        HTTPException: The 401 to raise.
+    """
+    logger.warning("Current user deleted during the request — id='{}'.", exception.user_id)
+
+    return HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail=str(InvalidTokenError("user deleted during the request")),
+        headers=BEARER_CHALLENGE,
+    )
 
 
 def _conflict(exception: EmailAlreadyExistsError | LastAdminError, action: str) -> HTTPException:
@@ -90,7 +132,13 @@ def _breached(exception: BreachedPasswordError, action: str) -> HTTPException:
 # ---------------------------------------------------------------------------
 
 
-@USERS_ROUTER.get("/me", response_model=UserResponse, summary="Get my profile")
+@USERS_ROUTER.get(
+    "/me",
+    response_model=UserResponse,
+    summary="Get my profile",
+    description="Return the current user.",
+    responses=error_responses(USER_ERRORS),
+)
 def get_me(user: CurrentUser) -> UserResponse:
     """
     Return the current user's profile.
@@ -104,7 +152,19 @@ def get_me(user: CurrentUser) -> UserResponse:
     return user
 
 
-@USERS_ROUTER.put("/me", response_model=UserResponse, summary="Update my profile")
+@USERS_ROUTER.put(
+    "/me",
+    response_model=UserResponse,
+    summary="Update my profile",
+    description=("Change the current user's name, email or both. Only the fields sent change."),
+    responses=error_responses(
+        {
+            **USER_ERRORS,
+            status.HTTP_409_CONFLICT: EMAIL_TAKEN,
+            status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
+        }
+    ),
+)
 def update_me(payload: ProfileUpdate, user: CurrentUser, service: UserServiceDep) -> UserResponse:
     """
     Update the current user's name and email.
@@ -118,16 +178,32 @@ def update_me(payload: ProfileUpdate, user: CurrentUser, service: UserServiceDep
         UserResponse: The updated profile.
 
     Raises:
+        HTTPException: 401 if the user was deleted in the meantime.
         HTTPException: 409 if the new email is already in use.
     """
     try:
         return service.update_profile(user.id, payload)
+    except UserNotFoundError as exception:
+        raise _account_gone(exception) from exception
     except EmailAlreadyExistsError as exception:
         raise _conflict(exception, "profile update") from exception
 
 
 @USERS_ROUTER.put(
-    "/me/password", status_code=status.HTTP_204_NO_CONTENT, summary="Change my password"
+    "/me/password",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Change my password",
+    description=(
+        "Change the current user's password, which needs the current one. Every refresh token of "
+        "the user is revoked."
+    ),
+    responses=error_responses(
+        {
+            status.HTTP_400_BAD_REQUEST: "The current password is wrong",
+            **USER_ERRORS,
+            status.HTTP_422_UNPROCESSABLE_CONTENT: BREACHED_PASSWORD,
+        }
+    ),
 )
 def change_my_password(payload: PasswordChange, user: CurrentUser, service: UserServiceDep) -> None:
     """
@@ -140,6 +216,8 @@ def change_my_password(payload: PasswordChange, user: CurrentUser, service: User
 
     Raises:
         HTTPException: 400 if the current password is wrong.
+        HTTPException: 401 if the user was deleted in the meantime.
+        HTTPException: 403 if the user was blocked or inactivated in the meantime.
         HTTPException: 422 if the new password appears in a data breach.
     """
     try:
@@ -150,6 +228,14 @@ def change_my_password(payload: PasswordChange, user: CurrentUser, service: User
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=str(exception)
         ) from exception
+    except UserNotFoundError as exception:
+        raise _account_gone(exception) from exception
+    except (UserBlockedError, UserInactiveError) as exception:
+        logger.warning("Password change denied — id='{}': {}", exception.user_id, exception)
+
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN, detail=str(exception)
+        ) from exception
     except BreachedPasswordError as exception:
         raise _breached(exception, "password change") from exception
 
@@ -159,7 +245,21 @@ def change_my_password(payload: PasswordChange, user: CurrentUser, service: User
 # ---------------------------------------------------------------------------
 
 
-@USERS_ROUTER.get("", response_model=UserListResponse, summary="List users")
+@USERS_ROUTER.get(
+    "",
+    response_model=UserListResponse,
+    summary="List users",
+    description=(
+        "List users, oldest first, a page at a time. The filters combine, and `name` and `email` "
+        "match any part of the text, in any case. Admins only."
+    ),
+    responses=error_responses(
+        {
+            **ADMIN_ERRORS,
+            status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
+        }
+    ),
+)
 def list_users(
     _: AdminUser,
     service: UserServiceDep,
@@ -189,7 +289,19 @@ def list_users(
     )
 
 
-@USERS_ROUTER.get("/{user_id}", response_model=UserResponse, summary="Get user by ID")
+@USERS_ROUTER.get(
+    "/{user_id}",
+    response_model=UserResponse,
+    summary="Get user by ID",
+    description=("Return one user. Admins only."),
+    responses=error_responses(
+        {
+            **ADMIN_ERRORS,
+            status.HTTP_404_NOT_FOUND: USER_NOT_FOUND,
+            status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
+        }
+    ),
+)
 def get_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserResponse:
     """
     Return a single user by their UUID.
@@ -216,6 +328,16 @@ def get_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserRespons
     response_model=UserResponse,
     status_code=status.HTTP_201_CREATED,
     summary="Create user",
+    description=(
+        "Create a user, with the `user` role unless the request says otherwise. Admins only."
+    ),
+    responses=error_responses(
+        {
+            **ADMIN_ERRORS,
+            status.HTTP_409_CONFLICT: EMAIL_TAKEN,
+            status.HTTP_422_UNPROCESSABLE_CONTENT: BREACHED_PASSWORD,
+        }
+    ),
 )
 def create_user(payload: UserCreate, _: AdminUser, service: UserServiceDep) -> UserResponse:
     """
@@ -241,7 +363,23 @@ def create_user(payload: UserCreate, _: AdminUser, service: UserServiceDep) -> U
         raise _breached(exception, "create") from exception
 
 
-@USERS_ROUTER.put("/{user_id}", response_model=UserResponse, summary="Update user")
+@USERS_ROUTER.put(
+    "/{user_id}",
+    response_model=UserResponse,
+    summary="Update user",
+    description=(
+        "Change a user's name, email, password, role or any of them. Only the fields sent change. "
+        "A new password revokes every refresh token of the user. Admins only."
+    ),
+    responses=error_responses(
+        {
+            **ADMIN_ERRORS,
+            status.HTTP_404_NOT_FOUND: USER_NOT_FOUND,
+            status.HTTP_409_CONFLICT: EMAIL_TAKEN_OR_LAST_ADMIN,
+            status.HTTP_422_UNPROCESSABLE_CONTENT: BREACHED_PASSWORD,
+        }
+    ),
+)
 def update_user(
     user_id: str, payload: UserUpdate, _: AdminUser, service: UserServiceDep
 ) -> UserResponse:
@@ -260,7 +398,7 @@ def update_user(
     Raises:
         HTTPException: 404 if the user does not exist.
         HTTPException: 409 if the new email is already in use, or the update would demote the
-            last active admin.
+            last usable admin.
         HTTPException: 422 if the new password appears in a data breach.
     """
     try:
@@ -273,7 +411,23 @@ def update_user(
         raise _breached(exception, "update") from exception
 
 
-@USERS_ROUTER.patch("/{user_id}/inactivate", response_model=UserResponse, summary="Inactivate user")
+@USERS_ROUTER.patch(
+    "/{user_id}/inactivate",
+    response_model=UserResponse,
+    summary="Inactivate user",
+    description=(
+        "Stop a user from logging in, without deleting them. Their refresh tokens are revoked and "
+        "their access tokens stop working. Admins only."
+    ),
+    responses=error_responses(
+        {
+            **ADMIN_ERRORS,
+            status.HTTP_404_NOT_FOUND: USER_NOT_FOUND,
+            status.HTTP_409_CONFLICT: LAST_ADMIN,
+            status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
+        }
+    ),
+)
 def inactivate_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserResponse:
     """
     Set a user's is_active flag to False without deleting the record.
@@ -288,7 +442,7 @@ def inactivate_user(user_id: str, _: AdminUser, service: UserServiceDep) -> User
 
     Raises:
         HTTPException: 404 if the user does not exist.
-        HTTPException: 409 if the user is the last active admin.
+        HTTPException: 409 if the user is the last usable admin.
     """
     try:
         return service.inactivate_user(user_id)
@@ -298,7 +452,21 @@ def inactivate_user(user_id: str, _: AdminUser, service: UserServiceDep) -> User
         raise _conflict(exception, "inactivate") from exception
 
 
-@USERS_ROUTER.patch("/{user_id}/reactivate", response_model=UserResponse, summary="Reactivate user")
+@USERS_ROUTER.patch(
+    "/{user_id}/reactivate",
+    response_model=UserResponse,
+    summary="Reactivate user",
+    description=(
+        "Make a user active and not blocked, and reset their failed login count. Admins only."
+    ),
+    responses=error_responses(
+        {
+            **ADMIN_ERRORS,
+            status.HTTP_404_NOT_FOUND: USER_NOT_FOUND,
+            status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
+        }
+    ),
+)
 def reactivate_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserResponse:
     """
     Set a user's is_active to True, is_blocked to False, and reset failed_login_attempts.
@@ -320,7 +488,22 @@ def reactivate_user(user_id: str, _: AdminUser, service: UserServiceDep) -> User
         raise _not_found(exception, "reactivate") from exception
 
 
-@USERS_ROUTER.patch("/{user_id}/unblock", response_model=UserResponse, summary="Unblock user")
+@USERS_ROUTER.patch(
+    "/{user_id}/unblock",
+    response_model=UserResponse,
+    summary="Unblock user",
+    description=(
+        "Lift the block that too many wrong passwords caused. It does the same as reactivate: the "
+        "user ends up active, not blocked and with no failed logins. Admins only."
+    ),
+    responses=error_responses(
+        {
+            **ADMIN_ERRORS,
+            status.HTTP_404_NOT_FOUND: USER_NOT_FOUND,
+            status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
+        }
+    ),
+)
 def unblock_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserResponse:
     """
     Set a user's is_active to True, is_blocked to False, and reset failed_login_attempts.
@@ -342,7 +525,20 @@ def unblock_user(user_id: str, _: AdminUser, service: UserServiceDep) -> UserRes
         raise _not_found(exception, "unblock") from exception
 
 
-@USERS_ROUTER.delete("/{user_id}", status_code=status.HTTP_204_NO_CONTENT, summary="Delete user")
+@USERS_ROUTER.delete(
+    "/{user_id}",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Delete user",
+    description=("Delete a user and their refresh tokens for good. Admins only."),
+    responses=error_responses(
+        {
+            **ADMIN_ERRORS,
+            status.HTTP_404_NOT_FOUND: USER_NOT_FOUND,
+            status.HTTP_409_CONFLICT: LAST_ADMIN,
+            status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
+        }
+    ),
+)
 def delete_user(user_id: str, _: AdminUser, service: UserServiceDep) -> None:
     """
     Permanently remove a user and their refresh tokens from the database.
@@ -354,7 +550,7 @@ def delete_user(user_id: str, _: AdminUser, service: UserServiceDep) -> None:
 
     Raises:
         HTTPException: 404 if the user does not exist.
-        HTTPException: 409 if the user is the last active admin.
+        HTTPException: 409 if the user is the last usable admin.
     """
     try:
         service.delete_user(user_id)

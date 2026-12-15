@@ -28,7 +28,7 @@ from dummy_user_manager.api.dependencies import (
 )
 from dummy_user_manager.core import ConfigurationError, load_database_url
 from dummy_user_manager.db import connection as db_connection
-from dummy_user_manager.db import wait_for_database
+from dummy_user_manager.db import open_pool, wait_for_database
 from dummy_user_manager.main import app
 from dummy_user_manager.schemas import Role, UserCreate
 from dummy_user_manager.services import UserService
@@ -227,6 +227,21 @@ def app_env(
     if get_pwned_passwords_client.cache_info().currsize:
         get_pwned_passwords_client().close()
         get_pwned_passwords_client.cache_clear()
+
+
+def test_pool_gives_up_dead_connections(database_url: str) -> None:
+    """
+    A connection whose server vanished ends in seconds, not after the system's hours: the one
+    readiness query would stay on it, and the pod out of service, with the database back.
+
+    Args:
+        database_url (str): The session's database URL.
+    """
+    with open_pool(database_url) as pool, pool.connection() as connection:
+        parameters: dict[str, str] = connection.info.get_parameters()
+
+    assert parameters["tcp_user_timeout"] == "10000"
+    assert parameters["keepalives_idle"] == "5"
 
 
 class TestLifespan:

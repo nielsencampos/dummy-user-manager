@@ -6,19 +6,25 @@ Initializes the FastAPI app, registers routers, and manages the database lifespa
 
 from __future__ import annotations
 
+from asyncio import get_running_loop
 from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
-from typing import Any
+from typing import Final
 
-from fastapi import FastAPI, Request
-from fastapi.exception_handlers import request_validation_exception_handler
+from anyio import fail_after
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from loguru import logger
 from psycopg_pool import ConnectionPool
 
-from dummy_user_manager.api.dependencies import get_breach_check_mode, get_pwned_passwords_client
-from dummy_user_manager.api.middleware import SecurityHeadersMiddleware
+from dummy_user_manager.api.dependencies import (
+    DbDep,
+    get_breach_check_mode,
+    get_pwned_passwords_client,
+)
+from dummy_user_manager.api.middleware import SecurityHeadersMiddleware, internal_server_error
 from dummy_user_manager.api.routes import AUTH_ROUTER, USERS_ROUTER
 from dummy_user_manager.core import (
     EmailAlreadyExistsError,
@@ -28,14 +34,27 @@ from dummy_user_manager.core import (
     load_log_level,
     load_max_login_attempts,
 )
-from dummy_user_manager.db import open_pool
+from dummy_user_manager.db import Database, open_pool
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
-from dummy_user_manager.schemas import UserCreate, UserResponse
+from dummy_user_manager.schemas import (
+    ErrorResponse,
+    HealthResponse,
+    UserCreate,
+    UserResponse,
+    ValidationErrorResponse,
+)
 from dummy_user_manager.services import UserService
 from dummy_user_manager.utils import setup_logger
 
+# Below the readiness probe's timeoutSeconds (3), so the probe gets the 503 and not a timeout.
+READINESS_TIMEOUT_SECONDS: Final[float] = 2.0
+# One thread, so one readiness query at a time: while the database hangs, its query keeps the thread
+# and the checks that follow time out in the queue, taking no thread nor connection of their own. A
+# CapacityLimiter would not do: anyio frees its slot at the deadline, with the thread still running.
+READINESS_EXECUTOR: Final[ThreadPoolExecutor] = ThreadPoolExecutor(1, "readiness")
 
-def bootstrap_admin(pool: ConnectionPool) -> None:
+
+def bootstrap_admin(database: Database) -> None:
     """
     Create the first admin from ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD when no admin exists.
 
@@ -45,7 +64,7 @@ def bootstrap_admin(pool: ConnectionPool) -> None:
     belongs to a plain user creates no admin and promotes nobody: it logs a warning.
 
     Args:
-        pool (ConnectionPool): The application's pool.
+        database (Database): The application's database.
 
     Raises:
         ConfigurationError: If only some of the ADMIN_* variables are set.
@@ -57,35 +76,34 @@ def bootstrap_admin(pool: ConnectionPool) -> None:
     if values is None:
         return
 
-    with pool.connection() as connection:
-        service: UserService = UserService(
-            UserRepository(connection),
-            RefreshTokenRepository(connection),
-            get_pwned_passwords_client(),
-            get_breach_check_mode(),
+    service: UserService = UserService(
+        UserRepository(database),
+        RefreshTokenRepository(database),
+        get_pwned_passwords_client(),
+        get_breach_check_mode(),
+    )
+
+    if service.has_admin():
+        logger.debug("An admin already exists; ADMIN_* variables ignored.")
+
+        return
+
+    try:
+        admin: UserResponse = service.create_admin(
+            UserCreate(name=values["name"], email=values["email"], password=values["password"])
         )
-
+    except EmailAlreadyExistsError:
         if service.has_admin():
-            logger.debug("An admin already exists; ADMIN_* variables ignored.")
-
-            return
-
-        try:
-            admin: UserResponse = service.create_admin(
-                UserCreate(name=values["name"], email=values["email"], password=values["password"])
+            logger.info("First admin already created by another replica; nothing to do.")
+        else:
+            logger.warning(
+                "No admin exists, and ADMIN_EMAIL belongs to a user without the admin role: "
+                "set another ADMIN_EMAIL, or run create-admin."
             )
-        except EmailAlreadyExistsError:
-            if service.has_admin():
-                logger.info("First admin already created by another replica; nothing to do.")
-            else:
-                logger.warning(
-                    "No admin exists, and ADMIN_EMAIL belongs to a user without the admin role: "
-                    "set another ADMIN_EMAIL, or run create-admin."
-                )
 
-            return
+        return
 
-        logger.info("First admin created from the environment — id='{}'.", admin.id)
+    logger.info("First admin created from the environment — id='{}'.", admin.id)
 
 
 @asynccontextmanager
@@ -114,9 +132,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     load_max_login_attempts()  # and on a MAX_LOGIN_ATTEMPTS that is not a positive integer
     pool: ConnectionPool = open_pool()
     app.state.pool = pool
+    app.state.database = Database(pool.connection)
 
     try:
-        bootstrap_admin(pool)
+        bootstrap_admin(app.state.database)
 
         yield
     finally:
@@ -140,40 +159,90 @@ app: FastAPI = FastAPI(
 )
 
 app.add_middleware(SecurityHeadersMiddleware)
+app.add_exception_handler(Exception, internal_server_error)
 app.include_router(AUTH_ROUTER)
 app.include_router(USERS_ROUTER)
 
 
 @app.exception_handler(RequestValidationError)
-async def validation_error(request: Request, exception: RequestValidationError) -> JSONResponse:
+async def validation_error(_: Request, exception: RequestValidationError) -> JSONResponse:
     """
-    Answer 422 to an invalid request, as FastAPI does, even when the rejected input cannot be
-    written back as JSON (a lone surrogate such as "\\ud800", a NaN): FastAPI's own answer quotes
-    the input, so it would end as a 500.
+    Answer 422 to an invalid request with the type, the location and the message of each error.
+
+    FastAPI's own answer also quotes the rejected input, a password included, and fails on one
+    that cannot be written as JSON (a lone surrogate such as "\\ud800", a NaN).
 
     Args:
-        request (Request): The request.
+        _ (Request): The request.
         exception (RequestValidationError): What is wrong with it.
 
     Returns:
-        JSONResponse: The 422, without the input when it cannot be encoded.
+        JSONResponse: The 422, as described by ValidationErrorResponse.
     """
-    try:
-        return await request_validation_exception_handler(request, exception)
-    except ValueError:
-        detail: list[dict[str, Any]] = [
-            {key: error[key] for key in ("type", "loc", "msg")} for error in exception.errors()
-        ]
+    body: ValidationErrorResponse = ValidationErrorResponse.model_validate(
+        {"detail": exception.errors()}
+    )
 
-        return JSONResponse({"detail": detail}, status_code=422)
+    return JSONResponse(body.model_dump(), status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
 
 
-@app.get("/health", tags=["Health"], summary="Health check")
-def health_check() -> dict[str, str]:
+@app.get(
+    "/health",
+    tags=["Health"],
+    summary="Health check",
+    description="Tell whether the API process is running. It does not check the database.",
+)
+def health_check() -> HealthResponse:
     """
-    Return service health status.
+    Answer that the process is up (the liveness check).
 
     Returns:
-        dict[str, str]: A dictionary containing the health status of the service.
+        HealthResponse: Always `ok`.
     """
-    return {"status": "ok"}
+    return HealthResponse()
+
+
+@app.get(
+    "/health/ready",
+    tags=["Health"],
+    summary="Readiness check",
+    description=(
+        "Tell whether the API can serve requests: it runs a query on the database and waits up to "
+        "2 seconds for the answer."
+    ),
+    responses={
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "model": ErrorResponse,
+            "description": "The database does not answer",
+        }
+    },
+)
+async def readiness_check(db: DbDep) -> HealthResponse:
+    """
+    Run a query on the database (the readiness check).
+
+    The deadline is kept here, not by the database or the driver, so it also holds for a server
+    that accepts connections and never answers. The query is left behind then, the only one, until
+    the database answers or the connection is given up as dead.
+
+    Args:
+        db (DbDep): The application's database.
+
+    Returns:
+        HealthResponse: `ok`, when the query succeeded.
+
+    Raises:
+        HTTPException: 503 if the query fails or takes too long.
+    """
+    try:
+        with fail_after(READINESS_TIMEOUT_SECONDS):
+            await get_running_loop().run_in_executor(READINESS_EXECUTOR, db.ping)
+    except Exception as exception:
+        # The class only: the driver's message may carry the host and user.
+        logger.warning("Not ready — reason='{}'.", type(exception).__name__)
+
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Database unavailable."
+        ) from exception
+
+    return HealthResponse()
