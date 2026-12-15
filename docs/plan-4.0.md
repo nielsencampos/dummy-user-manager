@@ -25,11 +25,12 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 0 | Frozen OpenAPI contract, unwritten behavior, Go stack proposal | B3 |
 | [x] | 0b | Two fixes before the freeze: the email at login, a line break in a password | 0 (same PR, 46) |
 | [x] | 1a | MySQL in the Python version | 0 |
-| [ ] | 1b | `migrate-db`, both directions | 1a |
+| [x] | 1b | `migrate-db`, both directions | 1a |
 | [ ] | 2a | Go: foundation, auth and health | 1a |
 | [ ] | 2b | Go: users, tokens and invites | 2a |
 | [ ] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
-| [ ] | 4 | Images, Helm, Compose | 3 |
+| [ ] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
+| [ ] | 4 | Images, Helm, Compose | 3, B4 |
 | [ ] | 5 | Architecture doc, ADRs and site | 4 |
 | [ ] | 6 | New README | 5 |
 | [ ] | R | Version bump, release notes, full QA, then the tag | 6 |
@@ -68,8 +69,12 @@ Made by the maintainer:
 - A new password cannot end in a line break (2026-12-15, phase 0b).
 - MySQL 9.7 LTS, the only MySQL line tested (2026-12-15, phase 1a).
 - The admin bypass of the `main` ruleset goes away (2026-12-15, phase 5).
+- The MCP server can also run as a service next to the API, chosen at install time and off by default
+  (2026-12-15, phase B4). The stdio server stays.
 - PyMySQL with SQLAlchemy's pool; filters in lowercase in the app, on both engines; an index on `role` on
   MySQL only; one CI job for both engines (2026-12-15, phase 1a).
+- `migrate-db` reads `SOURCE_DATABASE_URL` and writes to `DATABASE_URL`, refuses two databases of the same
+  engine, and has `--check` (2026-12-15, phase 1b).
 
 Waiting for the maintainer:
 
@@ -301,6 +306,27 @@ Decided while building it, for the phases that copy or freeze this behavior:
 - **Errors of a change:** one request, never repeated. A lost answer, a 5xx or a body that is not a user
   says that the change may have been made. A 422 now shows each field and the API's message, which
   never quotes the input; this also applies to the read-only tools.
+
+### B4: the MCP server as a service
+
+Today each person's MCP host starts the server over stdio. As a service it runs next to the API, over the
+protocol's HTTP transport, and whoever installs decides whether it goes up: `mcp.enabled` in Helm and a
+variable in Compose, both off by default, so a 3.x install sees nothing new. Phase 4 adds those switches; this
+phase is the server. It can run at the same time as 1b and the Go phases. Start with a short proposal.
+
+- **Whose token:** each client sends its own personal token, and the server passes it on to the API. The
+  service has no token of its own, or everyone who connects would have its powers. No token, or one that is
+  not a personal token, is a 401. Nothing about one caller may reach another: not the client, not the list of
+  tools, not a cached answer. Test two callers at once.
+- **The same tools and questions** as over stdio, from the same code. The confirmation must work with more than
+  one replica: find out which of the two protocol versions needs a session, and say what happens to it.
+- **The address of the API:** `DUM_API_URL` refuses plain `http` to another host, and inside a cluster or a Compose
+  network the API is exactly that. Allow it on purpose and narrowly, never by default.
+- **Exposure:** checks of `Host` and `Origin`, as the protocol asks, a health check, and no token in a log.
+  TLS and the rate limit stay at the ingress.
+- **NetworkPolicy, in phase 4:** the service talks only to the API and DNS, and the API accepts it. The API needs
+  no new way out.
+- The same image as the stdio one, with another command.
 
 ## Phase 0: contract and Go proposal
 
@@ -564,6 +590,40 @@ Decided while building it, for 1b, the Go API and the phases that deploy it:
 - CI tests both directions, and a round trip that gives back identical rows.
 - `migrate-from-duckdb` still targets PostgreSQL only. From 2.x to MySQL, go through PostgreSQL.
 
+Decided while building it, for the phases that deploy or document it:
+
+- **The URLs:** `DATABASE_URL` is the destination, as in every other script, so `migrate` creates its schema with no
+  trick. The old URL goes to `SOURCE_DATABASE_URL`. So `DATABASE_URL` changes before the copy, not after it: stop
+  the API, change `.env`, `migrate`, `migrate-db`, start. Never an argument: it would show in `ps`.
+- **Two databases of one engine** are refused, with `pg_dump` and `mysqldump` named. It also means that the source
+  and the destination are never the same database.
+- **`--check`** makes every check in two read-only transactions and writes nothing. It cannot see two emails that
+  only the destination takes for the same, which no email stored by the API is.
+- **What it prints:** one line per table with a count, and what was done. A refusal is one line on stderr, exit code 1,
+  with the column and the row's id (the owner's, for a refresh token or an invite). Another error of a
+  driver shows only its class.
+- **Exit codes**, for a script that drives it (phase 4), the same with `--check`: 0 for copied, could be copied or
+  already there, 1 for refused or failed, 2 for an unknown option. A script needs no more: after a 0 without
+  `--check`, the destination has exactly the source's rows. A copy and a no-op end with a reminder to
+  remove `SOURCE_DATABASE_URL`, which still has the old password.
+- **The revision** must be this version's, not only the same on both: the copy names the columns it knows, and a
+  test fails when a migration adds one that it does not.
+- **Compared before the commit:** every row is read back from the destination. It also catches something else
+  writing there during the copy. An API that writes after that is an API started on the new database.
+- **Two runs at once:** a lock on the destination (`pg_advisory_xact_lock` or `GET_LOCK`), not the migrations'
+  one. The second waits, and then it is a no-op or a refusal. Without it, two sources with no row in common
+  would both commit.
+- **How long:** 100,000 users, 300,000 refresh tokens, 50,000 personal tokens and 10,000 invites, with both
+  databases in containers on one machine: 22 seconds to MySQL and 30 to 40 to PostgreSQL, a third of it comparing. The
+  time grows with the rows (25, 50 and 100 thousand users were measured), and the memory does not: 83 MB with 28 users and 90
+  with 100,000.
+- **Tests:** each protection was removed in turn, on both engines, and a test failed. One needs both servers, so
+  `--engine` still starts the two for `test_migrate_db.py`.
+- **For phase 4:** the image has the command already. Compose and the chart need a way to give it
+  `SOURCE_DATABASE_URL`, and in the chart a NetworkPolicy that lets it reach both databases. An API started on
+  the empty database with `ADMIN_*` set creates an admin, and the copy is then refused: scale it to zero first.
+- **For phase 5:** the upgrade guide can point to the README's "Move to the other database".
+
 ## Phase 2: the Go API
 
 Every route in the contract, on both databases. Go never creates or changes a table; it refuses to
@@ -593,7 +653,7 @@ last admin, with the same proof as in Python (they fail without the lock).
 - MCP image: Python with the `mcp` extra, non-root, base pinned by digest, same version tags as the
   others. The API images still leave the extra out.
   - It speaks stdio, so the MCP host starts it: `docker run -i --rm -e DUM_API_URL -e DUM_API_TOKEN
-    <image>`. It is not a service, so it stays out of Helm and Compose.
+    <image>`. With another command it is the service of phase B4.
   - In the container, `127.0.0.1` is the container itself, and `DUM_API_URL` refuses plain `http` to any
     other host. So an API on the same machine needs `--network host`, or a narrow exception for
     `host.docker.internal`. Choose in the phase, without allowing `http` to remote hosts.
@@ -608,23 +668,91 @@ last admin, with the same proof as in Python (they fail without the lock).
   - The MySQL pod needs more than PostgreSQL's 256Mi, UID 999, writable `emptyDir`s, and probes over
     TCP: the image's first boot answers on the socket before it is ready.
   - NetworkPolicy per combination: 5432 or 3306, to the database pod or to the external CIDRs.
+  - A `serviceAccount` block (`create`, `name`, `annotations`). Today the pods use the namespace's default
+    account, which many clusters forbid, and nobody can attach a role to them. The default keeps what 3.x
+    does, and the token stays unmounted. A pod that gets a role through EKS Pod Identity also needs an
+    egress rule: its agent is in `169.254.0.0/16`, which the NetworkPolicy blocks on purpose.
+  - IPv6: the HTTPS egress allows only `0.0.0.0/0`, so in an IPv6 cluster the breach check never gets out, and
+    since it fails open, a breached password is accepted with only a warning in the log. Add `::/0` with
+    its own exceptions (`fc00::/7`, `fe80::/10`; the metadata and Pod Identity addresses are inside the first),
+    kept apart from `httpsExcept`, whose values 3.x installs may have changed. Check the rest of the chart
+    too (the address the API listens on, `HOST`, the probes, `externalDatabase.cidrs`), and try it on a kind
+    cluster with `ipFamily: ipv6` or `dual`.
 - Compose: `include` with variables, for example `db.${DB_ENGINE:-postgresql}.yml`. Tried on
   2026-12-15: with no variable set it gives Python and PostgreSQL, so a 3.x `.env` still works. The
   3.x commands and the `pgdata` volume keep their names. One example `.env` per combination.
 - `k8s_netpol_check.sh` covers both engines and both modes, external with a Secret and TLS.
 - Upgrade test from 3.0.0 with the 3.x values and `.env` untouched, on Docker and on kind.
+- A short guide, "EKS and RDS", in the three languages, as the example of external mode in a managed cloud,
+  for both databases. Check each point against the AWS docs when writing it:
+  - The chart creates NetworkPolicies, but EKS enforces them only when the VPC CNI's option is on. Off,
+    they block nothing and nothing says so. Give a command that proves they work.
+  - `externalDatabase.cidrs` takes the ranges of the RDS subnets, since the address of an instance can
+    change. The CA is the RDS bundle, in `externalDatabase.tls.existingSecret`.
+  - The chart exposes the API only inside the cluster: HTTPS, the domain and the rate limit belong to the
+    ingress, such as an ALB.
+  - `database.mode: local` needs the EBS driver and a storage class. With RDS it does not apply.
+  - IAM: the API calls nothing in AWS, so it needs no role. The EBS driver, the ALB controller and External
+    Secrets do, and without one the error shows up far from its cause (a volume pending, an ALB that is
+    never created). Logging in to RDS with IAM does not work: its password lasts 15 minutes and
+    `DATABASE_URL` is fixed.
+  - Two layers of network: the NetworkPolicy lets the API out, and the security group of RDS must let it in.
+    Without the second, a connection just hangs until it times out.
+  - Limits: every read and write goes to the primary, and each pod opens up to 10 connections. RDS Proxy was
+    never tried.
+  - It says clearly that the chart was tested on kind, not on EKS, unless someone runs it there first.
 
 ## Phase 5: architecture doc and site
 
 - `docs/architecture.md` in the three languages: goals, C4 diagrams in Mermaid, sequences (login,
   refresh, password change, MCP tool call), data model, migrations, security, deployment, parity, known
   limits. One ADR per file in `docs/adr/`, also in three languages, from this plan's decisions.
+  It is the most technical and descriptive document of the project: it explains why, not only what, and
+  shows the limits with the strengths.
+- Its deployment part has three views, each with a Mermaid diagram: Compose on one machine, the chart with
+  the database in the cluster, and a reference for a managed cloud (EKS with RDS, either API, either
+  database). The last one shows the ingress, the pods, the init container, the Secrets, what each
+  NetworkPolicy allows and the database outside, then what scales by adding pods, what does not (one
+  primary for every write and read, connections per pod, the search by part of a name), and the service's
+  place as one piece of a larger system. The steps stay in phase 4's guide, linked from here, with the same
+  warning about what was tested.
+- External mode gets a part of its own, "the way to the database": everything that has to say yes before a
+  connection works, as a diagram and as a checklist in the order to check it, with how each one fails:
+  1. The name resolves, and to which address: the private one, and IPv4 or IPv6 as the network can reach.
+  2. There is a route: the same network, or a peering, transit gateway, VPN or private endpoint, with the
+     route tables of **both** sides.
+     And no overlap: when Docker, the pods or the services of the cluster use a range that the VPN or the company's
+     network also uses (the database, or its DNS server), the packets stay inside and never leave. Docker takes
+     `172.17.0.0/16` and the ranges after it by default, kind and others take from `10.0.0.0/8`. Show how to
+     see the ranges in use, and how to choose others: `default-address-pools` in Docker, `networks` in
+     Compose, the pod and service ranges when the cluster is created, since later is too late.
+     As the example, a true story from the maintainer, with no name of a company or a system: a Compose stack
+     (Airflow) came up, its new network took the range that the machine was reached through, and the server
+     dropped off the network. It was up and healthy, and nobody could get in to fix it.
+  3. The NetworkPolicy lets the pods out: `externalDatabase.cidrs` and `externalDatabase.port` (5432 or 3306).
+  4. The firewall or security group of the database lets them in, from the address it really sees (the pod's, the
+     node's or a NAT's).
+  5. TLS: the CA, and the name in the certificate matches the name in the URL. If the port answers and the
+     handshake hangs, suspect the MTU of a VPN or a tunnel: the certificate is the first large packet.
+  6. The user, the password, and the right to connect from there (MySQL ties a user to a host; PostgreSQL has
+     `pg_hba.conf`).
+
+  Steps 2 to 4 all look the same from the API, a connection that hangs, so it gives a command for each.
+  It says which are the chart's job (3, and the CA of 5) and which belong to whoever runs the network, and
+  stops there, since it is a checklist and not a course on networks, and never suggests a public database, `0.0.0.0/0` or its IPv6 twin, `::/0`, as a shortcut.
 - Site generator: the PyPI page of MkDocs Material 9.8.2 announces its end of life for 2027-05-05, and
   MkDocs itself has had no release since 2024. Its successor, Zensical, is at 0.1.6. Compare them when
   the phase starts, i18n and Mermaid first, and choose with the maintainer.
 - CI builds the site on every PR and fails on a broken link or diagram. It publishes only on a `v*`
   tag, so the public site never describes an unreleased version. The `github-pages` environment must
   allow those tags.
+- The home page opens with the maintainer's line, big, next to the duck, and right below it one plain sentence
+  that says what the project is:
+  - pt-BR: "Ninguém precisa de mais um gerenciador de usuários. Até ver este."
+  - en: "Nobody needs another user manager. Until they see this one."
+  - es-419: "Nadie necesita otro gestor de usuarios. Hasta que ve este."
+
+  Only on the site: the README opens with what the project is.
 - Besides the docs, the site has a page about the overkill, in the three languages: what XGH is, why XOK is
   its answer, the badge and the manifesto, then the serious half. For each excess: what it costs,
   what it paid back here (the contract found two login bugs, a try by hand found two in the MCP
@@ -686,6 +814,65 @@ One more, from the API contract, whose recording found two login bugs before any
 - en: "All overkill is pointless, until it finds its first bug."
 - es-419: "Todo exceso es innecesario, hasta que encuentra el primer bug."
 
+And the golden rule, which closes the manifesto:
+
+- pt-BR: "Deploy na sexta à noite, nem com 1.404 testes verdes. O pato também tem fim de semana."
+- en: "No deploy on a Friday night, not even with 1,404 green tests. The duck has weekends too."
+- es-419: "Nada de deploys el viernes por la noche, ni con 1.404 pruebas en verde. El pato también tiene
+  fin de semana."
+
+The 4.0.0 tag follows it.
+
+### A statement that is not a joke
+
+From the maintainer, for the README (next to the known limits), the architecture document (the opening of
+its limits) and SECURITY (before how to report a problem). Same meaning in each language, no joke near it:
+
+- pt-BR: "Não existe solução sem falhas. Este projeto faz o possível para evitar cada uma, encontrar cedo as
+  que escaparem e limitar o estrago. As que conhecemos estão escritas aqui."
+- en: "No solution is free of bugs. This project does what it can to prevent each one, to find early those that
+  slip through, and to limit the damage. The ones we know about are written here."
+- es-419: "No existe una solución sin fallas. Este proyecto busca evitar cada una, encontrar
+  pronto las que se escapen y limitar el daño. Las que conocemos están escritas aquí."
+
+Each verb needs its proof next to it: prevent (locks in the database, the contract, pinned versions), find
+early (tests on both engines, readiness, the review of each phase), limit (network policies, short tokens,
+the last usable admin, no secret in a log).
+
+### Stories worth telling
+
+Picked from the planning of 4.0, for the README (one or two, short) and the site's overkill page (the
+rest). Everything here happened; check the numbers again before they are published.
+
+- **Why "dummy", and why a duck.** Told by the maintainer: the users are made up, and the name nods to the old "For
+  Dummies" books, which explained hard things in plain words. That is what this project tries to do with
+  Kubernetes, locks and contracts. Say it in words only: the series is a registered trademark, so no
+  look-alike cover, logo or slogan. And the duck is a rubber duck, yellow on purpose: the one programmers
+  explain their code to, line by line, until they find the bug themselves. This one wears a tie because it
+  also sits in the architecture meetings.
+- **Two kitchens, one menu.** The Python and the Go API are two kitchens, the OpenAPI contract is the menu,
+  and the 1,404 recorded requests are the tasting, for a restaurant with 26 customers, all made up. The
+  best explanation of the contract for someone who has never seen one.
+- **The scoreboard.** What each excess found: recording the contract, two login bugs that were already in
+  3.0.0; a person pressing Enter in a real MCP host, a question cut in half and a confusing box, with 685
+  tests passing; a review before the merge, a health check that left threads behind.
+  On MySQL (as phase 1a reported it; confirm before publishing): taking each lock away on purpose, race tests
+  that passed for the wrong reason, since InnoDB's own locks hid the missing one; a load of 16 threads, 20
+  deadlocks, all retried with no error.
+  And one found by a pun: a joke about `0.0.0.0/0` and its IPv6 twin led to the chart's own egress rule, where in
+  an IPv6 cluster the breach check would never get out (tell it once phase 4 has fixed it).
+  The lesson: no kind of test is enough alone, each has its blind spot, and somebody has to test the tests.
+- **Where even XOK stops.** No microservices: one service, whose parts can be swapped, and never two APIs at
+  once. No Bitnami chart, no ORM, no frontend. Knowing what to refuse is half of the joke's lesson.
+- **Agnostic has a price.** The rule about the last admin is written once and does not know its database.
+  Someone pays for that: accents, locks and migrations differ. Most projects should pick one database and be
+  happy. A good entry to ports and adapters, with an example that can be read.
+- **CI for the joke.** The English spell checker refused the manifesto's Portuguese twice, so the proverb was
+  rewritten until it passed.
+- **Four badges** for one duck, before a single line of Go.
+- **5.0, codename "XOKzão":** 26 users split into 5 services that talk through a queue. It will not happen. Say
+  so.
+
 Every command is run and every link checked.
 
 ## Release
@@ -695,6 +882,21 @@ and the checklist in CLAUDE.md over every combination. Then a person tries it by
 data: the MCP write tools in a real host (Claude Code or Claude Desktop), one change declined and one
 accepted, and an invite from creation to the first login. Add this step to the checklist in CLAUDE.md. Update the two `ponytail-*` skills and the
 non-goals in CLAUDE.md. Delete this file. The maintainer tags.
+
+Before the tag, one last read of every text, in a session of its own that did not write them: the README,
+the site, the architecture document, the ADRs, the guides, the release notes, CONTRIBUTING, SECURITY and
+the session prompt, in the three languages.
+
+- **As a newcomer:** is it clear in one minute what this is, whom it is for and how to run it? Nothing may
+  need this plan or the conversations behind it to make sense.
+- **As a fact checker:** every number, version, command, link and claim against the code as it is that day. The
+  same thing is said the same way everywhere, and nothing still describes 3.x.
+- **As an editor, for context:** the maintainer likes the tone and the jokes as they are. The question is whether
+  each one is in the right place: next to what it explains, after the reader knows what it refers to (XGH,
+  the 26 users, the two kitchens), and told once. Move it before thinking of cutting it. In a reference, a
+  security note or an upgrade step, the instruction comes first.
+- **In each language** on its own, not against the English one: does it sound like someone wrote it there?
+- The maintainer reads the result last. Their OK on the texts is part of the OK for the tag.
 
 Before the tag, the project's front window has to show what 4.0 is:
 

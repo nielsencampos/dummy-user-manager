@@ -57,8 +57,14 @@ class PostgreSQL(Engine):
     """
 
     name = "postgresql"
+    title = "PostgreSQL"
     # Not FOR UPDATE: it would also hold back the insert of a token or an invite of that user.
     lock_row = "FOR NO KEY UPDATE"
+    current_schema = "current_schema()"
+    begin_snapshot = ("BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY",)
+    # Any constant; the migrations' lock is the number before it.
+    lock_copy = "SELECT pg_advisory_xact_lock(4242002)"
+    refused_character = "\0"
 
     def connect(self, url: str, timeout: int | None = None) -> Connection[Any]:
         """

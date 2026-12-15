@@ -369,9 +369,19 @@ class MySQL(Engine):
     """
 
     name = "mysql"
+    title = "MySQL"
     # Stronger than PostgreSQL's: it also holds back the insert of a token or an invite of that
     # user. Nothing inserts one without this lock.
     lock_row = "FOR UPDATE"
+    current_schema = "DATABASE()"
+    begin_snapshot = (
+        "SET TRANSACTION ISOLATION LEVEL REPEATABLE READ",
+        "START TRANSACTION WITH CONSISTENT SNAPSHOT, READ ONLY",
+    )
+    # The names are shared by the whole server, hence the database in it (see migrations/env.py).
+    # Held until the connection closes; -1 waits for as long as it takes.
+    lock_copy = "SELECT GET_LOCK(CONCAT('dum-copy-', LEFT(SHA2(DATABASE(), 256), 40)), -1)"
+    refused_character = None
 
     def connect(self, url: str, timeout: int | None = None) -> MySQLConnection:
         """
