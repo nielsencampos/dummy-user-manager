@@ -481,7 +481,9 @@ in each language, with the real number of tests at release time.
 
 And one from the maintainer, YAGNI upside down, in a mock-solemn voice. Drafts, to polish in the phase:
 
-- pt-BR: "Vossa Senhoria requisitará, em era futura, aquilo que esta etapa já está resolvendo."
+- pt-BR: "Requisitar-me-á Vossa Senhoria, em era vindoura, aquilo que esta etapa já ora resolve."
+  Signed "provérbio em português arcaico", with the translation below it: "um dia você pediria isso,
+  então já fiz". The other two languages get the same two-part joke.
 - en: "Thou shalt request, in an age yet to come, that which the current sprint hath already solved."
 - es-419: "Vuestra Merced solicitará, en una era futura, aquello que la etapa actual ya está
   resolviendo."
