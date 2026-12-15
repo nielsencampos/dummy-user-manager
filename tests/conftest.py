@@ -13,7 +13,7 @@ every test starts from empty tables.
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from datetime import UTC, datetime, timedelta
 from hashlib import sha1
 from os import getenv
@@ -276,20 +276,20 @@ def engine(request: FixtureRequest) -> str:
     return request.param
 
 
-@fixture(scope="session")
-def database_url(engine: str) -> Iterator[str]:
+@contextmanager
+def migrated_server(variable: str, container: MySqlContainer | PostgresContainer) -> Iterator[str]:
     """
-    A database migrated to the latest revision, for the whole session. On MySQL the user is root,
-    since the tests create databases.
+    Give a database migrated to the latest revision, on the server in an environment variable, or
+    on a throwaway container without it.
 
     Args:
-        engine (str): The database to use.
+        variable (str): The variable with the server's URL.
+        container (MySqlContainer | PostgresContainer): The container, not started.
 
     Yields:
-        str: Its URL.
+        str: The database's URL.
     """
-    is_mysql: bool = engine == "mysql"
-    url: str | None = getenv("TEST_MYSQL_DATABASE_URL" if is_mysql else "TEST_DATABASE_URL")
+    url: str | None = getenv(variable)
 
     if url:
         upgrade(url)
@@ -298,17 +298,54 @@ def database_url(engine: str) -> Iterator[str]:
 
         return
 
-    container: MySqlContainer | PostgresContainer = (
-        MySqlContainer(MYSQL_IMAGE, username="root")
-        if is_mysql
-        else PostgresContainer(POSTGRES_IMAGE, driver=None)
-    )
-
     with container:
         url = container.get_connection_url()
         upgrade(url)
 
         yield url
+
+
+@fixture(scope="session")
+def postgresql_url() -> Iterator[str]:
+    """
+    A migrated database on PostgreSQL, started by the first test that needs it.
+
+    Yields:
+        str: Its URL.
+    """
+    container: PostgresContainer = PostgresContainer(POSTGRES_IMAGE, driver=None)
+
+    with migrated_server("TEST_DATABASE_URL", container) as url:
+        yield url
+
+
+@fixture(scope="session")
+def mysql_url() -> Iterator[str]:
+    """
+    The same on MySQL. The user is root, since the tests create databases.
+
+    Yields:
+        str: Its URL.
+    """
+    container: MySqlContainer = MySqlContainer(MYSQL_IMAGE, username="root")
+
+    with migrated_server("TEST_MYSQL_DATABASE_URL", container) as url:
+        yield url
+
+
+@fixture(scope="session")
+def database_url(engine: str, request: FixtureRequest) -> str:
+    """
+    A database migrated to the latest revision, for the whole session.
+
+    Args:
+        engine (str): The database to use.
+        request (FixtureRequest): pytest's request fixture.
+
+    Returns:
+        str: Its URL.
+    """
+    return request.getfixturevalue(f"{engine}_url")
 
 
 def open_connection(database_url: str) -> Connection:
@@ -355,6 +392,30 @@ def database_on(connection: Connection) -> Database:
     return Database(lambda: nullcontext(connection), engine)
 
 
+@contextmanager
+def scratch_database(server_url: str) -> Iterator[str]:
+    """
+    Create a new, empty database on a server (no migrations run), dropped at the end of the block.
+
+    Args:
+        server_url (str): The URL of any database on the server.
+
+    Yields:
+        str: The new database's URL.
+    """
+    name: str = f"scratch_{uuid4().hex}"
+    force: str = "" if engine_for(server_url).name == "mysql" else " WITH (FORCE)"
+
+    with open_connection(server_url) as admin:
+        admin.execute(f"CREATE DATABASE {name}")
+
+    try:
+        yield make_url(server_url).set(database=name).render_as_string(hide_password=False)
+    finally:
+        with open_connection(server_url) as admin:
+            admin.execute(f"DROP DATABASE {name}{force}")
+
+
 @fixture()
 def empty_database_url(database_url: str) -> Iterator[str]:
     """
@@ -366,17 +427,8 @@ def empty_database_url(database_url: str) -> Iterator[str]:
     Yields:
         str: The new database's URL.
     """
-    name: str = f"scratch_{uuid4().hex}"
-    force: str = "" if engine_for(database_url).name == "mysql" else " WITH (FORCE)"
-
-    with open_connection(database_url) as admin:
-        admin.execute(f"CREATE DATABASE {name}")
-
-    try:
-        yield make_url(database_url).set(database=name).render_as_string(hide_password=False)
-    finally:
-        with open_connection(database_url) as admin:
-            admin.execute(f"DROP DATABASE {name}{force}")
+    with scratch_database(database_url) as url:
+        yield url
 
 
 @fixture()
