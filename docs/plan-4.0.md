@@ -714,8 +714,10 @@ the session prompt, in the three languages.
   need this plan or the conversations behind it to make sense.
 - **As a fact checker:** every number, version, command, link and claim against the code as it is that day. The
   same thing is said the same way everywhere, and nothing still describes 3.x.
-- **As an editor, with permission to cut:** the plan collected more jokes and stories than fit. A joke stays when it
-  helps to understand something, none is told twice, and none stands between the reader and a command.
+- **As an editor, for context:** the maintainer likes the tone and the jokes as they are. The question is whether
+  each one is in the right place: next to what it explains, after the reader knows what it refers to (XGH,
+  the 26 users, the two kitchens), and told once. Move it before thinking of cutting it. In a reference, a
+  security note or an upgrade step, the instruction comes first.
 - **In each language** on its own, not against the English one: does it sound like someone wrote it there?
 - The maintainer reads the result last. Their OK on the texts is part of the OK for the tag.
 
