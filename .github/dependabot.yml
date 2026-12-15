@@ -31,6 +31,25 @@ updates:
       docker:
         patterns: ["*"]
 
+  # The PostgreSQL image in docker/docker-compose.yml and k8s/postgres.yaml. It is pinned in
+  # .github/workflows/ci.yml, tests/conftest.py and qa/conftest.py too, which Dependabot does not
+  # update: tests/test_pins.py fails its pull request until they match.
+  - package-ecosystem: "docker-compose"
+    directory: "/docker"
+    schedule:
+      interval: "weekly"
+    groups:
+      postgres-compose:
+        patterns: ["*"]
+
+  - package-ecosystem: "docker"
+    directory: "/k8s"
+    schedule:
+      interval: "weekly"
+    groups:
+      postgres-k8s:
+        patterns: ["*"]
+
   # Terraform providers in infra/ (the lock files too). infra/local/cluster uses no provider.
   - package-ecosystem: "terraform"
     directories:
