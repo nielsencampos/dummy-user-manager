@@ -1,13 +1,14 @@
 [project]
 name = "dummy-user-manager"
 version = "2.0.0"
-description = "A simple CRUD backend for managing users, built with FastAPI and DuckDB."
+description = "A simple CRUD backend for managing users, built with FastAPI and PostgreSQL."
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
     "fastapi>=0.115.0",
     "uvicorn[standard]>=0.30.0",
-    "duckdb>=1.1.0",
+    "psycopg[binary,pool]>=3.3.10",
+    "alembic>=1.20.1",
     "pydantic[email]>=2.0.0",
     "bcrypt>=4.0.0",
     "loguru>=0.7.0",
@@ -22,6 +23,8 @@ seed  = "dummy_user_manager._scripts.seed:main"
 clean = "dummy_user_manager._scripts.clean:main"
 create-admin = "dummy_user_manager._scripts.create_admin:main"
 mcp-server = "dummy_user_manager._scripts.mcp_server:main"
+migrate = "dummy_user_manager._scripts.migrate:main"
+migrate-from-duckdb = "dummy_user_manager._scripts.migrate_from_duckdb:main"
 
 # The local MCP server (uv run --extra mcp mcp-server). Optional, so the API image
 # (uv sync --no-dev) does not ship it.
@@ -29,6 +32,11 @@ mcp-server = "dummy_user_manager._scripts.mcp_server:main"
 mcp = [
     "mcp>=2.3,<3",
     "httpx2>=2.18.1",
+]
+# The one-off copy of a 2.x DuckDB file into PostgreSQL (uv run --extra duckdb
+# migrate-from-duckdb). Optional, so the API image does not ship DuckDB.
+duckdb = [
+    "duckdb>=2.0.1",
 ]
 
 [dependency-groups]
@@ -40,7 +48,8 @@ dev = [
     "pre-commit>=4.5.1",
     "codespell>=2.4.3",
     "playwright>=1.50.0",
-    "dummy-user-manager[mcp]",
+    "testcontainers>=4.15.0",
+    "dummy-user-manager[mcp,duckdb]",
 ]
 
 [build-system]
