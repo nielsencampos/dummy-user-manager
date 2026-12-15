@@ -43,6 +43,7 @@ from dummy_user_manager.core import (
 )
 from dummy_user_manager.schemas import (
     PasswordChange,
+    ProfileResponse,
     ProfileUpdate,
     UserCreate,
     UserListResponse,
@@ -135,22 +136,26 @@ def _ensure_may_set_password(identity: Identity, password: str | None) -> None:
 
 @USERS_ROUTER.get(
     "/me",
-    response_model=UserResponse,
+    response_model=ProfileResponse,
     summary="Get my profile",
-    description="Return the current user.",
+    description=(
+        "Return the current user, with the scope of the personal token the request carries "
+        "(`null` after a login)."
+    ),
     responses=error_responses(USER_OR_TOKEN_ERRORS),
 )
-def get_me(user: CurrentUserOrToken) -> UserResponse:
+def get_me(user: CurrentUserOrToken, identity: IdentityDep) -> ProfileResponse:
     """
-    Return the current user's profile.
+    Return the current user's profile, and what their token may do.
 
     Args:
         user (CurrentUserOrToken): The user behind the bearer token.
+        identity (IdentityDep): Who sent the request, for the scope of a personal token.
 
     Returns:
-        UserResponse: The current user.
+        ProfileResponse: The current user and the token's scope.
     """
-    return user
+    return ProfileResponse(**user.model_dump(), token_scope=identity.scope)
 
 
 @USERS_ROUTER.put(
