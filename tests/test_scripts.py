@@ -18,11 +18,11 @@ from typing import Any, Final
 
 from bcrypt import checkpw
 from httpx2 import MockTransport
-from psycopg import Connection
 from pytest import CaptureFixture, MonkeyPatch, fixture, mark, raises
 
 from dummy_user_manager._scripts import clean, create_admin, mcp_server, seed, serve
 from dummy_user_manager.clients import PwnedPasswordsClient
+from dummy_user_manager.db import Connection
 from dummy_user_manager.mcp_server import McpSettings
 
 from .conftest import ADMIN_PASSWORD, BREACHED_PASSWORD, PwnedRange
@@ -294,7 +294,7 @@ class TestClean:
 
 
 @fixture()
-def database_env(monkeypatch: MonkeyPatch, database_url: str, db: Connection[Any]) -> None:
+def database_env(monkeypatch: MonkeyPatch, database_url: str, db: Connection) -> None:
     """
     DATABASE_URL on the test database, and no ADMIN_* or BREACHED_PASSWORD_CHECK set. Depends on
     `db` so the tables are emptied afterwards.
@@ -302,7 +302,7 @@ def database_env(monkeypatch: MonkeyPatch, database_url: str, db: Connection[Any
     Args:
         monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
         database_url (str): The session's database URL.
-        db (Connection[Any]): The test database connection fixture (for its cleanup).
+        db (Connection): The test database connection fixture (for its cleanup).
     """
     monkeypatch.setenv("DATABASE_URL", database_url)
 
@@ -318,7 +318,7 @@ class TestSeed:
     def test_creates_the_users_then_skips_them(
         self,
         database_env: None,
-        db: Connection[Any],
+        db: Connection,
         monkeypatch: MonkeyPatch,
         capsys: CaptureFixture[str],
     ) -> None:
@@ -328,7 +328,7 @@ class TestSeed:
 
         Args:
             database_env (None): The database environment fixture.
-            db (Connection[Any]): The test database connection fixture.
+            db (Connection): The test database connection fixture.
             monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
             capsys (CaptureFixture[str]): Pytest's output capture.
         """
@@ -436,7 +436,7 @@ class TestCreateAdmin:
         self,
         database_env: None,
         pwned_range_client: PwnedRange,
-        db: Connection[Any],
+        db: Connection,
         monkeypatch: MonkeyPatch,
         capsys: CaptureFixture[str],
     ) -> None:
@@ -446,7 +446,7 @@ class TestCreateAdmin:
         Args:
             database_env (None): The database environment fixture.
             pwned_range_client (PwnedRange): The fake range API the script talks to.
-            db (Connection[Any]): The test database connection fixture.
+            db (Connection): The test database connection fixture.
             monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
             capsys (CaptureFixture[str]): Pytest's output capture.
         """
@@ -468,7 +468,7 @@ class TestCreateAdmin:
         self,
         database_env: None,
         pwned_range_client: PwnedRange,
-        db: Connection[Any],
+        db: Connection,
         monkeypatch: MonkeyPatch,
     ) -> None:
         """
@@ -478,7 +478,7 @@ class TestCreateAdmin:
         Args:
             database_env (None): The database environment fixture.
             pwned_range_client (PwnedRange): The fake range API the script talks to.
-            db (Connection[Any]): The test database connection fixture.
+            db (Connection): The test database connection fixture.
             monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
         """
         answers: dict[str, str] = {"Name (first and last): ": "Ana Admin", "Email: ": "a@b.com"}
@@ -527,7 +527,7 @@ class TestCreateAdmin:
         monkeypatch.setenv("ADMIN_NAME", "Ana")
         monkeypatch.setenv("ADMIN_EMAIL", "not-an-email")
         monkeypatch.setenv("ADMIN_PASSWORD", password)
-        monkeypatch.setattr(create_admin, "get_connection", must_not_be_called)
+        monkeypatch.setattr(create_admin, "script_database", must_not_be_called)
 
         with raises(SystemExit) as exit_info:
             create_admin.main()
@@ -564,7 +564,7 @@ class TestCreateAdmin:
         self,
         database_env: None,
         pwned_range_client: PwnedRange,
-        db: Connection[Any],
+        db: Connection,
         monkeypatch: MonkeyPatch,
         capsys: CaptureFixture[str],
     ) -> None:
@@ -574,7 +574,7 @@ class TestCreateAdmin:
         Args:
             database_env (None): The database environment fixture.
             pwned_range_client (PwnedRange): The fake range API the script talks to.
-            db (Connection[Any]): The test database connection fixture.
+            db (Connection): The test database connection fixture.
             monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
             capsys (CaptureFixture[str]): Pytest's output capture.
         """

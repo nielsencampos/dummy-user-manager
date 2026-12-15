@@ -11,15 +11,17 @@ from os import environ
 from subprocess import PIPE, STDOUT, Popen
 from sys import executable
 from typing import Any, Final
+from uuid import uuid4
 
 from alembic import command
 from alembic.script import ScriptDirectory
-from psycopg import Connection
-from psycopg.errors import CheckViolation
+from psycopg.errors import CheckViolation, UniqueViolation
+from pymysql.err import IntegrityError, OperationalError
 from pytest import CaptureFixture, MonkeyPatch, mark, raises
 
 from dummy_user_manager._scripts import migrate
-from dummy_user_manager.db import alembic_config, downgrade, upgrade
+from dummy_user_manager.db import Connection, alembic_config, downgrade, upgrade
+from dummy_user_manager.db.engines.mysql import MySQLConnection
 from dummy_user_manager.repositories.user_repository import UPDATABLE_COLUMNS
 
 from .conftest import open_connection
@@ -72,41 +74,66 @@ EXPECTED_COLUMNS: Final[dict[str, dict[str, tuple[str, str]]]] = {
 }
 
 
-def tables(connection: Connection[Any]) -> set[str]:
+# MySQL's type for each of PostgreSQL's above.
+MYSQL_TYPES: Final[dict[str, str]] = {
+    "binary": "uuid",
+    "varchar": "text",
+    "tinyint": "boolean",
+    "int": "integer",
+    "datetime": "timestamp with time zone",
+}
+
+
+def current_schema(connection: Connection) -> str:
     """
-    Return the tables of the public schema.
+    Return the SQL for the name of the schema the tables are in.
 
     Args:
-        connection (Connection[Any]): A connection to the database.
+        connection (Connection): A connection to the database.
+
+    Returns:
+        str: The function that gives it.
+    """
+    return "DATABASE()" if isinstance(connection, MySQLConnection) else "CURRENT_SCHEMA()"
+
+
+def tables(connection: Connection) -> set[str]:
+    """
+    Return the tables of the database.
+
+    Args:
+        connection (Connection): A connection to the database.
 
     Returns:
         set[str]: The table names.
     """
     rows: list[tuple[Any, ...]] = connection.execute(
-        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
+        "SELECT table_name FROM information_schema.tables "
+        f"WHERE table_schema = {current_schema(connection)}"
     ).fetchall()
 
     return {row[0] for row in rows}
 
 
-def columns(connection: Connection[Any], table: str) -> dict[str, tuple[str, str]]:
+def columns(connection: Connection, table: str) -> dict[str, tuple[str, str]]:
     """
     Return the columns of a table with their type and nullability.
 
     Args:
-        connection (Connection[Any]): A connection to the database.
+        connection (Connection): A connection to the database.
         table (str): The table name.
 
     Returns:
-        dict[str, tuple[str, str]]: Column name to (data_type, is_nullable).
+        dict[str, tuple[str, str]]: Column name to (data_type, is_nullable), with PostgreSQL's names
+            for the types.
     """
     rows: list[tuple[Any, ...]] = connection.execute(
         "SELECT column_name, data_type, is_nullable FROM information_schema.columns "
-        "WHERE table_schema = 'public' AND table_name = %s",
+        f"WHERE table_schema = {current_schema(connection)} AND table_name = %s",
         [table],
     ).fetchall()
 
-    return {row[0]: (row[1], row[2]) for row in rows}
+    return {row[0]: (MYSQL_TYPES.get(str(row[1]), str(row[1])), row[2]) for row in rows}
 
 
 class TestRevisions:
@@ -209,7 +236,9 @@ class TestRoundTrip:
         with open_connection(empty_database_url) as connection:
             before: list[dict[str, tuple[str, str]]] = [columns(connection, t) for t in old]
             connection.execute(
-                "INSERT INTO users (name, email, password) VALUES ('Ana Lima', 'a@b.com', 'hash')"
+                "INSERT INTO users (id, name, email, password) "
+                "VALUES (%s, 'Ana Lima', 'a@b.com', 'hash')",
+                [uuid4()],
             )
 
         upgrade(empty_database_url)
@@ -221,7 +250,9 @@ class TestRoundTrip:
             assert after == before
 
             connection.execute(
-                "INSERT INTO users (name, email, password) VALUES ('Bia Lima', 'b@b.com', 'hash')"
+                "INSERT INTO users (id, name, email, password) "
+                "VALUES (%s, 'Bia Lima', 'b@b.com', 'hash')",
+                [uuid4()],
             )
 
             assert connection.execute(
@@ -241,82 +272,89 @@ class TestSchema:
     Tests for the migrated schema, against what the repositories expect.
     """
 
-    def test_columns(self, db: Connection[Any]) -> None:
+    def test_columns(self, db: Connection) -> None:
         """
         Every table has exactly the columns, types and nullability the repositories use.
 
         Args:
-            db (Connection[Any]): The test database connection fixture.
+            db (Connection): The test database connection fixture.
         """
         for table, expected in EXPECTED_COLUMNS.items():
             assert columns(db, table) == expected
 
-    def test_updatable_columns_exist(self, db: Connection[Any]) -> None:
+    def test_updatable_columns_exist(self, db: Connection) -> None:
         """
         Every column UserRepository.update may set is a column of users.
 
         Args:
-            db (Connection[Any]): The test database connection fixture.
+            db (Connection): The test database connection fixture.
         """
-        assert UPDATABLE_COLUMNS <= set(columns(db, "users"))
+        assert set(UPDATABLE_COLUMNS) <= set(columns(db, "users"))
 
-    def test_email_is_unique_case_insensitively(self, db: Connection[Any]) -> None:
+    def test_email_is_unique_case_insensitively(self, db: Connection) -> None:
         """
         The unique index on users is on lower(email).
 
         Args:
-            db (Connection[Any]): The test database connection fixture.
+            db (Connection): The test database connection fixture.
         """
-        row: tuple[Any, ...] | None = db.execute(
-            "SELECT indexdef FROM pg_indexes WHERE indexname = 'users_email_key'"
-        ).fetchone()
+        query: str = (
+            "INSERT INTO users (id, name, email, password) VALUES (%s, 'Ana Lima', %s, 'hash')"
+        )
 
-        assert row is not None
-        assert "UNIQUE" in row[0]
-        assert "lower(email)" in row[0]
+        db.execute(query, [uuid4(), "ana@example.com"])
+        db.execute(query, [uuid4(), "aná@example.com"])  # another letter, another email
 
-    def test_role_is_checked(self, db: Connection[Any]) -> None:
+        with raises((UniqueViolation, IntegrityError), match="users_email_key"):
+            db.execute(query, [uuid4(), "Ana@Example.com"])
+
+    def test_role_is_checked(self, db: Connection) -> None:
         """
         The database refuses a role other than admin and user.
 
         Args:
-            db (Connection[Any]): The test database connection fixture.
+            db (Connection): The test database connection fixture.
         """
-        with raises(CheckViolation):
+        with raises((CheckViolation, OperationalError), match="check"):
             db.execute(
-                "INSERT INTO users (name, email, password, role) VALUES (%s, %s, %s, %s)",
-                ["Root User", "root@example.com", "pw", "root"],
+                "INSERT INTO users (id, name, email, password, role) VALUES (%s, %s, %s, %s, %s)",
+                [uuid4(), "Root User", "root@example.com", "pw", "root"],
             )
 
-    def test_token_scope_is_checked(self, db: Connection[Any]) -> None:
+    def test_token_scope_is_checked(self, db: Connection) -> None:
         """
         The database refuses a scope the API does not know.
 
         Args:
-            db (Connection[Any]): The test database connection fixture.
+            db (Connection): The test database connection fixture.
         """
-        with raises(CheckViolation):
+        with raises((CheckViolation, OperationalError), match="check"):
             db.execute(
-                "INSERT INTO personal_access_tokens (user_id, name, token_hash, scope, expires_at) "
-                "VALUES (gen_random_uuid(), 'CI', 'hash', 'admin', now())"
+                "INSERT INTO personal_access_tokens "
+                "(id, user_id, name, token_hash, scope, expires_at) "
+                "VALUES (%s, %s, 'CI', 'hash', 'admin', now())",
+                [uuid4(), uuid4()],
             )
 
     @mark.parametrize("table", ["refresh_tokens", "personal_access_tokens", "user_invites"])
-    def test_tokens_cascade_from_users(self, db: Connection[Any], table: str) -> None:
+    def test_tokens_cascade_from_users(self, db: Connection, table: str) -> None:
         """
         Each table of tokens or invites references users with ON DELETE CASCADE.
 
         Args:
-            db (Connection[Any]): The test database connection fixture.
+            db (Connection): The test database connection fixture.
             table (str): The table of tokens.
         """
         row: tuple[Any, ...] | None = db.execute(
-            "SELECT confrelid::regclass::text, confdeltype FROM pg_constraint "
-            "WHERE conrelid = %s::regclass AND contype = 'f'",
+            "SELECT r.delete_rule, u.column_name FROM information_schema.referential_constraints r "
+            "JOIN information_schema.key_column_usage u "
+            "ON u.constraint_name = r.constraint_name "
+            "AND u.constraint_schema = r.constraint_schema "
+            f"WHERE r.constraint_schema = {current_schema(db)} AND u.table_name = %s",
             [table],
         ).fetchone()
 
-        assert row == ("users", "c")
+        assert row == ("CASCADE", "user_id")
 
 
 class TestCommandLine:

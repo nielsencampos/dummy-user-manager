@@ -9,18 +9,14 @@ from __future__ import annotations
 
 from datetime import datetime
 from typing import Any, Final, LiteralString
-from uuid import UUID
-
-from psycopg.rows import dict_row
+from uuid import UUID, uuid4
 
 from dummy_user_manager.db import Database
 
 from .user_repository import parse_uuid
 
 # What the owner may see: never the hash.
-TOKEN_COLUMNS: Final[LiteralString] = (
-    "id::text AS id, name, scope, created_at, expires_at, last_used_at"
-)
+TOKEN_COLUMNS: Final[LiteralString] = "id, name, scope, created_at, expires_at, last_used_at"
 
 
 class PersonalTokenRepository:
@@ -53,17 +49,29 @@ class PersonalTokenRepository:
         Returns:
             dict[str, Any]: The stored token, without its hash.
         """
-        with (
-            self.database.connection() as connection,
-            connection.cursor(row_factory=dict_row) as cursor,
-        ):
-            row: dict[str, Any] | None = cursor.execute(
-                "INSERT INTO personal_access_tokens (user_id, name, token_hash, scope, expires_at) "
-                f"VALUES (%s, %s, %s, %s, %s) RETURNING {TOKEN_COLUMNS}",
-                [user_id, name, token_hash, scope, expires_at],
-            ).fetchone()
+        token_id: UUID = uuid4()
 
-        assert row is not None  # INSERT ... RETURNING gives the row or raises
+        def insert() -> dict[str, Any] | None:
+            """
+            Insert the token and read it back, with the times the database gave it.
+
+            Returns:
+                dict[str, Any] | None: The stored token.
+            """
+            self.database.execute(
+                "INSERT INTO personal_access_tokens "
+                "(id, user_id, name, token_hash, scope, expires_at) "
+                "VALUES (%s, %s, %s, %s, %s, %s)",
+                [token_id, UUID(user_id), name, token_hash, scope, expires_at],
+            )
+
+            return self.database.fetch_one(
+                f"SELECT {TOKEN_COLUMNS} FROM personal_access_tokens WHERE id = %s", [token_id]
+            )
+
+        row: dict[str, Any] | None = self.database.run(insert)
+
+        assert row is not None  # inserted in the same transaction
 
         return row
 
@@ -78,15 +86,11 @@ class PersonalTokenRepository:
             dict[str, Any] | None: The token's `id`, `user_id`, `scope`, `expires_at`,
                 `revoked_at` and `last_used_at`, or None when no token has this hash.
         """
-        with (
-            self.database.connection() as connection,
-            connection.cursor(row_factory=dict_row) as cursor,
-        ):
-            return cursor.execute(
-                "SELECT id::text AS id, user_id::text AS user_id, scope, expires_at, revoked_at, "
-                "last_used_at FROM personal_access_tokens WHERE token_hash = %s",
-                [token_hash],
-            ).fetchone()
+        return self.database.fetch_one(
+            "SELECT id, user_id, scope, expires_at, revoked_at, last_used_at "
+            "FROM personal_access_tokens WHERE token_hash = %s",
+            [token_hash],
+        )
 
     def get_all(self, user_id: str) -> list[dict[str, Any]]:
         """
@@ -98,15 +102,11 @@ class PersonalTokenRepository:
         Returns:
             list[dict[str, Any]]: The tokens, without their hashes.
         """
-        with (
-            self.database.connection() as connection,
-            connection.cursor(row_factory=dict_row) as cursor,
-        ):
-            return cursor.execute(
-                f"SELECT {TOKEN_COLUMNS} FROM personal_access_tokens "
-                "WHERE user_id = %s AND revoked_at IS NULL ORDER BY created_at ASC, id ASC",
-                [user_id],
-            ).fetchall()
+        return self.database.fetch_all(
+            f"SELECT {TOKEN_COLUMNS} FROM personal_access_tokens "
+            "WHERE user_id = %s AND revoked_at IS NULL ORDER BY created_at ASC, id ASC",
+            [UUID(user_id)],
+        )
 
     def count(self, user_id: str) -> int:
         """
@@ -118,12 +118,12 @@ class PersonalTokenRepository:
         Returns:
             int: How many there are. Right after `delete_unusable()`, all of them are usable.
         """
-        with self.database.connection() as connection:
-            row: tuple[Any, ...] | None = connection.execute(
-                "SELECT COUNT(1) FROM personal_access_tokens WHERE user_id = %s", [user_id]
-            ).fetchone()
+        row: dict[str, Any] | None = self.database.fetch_one(
+            "SELECT COUNT(1) AS quantity FROM personal_access_tokens WHERE user_id = %s",
+            [UUID(user_id)],
+        )
 
-        return row[0] if row is not None else 0
+        return row["quantity"] if row is not None else 0
 
     def delete_unusable(self, user_id: str, now: datetime) -> None:
         """
@@ -133,12 +133,11 @@ class PersonalTokenRepository:
             user_id (str): The UUID of the owner.
             now (datetime): Tokens that expired by this time go (UTC).
         """
-        with self.database.connection() as connection:
-            connection.execute(
-                "DELETE FROM personal_access_tokens "
-                "WHERE user_id = %s AND (expires_at <= %s OR revoked_at IS NOT NULL)",
-                [user_id, now],
-            )
+        self.database.execute(
+            "DELETE FROM personal_access_tokens "
+            "WHERE user_id = %s AND (expires_at <= %s OR revoked_at IS NOT NULL)",
+            [UUID(user_id), now],
+        )
 
     def revoke(self, user_id: str, token_id: str, now: datetime) -> bool:
         """
@@ -157,15 +156,13 @@ class PersonalTokenRepository:
         if parsed is None:
             return False
 
-        with self.database.connection() as connection:
-            return (
-                connection.execute(
-                    "UPDATE personal_access_tokens SET revoked_at = %s "
-                    "WHERE id = %s AND user_id = %s AND revoked_at IS NULL",
-                    [now, parsed, user_id],
-                ).rowcount
-                == 1
-            )
+        revoked: int = self.database.execute(
+            "UPDATE personal_access_tokens SET revoked_at = %s "
+            "WHERE id = %s AND user_id = %s AND revoked_at IS NULL",
+            [now, parsed, UUID(user_id)],
+        )
+
+        return revoked == 1
 
     def record_use(self, token_id: str, now: datetime, stale: datetime) -> None:
         """
@@ -177,9 +174,8 @@ class PersonalTokenRepository:
             now (datetime): The time of the use (UTC).
             stale (datetime): A last use stored after this time is recent enough to keep (UTC).
         """
-        with self.database.connection() as connection:
-            connection.execute(
-                "UPDATE personal_access_tokens SET last_used_at = %s "
-                "WHERE id = %s AND (last_used_at IS NULL OR last_used_at <= %s)",
-                [now, token_id, stale],
-            )
+        self.database.execute(
+            "UPDATE personal_access_tokens SET last_used_at = %s "
+            "WHERE id = %s AND (last_used_at IS NULL OR last_used_at <= %s)",
+            [now, UUID(token_id), stale],
+        )

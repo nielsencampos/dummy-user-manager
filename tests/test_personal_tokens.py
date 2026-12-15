@@ -11,13 +11,13 @@ from collections.abc import Iterator
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from threading import Thread
-from typing import Any, Final, LiteralString
+from typing import Any, Final
+from uuid import UUID
 
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from loguru import logger
-from psycopg import Connection
 from pytest import MonkeyPatch, fixture, mark, raises
 
 from dummy_user_manager.api.dependencies import (
@@ -34,7 +34,7 @@ from dummy_user_manager.core import (
     UserInactiveError,
     UserNotFoundError,
 )
-from dummy_user_manager.db import Database
+from dummy_user_manager.db import Connection, Database
 from dummy_user_manager.main import app
 from dummy_user_manager.repositories import PersonalTokenRepository, UserRepository
 from dummy_user_manager.schemas import (
@@ -57,6 +57,7 @@ from .conftest import (
     USER_PASSWORD,
     Clock,
     database_on,
+    limit_lock_wait,
     open_connection,
 )
 
@@ -179,7 +180,7 @@ class TestService:
         self,
         personal_token_service: PersonalTokenService,
         user: UserResponse,
-        db: Connection[Any],
+        db: Connection,
         clock: Clock,
     ) -> None:
         """
@@ -282,7 +283,7 @@ class TestService:
         personal_token_service: PersonalTokenService,
         user: UserResponse,
         admin: UserResponse,
-        db: Connection[Any],
+        db: Connection,
         clock: Clock,
     ) -> None:
         """
@@ -312,14 +313,14 @@ class TestService:
         assert db.execute("SELECT COUNT(1) FROM personal_access_tokens").fetchone() == (2,)
 
     def test_limit_holds_for_requests_at_once(
-        self, database_url: str, db: Connection[Any], user: UserResponse
+        self, database_url: str, db: Connection, user: UserResponse
     ) -> None:
         """
         A creation waits for another of the same user in progress, then counts its token too.
         Without the lock on the owner both would pass the limit.
         """
         outcome: list[str] = []
-        connection: Connection[Any] = open_connection(database_url)
+        connection: Connection = open_connection(database_url)
         here, there = (
             PersonalTokenService(
                 PersonalTokenRepository(database_on(c)), UserRepository(database_on(c))
@@ -419,24 +420,26 @@ class TestService:
         auth_service: AuthService,
         personal_token_service: PersonalTokenService,
         user: UserResponse,
-        db: Connection[Any],
+        db: Connection,
+        clock: Clock,
         monkeypatch: MonkeyPatch,
     ) -> None:
         """
         Within the interval a request sends no write at all. One that read the value before another
-        stored it does send one, and the row is not rewritten (its xmin stays the same).
+        stored it does send one, and the row is not rewritten.
         """
         created: PersonalTokenCreated = make(personal_token_service, user)
 
         auth_service.authenticate(created.token)
 
-        query: LiteralString = "SELECT xmin::text, last_used_at FROM personal_access_tokens"
+        query: str = "SELECT last_used_at FROM personal_access_tokens"
         before: tuple[Any, ...] | None = db.execute(query).fetchone()
 
         with monkeypatch.context() as patch:
             patch.delattr(PersonalTokenRepository, "record_use")
             auth_service.authenticate(created.token)
 
+        clock.advance(seconds=1)
         personal_token_service.record_use({"id": created.id, "last_used_at": None})
 
         assert db.execute(query).fetchone() == before
@@ -447,7 +450,7 @@ class TestService:
         personal_token_service: PersonalTokenService,
         user: UserResponse,
         database_url: str,
-        db: Connection[Any],
+        db: Connection,
     ) -> None:
         """
         A request with a personal token, its write of the last use included, does not need the lock
@@ -455,10 +458,10 @@ class TestService:
         """
         token: str = make(personal_token_service, user).token
 
-        db.execute("SET lock_timeout = '1s'")
+        limit_lock_wait(db)
 
         with open_connection(database_url) as other, other.transaction():
-            other.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", [user.id])
+            other.execute("SELECT 1 FROM users WHERE id = %s FOR UPDATE", [UUID(user.id)])
 
             assert auth_service.authenticate(token).user.id == user.id
 
@@ -562,7 +565,7 @@ class TestRoutes:
         client: TestClient,
         user: UserResponse,
         live: PersonalTokenService,
-        db: Connection[Any],
+        db: Connection,
     ) -> None:
         """
         An expired token stays in the list, so its owner sees why a program stopped working.

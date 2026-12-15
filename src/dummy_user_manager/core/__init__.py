@@ -3,8 +3,10 @@ Core package
 """
 
 from .config import (
+    MYSQL_SCHEME,
     AuthSettings,
     BreachCheckMode,
+    MySQLAddress,
     admin_from_env,
     check_log_level,
     load_auth_settings,
@@ -12,7 +14,9 @@ from .config import (
     load_database_url,
     load_log_level,
     load_max_login_attempts,
+    load_mysql_ca,
     load_port,
+    parse_mysql_url,
 )
 from .exceptions import (
     BreachCheckUnavailableError,
@@ -34,6 +38,7 @@ from .exceptions import (
 )
 
 __all__ = [
+    "MYSQL_SCHEME",
     "AuthSettings",
     "BreachCheckMode",
     "BreachCheckUnavailableError",
@@ -45,6 +50,7 @@ __all__ = [
     "InvalidInviteError",
     "InvalidTokenError",
     "LastAdminError",
+    "MySQLAddress",
     "PersonalTokenLimitError",
     "PersonalTokenNotFoundError",
     "UserBlockedError",
@@ -59,5 +65,7 @@ __all__ = [
     "load_database_url",
     "load_log_level",
     "load_max_login_attempts",
+    "load_mysql_ca",
     "load_port",
+    "parse_mysql_url",
 ]

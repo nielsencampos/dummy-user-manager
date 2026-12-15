@@ -17,7 +17,6 @@ from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from loguru import logger
-from psycopg_pool import ConnectionPool
 from pydantic import ValidationError
 
 from dummy_user_manager.api.dependencies import (
@@ -38,10 +37,11 @@ from dummy_user_manager.core import (
     admin_from_env,
     load_auth_settings,
     load_breach_check_mode,
+    load_database_url,
     load_log_level,
     load_max_login_attempts,
 )
-from dummy_user_manager.db import Database, open_pool
+from dummy_user_manager.db import Database, Pool, engine_for, open_pool
 from dummy_user_manager.repositories import (
     InviteRepository,
     RefreshTokenRepository,
@@ -145,7 +145,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     Raises:
         ConfigurationError: If DATABASE_URL, JWT_SECRET_KEY or another setting is missing or
             invalid.
-        psycopg_pool.PoolTimeout: If the database cannot be reached.
+        psycopg_pool.PoolTimeout: If PostgreSQL cannot be reached.
+        pymysql.err.OperationalError: If MySQL cannot be reached.
     """
     setup_logger(level=load_log_level())  # LOG_LEVEL in any case; fails fast on another value
 
@@ -154,9 +155,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     load_auth_settings()  # fail fast on a missing or weak JWT_SECRET_KEY
     load_breach_check_mode()  # and on an unknown BREACHED_PASSWORD_CHECK
     load_max_login_attempts()  # and on a MAX_LOGIN_ATTEMPTS that is not a positive integer
-    pool: ConnectionPool = open_pool()
+    url: str = load_database_url()
+    pool: Pool = open_pool(url)
     app.state.pool = pool
-    app.state.database = Database(pool.connection)
+    app.state.database = Database(pool.connection, engine_for(url))
 
     try:
         bootstrap_admin(app.state.database)

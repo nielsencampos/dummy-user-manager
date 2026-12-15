@@ -1,93 +1,91 @@
 """
 Database Connection
 
-Opens PostgreSQL connections: the application's pool, and single connections for the CLI
-scripts. The schema itself belongs to the Alembic migrations (see migrate.py).
+Opens connections to the database DATABASE_URL points to: the application's pool, and single
+connections for the CLI scripts. The scheme of the URL chooses the engine (see the engines
+package). The schema itself belongs to the Alembic migrations (see migrate.py).
 """
 
 from __future__ import annotations
 
 from time import monotonic, sleep
-from typing import Any, Final
+from typing import Final
 
 from loguru import logger
-from psycopg import Connection, OperationalError, connect
-from psycopg_pool import ConnectionPool
 
 from dummy_user_manager.core import load_database_url
 
-# Every connection is in autocommit: each statement commits on its own, so a failed login still
-# counts after the request ends with a 401. Code that needs several statements to be atomic opens a
-# transaction explicitly (`with connection.transaction():`). TimeZone=UTC makes the TIMESTAMPTZ
-# columns come back in UTC whatever the server's default is.
-CONNECTION_KWARGS: Final[dict[str, Any]] = {"autocommit": True, "options": "-c TimeZone=UTC"}
-
-# Give up a connection whose server vanished (a node lost, a network cut) after about 10 seconds.
-# The system's defaults take minutes when a query was sent, and hours when one waits for its answer.
-# A slow server is not affected: its system still acknowledges the probes. Readiness needs this: it
-# runs one query at a time, which would otherwise stay on a dead connection with the database back.
-DEAD_PEER_KWARGS: Final[dict[str, int]] = {
-    "keepalives_idle": 5,
-    "keepalives_interval": 2,
-    "keepalives_count": 3,
-    "tcp_user_timeout": 10_000,  # milliseconds; Linux only, ignored elsewhere
-}
-
-# Fixed sizes: a few concurrent requests per replica are plenty for this API, and replicas x
-# POOL_MAX_SIZE stays far below PostgreSQL's default max_connections (100).
-POOL_MIN_SIZE: Final[int] = 1
-POOL_MAX_SIZE: Final[int] = 10
-POOL_OPEN_TIMEOUT_SECONDS: Final[float] = 30.0
+from .database import Database
+from .engines import UNAVAILABLE_ERRORS, Connection, Engine, Pool, engine_for
+from .engines.base import POOL_MAX_SIZE, POOL_MIN_SIZE
 
 WAIT_INTERVAL_SECONDS: Final[float] = 1.0
+WAIT_CONNECT_TIMEOUT_SECONDS: Final[int] = 5
 
 
-def open_pool(url: str | None = None) -> ConnectionPool:
+def open_pool(url: str | None = None) -> Pool:
     """
     Open the application's connection pool and wait until its first connection works.
 
     Args:
-        url (str | None): The PostgreSQL URL; DATABASE_URL when None.
+        url (str | None): The database's URL; DATABASE_URL when None.
 
     Returns:
-        ConnectionPool: The open pool. Close it on shutdown.
+        Pool: The open pool. Close it on shutdown.
 
     Raises:
         ConfigurationError: If DATABASE_URL is missing or invalid.
-        psycopg_pool.PoolTimeout: If no connection could be made in time.
+        psycopg_pool.PoolTimeout: If no connection to PostgreSQL could be made in time.
+        pymysql.err.OperationalError: The same, for MySQL.
     """
-    pool: ConnectionPool = ConnectionPool(
-        url or load_database_url(),
-        min_size=POOL_MIN_SIZE,
-        max_size=POOL_MAX_SIZE,
-        kwargs={**CONNECTION_KWARGS, **DEAD_PEER_KWARGS},
-        check=ConnectionPool.check_connection,
-        open=False,
-        name="dummy-user-manager",
+    target: str = url or load_database_url()
+    engine: Engine = engine_for(target)
+    pool: Pool = engine.open_pool(target)
+
+    logger.info(
+        "Database pool open — engine='{}', min_size={}, max_size={}.",
+        engine.name,
+        POOL_MIN_SIZE,
+        POOL_MAX_SIZE,
     )
-
-    pool.open(wait=True, timeout=POOL_OPEN_TIMEOUT_SECONDS)
-
-    logger.info("Database pool open — min_size={}, max_size={}.", POOL_MIN_SIZE, POOL_MAX_SIZE)
 
     return pool
 
 
-def get_connection(url: str | None = None) -> Connection[Any]:
+def get_connection(url: str | None = None) -> Connection:
     """
-    Open one connection, outside the pool, for a CLI script.
+    Open one connection, outside the pool.
 
     Args:
-        url (str | None): The PostgreSQL URL; DATABASE_URL when None.
+        url (str | None): The database's URL; DATABASE_URL when None.
 
     Returns:
-        Connection[Any]: An autocommit connection. Close it when done.
+        Connection: An autocommit connection. Close it when done.
 
     Raises:
         ConfigurationError: If DATABASE_URL is missing or invalid.
-        psycopg.OperationalError: If the database cannot be reached.
+        psycopg.OperationalError: If PostgreSQL cannot be reached.
+        pymysql.err.OperationalError: If MySQL cannot be reached.
     """
-    return connect(url or load_database_url(), **CONNECTION_KWARGS)
+    target: str = url or load_database_url()
+
+    return engine_for(target).connect(target)
+
+
+def script_database() -> Database:
+    """
+    Build the Database of a CLI script: it opens a connection for each unit of work and closes it.
+
+    Returns:
+        Database: The database DATABASE_URL points to. Nothing is opened yet.
+
+    Raises:
+        ConfigurationError: If DATABASE_URL is missing or invalid.
+    """
+    url: str = load_database_url()
+    engine: Engine = engine_for(url)
+
+    return Database(lambda: engine.connect(url), engine)
 
 
 def wait_for_database(url: str | None = None, timeout: float = 60.0) -> None:
@@ -96,21 +94,24 @@ def wait_for_database(url: str | None = None, timeout: float = 60.0) -> None:
     (the Kubernetes init container, a fresh compose stack).
 
     Args:
-        url (str | None): The PostgreSQL URL; DATABASE_URL when None.
+        url (str | None): The database's URL; DATABASE_URL when None.
         timeout (float): How long to keep trying, in seconds.
 
     Raises:
         ConfigurationError: If DATABASE_URL is missing or invalid.
-        psycopg.OperationalError: If the database still refuses connections after the timeout.
+        psycopg.OperationalError: If PostgreSQL still refuses connections after the timeout.
+        pymysql.err.OperationalError: The same, for MySQL.
     """
     target: str = url or load_database_url()
+    engine: Engine = engine_for(target)
     deadline: float = monotonic() + timeout
 
     while True:
         try:
-            with connect(target, connect_timeout=5, **CONNECTION_KWARGS):
-                return
-        except OperationalError:
+            engine.connect(target, WAIT_CONNECT_TIMEOUT_SECONDS).close()
+
+            return
+        except UNAVAILABLE_ERRORS:
             if monotonic() >= deadline:
                 raise
 

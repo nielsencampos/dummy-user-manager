@@ -17,8 +17,6 @@ from getpass import getpass
 from os import getenv
 from sys import exit as sys_exit
 
-from psycopg import OperationalError
-from psycopg.errors import UndefinedTable
 from pydantic import ValidationError
 
 from dummy_user_manager.clients import PwnedPasswordsClient
@@ -29,7 +27,7 @@ from dummy_user_manager.core import (
     EmailAlreadyExistsError,
     load_breach_check_mode,
 )
-from dummy_user_manager.db import Database, get_connection
+from dummy_user_manager.db import Database, explain_error, script_database
 from dummy_user_manager.repositories import (
     InviteRepository,
     RefreshTokenRepository,
@@ -85,7 +83,7 @@ def main() -> None:
     pwned: PwnedPasswordsClient = PwnedPasswordsClient()
 
     try:
-        database: Database = Database(get_connection)
+        database: Database = script_database()
         service: UserService = UserService(
             UserRepository(database),
             RefreshTokenRepository(database),
@@ -98,17 +96,13 @@ def main() -> None:
         print(f"  ✗ {exception}", file=sys.stderr)
 
         sys_exit(1)
-    except UndefinedTable:
-        print("  ✗ The database has no schema yet: run `uv run migrate` first.", file=sys.stderr)
+    except Exception as exception:
+        message: str | None = explain_error(exception)
 
-        sys_exit(1)
-    except OperationalError:
-        # The driver's message may carry the host and user; the URL's password never reaches it.
-        print(
-            "  ✗ Could not connect to the database: check DATABASE_URL and that it is running.",
-            file=sys.stderr,
-        )
+        if message is None:
+            raise
 
+        print(f"  ✗ {message}", file=sys.stderr)
         sys_exit(1)
     finally:
         pwned.close()

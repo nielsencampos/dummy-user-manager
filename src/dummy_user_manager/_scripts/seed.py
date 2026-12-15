@@ -20,11 +20,9 @@ from sys import exit as sys_exit
 from typing import Any, Final
 
 from bcrypt import gensalt, hashpw
-from psycopg import OperationalError
-from psycopg.errors import UndefinedTable
 
 from dummy_user_manager.core import ConfigurationError, EmailAlreadyExistsError
-from dummy_user_manager.db import Database, get_connection
+from dummy_user_manager.db import explain_error, script_database
 from dummy_user_manager.repositories import UserRepository
 
 
@@ -79,7 +77,7 @@ def main() -> None:
     skipped: int = 0
 
     try:
-        repository: UserRepository = UserRepository(Database(get_connection))
+        repository: UserRepository = UserRepository(script_database())
 
         for user in DUMMY_USERS:
             try:
@@ -100,15 +98,13 @@ def main() -> None:
     except ConfigurationError as exception:
         print(f"  ✗ {exception}", file=sys.stderr)
         sys_exit(1)
-    except UndefinedTable:
-        print("  ✗ The database has no schema yet: run `uv run migrate` first.", file=sys.stderr)
-        sys_exit(1)
-    except OperationalError:
-        # The driver's message may carry the host and user; the URL's password never reaches it.
-        print(
-            "  ✗ Could not connect to the database: check DATABASE_URL and that it is running.",
-            file=sys.stderr,
-        )
+    except Exception as exception:
+        message: str | None = explain_error(exception)
+
+        if message is None:
+            raise
+
+        print(f"  ✗ {message}", file=sys.stderr)
         sys_exit(1)
 
     print(f"\nDone. {created} user(s) created, {skipped} skipped.")

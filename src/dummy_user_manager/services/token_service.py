@@ -234,29 +234,40 @@ class TokenService:
         """
         token_hash: str = hash_token(token)
         now: datetime = self.now()
-        refused: InvalidTokenError | UserBlockedError | UserInactiveError | None = None
-        pair: TokenResponse | None = None
 
-        with self.repository.transaction():
+        def rotate() -> tuple[str, TokenResponse | Exception] | None:
+            """
+            Revoke the token and store the next one.
+
+            Returns:
+                tuple[str, TokenResponse | Exception] | None: The user's UUID, with the new pair or
+                    why the user was refused; None when the token was not usable.
+            """
             user_id: str | None = self.repository.consume(token_hash, now)
 
-            if user_id is not None:
-                try:
-                    user: UserResponse = load_user(user_id)
-                except (InvalidTokenError, UserBlockedError, UserInactiveError) as exception:
-                    refused = exception  # raised after the commit, which keeps the revocation
-                else:
-                    pair = self.issue_pair(user)
+            if user_id is None:
+                return None
 
-        if refused is not None:
-            raise refused
+            try:
+                user: UserResponse = load_user(user_id)
+            except (InvalidTokenError, UserBlockedError, UserInactiveError) as exception:
+                return user_id, exception  # raised after the commit, which keeps the revocation
 
-        if pair is None:
+            return user_id, self.issue_pair(user)
+
+        rotated: tuple[str, TokenResponse | Exception] | None = self.repository.run(rotate)
+
+        if rotated is None:
             self._reject_unusable(token_hash, now)
 
-        logger.info("Tokens refreshed — id='{}'.", user_id)
+        owner, outcome = rotated
 
-        return pair
+        if isinstance(outcome, Exception):
+            raise outcome
+
+        logger.info("Tokens refreshed — id='{}'.", owner)
+
+        return outcome
 
     def revoke_refresh_token(self, token: str) -> None:
         """
