@@ -1,17 +1,20 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="Dummy User Manager logo: a yellow duck wearing a tie, surrounded by user avatars, next to the project name and its tech stack" width="640">
+  <img src="assets/logo.svg" alt="Dummy User Manager logo: a duck wearing a tie, with the project name and its tech stack" width="640">
 </p>
 
 # Dummy User Manager
 
 **English** · [Português (Brasil)](README.pt-BR.md)
 
-> A clean, production-ready CRUD backend for managing users — built with FastAPI, PostgreSQL, and Python 3.13.
+> A small user management API, built way overkill on purpose: FastAPI, PostgreSQL, Helm and Terraform, on Python 3.13+.
 
 [![CI](https://github.com/nielsencampos/dummy-user-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/nielsencampos/dummy-user-manager/actions/workflows/ci.yml)
-[![Python 3.13](https://img.shields.io/badge/python-3.13-blue.svg)](https://www.python.org/downloads/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com/)
+[![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![PostgreSQL 19](https://img.shields.io/badge/PostgreSQL-19-336791.svg)](https://www.postgresql.org/)
+[![Helm chart](https://img.shields.io/badge/Helm-chart-0F1689?logo=helm&logoColor=white)](#run-on-kubernetes)
+[![Terraform](https://img.shields.io/badge/Terraform-kind-844FBA?logo=terraform&logoColor=white)](#infrastructure-as-code)
+[![MCP read-only](https://img.shields.io/badge/MCP-read--only-555555)](#mcp-server)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 ![Claude](https://img.shields.io/badge/Claude-claude--code-D97757?logo=anthropic&logoColor=white)
@@ -20,11 +23,31 @@
 
 ## What is this?
 
-Dummy User Manager is a fully-featured user management API that covers the essentials of a real backend service: structured layering, input validation, error handling, structured logging, containerization, and a Kubernetes-ready Helm chart — without the noise of a bloated framework or over-engineered architecture.
+Dummy User Manager is a user management API with two tables and fifteen endpoints, wrapped in
+everything a production service is expected to have: JWT access tokens and rotating refresh
+tokens, admin and user roles, a login lockout that does not reveal which accounts exist, a breached
+password check, PostgreSQL with Alembic migrations, a hardened Helm chart, Terraform for a local
+cluster, NetworkPolicies that are tested instead of assumed, and a read-only MCP server. That is far
+more than a few dozen users need: it is [overkill on purpose](#why-this-is-overkill-on-purpose).
 
-It is intentionally small and easy to read. Every layer is explicit: routes delegate to services, services delegate to repositories, repositories talk to PostgreSQL. There are no magic ORMs, no hidden abstractions.
+The code itself stays small and easy to read. Routes call services, services call repositories,
+and repositories run parameterized SQL on PostgreSQL. No ORM, no hidden abstractions.
+
+It is also a GitHub template: [Using this template](#using-this-template) lists what to change in
+a repository made from it.
 
 > I intentionally chose a simple domain so that the engineering decisions would be easier to inspect. The point of the project is not business complexity, but to demonstrate clean implementation, modern Python API design, containerization, testing, and deployment readiness.
+
+### Contents
+
+- [Features](#features) · [Tech Stack](#tech-stack) · [Project Structure](#project-structure)
+- [Quick Start](#quick-start): locally, with Docker, on Kubernetes, upgrading from 2.x
+- [Using this template](#using-this-template)
+- [API Reference](#api-reference) · [Data Model](#data-model) · [Configuration](#configuration)
+- [Code Quality](#code-quality) · [Architecture](#architecture) · [CLI Scripts](#cli-scripts)
+- [MCP Server](#mcp-server) · [Infrastructure as Code](#infrastructure-as-code)
+- [Why this is overkill (on purpose)](#why-this-is-overkill-on-purpose) · [Security](#security) ·
+  [QA](#qa-1)
 
 ---
 
@@ -32,18 +55,21 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 
 - **Full CRUD lifecycle** — create, read, update, inactivate, reactivate, unblock, and delete users
 - **OAuth2 + JWT** — password flow at `/auth/token` (works with Swagger's **Authorize** button), short-lived access tokens, rotating refresh tokens with reuse detection, and logout
-- **Roles** — `admin` manages every user; `user` reads and edits only their own profile and changes their own password
-- **Lockout** — failed attempt tracking and automatic lockout after N consecutive failures
+- **Roles** — `admin` manages every user; `user` reads and edits only their own profile and changes their own password; the last active admin cannot be removed
+- **Lockout** — failed attempt tracking and automatic lockout after N consecutive failures, with the same `401` for an unknown email, so accounts cannot be enumerated
 - **Breached password check** — a new password is checked against Have I Been Pwned's Pwned Passwords with k-anonymity (only 5 characters of its SHA-1 leave) and refused when it appears in a breach
 - **Reactivation and unblock flows** — dedicated endpoints to restore users from either administrative inactivation or login lockout
 - **Pagination + filtering** — list users with limit/offset and optional filters on name, email, and status
 - **Input validation and error handling** — 400, 401, 403, 404, 409 and 422, all covered
+- **Security headers** — `nosniff`, `X-Frame-Options`, `Referrer-Policy`, a strict CSP on JSON and `no-store` on `/auth` and `/users`
 - **Structured logging** — loguru with timestamped file rotation, configurable level via env var
 - **Swagger UI** — interactive API docs out of the box at `/docs`
-- **Docker support** — `Dockerfile` and `docker-compose.yml` ready to go
+- **Docker support** — `Dockerfile` (non-root, base images pinned by digest) and `docker-compose.yml` with PostgreSQL and the migrations
 - **PostgreSQL with migrations** — a connection pool, raw parameterized SQL, a foreign key with cascade, row locks where two requests race, and Alembic migrations (`uv run migrate`)
 - **Helm chart** — a hardened two-replica deployment (Pod Security `restricted`) that migrates in an init container, a PodDisruptionBudget, NetworkPolicies, and either an in-cluster PostgreSQL StatefulSet or an external database (URL and CA from Secrets, `sslmode=verify-full`); published to GHCR as an OCI chart on each release
-- **CI/CD** — GitHub Actions pipeline with lint, format, spelling, type-check, tests, Helm lint and schema validation, a grammar check of the docs, and image push to GHCR (the commit SHA from `main`; the version from `v*` tags; never `latest`)
+- **Terraform and a tested network** — a throwaway kind cluster in `infra/local/`, and a script that proves the NetworkPolicies block what they should, in both database modes
+- **Tests** — pytest against a real PostgreSQL (testcontainers), Hypothesis properties, races checked with real row locks, a 95% branch coverage gate, and a Playwright QA suite for releases
+- **CI/CD** — GitHub Actions pipeline on Python 3.13 and the image's Python, with lint, format, spelling, type-check, tests, Helm lint and schema validation, Terraform checks, a grammar check of the docs, and image push to GHCR (the commit SHA from `main`; the version from `v*` tags; never `latest`)
 - **Pre-commit hooks** — codespell, ruff, pyright, and standard file hygiene checks
 - **Bilingual docs** — English and Brazilian Portuguese, checked with LanguageTool
 - **CLI scripts** — `uv run serve`, `uv run migrate`, `uv run seed`, `uv run create-admin`, `uv run clean` and `uv run migrate-from-duckdb` registered as project entry points

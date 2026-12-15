@@ -1,17 +1,20 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="Logo do Dummy User Manager: um pato amarelo de gravata, cercado de avatares de usuários, ao lado do nome do projeto e das tecnologias que ele usa" width="640">
+  <img src="assets/logo.svg" alt="Logo do Dummy User Manager: um pato de gravata, com o nome do projeto e as tecnologias que ele usa" width="640">
 </p>
 
 # Dummy User Manager
 
 [English](README.md) · **Português (Brasil)**
 
-> Um backend CRUD enxuto e pronto para produção para gerenciar usuários, feito com FastAPI, PostgreSQL e Python 3.13.
+> Uma API pequena de gerenciamento de usuários, construída com exagero de propósito: FastAPI, PostgreSQL, Helm e Terraform, em Python 3.13+.
 
 [![CI](https://github.com/nielsencampos/dummy-user-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/nielsencampos/dummy-user-manager/actions/workflows/ci.yml)
-[![Python 3.13](https://img.shields.io/badge/python-3.13-blue.svg)](https://www.python.org/downloads/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com/)
+[![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![PostgreSQL 19](https://img.shields.io/badge/PostgreSQL-19-336791.svg)](https://www.postgresql.org/)
+[![Chart Helm](https://img.shields.io/badge/Helm-chart-0F1689?logo=helm&logoColor=white)](#rodando-no-kubernetes)
+[![Terraform](https://img.shields.io/badge/Terraform-kind-844FBA?logo=terraform&logoColor=white)](#infraestrutura-como-código)
+[![MCP somente leitura](https://img.shields.io/badge/MCP-read--only-555555)](#servidor-mcp)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 ![Claude](https://img.shields.io/badge/Claude-claude--code-D97757?logo=anthropic&logoColor=white)
@@ -20,11 +23,33 @@
 
 ## O que é isto?
 
-O Dummy User Manager é uma API de gerenciamento de usuários que cobre o essencial de um serviço de backend de verdade: camadas bem definidas, validação de entrada, tratamento de erros, logs estruturados, contêineres e um chart Helm pronto para Kubernetes. Tudo isso sem o peso de um framework inchado ou de uma arquitetura exagerada.
+O Dummy User Manager é uma API de gerenciamento de usuários com duas tabelas e quinze endpoints,
+cercada de tudo o que se espera de um serviço em produção: access tokens JWT e refresh tokens
+rotativos, papéis de admin e de usuário, um bloqueio de login que não revela quais contas existem,
+uma checagem de senhas vazadas, PostgreSQL com migrations do Alembic, um chart Helm com hardening,
+Terraform para um cluster local, NetworkPolicies testadas em vez de presumidas e um servidor MCP
+somente leitura. É muito mais do que algumas dezenas de usuários precisam: é
+[exagero de propósito](#por-que-isto-é-exagero-de-propósito).
 
-O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: as rotas chamam os serviços, os serviços chamam os repositórios e os repositórios falam com o PostgreSQL. Não há ORM mágico nem abstração escondida.
+O código em si continua pequeno e fácil de ler. As rotas chamam os serviços, os serviços chamam os
+repositórios e os repositórios rodam SQL parametrizado no PostgreSQL. Sem ORM, sem abstração
+escondida.
+
+Ele também é um template do GitHub: [Usando este template](#usando-este-template) lista o que
+mudar num repositório criado a partir dele.
 
 > Escolhi um domínio simples de propósito, para que as decisões de engenharia fiquem fáceis de examinar. O objetivo do projeto não é a complexidade do negócio, e sim mostrar uma implementação limpa, um design moderno de API em Python, contêineres, testes e prontidão para deploy.
+
+### Sumário
+
+- [Funcionalidades](#funcionalidades) · [Tecnologias](#tecnologias) · [Estrutura do projeto](#estrutura-do-projeto)
+- [Primeiros passos](#primeiros-passos): localmente, com Docker, no Kubernetes, atualizando a partir da 2.x
+- [Usando este template](#usando-este-template)
+- [Referência da API](#referência-da-api) · [Modelo de dados](#modelo-de-dados) · [Configuração](#configuração)
+- [Qualidade de código](#qualidade-de-código) · [Arquitetura](#arquitetura) · [Scripts de linha de comando](#scripts-de-linha-de-comando)
+- [Servidor MCP](#servidor-mcp) · [Infraestrutura como código](#infraestrutura-como-código)
+- [Por que isto é exagero (de propósito)](#por-que-isto-é-exagero-de-propósito) · [Segurança](#segurança) ·
+  [QA](#qa-1)
 
 ---
 
@@ -32,18 +57,21 @@ O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: a
 
 - **Ciclo CRUD completo**: criar, consultar, atualizar, inativar, reativar, desbloquear e excluir usuários
 - **OAuth2 + JWT**: fluxo de senha em `/auth/token` (funciona com o botão **Authorize** do Swagger), access tokens de vida curta, refresh tokens rotativos com detecção de reuso, e logout
-- **Papéis**: o `admin` gerencia todos os usuários; o `user` só consulta e edita o próprio perfil e troca a própria senha
-- **Bloqueio por tentativas**: conta as tentativas de login que falharam e bloqueia o usuário depois de N falhas seguidas
+- **Papéis**: o `admin` gerencia todos os usuários; o `user` só consulta e edita o próprio perfil e troca a própria senha; o último admin ativo não pode ser removido
+- **Bloqueio por tentativas**: conta as tentativas de login que falharam e bloqueia o usuário depois de N falhas seguidas, com o mesmo `401` para um e-mail desconhecido, então não dá para descobrir quais contas existem
 - **Checagem de senhas vazadas**: toda senha nova é consultada no Pwned Passwords do Have I Been Pwned com k-anonimato (só 5 caracteres do SHA-1 saem) e recusada quando aparece em um vazamento
 - **Reativação e desbloqueio**: endpoints próprios para recuperar usuários inativados por um administrador ou bloqueados no login
 - **Paginação e filtros**: listagem com limit/offset e filtros opcionais por nome, e-mail e status
 - **Validação de entrada e tratamento de erros**: 400, 401, 403, 404, 409 e 422, todos cobertos
+- **Headers de segurança**: `nosniff`, `X-Frame-Options`, `Referrer-Policy`, uma CSP restrita no JSON e `no-store` em `/auth` e `/users`
 - **Logs estruturados**: loguru com rotação de arquivos por data e hora e nível configurável por variável de ambiente
 - **Swagger UI**: documentação interativa da API em `/docs`, sem configuração extra
-- **Docker**: `Dockerfile` e `docker-compose.yml` prontos para usar
+- **Docker**: `Dockerfile` (sem root, imagens base fixadas por digest) e `docker-compose.yml` com o PostgreSQL e as migrations
 - **PostgreSQL com migrations**: pool de conexões, SQL direto e parametrizado, chave estrangeira com cascata, row locks onde duas requisições disputam a mesma linha, e migrations com Alembic (`uv run migrate`)
 - **Chart Helm**: deployment com hardening (Pod Security `restricted`) e duas réplicas que rodam as migrations num init container, PodDisruptionBudget, NetworkPolicies e, à escolha, um StatefulSet do PostgreSQL no cluster ou um banco externo (URL e CA vindos de Secrets, `sslmode=verify-full`); publicado no GHCR como chart OCI a cada release
-- **CI/CD**: pipeline no GitHub Actions com lint, formatação, ortografia, checagem de tipos, testes, lint e validação de schema do Helm, revisão gramatical da documentação e push da imagem para o GHCR (o SHA do commit a partir da `main`; a versão a partir das tags `v*`; nunca `latest`)
+- **Terraform e uma rede testada**: um cluster kind descartável em `infra/local/` e um script que prova que as NetworkPolicies bloqueiam o que devem, nos dois modos de banco
+- **Testes**: pytest contra um PostgreSQL de verdade (testcontainers), propriedades com Hypothesis, disputas checadas com row locks de verdade, um mínimo de 95% de cobertura de branches e uma suíte de QA com Playwright para as releases
+- **CI/CD**: pipeline no GitHub Actions no Python 3.13 e no Python da imagem, com lint, formatação, ortografia, checagem de tipos, testes, lint e validação de schema do Helm, checagens do Terraform, revisão gramatical da documentação e push da imagem para o GHCR (o SHA do commit a partir da `main`; a versão a partir das tags `v*`; nunca `latest`)
 - **Hooks de pre-commit**: codespell, ruff, pyright e checagens básicas dos arquivos
 - **Documentação bilíngue**: em inglês e em português do Brasil, revisada com o LanguageTool
 - **Scripts de linha de comando**: `uv run serve`, `uv run migrate`, `uv run seed`, `uv run create-admin`, `uv run clean` e `uv run migrate-from-duckdb`, registrados como entry points do projeto
