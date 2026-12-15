@@ -34,7 +34,10 @@ services:
           memory: 256M
 
   # Runs the Alembic migrations once the database is up, then exits; the API waits for it.
+  # Both app services run the same local build, tagged by name and never `latest` (compose
+  # would otherwise tag it <project>-<service>:latest).
   migrate:
+    image: dummy-user-manager:local
     build:
       context: ..
       dockerfile: docker/Dockerfile
@@ -47,6 +50,7 @@ services:
     restart: "no"
 
   api:
+    image: dummy-user-manager:local
     build:
       context: ..
       dockerfile: docker/Dockerfile

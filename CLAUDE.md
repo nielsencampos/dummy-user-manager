@@ -374,7 +374,8 @@ constants in `db/connection.py`, not settings.
   `pgdata` named volume on `/var/lib/postgresql`, published on `127.0.0.1:5432` only), `migrate`
   (the app image running `migrate` once `postgres` is healthy) and `api` (hot reload, healthcheck,
   resource limits CPU 0.5 and memory 256M, bind mounts for `src/` and `logs/` only, started once
-  `migrate` completed). The API runs the image's `serve` from its own `.venv`; never mount the
+  `migrate` completed). Both app services build the same image and tag it
+  `dummy-user-manager:local`, never compose's default `<project>-<service>:latest`. The API runs the image's `serve` from its own `.venv`; never mount the
   whole repo or use `uv run` there: uv would sync the dev dependencies into the mounted `.venv` and
   exceed the memory limit. A dependency change needs `up --build`.
 - `charts/dummy-user-manager/` is the Helm chart and the only Kubernetes source (`k8s/` is gone).
