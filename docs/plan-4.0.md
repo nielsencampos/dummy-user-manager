@@ -58,6 +58,7 @@ Made by the maintainer:
 - `migrate-db` copies PostgreSQL to MySQL and back: ids, password hashes, states, refresh tokens.
 - No password ever passes through the model in the MCP server.
 - The last usable admin is never blocked (2026-12-15, details below).
+- The MCP server is also published as a Docker image (2026-12-15, phase 4).
 
 Waiting for the maintainer:
 
@@ -83,7 +84,8 @@ counts as active. Anyone who knows the only admin's email can leave the system w
 | Cost | No migration, no API change. | A `locked_until` column, a new setting, and a new meaning for `is_blocked`, in both APIs. |
 | Weak side | Unlimited guesses on that one account. bcrypt and the password rules slow them; rate limiting belongs at the ingress. | Guessing continues, slowly, on every account. |
 
-`lock_active_admins()` must count usable admins, and the block itself must take that lock, or two admins attacked at once are both blocked.
+`lock_active_admins()` must count usable admins, and the block itself must take that lock, or two admins
+attacked at once are both blocked.
 
 ## Phase A: findings of the PR 39 review
 
@@ -261,8 +263,17 @@ last admin, with the same proof as in Python (they fail without the lock).
 
 ## Phase 4: delivery
 
-- Images on GHCR: `<repo>` (Python, unchanged), `<repo>-go` (distroless or scratch, non-root) and
-  `<repo>-migrate`. `ci-ok` and `build-and-push` need every new check job.
+- Images on GHCR: `<repo>` (Python, unchanged), `<repo>-go` (distroless or scratch, non-root),
+  `<repo>-migrate` and `<repo>-mcp`. `ci-ok` and `build-and-push` need every new check job.
+- MCP image: Python with the `mcp` extra, non-root, base pinned by digest, same version tags as the
+  others. The API images still leave the extra out.
+  - It speaks stdio, so the MCP host starts it: `docker run -i --rm -e DUM_API_URL -e DUM_API_TOKEN
+    <image>`. It is not a service, so it stays out of Helm and Compose.
+  - In the container, `127.0.0.1` is the container itself, and `DUM_API_URL` refuses plain `http` to any
+    other host. So an API on the same machine needs `--network host`, or a narrow exception for
+    `host.docker.internal`. Choose in the phase, without allowing `http` to remote hosts.
+  - CI starts the image and lists its tools over stdio. The README's MCP section shows the host
+    configuration for both ways, `uv run` and Docker.
 - Helm:
   - `api.implementation` (default `python`) and `database.engine` (default `postgresql`) join
     `database.mode`. The existing `postgresql` and `image` values keep their names and meaning; a
