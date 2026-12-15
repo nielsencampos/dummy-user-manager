@@ -366,6 +366,11 @@ Decided while building it, for phase 4:
 - `DUM_API_ALLOW_PRIVATE_HTTP` would also solve `host.docker.internal` for the stdio image,
   but today only the service reads it.
 - **Claude Desktop** stays on stdio: its remote connectors come from Anthropic's cloud.
+- **Tried in a real host**, Claude Code 2.1.347 over HTTP, by the maintainer, with the planning session reading
+  the database and the logs: two processes behind a balancer that always switches. An inactivation and a
+  reactivation, accepted, sent one `PATCH` each; for the first, one process asked and the other took the answer.
+  A reactivation declined and a change of role closed with Esc sent nothing. The question showed its three
+  lines, uncut. No token in any log. The `read` token was not tried by hand; the tests cover it.
 
 What phase 4 needs:
 
