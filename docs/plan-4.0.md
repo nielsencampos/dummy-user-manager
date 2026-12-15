@@ -432,12 +432,18 @@ version, not a translation. Drafts, to polish in the phase:
   *quack* y *quá* sin acento. También es perfeccionista: no entra al agua hasta que el CI está en
   verde."
 
+The manifesto gains a rule from the B3 try, where hundreds of passing tests missed what one person
+pressing Enter found: "Have hundreds of automated tests, and still ask someone to click." Write it
+in each language, with the real number of tests at release time.
+
 Every command is run and every link checked.
 
 ## Release
 
 Version bump in the four places, notes for 4.0.0 in three languages with the upgrade guide from 3.x,
-and the checklist in CLAUDE.md over every combination. Update the two `ponytail-*` skills and the
+and the checklist in CLAUDE.md over every combination. Then a person tries it by hand, on throwaway
+data: the MCP write tools in a real host (Claude Code or Claude Desktop), one change declined and one
+accepted, and an invite from creation to the first login. Add this step to the checklist in CLAUDE.md. Update the two `ponytail-*` skills and the
 non-goals in CLAUDE.md. Delete this file. The maintainer tags.
 
 Still open from 3.0.0: the `terraform plan` on `infra/github`, which the maintainer runs with a
