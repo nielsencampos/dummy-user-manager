@@ -479,6 +479,13 @@ The manifesto gains a rule from the B3 try, where hundreds of passing tests miss
 pressing Enter found: "Have hundreds of automated tests, and still ask someone to click." Write it
 in each language, with the real number of tests at release time.
 
+And one from the maintainer, YAGNI upside down, in a mock-solemn voice. Drafts, to polish in the phase:
+
+- pt-BR: "Vossa Senhoria requisitará, em era futura, aquilo que esta etapa já está resolvendo."
+- en: "Thou shalt request, in an age yet to come, that which the current sprint hath already solved."
+- es-419: "Vuestra Merced solicitará, en una era futura, aquello que la etapa actual ya está
+  resolviendo."
+
 Every command is run and every link checked.
 
 ## Release
