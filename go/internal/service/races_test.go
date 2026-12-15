@@ -1,0 +1,595 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"sync"
+	"testing"
+	"time"
+	"uuid"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"dummy-user-manager/internal/dbtest"
+	"dummy-user-manager/internal/repository"
+)
+
+// What happens when two requests touch the same user at once. The races are staged, not left to luck: one
+// side runs inside the other, or holds its locks until the other is seen waiting. Each test fails when the
+// lock, or the isolation level, that it is about is taken away, on both databases.
+
+func assertInvalidToken(t *testing.T, err error) {
+	t.Helper()
+
+	var invalid *InvalidTokenError
+
+	assert.ErrorAs(t, err, &invalid)
+}
+
+// Many requests with the same refresh token: one gets a new pair. The others are a reuse, which revokes every
+// token of the user, the winner's new one included.
+func TestSameRefreshTokenAtOnce(t *testing.T) {
+	const racers, rounds = 6, 10
+
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		w.create(t, userEmail, RoleUser)
+
+		for range rounds {
+			token := w.login(t, userEmail).RefreshToken
+
+			var (
+				group    sync.WaitGroup
+				start    = make(chan struct{})
+				pairs    [racers]TokenPair
+				outcomes [racers]error
+			)
+
+			for i := range racers {
+				group.Go(func() {
+					<-start
+
+					pairs[i], outcomes[i] = w.Refresh(t.Context(), token)
+				})
+			}
+
+			close(start)
+			group.Wait()
+
+			winners := 0
+
+			for i, err := range outcomes {
+				if err == nil {
+					winners++
+
+					_, err = w.Refresh(t.Context(), pairs[i].RefreshToken)
+				}
+
+				assertInvalidToken(t, err)
+			}
+
+			require.Equal(t, 1, winners)
+			require.Zero(t, w.liveTokens(t))
+		}
+	})
+}
+
+// A reuse that lands in the middle of a rotation (the token consumed, the next one not stored yet) waits for
+// it, and then revokes the new token too. Otherwise a copied token would leave a live one behind.
+func TestReuseDuringRotation(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		// The token of an earlier rotation waits for nothing but the user's row: its own row is free.
+		for _, isOlder := range []bool{false, true} {
+			t.Run(fmt.Sprintf("older=%t", isOlder), func(t *testing.T) {
+				w := newWorld(t, server)
+				w.create(t, userEmail, RoleUser)
+
+				reused := w.login(t, userEmail).RefreshToken
+				current := reused
+
+				if isOlder {
+					pair, err := w.Refresh(t.Context(), reused)
+					require.NoError(t, err)
+
+					current = pair.RefreshToken
+				}
+
+				var reuse *attempt
+
+				next, err := w.tokens.RotateRefreshToken(t.Context(), current, func(
+					ctx context.Context, tx *repository.Database, userID uuid.UUID,
+				) (User, error) {
+					reuse = start(func() error {
+						_, err := w.Refresh(t.Context(), reused)
+
+						return err
+					})
+
+					assert.True(t, reuse.isWaiting())
+
+					return w.allowedUser(ctx, tx, userID)
+				})
+				require.NoError(t, err)
+
+				assertInvalidToken(t, reuse.end())
+
+				_, err = w.Refresh(t.Context(), next.RefreshToken)
+				assertInvalidToken(t, err)
+				assert.Zero(t, w.liveTokens(t))
+			})
+		}
+	})
+}
+
+// Consuming a token and revoking them all wait for whoever holds the user's row, even with no token locked.
+func TestTokensWaitForTheUsersRow(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		user := w.create(t, userEmail, RoleUser)
+		hash := hashToken(w.login(t, userEmail).RefreshToken)
+		tokens := w.database.RefreshTokens()
+
+		for name, call := range map[string]func() error{
+			"consume": func() error {
+				_, err := tokens.Consume(t.Context(), hash, w.clock.now())
+
+				return err
+			},
+			"revoke all": func() error { return tokens.RevokeAllForUser(t.Context(), user.ID, w.clock.now()) },
+		} {
+			var waiting *attempt
+
+			w.inTransaction(t, func(ctx context.Context, tx *repository.Database) {
+				_, err := tx.Users().Lock(ctx, user.ID)
+				require.NoError(t, err)
+
+				waiting = start(call)
+				assert.True(t, waiting.isWaiting(), name)
+			})
+
+			// Both run, in any order: the one that comes second finds the token revoked.
+			if err := waiting.end(); err != nil {
+				assert.ErrorIs(t, err, repository.ErrRefreshTokenNotFound)
+			}
+		}
+	})
+}
+
+// A rotation that starts while its user is being blocked waits, and then reads the user as they are now. With
+// a snapshot from before the wait, which is MySQL's default, it would see them free to go on.
+func TestRotationThatWaitedSeesTheBlock(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		user := w.create(t, userEmail, RoleUser)
+		token := w.login(t, userEmail).RefreshToken
+
+		var rotation *attempt
+
+		w.inTransaction(t, func(ctx context.Context, tx *repository.Database) {
+			require.NoError(t, tx.Users().Block(ctx, user.ID))
+
+			rotation = start(func() error {
+				_, err := w.Refresh(t.Context(), token)
+
+				return err
+			})
+			assert.True(t, rotation.isWaiting())
+		})
+
+		var blocked *UserBlockedError
+
+		assert.ErrorAs(t, rotation.end(), &blocked)
+		assert.Zero(t, w.liveTokens(t), "the old token stays revoked, and there is no new one")
+	})
+}
+
+// A login whose user changes between the comparison of the password and the new session gets the answer that a
+// new login would get, and leaves no session.
+func TestUserChangedDuringTheLogin(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		for name, change := range map[string]struct {
+			statement string
+			expected  error
+		}{
+			"password": {"UPDATE users SET password = 'another' WHERE id = ?", ErrInvalidCredentials},
+			"deleted":  {"DELETE FROM users WHERE id = ?", ErrInvalidCredentials},
+			"blocked":  {"UPDATE users SET is_blocked = TRUE WHERE id = ?", &UserBlockedError{}},
+			"inactive": {"UPDATE users SET is_active = FALSE WHERE id = ?", &UserInactiveError{}},
+		} {
+			t.Run(name, func(t *testing.T) {
+				w := newWorld(t, server)
+				user := w.create(t, userEmail, RoleUser)
+
+				w.afterCheck(func() {
+					_, err := w.database.Execute(t.Context(), change.statement, user.ID)
+					assert.NoError(t, err)
+				})
+
+				_, err := w.Login(t.Context(), userEmail, goodPassword)
+
+				require.Error(t, err)
+				assert.Equal(t, change.expected.Error(), err.Error())
+				assert.Zero(t, w.liveTokens(t))
+			})
+		}
+	})
+}
+
+// A login that lands while a password change is open (written, not committed) waits for it and is refused.
+// Without the lock it would read the old hash, and its session would outlive the change.
+func TestLoginDuringAPasswordChange(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		user := w.create(t, userEmail, RoleUser)
+
+		var login *attempt
+
+		w.inTransaction(t, func(ctx context.Context, tx *repository.Database) {
+			_, err := tx.Execute(ctx, "UPDATE users SET password = 'another' WHERE id = ?", user.ID)
+			require.NoError(t, err)
+			require.NoError(t, tx.RefreshTokens().RevokeAllForUser(ctx, user.ID, w.clock.now()))
+
+			login = start(func() error {
+				_, err := w.Login(t.Context(), userEmail, goodPassword)
+
+				return err
+			})
+			assert.True(t, login.isWaiting())
+		})
+
+		assert.ErrorIs(t, login.end(), ErrInvalidCredentials)
+		assert.Zero(t, w.liveTokens(t))
+	})
+}
+
+// A password change that lands while a login is storing its session waits for it, and then revokes that session
+// too. The change is written here as phase 2b will write it.
+func TestPasswordChangeDuringALogin(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		user := w.create(t, userEmail, RoleUser)
+
+		changePassword := func() error {
+			return w.database.Run(t.Context(), func(tx *repository.Database) error {
+				if _, err := tx.Users().Lock(t.Context(), user.ID); err != nil {
+					return err
+				}
+
+				if _, err := tx.Execute(t.Context(), "UPDATE users SET password = 'x' WHERE id = ?", user.ID); err != nil {
+					return err
+				}
+
+				return tx.RefreshTokens().RevokeAllForUser(t.Context(), user.ID, w.clock.now())
+			})
+		}
+
+		var change *attempt
+
+		_, err := w.users.Login(t.Context(), userEmail, goodPassword, func(
+			ctx context.Context, tx *repository.Database, user User,
+		) (TokenPair, error) {
+			change = start(changePassword)
+			assert.True(t, change.isWaiting())
+
+			return w.tokens.StartSession(ctx, tx, user)
+		})
+		require.NoError(t, err)
+		require.NoError(t, change.end())
+
+		assert.Zero(t, w.liveTokens(t))
+	})
+}
+
+// Wrong passwords at the same moment all count, and one request blocks the user.
+func TestWrongPasswordsAtOnce(t *testing.T) {
+	const guesses = 8
+
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		w.create(t, adminEmail, RoleAdmin)
+		user := w.create(t, userEmail, RoleUser)
+
+		// Every guess finds the user still free: the check of the password ends for all of them first.
+		var checked sync.WaitGroup
+
+		checked.Add(guesses)
+
+		w.users.hasher.compare = func([]byte, []byte) error {
+			checked.Done()
+			checked.Wait()
+
+			return errors.New("wrong")
+		}
+
+		var group sync.WaitGroup
+
+		for range guesses {
+			group.Go(func() {
+				_, err := w.Login(t.Context(), userEmail, badPassword)
+				assert.ErrorIs(t, err, ErrInvalidCredentials)
+			})
+		}
+
+		group.Wait()
+
+		stored := w.read(t, user.ID)
+		assert.Equal(t, guesses, stored.FailedLoginAttempts)
+		assert.True(t, stored.IsBlocked)
+		assert.Equal(t, 1, w.log.Count("User blocked after failed login attempts"))
+	})
+}
+
+// While one request blocks an admin (the admins locked, nothing committed), the one about to block the other
+// admin waits, and then finds that this is the last one and leaves them alone.
+func TestTwoAdminsAttackedAtOnce(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		first, second := w.create(t, adminEmail, RoleAdmin), w.create(t, "otto@example.com", RoleAdmin)
+		w.change(t, second.ID, "failed_login_attempts = 2") // the next one would block
+
+		var attack *attempt
+
+		w.inTransaction(t, func(ctx context.Context, tx *repository.Database) {
+			admins, err := tx.Users().LockActiveAdmins(ctx)
+			require.NoError(t, err)
+			require.Equal(t, map[uuid.UUID]bool{first.ID: true, second.ID: true}, admins)
+			require.NoError(t, tx.Users().Block(ctx, first.ID))
+
+			attack = start(func() error {
+				_, err := w.Login(t.Context(), second.Email, badPassword)
+
+				return err
+			})
+			assert.True(t, attack.isWaiting())
+		})
+
+		assert.ErrorIs(t, attack.end(), ErrInvalidCredentials)
+		assert.True(t, w.read(t, first.ID).IsBlocked)
+		assert.False(t, w.read(t, second.ID).IsBlocked)
+		assert.Equal(t, 1, w.log.Count("Last usable admin not blocked"))
+	})
+}
+
+// The same with nothing staged: many attacks on both at once always leave one admin who can log in.
+func TestTwoAdminsUnderManyAttacks(t *testing.T) {
+	const rounds = 10
+
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		admins := []User{w.create(t, adminEmail, RoleAdmin), w.create(t, "otto@example.com", RoleAdmin)}
+
+		for range rounds {
+			var group sync.WaitGroup
+
+			for i := range 8 {
+				group.Go(func() {
+					_, err := w.Login(t.Context(), admins[i%2].Email, badPassword)
+					assert.ErrorIs(t, err, ErrInvalidCredentials)
+				})
+			}
+
+			group.Wait()
+
+			blocked := 0
+
+			for _, admin := range admins {
+				if w.read(t, admin.ID).IsBlocked {
+					blocked++
+				}
+
+				w.change(t, admin.ID, "is_blocked = FALSE, failed_login_attempts = 0")
+			}
+
+			require.Equal(t, 1, blocked)
+		}
+	})
+}
+
+// Locking the admins does not wait for the login of somebody who is not one. MySQL locks every row it reads,
+// so there it must read only the admins.
+func TestAdminsAreLockedWithoutThePlainUsers(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		w.create(t, adminEmail, RoleAdmin)
+		user := w.create(t, userEmail, RoleUser)
+
+		w.inTransaction(t, func(ctx context.Context, tx *repository.Database) {
+			_, err := tx.Users().Lock(ctx, user.ID)
+			require.NoError(t, err)
+
+			other := start(func() error {
+				return w.database.Run(t.Context(), func(tx *repository.Database) error {
+					_, err := tx.Users().LockActiveAdmins(t.Context())
+
+					return err
+				})
+			})
+
+			assert.False(t, other.isWaiting())
+			assert.NoError(t, other.end())
+		})
+	})
+}
+
+// A user who was unblocked, inactivated or blocked between the count and the locks stays as that other request
+// left them.
+func TestStateChangedAfterTheCount(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		for name, assignment := range map[string]string{
+			"unblocked": "failed_login_attempts = 0",
+			"inactive":  "is_active = FALSE",
+			"blocked":   "is_blocked = TRUE",
+		} {
+			t.Run(name, func(t *testing.T) {
+				w := newWorld(t, server)
+				admin, user := w.create(t, adminEmail, RoleAdmin), w.create(t, userEmail, RoleUser)
+				w.change(t, user.ID, "failed_login_attempts = 2")
+
+				var guess *attempt
+
+				// Whoever holds the admins stops the guess after its count, right before the block.
+				w.inTransaction(t, func(ctx context.Context, tx *repository.Database) {
+					_, err := tx.Users().Lock(ctx, admin.ID)
+					require.NoError(t, err)
+
+					guess = start(func() error {
+						_, err := w.Login(t.Context(), userEmail, badPassword)
+
+						return err
+					})
+					require.True(t, guess.isWaiting())
+					require.Equal(t, 3, w.read(t, user.ID).FailedLoginAttempts)
+
+					w.change(t, user.ID, assignment)
+				})
+
+				assert.ErrorIs(t, guess.end(), ErrInvalidCredentials)
+
+				stored := w.read(t, user.ID)
+				assert.Equal(t, name == "blocked", stored.IsBlocked)
+				assert.Equal(t, name != "inactive", stored.IsActive)
+				assert.Zero(t, w.log.Count("User blocked after"))
+			})
+		}
+	})
+}
+
+// A real deadlock in the middle of a login: the database ends the login's transaction, and the whole of it runs
+// again. There is one session, one line in the log, and the password is compared once.
+func TestLoginSurvivesADeadlock(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		user, other := w.create(t, userEmail, RoleUser), w.create(t, "caio@example.com", RoleUser)
+
+		compared, sessions := 0, 0
+		w.afterCheck(func() { compared++ })
+
+		var (
+			rivalHasOther = make(chan struct{})
+			loginWaits    = make(chan struct{})
+		)
+
+		rival := start(func() error {
+			return w.database.Run(t.Context(), func(tx *repository.Database) error {
+				// MySQL gives up the transaction that wrote less. This one writes more than the login.
+				for i := range 20 {
+					if _, err := tx.Users().Create(t.Context(), repository.NewUser{
+						Name: "A B", Email: fmt.Sprintf("rival%d@example.com", i), PasswordHash: "x", Role: RoleUser,
+					}); err != nil {
+						return err
+					}
+				}
+
+				if _, err := tx.Users().Lock(t.Context(), other.ID); err != nil {
+					return err
+				}
+
+				close(rivalHasOther)
+				<-loginWaits
+
+				_, err := tx.Users().Lock(t.Context(), user.ID)
+
+				return err
+			})
+		})
+
+		<-rivalHasOther
+
+		_, err := w.users.Login(t.Context(), userEmail, goodPassword, func(
+			ctx context.Context, tx *repository.Database, user User,
+		) (TokenPair, error) {
+			if sessions++; sessions == 1 {
+				waiting := start(func() error {
+					_, err := tx.Users().Lock(ctx, other.ID)
+
+					return err
+				})
+
+				// PostgreSQL looks for a deadlock after one second of waiting, and gives up whoever looked. So the
+				// rival starts to wait a little later than the login, and well before that second.
+				time.Sleep(300 * time.Millisecond)
+				close(loginWaits)
+
+				if err := waiting.end(); err != nil {
+					return TokenPair{}, err
+				}
+			}
+
+			return w.tokens.StartSession(ctx, tx, user)
+		})
+
+		require.NoError(t, err)
+		require.NoError(t, rival.end())
+		assert.Equal(t, 2, sessions)
+		assert.Equal(t, 1, compared)
+		assert.Equal(t, 1, w.liveTokens(t))
+		assert.Equal(t, 1, w.log.Count("User logged in"))
+		assert.Equal(t, 1, w.log.Count("Deadlock; running the transaction again"))
+	})
+}
+
+// No connection is held while a password is hashed or compared, or while Pwned Passwords is asked: with nine of
+// the ten connections taken, each slow step still finds one free.
+func TestSlowStepsHoldNoConnection(t *testing.T) {
+	const others = 9
+
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		release := make(chan struct{})
+
+		var taken, ended sync.WaitGroup
+
+		taken.Add(others)
+
+		for range others {
+			ended.Go(func() {
+				assert.NoError(t, w.database.Run(t.Context(), func(*repository.Database) error {
+					taken.Done()
+					<-release
+
+					return nil
+				}))
+			})
+		}
+
+		taken.Wait()
+
+		defer ended.Wait()
+		defer close(release)
+
+		var steps []string
+
+		ping := func(step string) {
+			steps = append(steps, step)
+			answered := start(func() error { return w.database.Ping(t.Context()) })
+
+			assert.False(t, answered.isWaiting(), step)
+		}
+
+		w.users.rules.BreachCheck = "enforce"
+		w.users.breaches = breachCheckerFunc(func(context.Context, string) (bool, error) {
+			ping("breach")
+
+			return false, nil
+		})
+
+		w.create(t, userEmail, RoleUser)
+		w.afterCheck(func() { ping("compare") })
+		w.login(t, userEmail)
+		w.afterCheck(func() { ping("compare") })
+
+		_, err := w.Login(t.Context(), "nobody@example.com", badPassword)
+		require.ErrorIs(t, err, ErrInvalidCredentials)
+
+		assert.Equal(t, "breach compare compare", strings.Join(steps, " "))
+	})
+}
+
+type breachCheckerFunc func(ctx context.Context, password string) (bool, error)
+
+func (f breachCheckerFunc) IsBreached(ctx context.Context, password string) (bool, error) {
+	return f(ctx, password)
+}
