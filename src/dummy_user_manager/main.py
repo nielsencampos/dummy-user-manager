@@ -21,7 +21,7 @@ from dummy_user_manager.api.dependencies import (
     get_breach_check_mode,
     get_pwned_passwords_client,
 )
-from dummy_user_manager.api.middleware import SecurityHeadersMiddleware
+from dummy_user_manager.api.middleware import SecurityHeadersMiddleware, internal_server_error
 from dummy_user_manager.api.routes import AUTH_ROUTER, USERS_ROUTER
 from dummy_user_manager.core import (
     EmailAlreadyExistsError,
@@ -143,6 +143,7 @@ app: FastAPI = FastAPI(
 )
 
 app.add_middleware(SecurityHeadersMiddleware)
+app.add_exception_handler(Exception, internal_server_error)
 app.include_router(AUTH_ROUTER)
 app.include_router(USERS_ROUTER)
 
