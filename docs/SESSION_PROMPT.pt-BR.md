@@ -22,8 +22,11 @@ Antes de escrever qualquer código, se situe no projeto `dummy-user-manager`. N�
 3. Verifique o estado real, sem confiar em memória nem neste prompt:
    - `git status`, a branch atual e `git log origin/main -5`
    - os pull requests abertos e o CI de cada um, incluindo os do Dependabot: `gh pr list`
-   - se os testes passam: `uv sync && uv run pytest`
-   - se a API sobe: `uv run serve` e depois `curl localhost:8000/health`
+   - se os testes passam: `uv sync && uv run pytest` (o Docker precisa estar rodando: os testes
+     sobem um container do PostgreSQL)
+   - se a API sobe: PostgreSQL no ar
+     (`docker compose --env-file .env -f docker/docker-compose.yml up -d postgres`),
+     `uv run --env-file .env migrate`, `uv run serve` e depois `curl localhost:8000/health`
 
 4. Me diga em poucas linhas: o estado do repo, qualquer coisa inesperada e seu plano para o que
    pedi. Se o trabalho for maior que uma correção pequena, espere minha aprovação antes de
@@ -44,7 +47,7 @@ Como trabalhamos:
 Testes:
 - Todas as checagens estáticas, as mesmas do CI: `uv run pre-commit run --all-files`
   (codespell, ruff check, ruff format, pyright)
-- Testes: `uv run pytest` (DuckDB em memória; um aviso novo faz a suíte falhar)
+- Testes: `uv run pytest` (PostgreSQL via testcontainers; um aviso novo faz a suíte falhar)
 - Documentos, depois de mudar qualquer *.md (precisa de Java 17+):
   `scripts/languagetool.sh --background && uv run python scripts/check_text.py`
 - Uma mudança na API: suba com `uv run serve` e teste o endpoint no Swagger UI (`/docs`) ou com
@@ -60,12 +63,16 @@ Regras fáceis de quebrar:
 - Toda rota de `/users` exige token: `/users/me` para qualquer usuário, as demais só para admins
   (`CurrentUser` / `AdminUser` em `api/dependencies.py`). O último admin ativo não pode ser
   inativado, excluído nem rebaixado. Segredos vêm do ambiente, nunca do código.
-- Duas tabelas (`users` e `refresh_tokens`). O DuckDB aceita um único processo escrevendo, então
-  o deployment fica com uma réplica, e cada requisição abre a própria conexão de propósito.
+- Duas tabelas (`users` e `refresh_tokens`), que pertencem ao Alembic: mudança de schema é uma
+  migration nova, nunca a edição de uma já lançada, e a API nunca cria tabelas. Várias réplicas
+  dividem um único PostgreSQL, então uma condição de corrida se resolve no banco (um índice
+  único, um único comando atômico ou um lock de linha), nunca com uma checagem antes da escrita.
 - As convenções de código do CLAUDE.md (tipos anotados nas variáveis locais, formato das
   docstrings, constantes `Final`, imports pelo `__init__.py` do pacote).
-- Uma variável de ambiente nova entra no README (nos dois idiomas), no
-  `docker/docker-compose.yml` e no `k8s/configmap.yaml`.
+- Uma variável de ambiente nova entra no README (nos dois idiomas), no `.env.example`, no
+  `docker/docker-compose.yml` e no `k8s/configmap.yaml` (ou no exemplo de secret).
+- Nunca `latest`: imagens fixadas por tag e digest; runners, ferramentas e actions pela versão
+  exata.
 - Toda mudança num documento bilíngue (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, este
   prompt) atualiza as versões em inglês e em português do Brasil no mesmo PR.
 

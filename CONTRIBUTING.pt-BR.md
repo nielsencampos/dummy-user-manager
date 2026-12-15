@@ -41,7 +41,7 @@ ajustadas para este serviço.
 - Crie uma branch a partir da `main` para a sua mudança e mantenha cada commit focado numa
   única mudança lógica.
 - Respeite as camadas: as rotas cuidam do HTTP e convertem exceções de domínio em status codes,
-  os serviços guardam as regras de negócio e os repositórios rodam as consultas no DuckDB. O
+  os serviços guardam as regras de negócio e os repositórios rodam as consultas no PostgreSQL. O
   [CLAUDE.md](CLAUDE.md) lista as convenções de código.
 - Rode as checagens antes de abrir um pull request:
   ```bash
@@ -50,11 +50,15 @@ ajustadas para este serviço.
   ```
   Os hooks de pre-commit rodam o codespell (ortografia em inglês), o Ruff (lint e formatação), o
   Pyright e checagens básicas dos arquivos a cada commit. O CI roda as mesmas checagens.
-- Os testes usam uma instância do DuckDB em memória. Crie ou atualize testes em `tests/` para
-  qualquer mudança nos schemas, no serviço ou no repositório.
+- Os testes rodam num PostgreSQL descartável que o testcontainers sobe (o Docker precisa estar
+  rodando). Crie ou atualize testes em `tests/` para qualquer mudança nos schemas, no serviço ou
+  no repositório. Uma mudança no schema do banco é uma migration nova do Alembic
+  (`uv run alembic revision -m "..."`), nunca a edição de uma já lançada.
 - Antes de uma release, rode a suíte de QA do Playwright contra a API no ar (`uv run pytest qa`;
   veja a seção de QA do README).
-- O arquivo do banco (`data/users.duckdb`) não vai para o Git. Recrie-o com `uv run seed`.
+- Nenhum banco vai para o repositório. Localmente, suba o PostgreSQL com o Docker Compose,
+  depois rode `uv run --env-file .env migrate` e, para ter dados fictícios,
+  `uv run --env-file .env seed`.
 - A documentação é bilíngue: `README.md` e `README.pt-BR.md`, e o mesmo vale para CONTRIBUTING,
   CODE_OF_CONDUCT, SECURITY e o prompt de sessão. Mude as duas versões no mesmo pull request.
 - Se mudar qualquer documento, confira com o LanguageTool, em inglês e em português do Brasil

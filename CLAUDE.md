@@ -1,7 +1,7 @@
 # CLAUDE.md
 
 Rules for AI assistants (and humans) working on **Dummy User Manager**: a small user management
-API built with Python 3.13, uv, FastAPI and DuckDB, meant as a clean portfolio/demo backend.
+API built with Python 3.13, uv, FastAPI and PostgreSQL 19, meant as a clean portfolio/demo backend.
 Keep it intentionally small: favor clarity over overengineering.
 
 For the user-facing overview, endpoints and deployment steps, see [README.md](README.md). For
@@ -12,14 +12,18 @@ assistant, paste [docs/SESSION_PROMPT.md](docs/SESSION_PROMPT.md).
 
 ```bash
 uv sync                          # install everything, dev tools included
-uv run serve                     # API on http://localhost:8000, Swagger UI at /docs
-uv run seed                      # create the 26 dummy users (skips existing ones)
-uv run create-admin              # create an admin (ADMIN_* env vars, or asks)
-uv run clean                     # remove caches, logs and DuckDB WAL files
+docker compose --env-file .env -f docker/docker-compose.yml up -d postgres   # local PostgreSQL
+uv run --env-file .env migrate   # alembic upgrade head (the API never creates the schema)
+uv run serve                     # API on http://localhost:8000, Swagger UI at /docs (reads .env)
+uv run --env-file .env seed      # create the 26 dummy users (skips existing ones)
+uv run --env-file .env create-admin   # create an admin (ADMIN_* env vars, or asks)
+uv run clean                     # remove caches and logs
 uv run --extra mcp mcp-server    # read-only MCP server over stdio (an MCP host starts it)
+uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb   # 2.x upgrade, once
+uv run alembic revision -m "..." # a new migration (needs DATABASE_URL; see alembic.ini)
 
 uv run pre-commit run --all-files   # codespell, ruff check, ruff format, pyright, file hygiene
-uv run pytest                       # tests (in-memory DuckDB, no file I/O)
+uv run pytest                       # tests (PostgreSQL via testcontainers; Docker must run)
 uv run pytest qa                    # QA: Playwright against a live API, report in qa/output/
 scripts/k8s_netpol_check.sh         # NetworkPolicy check on a throwaway kind cluster (infra/local)
 
@@ -27,28 +31,36 @@ scripts/k8s_netpol_check.sh         # NetworkPolicy check on a throwaway kind cl
 scripts/languagetool.sh --background && uv run python scripts/check_text.py
 ```
 
-CI (`.github/workflows/ci.yml`) runs on every push and pull request, with a read-only token by
-default and every action pinned to a full commit SHA (the version in a trailing comment;
-Dependabot updates both): ruff check, ruff format --check, codespell, pyright, `terraform fmt -check` and `terraform validate`
-on `infra/` once (`lint`, no apply and no credentials), the
-LanguageTool check (`text`), and pytest (`test`) on a Python matrix that a `python-versions` job
-reads from the files: the floor in `requires-python` and the minor in `docker/Dockerfile`'s
-`FROM python:X.Y-slim` (one entry when they match), set through `UV_PYTHON`. So a Dependabot bump
-of the image is tested on the new Python with no edit to the workflow. It builds and pushes the
-image to GHCR only on a push to `main` (`latest` and the commit SHA) and on a push of a `v*` tag
-(the version, e.g. `2.0.0`, the commit SHA and, unless it is a pre-release, `latest` as well); other
-branches and pull requests never publish.
+CI (`.github/workflows/ci.yml`) runs on every push and pull request, on `ubuntu-24.04`, with a
+read-only token by default and every action pinned to a full commit SHA (the version in a trailing
+comment; Dependabot updates both): ruff check, ruff format --check, codespell, pyright,
+`terraform fmt -check` and `terraform validate` on `infra/` once (`lint`, no apply and no
+credentials), the LanguageTool check (`text`), and pytest (`test`) on a Python matrix that a
+`python-versions` job reads from the files: the floor in `requires-python` and the minor in
+`docker/Dockerfile`'s `FROM python:X.Y-slim` (one entry when they match), set through
+`UV_PYTHON`. So a Dependabot bump of the image is tested on the new Python with no edit to the
+workflow. `test` has a `services: postgres` container (the pinned image) and sets
+`TEST_DATABASE_URL` to it. It builds and pushes the image to GHCR only on a push to `main` (the
+commit SHA) and on a push of a `v*` tag (the version, e.g. `3.0.0`, and the commit SHA); never a
+`latest` tag (`flavor: latest=false`). Other branches and pull requests never publish.
+
+**Never `latest`, anywhere** (maintainer rule): images pinned by tag and digest, runners by
+version (`ubuntu-24.04`), tools and actions by exact version or SHA, and the project's own image
+deployed by version. The PostgreSQL image (`postgres:19.0-alpine3.25@sha256:...`) is pinned in
+`docker/docker-compose.yml`, `k8s/postgres.yaml`, `ci.yml`, `tests/conftest.py` and
+`qa/conftest.py`; `tests/test_pins.py` fails until all five match (Dependabot bumps only the first
+two).
 
 ## Architecture
 
 ```text
-HTTP request → api/routes → services → repositories → db (DuckDB)
+HTTP request → api/routes → services → repositories → db (PostgreSQL, through a pool)
 ```
 
 Each layer talks only to its direct neighbor:
 
-- **`api/dependencies.py`**: the FastAPI dependencies. `get_db()` opens a connection per request
-  and closes it after the response; `UserServiceDep` and `AuthServiceDep` wire the services to
+- **`api/dependencies.py`**: the FastAPI dependencies. `get_db()` borrows a connection from the
+  pool in `app.state.pool` for the request and gives it back after the response; `UserServiceDep` and `AuthServiceDep` wire the services to
   it; `CurrentUser` resolves the bearer token (401, or 403 for a blocked or inactive user) and
   `AdminUser` also requires the admin role (403).
 - **`api/middleware.py`**: `SecurityHeadersMiddleware`, a pure ASGI middleware that adds
@@ -66,7 +78,9 @@ Each layer talks only to its direct neighbor:
     inactivated or deleted, and conversion of repository dicts into response schemas through the
     module-level `_to_response()` helper.
   - `TokenService`: signs and checks the JWT access tokens (HS256) and issues, rotates and
-    revokes refresh tokens. Its clock is injectable, so tests move time instead of waiting.
+    revokes refresh tokens. `rotate_refresh_token()` consumes the old token and stores the next
+    one in one transaction (see Concurrency). Its clock is injectable (aware UTC), so tests move
+    time instead of waiting.
   - `AuthService`: login, refresh, logout, and `authenticate()`, which reads the user again on
     every request.
 - **`clients/`** (`PwnedPasswordsClient`): the API's one outbound call. It SHA-1s a password, sends
@@ -77,25 +91,37 @@ Each layer talks only to its direct neighbor:
   instance (`get_pwned_passwords_client()`) and hands it, with `get_breach_check_mode()`, to
   `UserService`; the lifespan closes it on shutdown. No business rule lives there.
 - **`repositories/`** (`UserRepository`, `RefreshTokenRepository`): raw parameterized SQL
-  against DuckDB; rows come back
-  as plain `dict[str, Any]` built from `cursor.description`. No HTTP, no hashing. Never build
-  SQL from user input: values always go through `?` parameters (column names in `update()` come
-  from the service, never from the request).
-- **`db/`** (`connection.py`): `get_connection()` opens a new connection (one per request,
-  intentional, no pool) and `init_db()` runs `create_schema()` on startup: both tables, plus the
-  `role` column on a v1 database. `DB_PATH` comes from the environment.
+  through psycopg 3; rows come back as plain `dict[str, Any]` (`dict_row`), ids as text
+  (`id::text`). No HTTP, no hashing, no ORM. Never build SQL from user input: values always go
+  through `%s` parameters, and the column names `update()` sets are checked against
+  `UPDATABLE_COLUMNS` and quoted with `sql.Identifier`. A `UniqueViolation` on the email becomes
+  `EmailAlreadyExistsError` (the unique index is the check, inside a savepoint); a user id that is
+  not a UUID is "not found", never sent to PostgreSQL. Each repository has `transaction()` for the
+  writes that must be atomic.
+- **`db/`**: `connection.py` has `open_pool()` (a `psycopg_pool.ConnectionPool`, 1 to 10
+  connections, autocommit, `TimeZone=UTC`, checked on checkout), `get_connection()` (one
+  connection, for the CLI scripts) and `wait_for_database()`. `migrate.py` runs Alembic
+  (`upgrade()`, `downgrade()`, `alembic_config()`, built in code: the URL goes through
+  `config.attributes`, never the ini). `migrations/` holds `env.py` (SQLAlchemy engine on
+  `postgresql+psycopg`, one transaction, under an advisory lock so concurrent runs take turns) and
+  `versions/` (raw SQL DDL through `op.execute`). `DATABASE_URL` comes from the environment.
 - **`schemas/`**: Pydantic v2 request/response models and their validators.
 - **`core/exceptions.py`**: domain exceptions.
-- **`core/config.py`**: `load_auth_settings()` (the JWT key and token lifetimes, checked on
-  startup), `load_breach_check_mode()` (`BreachCheckMode`, from `BREACHED_PASSWORD_CHECK`, checked
+- **`core/config.py`**: `load_database_url()` (`DATABASE_URL`, `postgresql://` or `postgres://`,
+  checked on startup and never logged), `load_auth_settings()` (the JWT key and token lifetimes,
+  checked on startup), `load_breach_check_mode()` (`BreachCheckMode`, from `BREACHED_PASSWORD_CHECK`, checked
   on startup) and `admin_from_env()` (the optional first admin).
 - **`utils/setup_logger.py`**: loguru setup (stdout plus a rotating file in `LOGS_PATH`).
-- **`_scripts/`**: the `serve`, `seed`, `create-admin`, `clean` and `mcp-server` entry points from
-  `[project.scripts]`.
+- **`_scripts/`**: the `serve`, `migrate`, `seed`, `create-admin`, `clean`, `mcp-server` and
+  `migrate-from-duckdb` entry points from `[project.scripts]`. `migrate` waits up to 60s for the
+  database, then runs `alembic upgrade head`; `seed` and `create-admin` need the schema and say so.
+  `migrate-from-duckdb` (extra `duckdb`) copies a 2.x DuckDB file's users and refresh tokens into
+  a migrated database: one transaction, `ON CONFLICT DO NOTHING` (idempotent), ids and hashes kept,
+  naive DuckDB timestamps read as UTC, orphan tokens skipped, 1.x files (no `role`, no tokens)
+  accepted.
 - **`mcp_server/`**: the optional, read-only MCP server (stdio), outside the request path above.
   It is an HTTP client of the REST API (`ApiClient`, httpx2), never a layer of it: it must not
-  import `api`, `services`, `repositories` or `db`, nor open DuckDB (another process cannot,
-  while the API holds the file). `config.py` reads `DUM_API_*`, `api_client.py` signs in, keeps
+  import `api`, `services`, `repositories` or `db`, nor connect to the database. `config.py` reads `DUM_API_*`, `api_client.py` signs in, keeps
   the tokens in memory, refreshes once on a 401 and never retries a refused sign-in, and
   `server.py` registers the tools (`whoami`, `list_users`, `get_user`, `user_counts`), all with
   read-only annotations, validated arguments and outputs built from `UserResponse` and
@@ -104,6 +130,28 @@ Each layer talks only to its direct neighbor:
   errors). No write tools: the credential is a full admin, so the server is what stays
   read-only. The `mcp` SDK is the optional extra `mcp` (also pulled into the dev group), so
   `uv sync --no-dev` in the image never installs it. Logs go to stderr: stdout is the protocol.
+
+### Concurrency
+
+The API runs several replicas against one PostgreSQL, so every race is closed in the database:
+
+- **Email uniqueness:** the unique index on `lower(email)`, not a check before the insert.
+- **Failed logins:** `increment_failed_attempts()` is one `UPDATE ... RETURNING`.
+- **Refresh rotation:** `RefreshTokenRepository.consume()` locks the owner's row in `users`
+  (`FOR NO KEY UPDATE`), then revokes the token with a conditional `UPDATE ... RETURNING`.
+  `TokenService.rotate_refresh_token()` runs it and stores the successor in one transaction, so the
+  lock covers the whole rotation. `revoke_all_for_user()` takes the same lock, so a reuse (or a
+  password change) that lands during a rotation waits for it and then revokes the successor too.
+  When the user is refused (blocked, inactive, gone) the transaction still commits (the old token
+  stays revoked) and the error is raised after it.
+- **Last admin:** `UserService` removes, inactivates or demotes an admin inside
+  `repository.transaction()`, after `lock_active_admins()` (`SELECT ... FOR UPDATE` in id order),
+  so two removals at once serialize and the second sees one admin left.
+- **Migrations:** `env.py` takes `pg_advisory_xact_lock` before running them.
+
+Connections are autocommit: each statement commits on its own (a failed login counts even though
+the request ends in 401). Anything that must be atomic opens `transaction()` explicitly; nested
+calls become savepoints.
 
 ### Exceptions
 
@@ -147,38 +195,43 @@ Each layer talks only to its direct neighbor:
 
 ## Data Model
 
-Two tables. `users`:
+The schema belongs to Alembic (`src/dummy_user_manager/db/migrations/versions/`); the API never
+creates or changes it. Two tables. `users`:
 
 | Column | Type | Notes |
 |---|---|---|
-| `id` | VARCHAR PRIMARY KEY | UUID4 |
-| `name` | VARCHAR NOT NULL | |
-| `email` | VARCHAR NOT NULL UNIQUE | lowercase |
-| `password` | VARCHAR NOT NULL | bcrypt hash |
-| `role` | VARCHAR NOT NULL DEFAULT 'user' | `admin` or `user` |
+| `id` | UUID PRIMARY KEY DEFAULT gen_random_uuid() | text outside the repository |
+| `name` | TEXT NOT NULL | |
+| `email` | TEXT NOT NULL | lowercase; unique index `users_email_key` on `lower(email)` |
+| `password` | TEXT NOT NULL | bcrypt hash |
+| `role` | TEXT NOT NULL DEFAULT 'user' | check: `admin` or `user` |
 | `is_active` | BOOLEAN NOT NULL DEFAULT TRUE | |
 | `is_blocked` | BOOLEAN NOT NULL DEFAULT FALSE | |
-| `failed_login_attempts` | INTEGER NOT NULL DEFAULT 0 | |
-| `created_at` | TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP | |
-| `updated_at` | TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP | |
+| `failed_login_attempts` | INTEGER NOT NULL DEFAULT 0 | check: `>= 0` |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT now() | |
+| `updated_at` | TIMESTAMPTZ NOT NULL DEFAULT now() | set by the repository on every update |
 
 `refresh_tokens`:
 
 | Column | Type | Notes |
 |---|---|---|
-| `token_hash` | VARCHAR PRIMARY KEY | SHA-256 hex of the token; the token itself is never stored |
-| `user_id` | VARCHAR NOT NULL | no foreign key (see below) |
-| `expires_at` | TIMESTAMP NOT NULL | naive UTC |
-| `revoked_at` | TIMESTAMP | `NULL` while the token is usable |
-| `created_at` | TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP | |
+| `token_hash` | TEXT PRIMARY KEY | SHA-256 hex of the token; the token itself is never stored |
+| `user_id` | UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE | indexed |
+| `expires_at` | TIMESTAMPTZ NOT NULL | |
+| `revoked_at` | TIMESTAMPTZ | `NULL` while the token is usable |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT now() | |
 
-DuckDB cannot cascade deletes nor add a column with a constraint, so: there is no foreign key
-(`UserService.delete_user()` deletes the tokens first), and a v1 database gets `role` through
-`ADD COLUMN IF NOT EXISTS ... DEFAULT 'user'` without `NOT NULL`.
+Times are aware and come back in UTC (the pool sets `TimeZone=UTC`); the code uses aware UTC
+datetimes too (`utc_now()`). Deleting a user deletes their tokens through the foreign key.
 
-The DuckDB file (`data/users.duckdb`) is **not** committed: `*.duckdb` is ignored by git and only
-`data/.gitkeep` is tracked. The app creates the tables on startup, and `uv run seed` recreates the
-26 dummy users from scratch (it skips the ones that already exist).
+A schema change is a new Alembic revision (`uv run alembic revision -m "..."`, raw SQL in
+`op.execute`, with a working `downgrade()`), never an edit of a released one. With a rolling update
+the previous version still runs while the new pods migrate, so a revision must not break it: add
+first, remove in a later release. `tests/test_migrations.py` round-trips every revision and checks
+the schema the repositories expect.
+
+`data/` only keeps `data/.gitkeep`, the default place of a 2.x DuckDB file for
+`migrate-from-duckdb`; `*.duckdb` is ignored by git.
 
 ## Endpoints
 
@@ -219,7 +272,8 @@ Admin only:
   or current password over 72 bytes is a wrong password (counted toward the lockout), not an
   error.
 - `is_active` defaults to `true`, `is_blocked` to `false`.
-- `created_at` and `updated_at` are managed by the database (`DEFAULT CURRENT_TIMESTAMP`).
+- `created_at` and `updated_at` are managed by the database (`DEFAULT now()`; the repository sets
+  `updated_at = now()` on every update).
 - Deleting a user removes the record. Inactivating only sets `is_active` to `false`.
 - Reactivating or unblocking sets `is_active` to `true`, `is_blocked` to `false` and
   `failed_login_attempts` to `0`. They are semantically distinct but share the same recovery
@@ -259,18 +313,22 @@ Admin only:
 
 ## Configuration
 
-All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG_LEVEL`,
-`HOST`, `PORT`, `RELOAD`, `MAX_LOGIN_ATTEMPTS`, `ACCESS_TOKEN_EXPIRE_MINUTES`,
-`REFRESH_TOKEN_EXPIRE_DAYS`, `BREACHED_PASSWORD_CHECK` (defaults in the README), and the secrets `JWT_SECRET_KEY`
-(required, at least 32 characters; the app does not start without it) and the optional
-`ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`.
+All configuration comes from environment variables: `LOGS_PATH`, `LOG_LEVEL`, `HOST`, `PORT`,
+`RELOAD`, `MAX_LOGIN_ATTEMPTS`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`,
+`BREACHED_PASSWORD_CHECK` (defaults in the README), and the secrets `DATABASE_URL` and
+`JWT_SECRET_KEY` (both required: the app does not start without them; the key has at least 32
+characters) and the optional `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. The pool sizes are
+constants in `db/connection.py`, not settings.
 
-- Locally, `uv run serve` reads a `.env` file when there is one; `.env.example` lists every
-  variable. `.env` is never committed.
-- Docker Compose sets the plain settings in `docker/docker-compose.yml` and reads the secrets
-  from `../.env`.
-- Kubernetes: plain settings in `k8s/configmap.yaml`, secrets in the `dummy-user-manager-secrets`
-  Secret (`k8s/secret.example.yaml` is the template; `k8s/secret.yaml` is ignored by git).
+- Locally, `uv run serve` reads a `.env` file when there is one; the other scripts read it through
+  `uv run --env-file .env`. `.env.example` lists every variable. `.env` is never committed.
+- Docker Compose sets the plain settings in `docker/docker-compose.yml`, reads the secrets from
+  `../.env`, and needs `--env-file .env` to put `POSTGRES_PASSWORD` into `DATABASE_URL`.
+- Kubernetes: plain settings in `k8s/configmap.yaml`; `JWT_SECRET_KEY`, `DATABASE_URL` and
+  `ADMIN_*` in the `dummy-user-manager-secrets` Secret, `POSTGRES_PASSWORD` in the
+  `dummy-user-manager-postgres` Secret (`k8s/secret.example.yaml` is the template for both;
+  `k8s/secret.yaml` is ignored by git). The PostgreSQL password goes into a URL unencoded, so it is
+  letters and digits only.
 - `HOST` defaults to `127.0.0.1`, so `uv run serve` is reachable only from the machine; the
   Docker image (`ENV HOST=0.0.0.0`), the compose file and the configmap set `0.0.0.0`.
 - When you add a variable, update the README (both languages), `.env.example`, the compose file
@@ -284,41 +342,52 @@ All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG
 ## Docker and Kubernetes
 
 - Build context is always the project root:
-  `docker build -f docker/Dockerfile -t ghcr.io/nielsencampos/dummy-user-manager:latest .`
+  `docker build -f docker/Dockerfile -t dummy-user-manager:local .` (never tag a build `latest`)
 - `docker/Dockerfile`: `python:X.Y-slim@sha256:...` and the uv image, both pinned by tag and
   digest (Dependabot bumps both; the uv image is a `FROM ... AS uv` stage so Dependabot sees it,
   and CI reads the Python minor from the `FROM python:X.Y-slim` line, so keep that shape),
   `uv sync --frozen --no-dev`, non-root `appuser` with UID/GID 1000, and `CMD ["serve"]` from
   `/app/.venv/bin` (no `uv run` at runtime, so a read-only root works).
-- `docker/docker-compose.yml`: dev setup with hot reload, healthcheck, resource limits (CPU 0.5,
-  memory 256M) and bind mounts for `src/`, `data/` and `logs/` only. It runs the image's `serve`
-  from its own `.venv`; never mount the whole repo or use `uv run` there: uv would sync the dev
-  dependencies into the mounted `.venv` and exceed the memory limit. A dependency change needs
-  `up --build`.
-- `k8s/`: namespace (enforces Pod Security `restricted`), configmap, two PersistentVolumeClaims
-  (`pvc.yaml`: data and logs, 1Gi each, default StorageClass, `ReadWriteOnce`), deployment
-  (`strategy: Recreate`, limits 100m/500m CPU and 128Mi/256Mi memory, health probes), a ClusterIP
-  service on port 80 → 8000 and a NetworkPolicy (ingress only on 8000; egress only for the
-  breached password check: DNS to kube-dns pods in `kube-system`, and TCP 443 to `0.0.0.0/0`
-  except the private ranges and `169.254.0.0/16`). A vanilla NetworkPolicy cannot filter by FQDN;
-  the file has a commented Cilium example for pinning egress to `api.pwnedpasswords.com`. A new
-  outbound call needs its own egress rule. No
-  `hostPath`: Pod Security `baseline` and `restricted` refuse it, and on a Linux node it creates
-  root-owned directories the app cannot write to.
+- `docker/docker-compose.yml`: dev setup. `postgres` (the pinned image, a healthcheck, the
+  `pgdata` named volume on `/var/lib/postgresql`, published on `127.0.0.1:5432` only), `migrate`
+  (the app image running `migrate` once `postgres` is healthy) and `api` (hot reload, healthcheck,
+  resource limits CPU 0.5 and memory 256M, bind mounts for `src/` and `logs/` only, started once
+  `migrate` completed). The API runs the image's `serve` from its own `.venv`; never mount the
+  whole repo or use `uv run` there: uv would sync the dev dependencies into the mounted `.venv` and
+  exceed the memory limit. A dependency change needs `up --build`.
+- `k8s/`: namespace (enforces Pod Security `restricted`), configmap, the API deployment
+  (`replicas: 2`, `RollingUpdate` with `maxSurge: 1` and `maxUnavailable: 0`, a soft topology
+  spread over nodes, a `migrate` init container on the same image, limits 100m/500m CPU and
+  128Mi/256Mi memory, health probes, logs on an `emptyDir`), a ClusterIP service on port 80 → 8000,
+  the API's NetworkPolicy (ingress only on 8000; egress to the PostgreSQL pods on 5432, DNS to
+  kube-dns pods in `kube-system`, and TCP 443 to `0.0.0.0/0` except the private ranges and
+  `169.254.0.0/16`, for the breached password check), and `postgres.yaml`: a headless Service
+  (`dummy-user-manager-postgres`, the host in `DATABASE_URL`), a one-replica StatefulSet (the
+  pinned image, a 1Gi `ReadWriteOnce` claim template on `/var/lib/postgresql`, `pg_isready`
+  probes) and its NetworkPolicy (ingress 5432 only from the API pods, no egress: `Egress` in
+  `policyTypes` with no rules, never `egress: []`, which the API server drops and the Terraform
+  provider then reports as inconsistent). A vanilla NetworkPolicy cannot filter by FQDN; the file
+  has a commented Cilium example for pinning egress to `api.pwnedpasswords.com`. A new outbound
+  call needs its own egress rule. No `hostPath`: Pod Security `baseline` and `restricted` refuse
+  it, and on a Linux node it creates root-owned directories the app cannot write to.
 - `infra/` is the Terraform (HashiCorp, not OpenTofu), one directory per environment; a later
   `infra/github/` will manage the repository settings. `infra/local/` is a throwaway kind cluster
   in two stacks: `cluster/` (the kind CLI through `terraform_data`, plus `kind load docker-image`;
   kindnet enforces NetworkPolicy) and `app/`, which applies every `k8s/*.yaml` through
   `kubernetes_manifest` and `yamldecode`, so `k8s/` stays the single source of truth. It changes
-  only the image (the local one, `imagePullPolicy: Never`) and the secret (built from
-  `secret.example.yaml` with a generated test `JWT_SECRET_KEY` and test admin; `secret.yaml` is
-  never read), and refuses to plan when a `${...}` placeholder is left in a manifest. Providers
+  only the image (the local one, `imagePullPolicy: Never`, for the containers and the init
+  containers of a Deployment) and the secrets (built from each document of `secret.example.yaml`
+  with a generated test `JWT_SECRET_KEY`, PostgreSQL password and test admin; `secret.yaml` is
+  never read), applies StatefulSets (waiting for their rollout) before the Deployment, and refuses
+  to plan when a `${...}` placeholder is left in a manifest. Providers
   are pinned and `.terraform.lock.hcl` is committed; state, `.terraform/` and the kubeconfig are
   ignored. A new manifest in `k8s/` is picked up by itself; a new outbound call or port needs the
   NetworkPolicy and `scripts/k8s_netpol_check.sh` updated together.
 - `scripts/k8s_netpol_check.sh` builds the image, applies `infra/local/` in its own Terraform
-  workspace, checks ingress, egress and the breached password flow end to end, then deletes the
-  NetworkPolicy as a negative control; a trap always deletes the cluster, the workspace and the
+  workspace, checks ingress, egress (PostgreSQL included), PostgreSQL's policy (only the API pods
+  reach 5432; a probe pod in the namespace and one outside are blocked; from the PostgreSQL pod,
+  DNS and the internet are blocked) and the breached password flow end to end, then deletes both
+  NetworkPolicies as a negative control; a trap always deletes the cluster, the workspace and the
   image. It needs the internet, so CI runs it only on demand (`.github/workflows/netpol.yml`,
   `workflow_dispatch`, tools pinned by version and checksum).
 - The deployment follows the Pod Security "restricted" profile: UID/GID 1000 (the image's
@@ -326,33 +395,50 @@ All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG
   RuntimeDefault`, `readOnlyRootFilesystem: true` with the two claims and an `emptyDir` on `/tmp`
   as the only writable paths, `automountServiceAccountToken: false`, and
   `command: ["/app/.venv/bin/serve"]`. A new path the app writes to needs a volume.
-  The deployment pins the image to the release version CI publishes (`:2.0.0`, not `latest`);
-  each release bumps that tag in `k8s/deployment.yaml` and in the README (both languages).
-- The deployment stays at `replicas: 1`: DuckDB is a single-file embedded database and does not
-  support concurrent writes from several pods.
+  PostgreSQL runs under the same profile with no exception: UID/GID 70 (the alpine image's
+  `postgres` user, whose entrypoint then needs no root), `fsGroup: 70`, read-only root, and
+  `emptyDir`s on `/var/run/postgresql` and `/tmp`.
+  The deployment pins the image to the release version CI publishes (`:2.0.0`, not `latest`), in
+  the container and the init container; each release bumps both tags in `k8s/deployment.yaml` and
+  in the README (both languages).
+- The API runs `replicas: 2`: it keeps no state (users and tokens in PostgreSQL, access tokens
+  checked with the shared key), so the second pod buys a zero-downtime rolling update and survives
+  one pod's loss. PostgreSQL stays a single instance; replicas, failover and backups belong to a
+  managed service or an operator, out of scope here.
 
 ## Tests
 
-- `tests/conftest.py` provides `db` (in-memory DuckDB with both tables), the repositories and
-  services, a movable `clock` for the token service, `admin` and `user` fixtures, and `client`:
-  a `TestClient` whose `get_db` and `get_auth_settings` are overridden to use the same in-memory
-  connection and a test key, and whose breached password check is enforced through `pwned`, a
-  `PwnedPasswordsClient` on a `MockTransport` to `pwned_range` (a fake range API that records
-  requests, pads its answers and can fail on demand; `BREACHED_PASSWORD` is its breached
-  password). The lifespan does not run in tests. Tests never touch `data/` or the network.
-- `test_schemas.py` covers validators, `test_repository.py` the SQL layer, `test_service.py` the
-  business rules (lockout, precedence, recovery), `test_service_roles.py` roles, the last admin
-  and token revocation, `test_tokens.py` the token and auth services, `test_api.py` the HTTP
-  layer: login, refresh, logout, bad tokens, and every route for each role,
-  `test_middleware.py` the security headers, `test_breached_passwords.py` the Pwned Passwords
-  client, the check's modes and the 422 on each route that sets a password, and
-  `test_mcp_server.py` the MCP server through the SDK's in-process client, its HTTP calls sent to
-  the app with an ASGI transport (no network).
+- The tests run against a real PostgreSQL. `tests/conftest.py` provides `database_url` (session:
+  `TEST_DATABASE_URL` when set, CI's service container, otherwise a testcontainers
+  `PostgresContainer` from `POSTGRES_IMAGE`, the pinned image; migrated with Alembic once),
+  `empty_database_url` (a new database with no schema, dropped after the test), `open_connection()`
+  (a connection set up like the pool's), `db` (one connection per test; `TRUNCATE refresh_tokens,
+  users` afterwards), the repositories and services on it, a movable `clock` (aware UTC) for the
+  token service, `admin` and `user` fixtures, and `client`: a `TestClient` whose `get_db` and
+  `get_auth_settings` are overridden to use the same connection and a test key, and whose breached
+  password check is enforced through `pwned`, a `PwnedPasswordsClient` on a `MockTransport` to
+  `pwned_range` (a fake range API that records requests, pads its answers and can fail on demand;
+  `BREACHED_PASSWORD` is its breached password). The lifespan does not run there. Tests never touch
+  the network (Docker pulls the image once).
+- `test_schemas.py` covers validators, `test_repository.py` the SQL layer (and the row locks, with a
+  second connection), `test_service.py` the business rules (lockout, precedence, recovery),
+  `test_service_roles.py` roles, the last admin (and two removed at once) and token revocation,
+  `test_tokens.py` the token and auth services (with threads racing the same refresh token, and a
+  reuse landing mid-rotation), `test_api.py` the HTTP layer: login, refresh, logout, bad tokens,
+  and every route for each role, `test_middleware.py` the security headers,
+  `test_breached_passwords.py` the Pwned Passwords client, the check's modes and the 422 on each
+  route that sets a password, `test_mcp_server.py` the MCP server through the SDK's in-process
+  client, its HTTP calls sent to the app with an ASGI transport (no network),
+  `test_database.py` `DATABASE_URL` and the lifespan on a real pool, `test_migrations.py` the
+  Alembic round trip, concurrent `migrate` processes, the schema and the `migrate` command,
+  `test_migrate_from_duckdb.py` the 2.x copy, and `test_pins.py` the PostgreSQL pin.
+- A concurrency test proves its lock: it must fail when the lock (or the transaction) is removed.
 - Any change to schemas, a service, a repository or a route's access comes with a test that
-  fails without it.
+  fails without it. A schema change comes with a migration and `test_migrations.py` updated.
 - `pytest` runs with `-W error`: a new warning fails the suite.
-- `qa/` is the release QA, outside `testpaths` and outside CI. `qa/conftest.py` starts the API
-  in a subprocess (throwaway database, random `JWT_SECRET_KEY` and admin password), and the
+- `qa/` is the release QA, outside `testpaths` and outside CI. `qa/conftest.py` starts a throwaway
+  PostgreSQL (testcontainers, the pinned image), runs `migrate` on it in a subprocess, then starts
+  the API in a subprocess (random `JWT_SECRET_KEY` and admin password), and the
   tests walk the flows in file order, each section building on the previous one, through
   Playwright's request context and, for Swagger UI's Authorize flow, a headless browser (its
   own Chromium, or the installed Google Chrome). Every check goes through `report.check()`, which
@@ -397,8 +483,8 @@ All configuration comes from environment variables: `DB_PATH`, `LOGS_PATH`, `LOG
 ## Reviews
 
 Two project skills live in `.claude/skills/`: `ponytail-review` reviews a change and
-`ponytail-audit` audits the whole repo. Both are tuned for this FastAPI and DuckDB service and
-only report; they never change code.
+`ponytail-audit` audits the whole repo. Both are tuned for this FastAPI service (written when it
+ran on DuckDB) and only report; they never change code.
 
 ## Workflow
 
@@ -417,10 +503,10 @@ only report; they never change code.
 - frontend
 - complex domain modeling: two tables, `users` and `refresh_tokens`, are enough
 - microservices
-- connection pooling or a singleton DB connection: per-request connections are intentional
+- an ORM for queries: SQLAlchemy is there only because Alembic runs on it
+- database replicas, failover or backups in `k8s/`: one PostgreSQL pod; use a managed service or
+  an operator for more
 - public sign-up: only an admin creates users
-- a foreign key from `refresh_tokens` to `users`: DuckDB cannot cascade, so the service deletes
-  the tokens
 - an access token denylist: logout revokes the refresh token, and access tokens are short-lived
 - a manual block endpoint (`POST /users/{id}/block`): blocking only happens through login
   lockout; `/unblock` is the recovery path
