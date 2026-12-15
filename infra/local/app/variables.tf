@@ -9,16 +9,67 @@ variable "context" {
   default     = "kind-dummy-user-manager"
 }
 
-variable "manifests_dir" {
-  description = "Directory with the Kubernetes manifests to apply. Empty means the repository's k8s/, the single source of truth."
+variable "chart_path" {
+  description = "Path of the Helm chart. Empty means the repository's charts/dummy-user-manager, the single source of truth."
   type        = string
   default     = ""
 }
 
+variable "namespace" {
+  description = "Namespace to create and install into; it enforces Pod Security \"restricted\"."
+  type        = string
+  default     = "dummy-user-manager"
+}
+
+variable "release_name" {
+  description = "Name of the Helm release, and so of the API's objects (dummy-user-manager, dummy-user-manager-postgres)."
+  type        = string
+  default     = "dummy-user-manager"
+}
+
 variable "image" {
-  description = "API image for the deployment, already loaded into the node (the cluster stack's image input). It replaces the release image of k8s/deployment.yaml, and is never pulled."
+  description = "API image as repository:tag, already loaded into the node (the cluster stack's image input); never pulled."
   type        = string
   default     = "dummy-user-manager:local"
+
+  validation {
+    condition     = can(regex("^(.+):([^:/]+)$", var.image)) && !endswith(var.image, ":latest")
+    error_message = "image must be repository:tag with an exact tag, never latest."
+  }
+}
+
+variable "database_mode" {
+  description = "local: the chart's PostgreSQL StatefulSet. external: the database at external_database_url, outside the cluster."
+  type        = string
+  default     = "local"
+
+  validation {
+    condition     = contains(["local", "external"], var.database_mode)
+    error_message = "database_mode must be local or external."
+  }
+}
+
+variable "external_database_url" {
+  description = "With database_mode = \"external\": the PostgreSQL URL (postgresql://user:password@host:5432/database), stored in a Secret for the chart's externalDatabase.existingSecret."
+  type        = string
+  default     = ""
+  sensitive   = true
+
+  validation {
+    condition     = var.database_mode != "external" || can(regex("^postgres(ql)?://", var.external_database_url))
+    error_message = "database_mode = \"external\" needs external_database_url, a postgresql:// URL."
+  }
+}
+
+variable "external_database_cidrs" {
+  description = "With database_mode = \"external\": the database's addresses as CIDRs, the only ones the API's NetworkPolicy lets it reach on 5432."
+  type        = list(string)
+  default     = []
+
+  validation {
+    condition     = var.database_mode != "external" || length(var.external_database_cidrs) > 0
+    error_message = "database_mode = \"external\" needs external_database_cidrs, e.g. [\"172.18.0.10/32\"]."
+  }
 }
 
 variable "admin_name" {

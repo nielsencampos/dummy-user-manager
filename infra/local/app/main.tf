@@ -1,98 +1,50 @@
-# Applies the manifests in k8s/ as they are: every *.yaml there is split into documents and decoded
-# with yamldecode, so the YAML stays the single source of truth. Only three things change, all for a
-# throwaway local cluster:
+# Installs the Helm chart in charts/dummy-user-manager (the single source of truth for Kubernetes)
+# on the throwaway kind cluster of ../cluster, with what a local test needs and nothing else:
 #
-# - the deployment (its migrate init container too) runs the locally built image (var.image),
-#   never pulled from a registry;
-# - the secrets come from k8s/secret.example.yaml with a generated JWT_SECRET_KEY, a generated
-#   PostgreSQL password (in POSTGRES_PASSWORD and DATABASE_URL) and a test admin with a generated
-#   password (a real k8s/secret.yaml, ignored by git, is never read);
-# - nothing else: the namespace, configmap, PostgreSQL StatefulSet, services and NetworkPolicies
-#   are applied unchanged.
+# - the namespace, labeled to enforce the Pod Security "restricted" profile (a chart does not own
+#   its namespace);
+# - the API's Secret: a generated test JWT_SECRET_KEY and a test admin with a generated password,
+#   created on startup (auth.existingSecret);
+# - database_mode = "local": PostgreSQL's Secret with a generated password
+#   (postgresql.auth.existingSecret), and the chart's PostgreSQL StatefulSet;
+#   database_mode = "external": a Secret with external_database_url (externalDatabase), and the
+#   API's egress opened to external_database_cidrs only;
+# - the locally built image (var.image), loaded into the node and never pulled.
+#
+# The secrets are made here rather than by the chart's lookup, so Terraform knows them (the admin
+# password is an output) and they never change between applies.
 
 locals {
-  manifests_dir = var.manifests_dir != "" ? var.manifests_dir : abspath("${path.module}/../../../k8s")
+  chart_path = var.chart_path != "" ? var.chart_path : abspath("${path.module}/../../../charts/dummy-user-manager")
 
-  # secret.example.yaml is a template and secret.yaml holds real secrets: both are handled apart.
-  manifest_files = [for f in sort(fileset(local.manifests_dir, "*.yaml")) : f if !startswith(f, "secret")]
+  # dummy-user-manager:local -> repository dummy-user-manager, tag local (a registry port such as
+  # localhost:5000/app:tag keeps its colon in the repository).
+  image_repository = regex("^(.+):([^:/]+)$", var.image)[0]
+  image_tag        = regex("^(.+):([^:/]+)$", var.image)[1]
 
-  documents = flatten([
-    for f in local.manifest_files : [
-      for i, body in split("\n---\n", file("${local.manifests_dir}/${f}")) : {
-        key  = "${trimsuffix(f, ".yaml")}/${i}"
-        body = body
-      }
-    ]
-  ])
+  api_secret      = "${var.release_name}-test"
+  postgres_secret = "${var.release_name}-postgres-test"
+  database_secret = "${var.release_name}-database"
 
-  # A document with only comments decodes to null.
-  manifests = { for d in local.documents : d.key => yamldecode(d.body) if yamldecode(d.body) != null }
-
-  # A ${VAR}-style placeholder left in a manifest would be applied literally: refuse to plan instead.
-  files_with_placeholders = [
-    for f in local.manifest_files : f if strcontains(file("${local.manifests_dir}/${f}"), "$${")
-  ]
-
-  namespaces = { for k, m in local.manifests : k => m if m.kind == "Namespace" }
-
-  deployments = {
-    for k, m in local.manifests : k => merge(m, {
-      spec = merge(m.spec, {
-        template = merge(m.spec.template, {
-          spec = merge(m.spec.template.spec, {
-            initContainers = [
-              for c in try(m.spec.template.spec.initContainers, []) : merge(c, {
-                image           = var.image
-                imagePullPolicy = "Never"
-              })
-            ]
-            containers = [
-              for c in m.spec.template.spec.containers : merge(c, {
-                image           = var.image
-                imagePullPolicy = "Never"
-              })
-            ]
-          })
-        })
-      })
-    }) if m.kind == "Deployment"
-  }
-
-  # Waited on (rollout) before the deployment, whose init container migrates the database.
-  statefulsets = { for k, m in local.manifests : k => m if m.kind == "StatefulSet" }
-
-  others = {
-    for k, m in local.manifests : k => m
-    if !contains(["Namespace", "Deployment", "StatefulSet"], m.kind)
-  }
-
-  # secret.example.yaml holds one Secret per document, keyed here by name.
-  secret_examples = {
-    for body in split("\n---\n", file("${local.manifests_dir}/secret.example.yaml")) :
-    yamldecode(body).metadata.name => yamldecode(body) if yamldecode(body) != null
-  }
-
-  # The API reads ADMIN_* on startup and creates this admin when none exists.
-  secret_values = {
-    dummy-user-manager-secrets = {
-      JWT_SECRET_KEY = random_password.jwt_secret_key.result
-      DATABASE_URL   = "postgresql://dum:${random_password.postgres.result}@dummy-user-manager-postgres:5432/dummy_user_manager"
-      ADMIN_NAME     = var.admin_name
-      ADMIN_EMAIL    = var.admin_email
-      ADMIN_PASSWORD = random_password.admin.result
+  values = {
+    image = {
+      repository = local.image_repository
+      tag        = local.image_tag
+      pullPolicy = "Never"
     }
-    dummy-user-manager-postgres = {
-      POSTGRES_PASSWORD = random_password.postgres.result
-    }
+    auth     = { existingSecret = local.api_secret }
+    database = { mode = var.database_mode }
   }
 
-  # stringData is write-only in the API, so the secrets are applied as base64 data instead.
-  secrets = {
-    for name, example in local.secret_examples : name => merge(
-      { for k, v in example : k => v if k != "stringData" },
-      { data = { for k, v in local.secret_values[name] : k => base64encode(v) } },
-    )
-  }
+  # Each mode's values, encoded apart (the two objects have different shapes).
+  database_values = var.database_mode == "local" ? yamlencode({
+    postgresql = { auth = { existingSecret = local.postgres_secret } }
+    }) : yamlencode({
+    externalDatabase = {
+      existingSecret = local.database_secret
+      cidrs          = var.external_database_cidrs
+    }
+  })
 }
 
 # A test key, only for this cluster; never a real one.
@@ -118,65 +70,68 @@ resource "random_password" "admin" {
   override_special = "!#%*-_=+"
 }
 
-resource "kubernetes_manifest" "namespace" {
-  for_each = local.namespaces
-
-  manifest = each.value
-
-  lifecycle {
-    precondition {
-      condition     = length(local.files_with_placeholders) == 0
-      error_message = "Unresolved $${...} placeholders in: ${join(", ", local.files_with_placeholders)}."
+resource "kubernetes_namespace_v1" "this" {
+  metadata {
+    name = var.namespace
+    labels = {
+      # Refuse any pod that breaks the Pod Security "restricted" profile.
+      "pod-security.kubernetes.io/enforce" = "restricted"
+      "pod-security.kubernetes.io/warn"    = "restricted"
     }
   }
 }
 
-resource "kubernetes_manifest" "secret" {
-  for_each = local.secrets
+# The API reads ADMIN_* on startup and creates this admin when none exists.
+resource "kubernetes_secret_v1" "api" {
+  metadata {
+    name      = local.api_secret
+    namespace = kubernetes_namespace_v1.this.metadata[0].name
+  }
 
-  manifest = each.value
-
-  depends_on = [kubernetes_manifest.namespace]
+  data = {
+    JWT_SECRET_KEY = random_password.jwt_secret_key.result
+    ADMIN_NAME     = var.admin_name
+    ADMIN_EMAIL    = var.admin_email
+    ADMIN_PASSWORD = random_password.admin.result
+  }
 }
 
-resource "kubernetes_manifest" "this" {
-  for_each = local.others
+resource "kubernetes_secret_v1" "postgres" {
+  count = var.database_mode == "local" ? 1 : 0
 
-  manifest = each.value
+  metadata {
+    name      = local.postgres_secret
+    namespace = kubernetes_namespace_v1.this.metadata[0].name
+  }
 
-  depends_on = [kubernetes_manifest.namespace]
+  data = {
+    postgres-password = random_password.postgres.result
+  }
 }
 
-resource "kubernetes_manifest" "statefulset" {
-  for_each = local.statefulsets
+resource "kubernetes_secret_v1" "database" {
+  count = var.database_mode == "external" ? 1 : 0
 
-  manifest = each.value
-
-  wait {
-    rollout = true
+  metadata {
+    name      = local.database_secret
+    namespace = kubernetes_namespace_v1.this.metadata[0].name
   }
 
-  timeouts {
-    create = "5m"
-    update = "5m"
+  data = {
+    database-url = var.external_database_url
   }
-
-  depends_on = [kubernetes_manifest.secret, kubernetes_manifest.this]
 }
 
-resource "kubernetes_manifest" "deployment" {
-  for_each = local.deployments
+resource "helm_release" "this" {
+  name      = var.release_name
+  namespace = kubernetes_namespace_v1.this.metadata[0].name
+  chart     = local.chart_path
 
-  manifest = each.value
+  values = [yamlencode(local.values), local.database_values]
 
-  wait {
-    rollout = true
-  }
+  # Waits for the PostgreSQL StatefulSet and for the API's rollout (its init container migrates).
+  wait    = true
+  timeout = 300
 
-  timeouts {
-    create = "5m"
-    update = "5m"
-  }
-
-  depends_on = [kubernetes_manifest.secret, kubernetes_manifest.this, kubernetes_manifest.statefulset]
+  depends_on = [kubernetes_secret_v1.api, kubernetes_secret_v1.postgres, kubernetes_secret_v1.database]
 }
