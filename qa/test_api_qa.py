@@ -23,6 +23,7 @@ PEOPLE: Final[dict[str, dict[str, str]]] = {
     "carol": {"name": "Carol Pereira", "email": "carol@example.com", "password": "Carol@123"},
     "dora": {"name": "Dora Lima", "email": "dora@example.com", "password": "Dora@1234"},
 }
+MAX_ATTEMPTS: Final[int] = 5  # the server's MAX_LOGIN_ATTEMPTS
 MISSING_ID: Final[str] = "00000000-0000-0000-0000-000000000000"
 UUID: Final[re.Pattern[str]] = re.compile(
     r"[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}"
@@ -91,7 +92,7 @@ def admin(api: APIRequestContext, server: Server) -> dict[str, str]:
 
 def test_health(api: APIRequestContext, report: QaReport) -> None:
     """
-    The health check is public.
+    The liveness and readiness checks are public, and the database answers.
 
     Args:
         api (APIRequestContext): The HTTP client.
@@ -101,6 +102,9 @@ def test_health(api: APIRequestContext, report: QaReport) -> None:
     response: APIResponse = api.get("/health")
 
     report.check("GET", "/health", response.status, 200, str(response.json()))
+
+    ready: APIResponse = api.get("/health/ready")
+    report.check("GET", "/health/ready (queries the database)", ready.status, 200)
 
 
 def test_login(api: APIRequestContext, server: Server, report: QaReport) -> None:
@@ -258,6 +262,16 @@ def test_create_users(api: APIRequestContext, server: Server, report: QaReport) 
     )
     report.check(
         "POST", "Invalid payload (short name, bad email, weak password)", invalid.status, 422
+    )
+
+    keys: set[str] = {key for error in invalid.json()["detail"] for key in error}
+    quoted: bool = any(value in invalid.text() for value in ("not-an-email", "weak"))
+    report.check(
+        "POST",
+        "Invalid payload — the answer does not repeat the input",
+        invalid.status,
+        422 if keys == {"type", "loc", "msg"} and not quoted else 0,
+        f"each error has {', '.join(sorted(keys))}",
     )
 
     role: APIResponse = api.post(
@@ -594,7 +608,8 @@ def test_lockout(api: APIRequestContext, server: Server, report: QaReport) -> No
 
 def test_last_admin(api: APIRequestContext, server: Server, report: QaReport) -> None:
     """
-    With two admins one can go; the last active admin cannot be removed.
+    With two admins one can go; the last usable admin cannot be removed, nor locked out by wrong
+    passwords.
 
     Args:
         api (APIRequestContext): The HTTP client.
@@ -624,6 +639,20 @@ def test_last_admin(api: APIRequestContext, server: Server, report: QaReport) ->
         body: dict[str, str] | None = {"role": "user"} if method == "PUT" else None
         response: APIResponse = api.fetch(path, method=method, data=body, headers=headers)
         report.check(method, label, response.status, 409, detail(response))
+
+    statuses: list[int] = [
+        login(api, server.admin_email, "Wrong@1234").status for _ in range(MAX_ATTEMPTS + 1)
+    ]
+    report.attempts(statuses, [401] * (MAX_ATTEMPTS + 1))
+
+    still_in: APIResponse = login(api, server.admin_email, server.admin_password)
+    report.check(
+        "POST",
+        f"Last admin, right password after {MAX_ATTEMPTS + 1} wrong ones",
+        still_in.status,
+        200,
+        "never blocked",
+    )
 
 
 def test_delete(api: APIRequestContext, server: Server, report: QaReport) -> None:
