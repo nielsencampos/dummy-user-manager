@@ -1,20 +1,21 @@
 """
 API Dependencies
 
-Wires a request's DuckDB connection, repositories, services and the Pwned Passwords client, and
-resolves the current user from the bearer token.
+Wires a request's database connection (borrowed from the pool), repositories, services and the
+Pwned Passwords client, and resolves the current user from the bearer token.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
 from functools import cache
-from typing import Annotated, Final
+from typing import Annotated, Any, Final
 
-from duckdb import DuckDBPyConnection
-from fastapi import Depends, HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from fastapi.security import OAuth2PasswordBearer
 from loguru import logger
+from psycopg import Connection
+from psycopg_pool import ConnectionPool
 
 from dummy_user_manager.clients import PwnedPasswordsClient
 from dummy_user_manager.core import (
@@ -26,7 +27,6 @@ from dummy_user_manager.core import (
     load_auth_settings,
     load_breach_check_mode,
 )
-from dummy_user_manager.db import get_connection
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import Role, UserResponse
 from dummy_user_manager.services import AuthService, TokenService, UserService
@@ -36,19 +36,21 @@ BEARER_CHALLENGE: Final[dict[str, str]] = {"WWW-Authenticate": "Bearer"}
 OAUTH2_SCHEME: Final[OAuth2PasswordBearer] = OAuth2PasswordBearer(tokenUrl="/auth/token")
 
 
-def get_db() -> Iterator[DuckDBPyConnection]:
+def get_db(request: Request) -> Iterator[Connection[Any]]:
     """
-    Open a DuckDB connection for one request and close it afterwards.
+    Borrow a connection from the pool the lifespan opened, for one request, and give it back
+    afterwards (rolled back first, if the request left a transaction open).
+
+    Args:
+        request (Request): The current request, whose app holds the pool.
 
     Yields:
-        DuckDBPyConnection: The request's connection.
+        Connection[Any]: The request's connection, in autocommit.
     """
-    connection: DuckDBPyConnection = get_connection()
+    pool: ConnectionPool = request.app.state.pool
 
-    try:
+    with pool.connection() as connection:
         yield connection
-    finally:
-        connection.close()
 
 
 @cache
@@ -84,7 +86,7 @@ def get_pwned_passwords_client() -> PwnedPasswordsClient:
     return PwnedPasswordsClient()
 
 
-DbDep = Annotated[DuckDBPyConnection, Depends(get_db)]
+DbDep = Annotated[Connection[Any], Depends(get_db)]
 SettingsDep = Annotated[AuthSettings, Depends(get_auth_settings)]
 BreachModeDep = Annotated[BreachCheckMode, Depends(get_breach_check_mode)]
 PwnedDep = Annotated[PwnedPasswordsClient, Depends(get_pwned_passwords_client)]
@@ -95,7 +97,7 @@ def get_user_service(db: DbDep, pwned: PwnedDep, breach_mode: BreachModeDep) -> 
     Wire a UserService to the request's connection and the breached password check.
 
     Args:
-        db (DbDep): The request's DuckDB connection.
+        db (DbDep): The request's database connection.
         pwned (PwnedDep): The shared Pwned Passwords client.
         breach_mode (BreachModeDep): The breached password check mode.
 
@@ -113,7 +115,7 @@ def get_auth_service(db: DbDep, settings: SettingsDep, users: UserServiceDep) ->
     Wire an AuthService to the request's connection.
 
     Args:
-        db (DbDep): The request's DuckDB connection.
+        db (DbDep): The request's database connection.
         settings (SettingsDep): The token settings.
         users (UserServiceDep): The request's UserService.
 

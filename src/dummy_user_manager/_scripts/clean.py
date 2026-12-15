@@ -1,7 +1,7 @@
 """
 Clean Script
 
-Removes Python cache files, tool caches, logs, and DuckDB WAL files.
+Removes Python cache files, tool caches and logs.
 
 Usage:
     uv run clean
@@ -122,19 +122,6 @@ def clean_tool_caches(root: Path) -> None:
         remove_path(pytest_out)
 
 
-def clean_duckdb_wal(root: Path) -> None:
-    """
-    Remove leftover DuckDB WAL files under root.
-
-    Args:
-        root (Path): The root directory to search recursively.
-    """
-    print("\n🦆 Cleaning DuckDB WAL files...")
-
-    for wal_file in root.rglob("*.duckdb.wal"):
-        remove_path(wal_file)
-
-
 def main() -> None:
     """
     Run the full cleanup sequence from the current working directory.
@@ -148,7 +135,6 @@ def main() -> None:
     clean_uv_cache()
     clean_precommit_cache()
     clean_logs(root)
-    clean_duckdb_wal(root)
 
     print("\n✅ Cleanup complete!\n")
 
