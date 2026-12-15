@@ -488,6 +488,12 @@ And one from the maintainer, YAGNI upside down, in a mock-solemn voice. Drafts, 
 - es-419: "Vuestra Merced solicitará, en una era futura, aquello que la etapa actual ya está
   resolviendo."
 
+One more, from the API contract, whose recording found two login bugs before any Go was written:
+
+- pt-BR: "Todo exagero é desnecessário, até achar o primeiro bug."
+- en: "All overkill is pointless, until it finds its first bug."
+- es-419: "Todo exceso es innecesario, hasta que encuentra el primer bug."
+
 Every command is run and every link checked.
 
 ## Release
