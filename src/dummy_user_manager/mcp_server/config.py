@@ -2,7 +2,7 @@
 MCP Server Configuration
 
 Settings of the local MCP server, read from environment variables: where the REST API is and
-which account the server signs in with.
+which personal token the server sends.
 """
 
 from __future__ import annotations
@@ -13,9 +13,12 @@ from typing import Final
 from urllib.parse import SplitResult, urlsplit
 
 from dummy_user_manager.core import ConfigurationError
+from dummy_user_manager.schemas import PERSONAL_TOKEN_PATTERN, PERSONAL_TOKEN_PREFIX
 
 DEFAULT_API_URL: Final[str] = "http://127.0.0.1:8000"
 LOOPBACK_HOSTS: Final[frozenset[str]] = frozenset({"localhost", "127.0.0.1", "::1"})
+# The 3.x credentials: refused, not ignored, so no password stays behind in a host's settings.
+OLD_VARIABLES: Final[tuple[str, ...]] = ("DUM_API_EMAIL", "DUM_API_PASSWORD")
 
 
 @dataclass(frozen=True)
@@ -25,20 +28,18 @@ class McpSettings:
 
     Attributes:
         api_url (str): Base URL of the REST API, without a trailing slash.
-        email (str): Email of the account the server signs in with.
-        password (str): Password of that account. Hidden from repr, so it never reaches a log.
+        token (str): The personal token. Hidden from repr, so it never reaches a log.
     """
 
     api_url: str
-    email: str
-    password: str = field(repr=False)
+    token: str = field(repr=False)
 
 
 def check_api_url(url: str) -> str:
     """
     Accept an http(s) URL, and plain http only for this machine.
 
-    The password travels in the login request, so a remote API must be reached over HTTPS.
+    The token travels in every request, so a remote API must be reached over HTTPS.
 
     Args:
         url (str): The raw API URL.
@@ -79,19 +80,23 @@ def load_mcp_settings() -> McpSettings:
         McpSettings: The validated settings.
 
     Raises:
-        ConfigurationError: If the URL is invalid or the email or password is missing.
+        ConfigurationError: If an old credential variable is still set, the token is missing or
+            is not a personal token, or the URL is invalid. The message never quotes the token.
     """
-    email: str = getenv("DUM_API_EMAIL", "").strip()
-    password: str = getenv("DUM_API_PASSWORD", "")
+    old: list[str] = [name for name in OLD_VARIABLES if getenv(name)]
 
-    if not email or not password:
+    if old:
         raise ConfigurationError(
-            "DUM_API_EMAIL and DUM_API_PASSWORD must be set to the account the MCP server "
-            "signs in with (a dedicated one is recommended)."
+            f"{' and '.join(old)} no longer sign the MCP server in: remove them and set "
+            "DUM_API_TOKEN to a personal token (POST /users/me/tokens)."
         )
 
-    return McpSettings(
-        api_url=check_api_url(getenv("DUM_API_URL", DEFAULT_API_URL)),
-        email=email,
-        password=password,
-    )
+    token: str = getenv("DUM_API_TOKEN", "").strip()
+
+    if not PERSONAL_TOKEN_PATTERN.fullmatch(token):
+        raise ConfigurationError(
+            "DUM_API_TOKEN must be set to a whole personal token, which starts with "
+            f"{PERSONAL_TOKEN_PREFIX} (create one with POST /users/me/tokens)."
+        )
+
+    return McpSettings(api_url=check_api_url(getenv("DUM_API_URL", DEFAULT_API_URL)), token=token)
