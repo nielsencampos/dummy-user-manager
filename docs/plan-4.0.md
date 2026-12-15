@@ -628,6 +628,28 @@ One more, from the API contract, whose recording found two login bugs before any
 - en: "All overkill is pointless, until it finds its first bug."
 - es-419: "Todo exceso es innecesario, hasta que encuentra el primer bug."
 
+### Stories worth telling
+
+Picked from the planning of 4.0, for the README (one or two, short) and the site's overkill page (the
+rest). Everything here happened; check the numbers again before they are published.
+
+- **Two kitchens, one menu.** The Python and the Go API are two kitchens, the OpenAPI contract is the menu,
+  and the 1,404 recorded requests are the tasting, for a restaurant with 26 customers, all made up. The
+  best explanation of the contract for someone who has never seen one.
+- **The scoreboard.** What each excess found: recording the contract, two login bugs that were already in
+  3.0.0; a person pressing Enter in a real MCP host, a question cut in half and a confusing box, with 685
+  tests passing; a review before the merge, a health check that left threads behind.
+- **Where even XOK stops.** No microservices: one service, whose parts can be swapped, and never two APIs at
+  once. No Bitnami chart, no ORM, no frontend. Knowing what to refuse is half of the joke's lesson.
+- **Agnostic has a price.** The rule about the last admin is written once and does not know its database.
+  Someone pays for that: accents, locks and migrations differ. Most projects should pick one database and be
+  happy. A good entry to ports and adapters, with an example that can be read.
+- **CI for the joke.** The English spell checker refused the manifesto's Portuguese twice, so the proverb was
+  rewritten until it passed.
+- **Four badges** for one duck, before a single line of Go.
+- **5.0, codename "XOKzão":** 26 users split into 5 services that talk through a queue. It will not happen. Say
+  so.
+
 Every command is run and every link checked.
 
 ## Release
