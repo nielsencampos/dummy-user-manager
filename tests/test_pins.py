@@ -1,9 +1,9 @@
 """
 Pin Tests
 
-The PostgreSQL image is pinned (tag and digest) in several files: compose, Kubernetes, CI's
-service container, and the testcontainers of the tests and the QA. Dependabot bumps only some of
-them, so this test fails until every copy says the same thing, and never `latest`.
+The PostgreSQL image is pinned (tag and digest) in several files: compose, the Helm chart's
+values, CI's service container, and the testcontainers of the tests and the QA. Dependabot bumps
+only some of them, so this test fails until every copy says the same thing, and never `latest`.
 """
 
 from __future__ import annotations
@@ -18,7 +18,6 @@ ROOT: Final[Path] = Path(__file__).parents[1]
 
 PINNED_IN: Final[tuple[str, ...]] = (
     "docker/docker-compose.yml",
-    "k8s/postgres.yaml",
     ".github/workflows/ci.yml",
     "qa/conftest.py",
 )
@@ -26,6 +25,12 @@ PINNED_IN: Final[tuple[str, ...]] = (
 # Not after an `@`: a host and port such as `user:password@postgres:5432` in a URL is not an image.
 IMAGE_PATTERN: Final[str] = (
     r"(?<!@)postgres:[\w.\-]+(?:\"\s*\"|\s*)?@sha256:[0-9a-f]{64}|(?<!@)postgres:[\w.\-]+"
+)
+
+# The chart's values split the reference into repository, tag and digest, as charts do.
+CHART_VALUES: Final[str] = "charts/dummy-user-manager/values.yaml"
+CHART_PATTERN: Final[str] = (
+    r"\n(\s+)repository: (postgres)\n\1tag: ([\w.\-]+)\n\1digest: (sha256:[0-9a-f]{64})\n"
 )
 
 
@@ -55,3 +60,14 @@ def test_same_postgres_image_everywhere() -> None:
 
     for path in PINNED_IN:
         assert references((ROOT / path).read_text()) == {POSTGRES_IMAGE}, path
+
+
+def test_same_postgres_image_in_the_chart() -> None:
+    """
+    The chart's values pin the same repository, tag and digest, once.
+    """
+    pins: list[tuple[str, str, str, str]] = findall(
+        CHART_PATTERN, (ROOT / CHART_VALUES).read_text()
+    )
+
+    assert [f"{name}:{tag}@{digest}" for _, name, tag, digest in pins] == [POSTGRES_IMAGE]

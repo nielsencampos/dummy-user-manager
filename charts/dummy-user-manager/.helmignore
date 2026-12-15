@@ -1,0 +1,7 @@
+# Not packaged into the chart.
+.DS_Store
+*.tmp
+*.bak
+*.swp
+*~
+.git/
