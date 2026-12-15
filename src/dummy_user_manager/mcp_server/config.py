@@ -28,9 +28,17 @@ MIN_STATE_KEY_LENGTH: Final[int] = 32
 PRIVATE_NAME: Final[Pattern[str]] = compile(
     r"[a-z][a-z0-9_-]*|([a-z0-9_-]+\.)+(svc|svc\.cluster\.local|internal)"
 )
-# Spelled out: `is_private` also covers 169.254.0.0/16, where clouds keep their metadata.
+# Spelled out: `is_private` also covers the link-local ranges, where clouds keep their metadata.
 PRIVATE_NETWORKS: Final[tuple[IPv4Network | IPv6Network, ...]] = tuple(
     ip_network(network) for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16", "fc00::/7")
+)
+# The metadata services inside those ranges and names: the caller's token must never go to one.
+METADATA_NETWORKS: Final[tuple[IPv6Network, ...]] = (
+    IPv6Network("fd00:ec2::/32"),  # AWS
+    IPv6Network("fd20:ce::/32"),  # Google Cloud
+)
+METADATA_NAMES: Final[frozenset[str]] = frozenset(
+    {"metadata", "metadata.google.internal", "instance-data", "instance-data.ec2.internal"}
 )
 PUBLIC_HOST: Final[Pattern[str]] = compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:[0-9]{1,5})?")
 
@@ -71,7 +79,11 @@ class ServiceSettings:
 
 def is_private_host(host: str) -> bool:
     """
-    Tell whether a host can only be on a private network, by its name or address alone.
+    Tell whether a host can only be on a private network, by its name or address alone, and is not
+    a cloud's metadata service.
+
+    A name is not resolved: the answer could change right after, and DNS may not be up yet. Whoever
+    answers for these names is the network of whoever set the variable.
 
     Args:
         host (str): The host of a URL, in lowercase.
@@ -82,9 +94,11 @@ def is_private_host(host: str) -> bool:
     try:
         address: IPv4Address | IPv6Address = ip_address(host)
     except ValueError:
-        return PRIVATE_NAME.fullmatch(host) is not None
+        return PRIVATE_NAME.fullmatch(host) is not None and host not in METADATA_NAMES
 
-    return any(address in network for network in PRIVATE_NETWORKS)
+    return any(address in network for network in PRIVATE_NETWORKS) and not any(
+        address in network for network in METADATA_NETWORKS
+    )
 
 
 def check_api_url(url: str, private_http: bool = False) -> str:

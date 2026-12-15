@@ -41,7 +41,7 @@ from httpx2 import (
 from httpx2 import get as http_get
 from httpx2 import post as http_post
 from jwt import encode
-from mcp import Client
+from mcp import Client, MCPError
 from mcp.client.streamable_http import streamable_http_client
 from mcp.types import CallToolResult
 from pytest import LogCaptureFixture, MonkeyPatch, fixture, mark, raises
@@ -58,7 +58,8 @@ from dummy_user_manager.mcp_server import (
     http_service,
     load_service_settings,
 )
-from dummy_user_manager.schemas import TokenScope, UserResponse
+from dummy_user_manager.schemas import TokenScope, UserResponse, UserUpdate
+from dummy_user_manager.services import UserService
 
 from .test_mcp_server import (
     API_URL,
@@ -642,6 +643,91 @@ def test_an_answer_counts_only_for_its_question(
         assert token_of("a") not in caplog.text
 
 
+@mark.parametrize("change", ["nothing", "the change itself", "email", "put back"])
+def test_the_same_yes_sent_again(
+    admin: UserResponse,
+    user: UserResponse,
+    database: Database,
+    service: UserService,
+    transport: RecordingTransport,
+    change: str,
+) -> None:
+    """
+    On the real API, a yes that comes again for the very same call counts only while the user is
+    exactly as the person saw them. Once inactivated, or with another email, they are not, so it
+    asks again. If someone puts them back as they were, it counts again until it expires.
+    """
+    token: str = make_token(database, admin, TokenScope.READ_WRITE)
+    path: str = f"PATCH /users/{user.id}/inactivate"
+    held: list[Request] = []
+
+    async def main() -> tuple[dict[str, Any], list[str]]:
+        """
+        Hold the yes back, send it once or never, change the user, then send it.
+
+        Returns:
+            tuple[dict[str, Any], list[str]]: The last answer, and the API calls it took.
+        """
+        async with serving(transport, transport) as service_transport:
+
+            async def hold(request: Request) -> Response:
+                """
+                Keep the request with the yes, and pass the others on.
+
+                Args:
+                    request (Request): The client's request.
+
+                Returns:
+                    Response: The answer; an empty one for what was kept.
+                """
+                if b'"requestState"' not in request.content:
+                    return await service_transport.handle_async_request(request)
+
+                held.append(request)
+
+                return Response(503)
+
+            async with connected(MockTransport(hold), token, Person()) as mcp:
+                with raises(MCPError):
+                    await mcp.call_tool("inactivate_user", {"user_id": user.id})
+
+            async with AsyncClient(transport=service_transport) as http:
+
+                async def send() -> dict[str, Any]:
+                    """
+                    Send the yes.
+
+                    Returns:
+                        dict[str, Any]: The result.
+                    """
+                    answer: Response = await http.post(
+                        held[0].url, content=held[0].content, headers=held[0].headers
+                    )
+
+                    return answer.json()["result"]
+
+                if change in {"the change itself", "put back"}:
+                    assert (await send())["structuredContent"]["is_active"] is False
+
+                if change == "put back":
+                    service.reactivate_user(user.id)
+                elif change == "email":
+                    service.update_user(user.id, UserUpdate(email="outra@example.com"))
+
+                transport.calls.clear()
+
+                return await send(), transport.calls.copy()
+
+    answer, calls = run(main)
+
+    if change in {"nothing", "put back"}:
+        assert calls.count(path) == 1
+        assert answer["structuredContent"]["is_active"] is False
+    else:
+        assert path not in calls
+        assert answer["resultType"] == "input_required"
+
+
 # ─── The same server as over stdio ───────────────────────────────────────────
 
 
@@ -1130,6 +1216,15 @@ def test_private_http(service_env: MonkeyPatch, host: str) -> None:
         "134744072",
         "0x08080808",
         "169.254.169.254",
+        "[fe80::a9fe:a9fe]",
+        "[::ffff:169.254.169.254]",
+        "[fd00:ec2::254]",
+        "[fd20:ce::254]",
+        "metadata",
+        "metadata.google.internal",
+        "METADATA.google.internal",
+        "instance-data",
+        "instance-data.ec2.internal",
         "172.32.0.1",
         "0.0.0.0",
         "[2001:4860:4860::8888]",
