@@ -1,0 +1,1620 @@
+# The contract of the API, exported from the Python app. Do not edit it by hand: run
+#   uv run python scripts/export_openapi.py
+# info.version is a placeholder: each API serves its own version (docs/contract.md).
+openapi: 3.1.0
+info:
+  title: Dummy User Manager
+  description: A simple user management API built with FastAPI and PostgreSQL. Log in at `/auth/token`
+    (or with the **Authorize** button) to call the protected routes. A program can use a personal token
+    instead, created at `/users/me/tokens`.
+  version: 0.0.0
+paths:
+  /auth/token:
+    post:
+      tags:
+      - Auth
+      summary: Login
+      description: Log in with the email (as `username`) and the password, in an OAuth2 password form,
+        and get an access token and a refresh token. Too many consecutive wrong passwords block the user,
+        unless that would leave no admin able to log in.
+      operationId: login_auth_token_post
+      requestBody:
+        content:
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Body_login_auth_token_post'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '401':
+          description: The email is unknown or the password is wrong
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The password is right, but the user is blocked or inactive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+  /auth/refresh:
+    post:
+      tags:
+      - Auth
+      summary: Refresh tokens
+      description: 'Exchange a refresh token for a new pair. Each refresh token works once: using it again
+        revokes every refresh token of the user.'
+      operationId: refresh_auth_refresh_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '401':
+          description: The refresh token is unknown, revoked, already used or expired
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The user is blocked or inactive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+  /auth/logout:
+    post:
+      tags:
+      - Auth
+      summary: Logout
+      description: Revoke a refresh token. The answer is the same whether or not the token was valid.
+        The access token keeps working until it expires.
+      operationId: logout_auth_logout_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RefreshTokenRequest'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '422':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+  /users/{user_id}/invite:
+    post:
+      tags:
+      - Invites
+      summary: Create an invite
+      description: Create an invite for a user without a password, and show it this one time. It works
+        once, for 24 hours, and replaces the one the user had. Admins only, and not with a personal token.
+      operationId: create_invite_users__user_id__invite_post
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: User Id
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/InviteResponse'
+        '401':
+          description: The bearer token is missing, invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The current user is blocked, inactive or not an admin, or sent a personal token
+            instead of logging in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No user has this ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The user already has a password, or is blocked or inactive
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+  /auth/accept-invite:
+    post:
+      tags:
+      - Invites
+      summary: Accept an invite
+      description: Set a password with an invite, then log in as usual. Every invite that does not work
+        gets the same answer. A password that is refused does not spend the invite.
+      operationId: accept_invite_auth_accept_invite_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InviteAccept'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '400':
+          description: The invite is unknown, expired, already used, replaced or cancelled
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid (a list of errors), or the password appears in a data breach
+            (one message)
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/ValidationErrorResponse'
+                - $ref: '#/components/schemas/ErrorResponse'
+                title: Response 422 Accept Invite Auth Accept Invite Post
+  /users/me/tokens:
+    get:
+      tags:
+      - Personal tokens
+      summary: List my personal tokens
+      description: List the current user's personal tokens, oldest first, without the tokens themselves.
+        Expired ones are included; revoked ones are not. A personal token cannot call this.
+      operationId: list_my_tokens_users_me_tokens_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalTokenListResponse'
+        '401':
+          description: The bearer token is missing, invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The current user is blocked or inactive, or sent a personal token instead of logging
+            in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - OAuth2PasswordBearer: []
+    post:
+      tags:
+      - Personal tokens
+      summary: Create a personal token
+      description: Create a personal token for a program to use instead of a login, and show it this one
+        time. The user's expired and revoked tokens are deleted. A personal token cannot call this.
+      operationId: create_my_token_users_me_tokens_post
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PersonalTokenCreate'
+        required: true
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PersonalTokenCreated'
+        '401':
+          description: The bearer token is missing, invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The current user is blocked or inactive, or sent a personal token instead of logging
+            in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The user already has the maximum number of personal tokens
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+      security:
+      - OAuth2PasswordBearer: []
+  /users/me/tokens/{token_id}:
+    delete:
+      tags:
+      - Personal tokens
+      summary: Revoke a personal token
+      description: Revoke one of the current user's personal tokens, which stops working at once. A personal
+        token cannot call this.
+      operationId: revoke_my_token_users_me_tokens__token_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: token_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: Token Id
+      responses:
+        '204':
+          description: Successful Response
+        '401':
+          description: The bearer token is missing, invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The current user is blocked or inactive, or sent a personal token instead of logging
+            in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: The current user has no personal token with this ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+  /users/me:
+    get:
+      tags:
+      - Users
+      summary: Get my profile
+      description: Return the current user, with the scope of the personal token the request carries (`null`
+        after a login).
+      operationId: get_me_users_me_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ProfileResponse'
+        '401':
+          description: The bearer token is missing, invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The current user is blocked or inactive, or their personal token does not allow
+            this
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+      security:
+      - OAuth2PasswordBearer: []
+    put:
+      tags:
+      - Users
+      summary: Update my profile
+      description: Change the current user's name, email or both. Only the fields sent change.
+      operationId: update_me_users_me_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ProfileUpdate'
+        required: true
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          description: The bearer token is missing, invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The current user is blocked or inactive, or their personal token does not allow
+            this
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The email belongs to another user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+      security:
+      - OAuth2PasswordBearer: []
+  /users/me/password:
+    put:
+      tags:
+      - Users
+      summary: Change my password
+      description: Change the current user's password, which needs the current one. Every refresh token
+        of the user is revoked; personal tokens keep working. A personal token cannot call this.
+      operationId: change_my_password_users_me_password_put
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+        required: true
+      responses:
+        '204':
+          description: Successful Response
+        '400':
+          description: The current password is wrong
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '401':
+          description: The bearer token is missing, invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The current user is blocked or inactive, or sent a personal token instead of logging
+            in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid (a list of errors), or the password appears in a data breach
+            (one message)
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/ValidationErrorResponse'
+                - $ref: '#/components/schemas/ErrorResponse'
+                title: Response 422 Change My Password Users Me Password Put
+      security:
+      - OAuth2PasswordBearer: []
+  /users:
+    get:
+      tags:
+      - Users
+      summary: List users
+      description: List users, oldest first, a page at a time. The filters combine, and `name` and `email`
+        match any part of the text, in any case. Admins only.
+      operationId: list_users_users_get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: limit
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 100
+          minimum: 1
+          description: Number of records to return
+          default: 20
+          title: Limit
+        description: Number of records to return
+      - name: offset
+        in: query
+        required: false
+        schema:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: Number of records to skip
+          default: 0
+          title: Offset
+        description: Number of records to skip
+      - name: name
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Filter by name (partial match)
+          title: Name
+        description: Filter by name (partial match)
+      - name: email
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: string
+          - type: 'null'
+          description: Filter by email (partial match)
+          title: Email
+        description: Filter by email (partial match)
+      - name: is_active
+        in: query
+        required: false
+        schema:
+          anyOf:
+          - type: boolean
+          - type: 'null'
+          description: Filter by active status
+          title: Is Active
+        description: Filter by active status
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserListResponse'
+        '401':
+          description: The bearer token is missing, invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The current user is blocked, inactive or not an admin, or their personal token
+            does not allow this
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+    post:
+      tags:
+      - Users
+      summary: Create user
+      description: 'Create a user, with the `user` role unless the request says otherwise. Without a password
+        the user is pending: they cannot log in until they set one with an invite, which an admin asks
+        for at `/users/{user_id}/invite`. A personal token can only create a user without a password.
+        Admins only.'
+      operationId: create_user_users_post
+      security:
+      - OAuth2PasswordBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreate'
+      responses:
+        '201':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          description: The bearer token is missing, invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The current user is blocked, inactive or not an admin, or their personal token
+            does not allow this
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The email belongs to another user
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid (a list of errors), or the password appears in a data breach
+            (one message)
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/ValidationErrorResponse'
+                - $ref: '#/components/schemas/ErrorResponse'
+                title: Response 422 Create User Users Post
+  /users/{user_id}:
+    get:
+      tags:
+      - Users
+      summary: Get user by ID
+      description: Return one user. Admins only.
+      operationId: get_user_users__user_id__get
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: User Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          description: The bearer token is missing, invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The current user is blocked, inactive or not an admin, or their personal token
+            does not allow this
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No user has this ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+    put:
+      tags:
+      - Users
+      summary: Update user
+      description: Change a user's name, email, password, role or any of them. Only the fields sent change.
+        A new password revokes every refresh token of the user, cancels their invite, and cannot be set
+        with a personal token. Admins only.
+      operationId: update_user_users__user_id__put
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: User Id
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserUpdate'
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          description: The bearer token is missing, invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The current user is blocked, inactive or not an admin, or their personal token
+            does not allow this
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No user has this ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The email belongs to another user, or the update would demote the last admin who
+            can log in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid (a list of errors), or the password appears in a data breach
+            (one message)
+          content:
+            application/json:
+              schema:
+                anyOf:
+                - $ref: '#/components/schemas/ValidationErrorResponse'
+                - $ref: '#/components/schemas/ErrorResponse'
+                title: Response 422 Update User Users  User Id  Put
+    delete:
+      tags:
+      - Users
+      summary: Delete user
+      description: Delete a user and all their tokens for good. Admins only.
+      operationId: delete_user_users__user_id__delete
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: User Id
+      responses:
+        '204':
+          description: Successful Response
+        '401':
+          description: The bearer token is missing, invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The current user is blocked, inactive or not an admin, or their personal token
+            does not allow this
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No user has this ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The user is the last admin who can log in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+  /users/{user_id}/inactivate:
+    patch:
+      tags:
+      - Users
+      summary: Inactivate user
+      description: Stop a user from logging in, without deleting them. Their refresh tokens are revoked
+        and their access tokens stop working, and their invite is cancelled. Admins only.
+      operationId: inactivate_user_users__user_id__inactivate_patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: User Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          description: The bearer token is missing, invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The current user is blocked, inactive or not an admin, or their personal token
+            does not allow this
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No user has this ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '409':
+          description: The user is the last admin who can log in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+  /users/{user_id}/reactivate:
+    patch:
+      tags:
+      - Users
+      summary: Reactivate user
+      description: Make a user active and not blocked, and reset their failed login count. Admins only.
+      operationId: reactivate_user_users__user_id__reactivate_patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: User Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          description: The bearer token is missing, invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The current user is blocked, inactive or not an admin, or their personal token
+            does not allow this
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No user has this ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+  /users/{user_id}/unblock:
+    patch:
+      tags:
+      - Users
+      summary: Unblock user
+      description: 'Lift the block that too many wrong passwords caused. It does the same as reactivate:
+        the user ends up active, not blocked and with no failed logins. Admins only.'
+      operationId: unblock_user_users__user_id__unblock_patch
+      security:
+      - OAuth2PasswordBearer: []
+      parameters:
+      - name: user_id
+        in: path
+        required: true
+        schema:
+          type: string
+          title: User Id
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserResponse'
+        '401':
+          description: The bearer token is missing, invalid, expired or revoked
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: The current user is blocked, inactive or not an admin, or their personal token
+            does not allow this
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '404':
+          description: No user has this ID
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '422':
+          description: The request is invalid
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ValidationErrorResponse'
+  /health:
+    get:
+      tags:
+      - Health
+      summary: Health check
+      description: Tell whether the API process is running. It does not check the database.
+      operationId: health_check_health_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+  /health/ready:
+    get:
+      tags:
+      - Health
+      summary: Readiness check
+      description: 'Tell whether the API can serve requests: it runs a query on the database and waits
+        up to 2 seconds for the answer.'
+      operationId: readiness_check_health_ready_get
+      responses:
+        '200':
+          description: Successful Response
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthResponse'
+        '503':
+          description: The database does not answer
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+components:
+  schemas:
+    Body_login_auth_token_post:
+      properties:
+        grant_type:
+          anyOf:
+          - type: string
+            pattern: ^password$
+          - type: 'null'
+          title: Grant Type
+        username:
+          type: string
+          title: Username
+        password:
+          type: string
+          format: password
+          title: Password
+        scope:
+          type: string
+          title: Scope
+          default: ''
+        client_id:
+          anyOf:
+          - type: string
+          - type: 'null'
+          title: Client Id
+        client_secret:
+          anyOf:
+          - type: string
+          - type: 'null'
+          format: password
+          title: Client Secret
+      type: object
+      required:
+      - username
+      - password
+      title: Body_login_auth_token_post
+    ErrorResponse:
+      properties:
+        detail:
+          type: string
+          title: Detail
+          description: What went wrong
+          examples:
+          - Invalid or expired token.
+      type: object
+      required:
+      - detail
+      title: ErrorResponse
+      description: An error with one message.
+    HealthResponse:
+      properties:
+        status:
+          type: string
+          const: ok
+          title: Status
+          description: Always `ok`
+          default: ok
+      type: object
+      title: HealthResponse
+      description: Answer of a health check that passed.
+    InviteAccept:
+      properties:
+        invite:
+          type: string
+          maxLength: 51
+          title: Invite
+          description: The invite, as the admin received it
+        password:
+          type: string
+          maxLength: 32
+          minLength: 8
+          title: Password
+          description: Password for the user account. Must be 8-32 characters (at most 72 bytes in UTF-8)
+            and contain at least one uppercase letter, one lowercase letter, one digit, and one special
+            character.
+          examples:
+          - Secret@123
+      type: object
+      required:
+      - invite
+      - password
+      title: InviteAccept
+      description: Payload for setting a password with an invite.
+    InviteResponse:
+      properties:
+        invite:
+          type: string
+          title: Invite
+          description: The invite, to hand to the user. It starts with `dum_inv_`, works once and is shown
+            only now
+        expires_at:
+          type: string
+          format: date-time
+          title: Expires At
+          description: Timestamp when the invite stops working
+          examples:
+          - '2026-01-02T12:00:00Z'
+      type: object
+      required:
+      - invite
+      - expires_at
+      title: InviteResponse
+      description: 'A new invite: the only time it is shown.'
+    PasswordChange:
+      properties:
+        current_password:
+          type: string
+          title: Current Password
+          description: The user's current password
+          examples:
+          - Secret@123
+        new_password:
+          type: string
+          maxLength: 32
+          minLength: 8
+          title: New Password
+          description: Password for the user account. Must be 8-32 characters (at most 72 bytes in UTF-8)
+            and contain at least one uppercase letter, one lowercase letter, one digit, and one special
+            character.
+          examples:
+          - NewSecret@456
+      type: object
+      required:
+      - current_password
+      - new_password
+      title: PasswordChange
+      description: Payload for a user changing their own password.
+    PersonalTokenCreate:
+      properties:
+        name:
+          type: string
+          maxLength: 100
+          minLength: 1
+          title: Name
+          description: What the token is for
+          examples:
+          - MCP server
+        scope:
+          $ref: '#/components/schemas/TokenScope'
+          description: '`read` allows only GET requests; `read:write` also allows changes'
+          default: read
+          examples:
+          - read
+        expires_in_days:
+          type: integer
+          maximum: 365.0
+          minimum: 1.0
+          title: Expires In Days
+          description: Days until the token expires
+          default: 90
+          examples:
+          - 90
+      type: object
+      required:
+      - name
+      title: PersonalTokenCreate
+      description: Payload for creating a personal access token.
+    PersonalTokenCreated:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: Unique identifier of the token
+          examples:
+          - 123e4567-e89b-12d3-a456-426614174000
+        name:
+          type: string
+          title: Name
+          description: What the token is for
+          examples:
+          - MCP server
+        scope:
+          $ref: '#/components/schemas/TokenScope'
+          description: What the token may do
+          examples:
+          - read
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+          description: Timestamp when the token was created
+          examples:
+          - '2026-01-01T12:00:00Z'
+        expires_at:
+          type: string
+          format: date-time
+          title: Expires At
+          description: Timestamp when the token stops working
+          examples:
+          - '2026-04-01T12:00:00Z'
+        last_used_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Used At
+          description: Timestamp of the last use, up to 5 minutes behind; null if never used
+          examples:
+          - '2026-01-02T15:30:00Z'
+        token:
+          type: string
+          title: Token
+          description: 'The token, to send as `Authorization: Bearer`. It starts with `dum_pat_` and is
+            shown only once'
+      type: object
+      required:
+      - id
+      - name
+      - scope
+      - created_at
+      - expires_at
+      - last_used_at
+      - token
+      title: PersonalTokenCreated
+      description: 'A new personal access token, with the token itself: the only time it is shown.'
+    PersonalTokenListResponse:
+      properties:
+        tokens:
+          items:
+            $ref: '#/components/schemas/PersonalTokenResponse'
+          type: array
+          title: Tokens
+          description: The tokens that were not revoked, oldest first; expired ones are included
+      type: object
+      required:
+      - tokens
+      title: PersonalTokenListResponse
+      description: The personal access tokens of the current user.
+    PersonalTokenResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: Unique identifier of the token
+          examples:
+          - 123e4567-e89b-12d3-a456-426614174000
+        name:
+          type: string
+          title: Name
+          description: What the token is for
+          examples:
+          - MCP server
+        scope:
+          $ref: '#/components/schemas/TokenScope'
+          description: What the token may do
+          examples:
+          - read
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+          description: Timestamp when the token was created
+          examples:
+          - '2026-01-01T12:00:00Z'
+        expires_at:
+          type: string
+          format: date-time
+          title: Expires At
+          description: Timestamp when the token stops working
+          examples:
+          - '2026-04-01T12:00:00Z'
+        last_used_at:
+          anyOf:
+          - type: string
+            format: date-time
+          - type: 'null'
+          title: Last Used At
+          description: Timestamp of the last use, up to 5 minutes behind; null if never used
+          examples:
+          - '2026-01-02T15:30:00Z'
+      type: object
+      required:
+      - id
+      - name
+      - scope
+      - created_at
+      - expires_at
+      - last_used_at
+      title: PersonalTokenResponse
+      description: A personal access token as its owner sees it. The token itself is never part of it.
+    ProfileResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: Unique identifier of the user
+          examples:
+          - 123e4567-e89b-12d3-a456-426614174000
+        name:
+          type: string
+          title: Name
+          description: Full name of the user
+          examples:
+          - Alice Silva
+        email:
+          type: string
+          title: Email
+          description: Email address of the user
+          examples:
+          - alice@example.com
+        role:
+          $ref: '#/components/schemas/Role'
+          description: Role of the user
+          examples:
+          - user
+        is_active:
+          type: boolean
+          title: Is Active
+          description: Whether the user account is active
+          examples:
+          - true
+        is_blocked:
+          type: boolean
+          title: Is Blocked
+          description: Whether the user account is blocked
+          examples:
+          - false
+        is_pending:
+          type: boolean
+          title: Is Pending
+          description: Whether the user has yet to set a password, with an invite
+          examples:
+          - false
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+          description: Timestamp when the user was created
+          examples:
+          - '2024-01-01T12:00:00Z'
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+          description: Timestamp when the user was last updated
+          examples:
+          - '2024-01-02T15:30:00Z'
+        token_scope:
+          anyOf:
+          - $ref: '#/components/schemas/TokenScope'
+          - type: 'null'
+          description: Scope of the personal token this request carries; null after a login
+          examples:
+          - read
+      type: object
+      required:
+      - id
+      - name
+      - email
+      - role
+      - is_active
+      - is_blocked
+      - is_pending
+      - created_at
+      - updated_at
+      - token_scope
+      title: ProfileResponse
+      description: The current user, and what the request's token may do.
+    ProfileUpdate:
+      properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 255
+            minLength: 1
+          - type: 'null'
+          title: Name
+          description: Full name of the user
+          examples:
+          - Alice Silva
+        email:
+          anyOf:
+          - type: string
+            format: email
+          - type: 'null'
+          title: Email
+          description: Email address of the user
+          examples:
+          - alice@example.com
+      type: object
+      title: ProfileUpdate
+      description: Payload for a user updating their own profile. All fields are optional.
+    RefreshTokenRequest:
+      properties:
+        refresh_token:
+          type: string
+          maxLength: 64
+          title: Refresh Token
+          description: The refresh token received at login or last refresh
+      type: object
+      required:
+      - refresh_token
+      title: RefreshTokenRequest
+      description: Payload carrying a refresh token, for /auth/refresh and /auth/logout.
+    Role:
+      type: string
+      enum:
+      - admin
+      - user
+      title: Role
+      description: 'What a user may do: an admin manages every user, a user only their own profile.'
+    TokenResponse:
+      properties:
+        access_token:
+          type: string
+          title: Access Token
+          description: 'Short-lived JWT to send as `Authorization: Bearer`'
+        refresh_token:
+          type: string
+          title: Refresh Token
+          description: Long-lived token to get a new pair at /auth/refresh
+        token_type:
+          type: string
+          const: bearer
+          title: Token Type
+          description: Always `bearer`
+          default: bearer
+        expires_in:
+          type: integer
+          title: Expires In
+          description: Lifetime of the access token, in seconds
+          examples:
+          - 900
+      type: object
+      required:
+      - access_token
+      - refresh_token
+      - expires_in
+      title: TokenResponse
+      description: Tokens issued at login and on refresh.
+    TokenScope:
+      type: string
+      enum:
+      - read
+      - read:write
+      title: TokenScope
+      description: 'What a personal token may do: `read` only sends GET requests, `read:write` any method.'
+    UserCreate:
+      properties:
+        name:
+          type: string
+          maxLength: 255
+          minLength: 1
+          title: Name
+          description: Full name of the user
+          examples:
+          - Alice Silva
+        email:
+          type: string
+          format: email
+          title: Email
+          description: Email address of the user
+          examples:
+          - alice@example.com
+        password:
+          anyOf:
+          - type: string
+            maxLength: 32
+            minLength: 8
+          - type: 'null'
+          title: Password
+          description: 'Password for the user account. Must be 8-32 characters (at most 72 bytes in UTF-8)
+            and contain at least one uppercase letter, one lowercase letter, one digit, and one special
+            character. Without one the user is pending: they set it with an invite'
+          examples:
+          - Secret@123
+        role:
+          $ref: '#/components/schemas/Role'
+          description: Role of the user
+          default: user
+          examples:
+          - user
+      type: object
+      required:
+      - name
+      - email
+      title: UserCreate
+      description: 'Payload for creating a new user (admin only). Without a password the user is pending
+        until they
+
+        set one with an invite.'
+    UserListResponse:
+      properties:
+        total:
+          type: integer
+          title: Total
+          description: Number of users that match the filters, in every page
+          examples:
+          - 100
+        limit:
+          type: integer
+          title: Limit
+          description: Maximum number of users returned in this response
+          examples:
+          - 10
+        offset:
+          type: integer
+          title: Offset
+          description: Number of users skipped before this response
+          examples:
+          - 0
+        users:
+          items:
+            $ref: '#/components/schemas/UserResponse'
+          type: array
+          title: Users
+          description: List of users in this page of results
+      type: object
+      required:
+      - total
+      - limit
+      - offset
+      - users
+      title: UserListResponse
+      description: Paginated list of users.
+    UserResponse:
+      properties:
+        id:
+          type: string
+          title: Id
+          description: Unique identifier of the user
+          examples:
+          - 123e4567-e89b-12d3-a456-426614174000
+        name:
+          type: string
+          title: Name
+          description: Full name of the user
+          examples:
+          - Alice Silva
+        email:
+          type: string
+          title: Email
+          description: Email address of the user
+          examples:
+          - alice@example.com
+        role:
+          $ref: '#/components/schemas/Role'
+          description: Role of the user
+          examples:
+          - user
+        is_active:
+          type: boolean
+          title: Is Active
+          description: Whether the user account is active
+          examples:
+          - true
+        is_blocked:
+          type: boolean
+          title: Is Blocked
+          description: Whether the user account is blocked
+          examples:
+          - false
+        is_pending:
+          type: boolean
+          title: Is Pending
+          description: Whether the user has yet to set a password, with an invite
+          examples:
+          - false
+        created_at:
+          type: string
+          format: date-time
+          title: Created At
+          description: Timestamp when the user was created
+          examples:
+          - '2024-01-01T12:00:00Z'
+        updated_at:
+          type: string
+          format: date-time
+          title: Updated At
+          description: Timestamp when the user was last updated
+          examples:
+          - '2024-01-02T15:30:00Z'
+      type: object
+      required:
+      - id
+      - name
+      - email
+      - role
+      - is_active
+      - is_blocked
+      - is_pending
+      - created_at
+      - updated_at
+      title: UserResponse
+      description: User representation returned by the API. Password is never exposed.
+    UserUpdate:
+      properties:
+        name:
+          anyOf:
+          - type: string
+            maxLength: 255
+            minLength: 1
+          - type: 'null'
+          title: Name
+          description: Full name of the user
+          examples:
+          - Alice Silva
+        email:
+          anyOf:
+          - type: string
+            format: email
+          - type: 'null'
+          title: Email
+          description: Email address of the user
+          examples:
+          - alice@example.com
+        password:
+          anyOf:
+          - type: string
+            maxLength: 32
+            minLength: 8
+          - type: 'null'
+          title: Password
+          description: Password for the user account. Must be 8-32 characters (at most 72 bytes in UTF-8)
+            and contain at least one uppercase letter, one lowercase letter, one digit, and one special
+            character.
+          examples:
+          - NewSecret@456
+        role:
+          anyOf:
+          - $ref: '#/components/schemas/Role'
+          - type: 'null'
+          description: Role of the user
+          examples:
+          - admin
+      type: object
+      title: UserUpdate
+      description: Payload for an admin updating any user. All fields are optional.
+    ValidationErrorItem:
+      properties:
+        type:
+          type: string
+          title: Type
+          description: Kind of error
+          examples:
+          - string_too_short
+        loc:
+          items:
+            anyOf:
+            - type: string
+            - type: integer
+          type: array
+          title: Loc
+          description: 'Where the error is: `body`, `query` or `path`, then the field'
+          examples:
+          - - body
+            - password
+        msg:
+          type: string
+          title: Msg
+          description: What is wrong
+          examples:
+          - String should have at least 8 characters
+      type: object
+      required:
+      - type
+      - loc
+      - msg
+      title: ValidationErrorItem
+      description: One thing wrong with a request. It never quotes the rejected input.
+    ValidationErrorResponse:
+      properties:
+        detail:
+          items:
+            $ref: '#/components/schemas/ValidationErrorItem'
+          type: array
+          title: Detail
+          description: The errors, at least one
+      type: object
+      required:
+      - detail
+      title: ValidationErrorResponse
+      description: Every error found while validating a request.
+  securitySchemes:
+    OAuth2PasswordBearer:
+      type: oauth2
+      flows:
+        password:
+          scopes: {}
+          tokenUrl: /auth/token

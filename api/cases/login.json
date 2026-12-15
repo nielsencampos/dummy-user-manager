@@ -1,0 +1,326 @@
+[
+  {
+    "name": "login: right",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=User%4012345"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: upper case email and spaces",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=%20BIA%40Example.com%09&password=User%4012345"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: wrong password",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=x"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: unknown email",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=x%40example.com&password=x"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: an email that is not one",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=x&password=x"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: the email as in a display name",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=Bia+%3Cbia%40example.com%3E&password=User%4012345"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: blocked, right password",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=caio%40example.com&password=Caio%4012345"},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "login: blocked, wrong password",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=caio%40example.com&password=x"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: inactive, right password",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=duda%40example.com&password=Duda%4012345"},
+    "response": {"status": 403, "body": {"detail": "User is inactive."}}
+  },
+  {
+    "name": "login: inactive, wrong password",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=duda%40example.com&password=x"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: pending",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=pia%40example.com&password=x"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: empty",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": ""},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "username"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "login: no password",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=x"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "login: no username",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "password=x"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "username"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "login: empty username",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=&password=x"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "username"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "login: empty password",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=x&password="},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "login: names without values",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username&password"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "username"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "login: grant_type password",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=User%4012345&grant_type=password"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: grant_type empty",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=User%4012345&grant_type="},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: grant_type in upper case",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=User%4012345&grant_type=PASSWORD"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_pattern_mismatch", "loc": ["body", "grant_type"], "msg": "String should match pattern '^password$'"}]}}
+  },
+  {
+    "name": "login: grant_type with more text",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=User%4012345&grant_type=passwords"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_pattern_mismatch", "loc": ["body", "grant_type"], "msg": "String should match pattern '^password$'"}]}}
+  },
+  {
+    "name": "login: grant_type with a line break",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=User%4012345&grant_type=password%0A"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_pattern_mismatch", "loc": ["body", "grant_type"], "msg": "String should match pattern '^password$'"}]}}
+  },
+  {
+    "name": "login: another grant_type",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=User%4012345&grant_type=client_credentials"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_pattern_mismatch", "loc": ["body", "grant_type"], "msg": "String should match pattern '^password$'"}]}}
+  },
+  {
+    "name": "login: another grant_type and nothing else",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "grant_type=x"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_pattern_mismatch", "loc": ["body", "grant_type"], "msg": "String should match pattern '^password$'"}, {"type": "missing", "loc": ["body", "username"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "login: scope and client",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=User%4012345&scope=a+b&client_id=x&client_secret=y"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: unknown field",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=User%4012345&x=y"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: a repeated field, the last one wins",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=x&username=bia%40example.com&password=User%4012345"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: a repeated field, the last one wrong",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=User%4012345&password=x"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: a semicolon is not a separator",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com;password=User%4012345"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "login: a plus sign is a space",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=+bia%40example.com&password=User%4012345"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: a broken percent escape",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=%zz&password=%4"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: bytes that are not UTF-8",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=%ff&password=%ff"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: a NUL in the username",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%00%40example.com&password=x"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: a NUL in the password",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=User%4012345%00"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: a password of 72 bytes",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: a password of 73 bytes",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: names are exact",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "Username=bia%40example.com&password=x"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "username"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "login: empty pairs",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "&&username=bia%40example.com&password=User%4012345&&"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: 1000 fields",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&username=bia%40example.com&password=User%4012345"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: 1001 fields",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&a=1&username=bia%40example.com&password=User%4012345"},
+    "response": {"status": 400, "body": {"detail": "Too many fields. Maximum number of fields is 1000."}}
+  },
+  {
+    "name": "login: no body",
+    "request": {"method": "POST", "path": "/auth/token"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "username"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "login: no content type",
+    "request": {"method": "POST", "path": "/auth/token", "body": "username=bia%40example.com&password=User%4012345"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "username"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "login: a JSON body",
+    "request": {"method": "POST", "path": "/auth/token", "json": {"username": "bia@example.com", "password": "User@12345"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "username"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "login: another content type",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "text/plain"}, "body": "username=bia%40example.com&password=User%4012345"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "username"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "login: content type with a charset",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded; charset=utf-8"}, "body": "username=bia%40example.com&password=User%4012345"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: content type in upper case",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "APPLICATION/X-WWW-FORM-URLENCODED"}, "body": "username=bia%40example.com&password=User%4012345"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: multipart",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data; boundary=XX"}, "body": "--XX\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\nbia@example.com\r\n--XX\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nUser@12345\r\n--XX--\r\n"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: multipart with a file as the username",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data; boundary=XX"}, "body": "--XX\r\nContent-Disposition: form-data; name=\"username\"; filename=\"a.txt\"\r\n\r\nbia@example.com\r\n--XX\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nUser@12345\r\n--XX--\r\n"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "username"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "login: multipart with no boundary",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data"}, "body": "x"},
+    "response": {"status": 400, "body": {"detail": "Missing boundary in multipart."}}
+  },
+  {
+    "name": "login: broken multipart",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data; boundary=XX"}, "body": "--YY\r\nbroken"},
+    "response": {"status": 400, "body": {"detail": "Invalid multipart data."}}
+  },
+  {
+    "name": "login: empty multipart",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data; boundary=XX"}, "body": "--XX--\r\n"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "username"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "login: multipart part without a name",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data; boundary=XX"}, "body": "--XX\r\nContent-Disposition: form-data; x=\"y\"\r\n\r\nz\r\n--XX--\r\n"},
+    "response": {"status": 400, "body": {"detail": "The Content-Disposition header field \"name\" must be provided."}}
+  },
+  {
+    "name": "login: an xn-- domain, as registered",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@xn--bcher-kva.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=eva%40xn--bcher-kva.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: an xn-- domain, as stored",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@xn--bcher-kva.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=eva%40b%C3%BCcher.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: an xn-- domain, registered without it",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@b\u00fccher.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=eva%40xn--bcher-kva.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: an xn-- domain, wrong password",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@xn--bcher-kva.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=eva%40xn--bcher-kva.com&password=Wrong%401234"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: an xn-- domain, unknown",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=eva%40xn--bcher-kva.com&password=Secret%40123"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: an accent as two characters, as registered",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "jose\u0301@example.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=jose%CC%81%40example.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: an accent as two characters, as stored",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "jose\u0301@example.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=jos%C3%A9%40example.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: full width, as registered",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@\uff45xample.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=eva%40%EF%BD%85xample.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: Greek accents that compose in lowercase, as registered",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "\u03aa\u0301@example.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=%CE%AA%CC%81%40example.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: Greek accents that compose in lowercase, as stored",
+    "before": [{"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "\u03aa\u0301@example.com", "password": "Secret@123"}}],
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=%CF%8A%CC%81%40example.com&password=Secret%40123"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: an email that is not valid",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40%40example.com&password=Secret%40123"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  }
+]

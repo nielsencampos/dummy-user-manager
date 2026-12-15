@@ -1,0 +1,402 @@
+[
+  {
+    "name": "health",
+    "request": {"method": "GET", "path": "/health"},
+    "response": {"status": 200, "headers": {"cache-control": null}, "body": {"status": "ok"}}
+  },
+  {
+    "name": "readiness",
+    "request": {"method": "GET", "path": "/health/ready"},
+    "response": {"status": 200, "headers": {"cache-control": null}, "body": {"status": "ok"}}
+  },
+  {
+    "name": "health ignores a bad token",
+    "request": {"method": "GET", "path": "/health", "headers": {"Authorization": "Bearer x"}},
+    "response": {"status": 200, "headers": {"cache-control": null}, "body": {"status": "ok"}}
+  },
+  {
+    "name": "refresh: usable token",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "refresh: revoked token",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "refresh: expired token",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "refresh: of a blocked user token",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "refresh: of an inactive user token",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}},
+    "response": {"status": 403, "body": {"detail": "User is inactive."}}
+  },
+  {
+    "name": "refresh: unknown token",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "logout: usable token",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+    "response": {"status": 204}
+  },
+  {
+    "name": "logout: revoked token",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}},
+    "response": {"status": 204}
+  },
+  {
+    "name": "logout: expired token",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}},
+    "response": {"status": 204}
+  },
+  {
+    "name": "logout: of a blocked user token",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"}},
+    "response": {"status": 204}
+  },
+  {
+    "name": "logout: of an inactive user token",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"}},
+    "response": {"status": 204}
+  },
+  {
+    "name": "logout: unknown token",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"}},
+    "response": {"status": 204}
+  },
+  {
+    "name": "refresh: 65 characters",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_long", "loc": ["body", "refresh_token"], "msg": "String should have at most 64 characters"}]}}
+  },
+  {
+    "name": "refresh: empty",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": ""}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "refresh: 64 accented characters",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "refresh: ignores the bearer token",
+    "request": {"method": "POST", "path": "/auth/refresh", "as": "user", "json": {"refresh_token": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "accept an invite",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "dum_inv_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "password": "Secret@123"}},
+    "response": {"status": 204}
+  },
+  {
+    "name": "accept an invite with a breached password",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "dum_inv_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "password": "Password1!"}},
+    "response": {"status": 422, "body": {"detail": "This password has appeared in a data breach and cannot be used; choose another one."}}
+  },
+  {
+    "name": "accept an unknown invite with a breached password",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "x", "password": "Password1!"}},
+    "response": {"status": 400, "body": {"detail": "Invalid or expired invite."}}
+  },
+  {
+    "name": "accept an invite of 52 characters",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "dum_inv_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_long", "loc": ["body", "invite"], "msg": "String should have at most 51 characters"}]}}
+  },
+  {
+    "name": "my profile, admin",
+    "request": {"method": "GET", "path": "/users/me", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z", "token_scope": null}}
+  },
+  {
+    "name": "my profile, user",
+    "request": {"method": "GET", "path": "/users/me", "as": "user"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z", "token_scope": null}}
+  },
+  {
+    "name": "my profile, pending",
+    "request": {"method": "GET", "path": "/users/me", "as": "pending"},
+    "response": {"status": 200, "body": {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z", "token_scope": null}}
+  },
+  {
+    "name": "my profile, admin-read",
+    "request": {"method": "GET", "path": "/users/me", "as": "admin-read"},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z", "token_scope": "read"}}
+  },
+  {
+    "name": "my profile, user-write",
+    "request": {"method": "GET", "path": "/users/me", "as": "user-write"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z", "token_scope": "read:write"}}
+  },
+  {
+    "name": "my tokens",
+    "request": {"method": "GET", "path": "/users/me/tokens", "as": "admin"},
+    "response": {"status": 200, "body": {"tokens": [{"id": "70c3a000-0000-4000-8000-000000000001", "name": "Admin read", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null}, {"id": "70c3a000-0000-4000-8000-000000000002", "name": "Admin write", "scope": "read:write", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": "2026-01-02T15:30:00.500000Z"}, {"id": "70c3a000-0000-4000-8000-000000000003", "name": "Admin expired", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2026-01-03T00:00:00Z", "last_used_at": null}]}}
+  },
+  {
+    "name": "my tokens, none",
+    "request": {"method": "GET", "path": "/users/me/tokens", "as": "pending"},
+    "response": {"status": 200, "body": {"tokens": []}}
+  },
+  {
+    "name": "create a token with the defaults",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": " A program "}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "create one token too many",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "full", "json": {"name": "One more"}},
+    "response": {"status": 409, "body": {"detail": "You already have 20 personal tokens. Revoke one first."}}
+  },
+  {
+    "name": "revoke a token",
+    "request": {"method": "DELETE", "path": "/users/me/tokens/70c3a000-0000-4000-8000-000000000001", "as": "admin"},
+    "response": {"status": 204}
+  },
+  {
+    "name": "update my profile with nothing",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "update my profile with the email of another user",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "Admin@Example.com"}},
+    "response": {"status": 409, "body": {"detail": "Email 'admin@example.com' is already in use."}}
+  },
+  {
+    "name": "update my profile with my own email",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "BIA@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "update my profile cannot change the role",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"role": "admin", "password": "x"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "change my password",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": "User@12345", "new_password": "Secret@123"}},
+    "response": {"status": 204}
+  },
+  {
+    "name": "create a pending user",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": " Eva Dias ", "email": "EVA@Example.com"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "Eva Dias", "email": "eva@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "<time>", "updated_at": "<time>"}}
+  },
+  {
+    "name": "create with the email of another user",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "BIA@example.com"}},
+    "response": {"status": 409, "body": {"detail": "Email 'bia@example.com' is already in use."}}
+  },
+  {
+    "name": "create with a taken email and a breached password",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "bia@example.com", "password": "Password1!"}},
+    "response": {"status": 422, "body": {"detail": "This password has appeared in a data breach and cannot be used; choose another one."}}
+  },
+  {
+    "name": "create an admin with a personal token",
+    "request": {"method": "POST", "path": "/users", "as": "admin-write", "json": {"name": "Eva Dias", "email": "eva@example.com", "role": "admin"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "Eva Dias", "email": "eva@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "<time>", "updated_at": "<time>"}}
+  },
+  {
+    "name": "update with nothing",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "update an unknown user",
+    "request": {"method": "PUT", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "admin", "json": {"name": "Eva Dias"}},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "update an unknown user, wrong body",
+    "request": {"method": "PUT", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "admin", "json": {"name": "x"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "name"], "msg": "Value error, Name must contain at least a first and last name, using letters only."}]}}
+  },
+  {
+    "name": "update an unknown user, breached password",
+    "request": {"method": "PUT", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "admin", "json": {"password": "Password1!"}},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "update with the email of another user",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"email": "admin@example.com"}},
+    "response": {"status": 409, "body": {"detail": "Email 'admin@example.com' is already in use."}}
+  },
+  {
+    "name": "update with a breached password",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"password": "Password1!"}},
+    "response": {"status": 422, "body": {"detail": "This password has appeared in a data breach and cannot be used; choose another one."}}
+  },
+  {
+    "name": "demote the last usable admin",
+    "request": {"method": "PUT", "path": "/users/a11ce000-0000-4000-8000-00000000ad01", "as": "admin", "json": {"role": "user"}},
+    "response": {"status": 409, "body": {"detail": "User with id a11ce000-0000-4000-8000-00000000ad01 is the last admin who can log in."}}
+  },
+  {
+    "name": "demote the last usable admin, id in upper case",
+    "request": {"method": "PUT", "path": "/users/A11CE000-0000-4000-8000-00000000AD01", "as": "admin", "json": {"role": "user"}},
+    "response": {"status": 409, "body": {"detail": "User with id A11CE000-0000-4000-8000-00000000AD01 is the last admin who can log in."}}
+  },
+  {
+    "name": "update the last usable admin with the same role",
+    "request": {"method": "PUT", "path": "/users/a11ce000-0000-4000-8000-00000000ad01", "as": "admin", "json": {"role": "admin"}},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}}
+  },
+  {
+    "name": "a password ends the pending state",
+    "request": {"method": "PUT", "path": "/users/9e4d1400-0000-4000-8000-00000000be05", "as": "admin", "json": {"password": "Secret@123"}},
+    "response": {"status": 200, "body": {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:04Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "null fields change nothing",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": null, "email": null, "password": null, "role": null}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "inactivate a user",
+    "request": {"method": "PATCH", "path": "/users/00c0ffee-0000-4000-8000-00000000be02/inactivate", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "inactivate a blocked user",
+    "request": {"method": "PATCH", "path": "/users/b10cced0-0000-4000-8000-00000000be03/inactivate", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": false, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "inactivate an inactive user",
+    "request": {"method": "PATCH", "path": "/users/1dead000-0000-4000-8000-00000000be04/inactivate", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "inactivate the last usable admin",
+    "request": {"method": "PATCH", "path": "/users/a11ce000-0000-4000-8000-00000000ad01/inactivate", "as": "admin"},
+    "response": {"status": 409, "body": {"detail": "User with id a11ce000-0000-4000-8000-00000000ad01 is the last admin who can log in."}}
+  },
+  {
+    "name": "inactivate an unknown user",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/inactivate", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "inactivate an id that is not one",
+    "request": {"method": "PATCH", "path": "/users/abc/inactivate", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id abc not found."}}
+  },
+  {
+    "name": "reactivate a user",
+    "request": {"method": "PATCH", "path": "/users/00c0ffee-0000-4000-8000-00000000be02/reactivate", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "reactivate a blocked user",
+    "request": {"method": "PATCH", "path": "/users/b10cced0-0000-4000-8000-00000000be03/reactivate", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "reactivate an inactive user",
+    "request": {"method": "PATCH", "path": "/users/1dead000-0000-4000-8000-00000000be04/reactivate", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "reactivate the last usable admin",
+    "request": {"method": "PATCH", "path": "/users/a11ce000-0000-4000-8000-00000000ad01/reactivate", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "reactivate an unknown user",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/reactivate", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "reactivate an id that is not one",
+    "request": {"method": "PATCH", "path": "/users/abc/reactivate", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id abc not found."}}
+  },
+  {
+    "name": "unblock a user",
+    "request": {"method": "PATCH", "path": "/users/00c0ffee-0000-4000-8000-00000000be02/unblock", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "unblock a blocked user",
+    "request": {"method": "PATCH", "path": "/users/b10cced0-0000-4000-8000-00000000be03/unblock", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "unblock an inactive user",
+    "request": {"method": "PATCH", "path": "/users/1dead000-0000-4000-8000-00000000be04/unblock", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "unblock the last usable admin",
+    "request": {"method": "PATCH", "path": "/users/a11ce000-0000-4000-8000-00000000ad01/unblock", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "unblock an unknown user",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/unblock", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "unblock an id that is not one",
+    "request": {"method": "PATCH", "path": "/users/abc/unblock", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id abc not found."}}
+  },
+  {
+    "name": "reactivate ignores a malformed body",
+    "request": {"method": "PATCH", "path": "/users/00c0ffee-0000-4000-8000-00000000be02/reactivate", "as": "admin", "headers": {"Content-Type": "application/json"}, "body": "{"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "delete a user",
+    "request": {"method": "DELETE", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin"},
+    "response": {"status": 204}
+  },
+  {
+    "name": "delete the last usable admin",
+    "request": {"method": "DELETE", "path": "/users/a11ce000-0000-4000-8000-00000000ad01", "as": "admin"},
+    "response": {"status": 409, "body": {"detail": "User with id a11ce000-0000-4000-8000-00000000ad01 is the last admin who can log in."}}
+  },
+  {
+    "name": "delete an unknown user",
+    "request": {"method": "DELETE", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "invite a pending user",
+    "request": {"method": "POST", "path": "/users/9e4d1400-0000-4000-8000-00000000be05/invite", "as": "admin"},
+    "response": {"status": 201, "body": {"invite": "<invite>", "expires_at": "<time>"}}
+  },
+  {
+    "name": "invite a user with a password",
+    "request": {"method": "POST", "path": "/users/00c0ffee-0000-4000-8000-00000000be02/invite", "as": "admin"},
+    "response": {"status": 409, "body": {"detail": "User with id 00c0ffee-0000-4000-8000-00000000be02 already has a password."}}
+  },
+  {
+    "name": "invite a blocked user",
+    "request": {"method": "POST", "path": "/users/b10cced0-0000-4000-8000-00000000be03/invite", "as": "admin"},
+    "response": {"status": 409, "body": {"detail": "User with id b10cced0-0000-4000-8000-00000000be03 already has a password."}}
+  },
+  {
+    "name": "invite an unknown user",
+    "request": {"method": "POST", "path": "/users/00000000-0000-4000-8000-000000000000/invite", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "invite an id that is not one",
+    "request": {"method": "POST", "path": "/users/abc/invite", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id abc not found."}}
+  }
+]

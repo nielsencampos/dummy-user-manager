@@ -23,7 +23,7 @@ from fastapi.testclient import TestClient
 from httpx2 import MockTransport, Request, Response
 from hypothesis import HealthCheck, settings
 from psycopg import Connection, connect, sql
-from pytest import fixture
+from pytest import Parser, fixture
 from sqlalchemy.engine import make_url
 from testcontainers.community.postgres import PostgresContainer
 
@@ -79,6 +79,20 @@ TEST_SETTINGS: AuthSettings = AuthSettings(
 ADMIN_PASSWORD: str = "Admin@1234"
 USER_PASSWORD: str = "User@12345"
 BREACHED_PASSWORD: str = "Password1!"
+
+
+def pytest_addoption(parser: Parser) -> None:
+    """
+    Add the --record-cases option (see test_contract.py).
+
+    Args:
+        parser (Parser): pytest's option parser.
+    """
+    parser.addoption(
+        "--record-cases",
+        action="store_true",
+        help="Write the answers the app gives now into api/cases/, instead of checking them.",
+    )
 
 
 def sha1_hex(password: str) -> str:

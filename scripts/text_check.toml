@@ -17,6 +17,8 @@ all = [
     "Compose", "Secret", "secret",
     # The QA suite: the browser automation library, its headless mode and the CDN Swagger UI uses.
     "Playwright", "headless", "CDN",
+    # Domain names outside ASCII, and the TCP option that finds a dead connection.
+    "IDNA", "keepalive",
     # The property-based testing library.
     "Hypothesis",
     # Security terms: Swagger UI's sibling docs page, the Linux syscall filter, HTTP headers.

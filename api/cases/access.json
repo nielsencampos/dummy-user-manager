@@ -1,0 +1,727 @@
+[
+  {
+    "name": "GET /users/me, no token",
+    "request": {"method": "GET", "path": "/users/me"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "GET /users/me, blocked",
+    "request": {"method": "GET", "path": "/users/me", "as": "blocked"},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "GET /users/me, user",
+    "request": {"method": "GET", "path": "/users/me", "as": "user"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z", "token_scope": null}}
+  },
+  {
+    "name": "GET /users/me, admin-read",
+    "request": {"method": "GET", "path": "/users/me", "as": "admin-read"},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z", "token_scope": "read"}}
+  },
+  {
+    "name": "GET /users/me, admin-write",
+    "request": {"method": "GET", "path": "/users/me", "as": "admin-write"},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z", "token_scope": "read:write"}}
+  },
+  {
+    "name": "GET /users/me, user-write",
+    "request": {"method": "GET", "path": "/users/me", "as": "user-write"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z", "token_scope": "read:write"}}
+  },
+  {
+    "name": "PUT /users/me, no token",
+    "request": {"method": "PUT", "path": "/users/me", "json": {}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "PUT /users/me, blocked",
+    "request": {"method": "PUT", "path": "/users/me", "as": "blocked", "json": {}},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "PUT /users/me, user",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "PUT /users/me, admin-read",
+    "request": {"method": "PUT", "path": "/users/me", "as": "admin-read", "json": {}},
+    "response": {"status": 403, "body": {"detail": "This personal token is read-only."}}
+  },
+  {
+    "name": "PUT /users/me, admin-write",
+    "request": {"method": "PUT", "path": "/users/me", "as": "admin-write", "json": {}},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}}
+  },
+  {
+    "name": "PUT /users/me, user-write",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user-write", "json": {}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "PUT /users/me/password, no token",
+    "request": {"method": "PUT", "path": "/users/me/password", "json": {"current_password": "x", "new_password": "Secret@123"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "PUT /users/me/password, blocked",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "blocked", "json": {"current_password": "x", "new_password": "Secret@123"}},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "PUT /users/me/password, user",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": "x", "new_password": "Secret@123"}},
+    "response": {"status": 400, "body": {"detail": "Current password is incorrect."}}
+  },
+  {
+    "name": "PUT /users/me/password, admin-read",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "admin-read", "json": {"current_password": "x", "new_password": "Secret@123"}},
+    "response": {"status": 403, "body": {"detail": "This personal token is read-only."}}
+  },
+  {
+    "name": "PUT /users/me/password, admin-write",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "admin-write", "json": {"current_password": "x", "new_password": "Secret@123"}},
+    "response": {"status": 403, "body": {"detail": "A personal token is not accepted here: log in instead."}}
+  },
+  {
+    "name": "PUT /users/me/password, user-write",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user-write", "json": {"current_password": "x", "new_password": "Secret@123"}},
+    "response": {"status": 403, "body": {"detail": "A personal token is not accepted here: log in instead."}}
+  },
+  {
+    "name": "GET /users/me/tokens, no token",
+    "request": {"method": "GET", "path": "/users/me/tokens"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "GET /users/me/tokens, blocked",
+    "request": {"method": "GET", "path": "/users/me/tokens", "as": "blocked"},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "GET /users/me/tokens, user",
+    "request": {"method": "GET", "path": "/users/me/tokens", "as": "user"},
+    "response": {"status": 200, "body": {"tokens": [{"id": "70c3a000-0000-4000-8000-000000000005", "name": "User read", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null}, {"id": "70c3a000-0000-4000-8000-000000000006", "name": "User write", "scope": "read:write", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null}]}}
+  },
+  {
+    "name": "GET /users/me/tokens, admin-read",
+    "request": {"method": "GET", "path": "/users/me/tokens", "as": "admin-read"},
+    "response": {"status": 403, "body": {"detail": "A personal token is not accepted here: log in instead."}}
+  },
+  {
+    "name": "GET /users/me/tokens, admin-write",
+    "request": {"method": "GET", "path": "/users/me/tokens", "as": "admin-write"},
+    "response": {"status": 403, "body": {"detail": "A personal token is not accepted here: log in instead."}}
+  },
+  {
+    "name": "GET /users/me/tokens, user-write",
+    "request": {"method": "GET", "path": "/users/me/tokens", "as": "user-write"},
+    "response": {"status": 403, "body": {"detail": "A personal token is not accepted here: log in instead."}}
+  },
+  {
+    "name": "POST /users/me/tokens, no token",
+    "request": {"method": "POST", "path": "/users/me/tokens", "json": {"name": "x"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "POST /users/me/tokens, blocked",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "blocked", "json": {"name": "x"}},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "POST /users/me/tokens, user",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "x"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "x", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "POST /users/me/tokens, admin-read",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "admin-read", "json": {"name": "x"}},
+    "response": {"status": 403, "body": {"detail": "This personal token is read-only."}}
+  },
+  {
+    "name": "POST /users/me/tokens, admin-write",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "admin-write", "json": {"name": "x"}},
+    "response": {"status": 403, "body": {"detail": "A personal token is not accepted here: log in instead."}}
+  },
+  {
+    "name": "POST /users/me/tokens, user-write",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user-write", "json": {"name": "x"}},
+    "response": {"status": 403, "body": {"detail": "A personal token is not accepted here: log in instead."}}
+  },
+  {
+    "name": "DELETE /users/me/tokens/{id}, no token",
+    "request": {"method": "DELETE", "path": "/users/me/tokens/00000000-0000-4000-8000-000000000000"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "DELETE /users/me/tokens/{id}, blocked",
+    "request": {"method": "DELETE", "path": "/users/me/tokens/00000000-0000-4000-8000-000000000000", "as": "blocked"},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "DELETE /users/me/tokens/{id}, user",
+    "request": {"method": "DELETE", "path": "/users/me/tokens/00000000-0000-4000-8000-000000000000", "as": "user"},
+    "response": {"status": 404, "body": {"detail": "Personal token with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "DELETE /users/me/tokens/{id}, admin-read",
+    "request": {"method": "DELETE", "path": "/users/me/tokens/00000000-0000-4000-8000-000000000000", "as": "admin-read"},
+    "response": {"status": 403, "body": {"detail": "This personal token is read-only."}}
+  },
+  {
+    "name": "DELETE /users/me/tokens/{id}, admin-write",
+    "request": {"method": "DELETE", "path": "/users/me/tokens/00000000-0000-4000-8000-000000000000", "as": "admin-write"},
+    "response": {"status": 403, "body": {"detail": "A personal token is not accepted here: log in instead."}}
+  },
+  {
+    "name": "DELETE /users/me/tokens/{id}, user-write",
+    "request": {"method": "DELETE", "path": "/users/me/tokens/00000000-0000-4000-8000-000000000000", "as": "user-write"},
+    "response": {"status": 403, "body": {"detail": "A personal token is not accepted here: log in instead."}}
+  },
+  {
+    "name": "GET /users, no token",
+    "request": {"method": "GET", "path": "/users"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "GET /users, blocked",
+    "request": {"method": "GET", "path": "/users", "as": "blocked"},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "GET /users, user",
+    "request": {"method": "GET", "path": "/users", "as": "user"},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "GET /users, admin-read",
+    "request": {"method": "GET", "path": "/users", "as": "admin-read"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "GET /users, admin-write",
+    "request": {"method": "GET", "path": "/users", "as": "admin-write"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "GET /users, user-write",
+    "request": {"method": "GET", "path": "/users", "as": "user-write"},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "POST /users, no token",
+    "request": {"method": "POST", "path": "/users", "json": {"name": "Eva Dias", "email": "eva@example.com"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "POST /users, blocked",
+    "request": {"method": "POST", "path": "/users", "as": "blocked", "json": {"name": "Eva Dias", "email": "eva@example.com"}},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "POST /users, user",
+    "request": {"method": "POST", "path": "/users", "as": "user", "json": {"name": "Eva Dias", "email": "eva@example.com"}},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "POST /users, admin-read",
+    "request": {"method": "POST", "path": "/users", "as": "admin-read", "json": {"name": "Eva Dias", "email": "eva@example.com"}},
+    "response": {"status": 403, "body": {"detail": "This personal token is read-only."}}
+  },
+  {
+    "name": "POST /users, admin-write",
+    "request": {"method": "POST", "path": "/users", "as": "admin-write", "json": {"name": "Eva Dias", "email": "eva@example.com"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "Eva Dias", "email": "eva@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "<time>", "updated_at": "<time>"}}
+  },
+  {
+    "name": "POST /users, user-write",
+    "request": {"method": "POST", "path": "/users", "as": "user-write", "json": {"name": "Eva Dias", "email": "eva@example.com"}},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "GET /users/{id}, no token",
+    "request": {"method": "GET", "path": "/users/00000000-0000-4000-8000-000000000000"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "GET /users/{id}, blocked",
+    "request": {"method": "GET", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "blocked"},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "GET /users/{id}, user",
+    "request": {"method": "GET", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "user"},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "GET /users/{id}, admin-read",
+    "request": {"method": "GET", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "admin-read"},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "GET /users/{id}, admin-write",
+    "request": {"method": "GET", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "admin-write"},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "GET /users/{id}, user-write",
+    "request": {"method": "GET", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "user-write"},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "PUT /users/{id}, no token",
+    "request": {"method": "PUT", "path": "/users/00000000-0000-4000-8000-000000000000", "json": {}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "PUT /users/{id}, blocked",
+    "request": {"method": "PUT", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "blocked", "json": {}},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "PUT /users/{id}, user",
+    "request": {"method": "PUT", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "user", "json": {}},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "PUT /users/{id}, admin-read",
+    "request": {"method": "PUT", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "admin-read", "json": {}},
+    "response": {"status": 403, "body": {"detail": "This personal token is read-only."}}
+  },
+  {
+    "name": "PUT /users/{id}, admin-write",
+    "request": {"method": "PUT", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "admin-write", "json": {}},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "PUT /users/{id}, user-write",
+    "request": {"method": "PUT", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "user-write", "json": {}},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "PATCH /users/{id}/inactivate, no token",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/inactivate"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "PATCH /users/{id}/inactivate, blocked",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/inactivate", "as": "blocked"},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "PATCH /users/{id}/inactivate, user",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/inactivate", "as": "user"},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "PATCH /users/{id}/inactivate, admin-read",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/inactivate", "as": "admin-read"},
+    "response": {"status": 403, "body": {"detail": "This personal token is read-only."}}
+  },
+  {
+    "name": "PATCH /users/{id}/inactivate, admin-write",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/inactivate", "as": "admin-write"},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "PATCH /users/{id}/inactivate, user-write",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/inactivate", "as": "user-write"},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "PATCH /users/{id}/reactivate, no token",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/reactivate"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "PATCH /users/{id}/reactivate, blocked",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/reactivate", "as": "blocked"},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "PATCH /users/{id}/reactivate, user",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/reactivate", "as": "user"},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "PATCH /users/{id}/reactivate, admin-read",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/reactivate", "as": "admin-read"},
+    "response": {"status": 403, "body": {"detail": "This personal token is read-only."}}
+  },
+  {
+    "name": "PATCH /users/{id}/reactivate, admin-write",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/reactivate", "as": "admin-write"},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "PATCH /users/{id}/reactivate, user-write",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/reactivate", "as": "user-write"},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "PATCH /users/{id}/unblock, no token",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/unblock"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "PATCH /users/{id}/unblock, blocked",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/unblock", "as": "blocked"},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "PATCH /users/{id}/unblock, user",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/unblock", "as": "user"},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "PATCH /users/{id}/unblock, admin-read",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/unblock", "as": "admin-read"},
+    "response": {"status": 403, "body": {"detail": "This personal token is read-only."}}
+  },
+  {
+    "name": "PATCH /users/{id}/unblock, admin-write",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/unblock", "as": "admin-write"},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "PATCH /users/{id}/unblock, user-write",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/unblock", "as": "user-write"},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "DELETE /users/{id}, no token",
+    "request": {"method": "DELETE", "path": "/users/00000000-0000-4000-8000-000000000000"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "DELETE /users/{id}, blocked",
+    "request": {"method": "DELETE", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "blocked"},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "DELETE /users/{id}, user",
+    "request": {"method": "DELETE", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "user"},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "DELETE /users/{id}, admin-read",
+    "request": {"method": "DELETE", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "admin-read"},
+    "response": {"status": 403, "body": {"detail": "This personal token is read-only."}}
+  },
+  {
+    "name": "DELETE /users/{id}, admin-write",
+    "request": {"method": "DELETE", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "admin-write"},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "DELETE /users/{id}, user-write",
+    "request": {"method": "DELETE", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "user-write"},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "POST /users/{id}/invite, no token",
+    "request": {"method": "POST", "path": "/users/00000000-0000-4000-8000-000000000000/invite"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "POST /users/{id}/invite, blocked",
+    "request": {"method": "POST", "path": "/users/00000000-0000-4000-8000-000000000000/invite", "as": "blocked"},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "POST /users/{id}/invite, user",
+    "request": {"method": "POST", "path": "/users/00000000-0000-4000-8000-000000000000/invite", "as": "user"},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "POST /users/{id}/invite, admin-read",
+    "request": {"method": "POST", "path": "/users/00000000-0000-4000-8000-000000000000/invite", "as": "admin-read"},
+    "response": {"status": 403, "body": {"detail": "This personal token is read-only."}}
+  },
+  {
+    "name": "POST /users/{id}/invite, admin-write",
+    "request": {"method": "POST", "path": "/users/00000000-0000-4000-8000-000000000000/invite", "as": "admin-write"},
+    "response": {"status": 403, "body": {"detail": "A personal token is not accepted here: log in instead."}}
+  },
+  {
+    "name": "POST /users/{id}/invite, user-write",
+    "request": {"method": "POST", "path": "/users/00000000-0000-4000-8000-000000000000/invite", "as": "user-write"},
+    "response": {"status": 403, "body": {"detail": "A personal token is not accepted here: log in instead."}}
+  },
+  {
+    "name": "token state: inactive",
+    "request": {"method": "GET", "path": "/users/me", "as": "inactive"},
+    "response": {"status": 403, "body": {"detail": "User is inactive."}}
+  },
+  {
+    "name": "token state: blocked-read",
+    "request": {"method": "GET", "path": "/users/me", "as": "blocked-read"},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "token state: admin-expired",
+    "request": {"method": "GET", "path": "/users/me", "as": "admin-expired"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "token state: admin-revoked",
+    "request": {"method": "GET", "path": "/users/me", "as": "admin-revoked"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: empty",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": ""}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "authorization: another scheme",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Basic YTpi"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "authorization: only the scheme",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: the scheme and a space",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer "}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: lower case scheme",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.__7z_fa_q6ZUpO_BJtz5cQIPUzzFlmw8jySDF-aWhFk"}},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z", "token_scope": null}}
+  },
+  {
+    "name": "authorization: upper case scheme",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "BEARER eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.__7z_fa_q6ZUpO_BJtz5cQIPUzzFlmw8jySDF-aWhFk"}},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z", "token_scope": null}}
+  },
+  {
+    "name": "authorization: two spaces",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer  eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.__7z_fa_q6ZUpO_BJtz5cQIPUzzFlmw8jySDF-aWhFk"}},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z", "token_scope": null}}
+  },
+  {
+    "name": "authorization: a tab",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer\teyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.__7z_fa_q6ZUpO_BJtz5cQIPUzzFlmw8jySDF-aWhFk"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "authorization: text after the token",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.__7z_fa_q6ZUpO_BJtz5cQIPUzzFlmw8jySDF-aWhFk x"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: no scheme",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.__7z_fa_q6ZUpO_BJtz5cQIPUzzFlmw8jySDF-aWhFk"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "authorization: not a JWT",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer abc"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: three empty parts",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer .."}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: an unknown personal token",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer dum_pat_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: only the personal prefix",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer dum_pat_"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: the personal prefix in upper case",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer DUM_PAT_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: wrong key",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.j2eNWPywYWYt-PZk5vB92MEde1nxeostywQ7k4k-eoQ"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: expired",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjE3NjcyNjk3MDB9.J3eUU71QsXol7KJmZFMMp4dSRt5k5RcaxsEDNUD-A-8"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: another type",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoicmVmcmVzaCIsImp0aSI6IjdjMWYzZjBlLTAwMDAtNDAwMC04MDAwLTAwMDAwMDAwMDAwMSIsImlhdCI6MTc2NzI2ODgwMCwiZXhwIjo0MDcwOTA4ODAwfQ.gg1j7k2FuOGaU8WIg_kSr8ZQ3yqHCoJBBNx9dB1wfJ8"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: no signature",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9."}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: HS512 with the same key",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzUxMiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.EssVPdctKdBlzV8a7Ju5yJdKlmoNFSGjz-YbeYiYDt4DPONaaeLuAV8vGDCOJVBaSOT-fMqEHpDBq2iP2-OE7Q"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: no type",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJqdGkiOiI3YzFmM2YwZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJpYXQiOjE3NjcyNjg4MDAsImV4cCI6NDA3MDkwODgwMH0.rI4WWIJ3CJNDxq-R2d4nSHX5Z8uAIQLymHJtaKAubd8"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: no exp",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwfQ.DBk7KbVAw77ilpeObCYHEytI0hRijEdB4mkpelM00Eg"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: no iat",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiZXhwIjo0MDcwOTA4ODAwfQ.HjUMYEc0BACF6ZuLTKZEuXFhAY1hFXikKQIhlQos6P4"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: no jti",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.Q3X1cO8dPzPPXw1tdAhPFch0jRF4zAvNE29tUPb99KE"}},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z", "token_scope": null}}
+  },
+  {
+    "name": "authorization: no role",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.7wK3Uq3a1_xI8YHfhVXWH8pj9GRYZZycYkcogcVvHpw"}},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z", "token_scope": null}}
+  },
+  {
+    "name": "authorization: another role",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwMGMwZmZlZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGJlMDIiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.GhK_mojD1hrbRoPCVDOrLRV_tB4GUBI3kMh5Qv4MDrY"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z", "token_scope": null}}
+  },
+  {
+    "name": "authorization: iat in the future",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0Ijo0MDcwOTA4Nzk5LCJleHAiOjQwNzA5MDg4MDB9._lnveJM1FEwF0vZZaSg192m8FLI-NKCVA57vSqhCJDg"}},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z", "token_scope": null}}
+  },
+  {
+    "name": "authorization: nbf in the future",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDAsIm5iZiI6NDA3MDkwODc5OX0.-P_8GMAANfQ73XNbD_U-ci3_4XBlcGoXCK3QicwUOa4"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: an audience",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDAsImF1ZCI6IngifQ.tkxjSHQFoohuP5yn9O5a4Hx5xBSvPgCd_Mzw2Z_xmhM"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: an unknown user",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwMDAwMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDAiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.XdTMOA9WY5y1_uoRXyINalukVfiw7Q5_8FO4mau4i74"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: a user id that is not one",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhYmMiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.DX1teGcFsIq1XJJ4mRGwKCWA-v9PXVC4rJhhpkpyy3w"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "authorization: a user id in upper case",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJBMTFDRTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMEFEMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.ZgW6NuJlvCoqH7LBLSLFyResUYTGpzxZNg8dkdMWrL8"}},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z", "token_scope": null}}
+  },
+  {
+    "name": "authorization: a fraction in exp",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDAuNX0.FoEWi9MuqsS0Pp0rAFDH7dbzNVLdiNIKvkfzdmbj87M"}},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z", "token_scope": null}}
+  },
+  {
+    "name": "authorization: a signature with padding",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.__7z_fa_q6ZUpO_BJtz5cQIPUzzFlmw8jySDF-aWhFk="}},
+    "response": {"status": 200, "body": {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z", "token_scope": null}}
+  },
+  {
+    "name": "authorization: a changed signature",
+    "request": {"method": "GET", "path": "/users/me", "headers": {"Authorization": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.__7z_fa_q6ZUpO_BJtz5cQIPUzzFlmw8jySDF-aWAAA"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "order: malformed JSON with no token",
+    "request": {"method": "POST", "path": "/users", "headers": {"Content-Type": "application/json"}, "body": "{"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "order: wrong body with no token",
+    "request": {"method": "POST", "path": "/users", "json": {"name": "x"}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "order: malformed JSON from a user who is not an admin",
+    "request": {"method": "POST", "path": "/users", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "order: wrong body from a user who is not an admin",
+    "request": {"method": "POST", "path": "/users", "as": "user", "json": {"name": "x"}},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "order: wrong body from a blocked user",
+    "request": {"method": "PUT", "path": "/users/me", "as": "blocked", "json": {"name": "x"}},
+    "response": {"status": 403, "body": {"detail": "User is blocked."}}
+  },
+  {
+    "name": "order: wrong body with a read token",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user-read", "json": {"name": "x"}},
+    "response": {"status": 403, "body": {"detail": "This personal token is read-only."}}
+  },
+  {
+    "name": "order: bytes that are not UTF-8 with no token",
+    "request": {"method": "POST", "path": "/users", "headers": {"Content-Type": "application/json"}, "base64": "/w=="},
+    "response": {"status": 400, "body": {"detail": "There was an error parsing the body"}}
+  },
+  {
+    "name": "order: a read token of a user who is not an admin",
+    "request": {"method": "POST", "path": "/users", "as": "user-read", "json": {"name": "x"}},
+    "response": {"status": 403, "body": {"detail": "This personal token is read-only."}}
+  },
+  {
+    "name": "order: a read token on a route that needs a login",
+    "request": {"method": "GET", "path": "/users/me/tokens", "as": "admin-read"},
+    "response": {"status": 403, "body": {"detail": "A personal token is not accepted here: log in instead."}}
+  },
+  {
+    "name": "order: a token of a user who is not an admin on a route that needs a login",
+    "request": {"method": "POST", "path": "/users/00000000-0000-4000-8000-000000000000/invite", "as": "user-write"},
+    "response": {"status": 403, "body": {"detail": "A personal token is not accepted here: log in instead."}}
+  },
+  {
+    "name": "order: a wrong body on a route that needs a login",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user-write", "json": {}},
+    "response": {"status": 403, "body": {"detail": "A personal token is not accepted here: log in instead."}}
+  },
+  {
+    "name": "a personal token cannot create a user with a password",
+    "request": {"method": "POST", "path": "/users", "as": "admin-write", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": "Secret@123"}},
+    "response": {"status": 403, "body": {"detail": "A personal token cannot set a password."}}
+  },
+  {
+    "name": "order: a personal token with a weak password",
+    "request": {"method": "POST", "path": "/users", "as": "admin-write", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": "x"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "password"], "msg": "String should have at least 8 characters"}]}}
+  },
+  {
+    "name": "order: a personal token with a breached password",
+    "request": {"method": "POST", "path": "/users", "as": "admin-write", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": "Password1!"}},
+    "response": {"status": 403, "body": {"detail": "A personal token cannot set a password."}}
+  },
+  {
+    "name": "order: a personal token with a password and a taken email",
+    "request": {"method": "POST", "path": "/users", "as": "admin-write", "json": {"name": "Eva Dias", "email": "bia@example.com", "password": "Secret@123"}},
+    "response": {"status": 403, "body": {"detail": "A personal token cannot set a password."}}
+  },
+  {
+    "name": "order: a personal token with a password for an unknown user",
+    "request": {"method": "PUT", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "admin-write", "json": {"password": "Secret@123"}},
+    "response": {"status": 403, "body": {"detail": "A personal token cannot set a password."}}
+  }
+]
