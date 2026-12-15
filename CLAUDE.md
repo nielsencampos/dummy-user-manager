@@ -24,6 +24,7 @@ uv run alembic revision -m "..." # a new migration (needs DATABASE_URL; see alem
 
 uv run pre-commit run --all-files   # codespell, ruff check, ruff format, pyright, file hygiene
 uv run pytest                       # tests (PostgreSQL via testcontainers; Docker must run)
+uv run pytest --cov                 # the same, with branch coverage per file (fails under 95%)
 uv run pytest qa                    # QA: Playwright against a live API, report in qa/output/
 scripts/k8s_netpol_check.sh         # NetworkPolicy check on a throwaway kind cluster (infra/local)
 
@@ -35,7 +36,8 @@ CI (`.github/workflows/ci.yml`) runs on every push and pull request, on `ubuntu-
 read-only token by default and every action pinned to a full commit SHA (the version in a trailing
 comment; Dependabot updates both): ruff check, ruff format --check, codespell, pyright,
 `terraform fmt -check` and `terraform validate` on `infra/` once (`lint`, no apply and no
-credentials), the LanguageTool check (`text`), and pytest (`test`) on a Python matrix that a
+credentials), the LanguageTool check (`text`), and pytest with branch coverage (`test`, `pytest --cov`, failing under the
+`fail_under` of `[tool.coverage.report]`) on a Python matrix that a
 `python-versions` job reads from the files: the floor in `requires-python` and the minor in
 `docker/Dockerfile`'s `FROM python:X.Y-slim` (one entry when they match), set through
 `UV_PYTHON`. So a Dependabot bump of the image is tested on the new Python with no edit to the
@@ -110,11 +112,14 @@ Each layer talks only to its direct neighbor:
 - **`core/config.py`**: `load_database_url()` (`DATABASE_URL`, `postgresql://` or `postgres://`,
   checked on startup and never logged), `load_auth_settings()` (the JWT key and token lifetimes,
   checked on startup), `load_breach_check_mode()` (`BreachCheckMode`, from `BREACHED_PASSWORD_CHECK`, checked
-  on startup) and `admin_from_env()` (the optional first admin).
+  on startup), `load_log_level()` (`LOG_LEVEL`, any case, normalized by `check_log_level()`) and
+  `admin_from_env()` (the optional first admin).
 - **`utils/setup_logger.py`**: loguru setup (stdout plus a rotating file in `LOGS_PATH`).
 - **`_scripts/`**: the `serve`, `migrate`, `seed`, `create-admin`, `clean`, `mcp-server` and
   `migrate-from-duckdb` entry points from `[project.scripts]`. `migrate` waits up to 60s for the
   database, then runs `alembic upgrade head`; `seed` and `create-admin` need the schema and say so.
+  A missing `DATABASE_URL`, a database that does not answer or any other expected error is one
+  line on stderr (never the URL nor the driver's message) and exit code 1, not a traceback.
   `migrate-from-duckdb` (extra `duckdb`) copies a 2.x DuckDB file's users and refresh tokens into
   a migrated database: one transaction, `ON CONFLICT DO NOTHING` (idempotent), ids and hashes kept,
   naive DuckDB timestamps read as UTC, orphan tokens skipped, 1.x files (no `role`, no tokens)
@@ -191,7 +196,8 @@ calls become savepoints.
 - A value that did not pass validation (the login `username`) is logged through `repr()` and
   truncated, so a line break in it cannot forge a log line.
 - `setup_logger()` is called once, in the app lifespan, with `LOG_LEVEL` (`DEBUG`, `INFO` or
-  `WARNING`).
+  `WARNING`, in any case; another value is a `ConfigurationError`). `serve` reads it the same way
+  and hands it to uvicorn in lowercase.
 
 ## Data Model
 
@@ -431,7 +437,20 @@ constants in `db/connection.py`, not settings.
   client, its HTTP calls sent to the app with an ASGI transport (no network),
   `test_database.py` `DATABASE_URL` and the lifespan on a real pool, `test_migrations.py` the
   Alembic round trip, concurrent `migrate` processes, the schema and the `migrate` command,
-  `test_migrate_from_duckdb.py` the 2.x copy, and `test_pins.py` the PostgreSQL pin.
+  `test_migrate_from_duckdb.py` the 2.x copy, `test_scripts.py` the other `_scripts/` entry points
+  (called as functions: uvicorn and the MCP stdio loop replaced, `seed` and `create-admin` on the
+  test database, prompts through monkeypatched `input`/`getpass`), `test_config.py` the settings
+  and `setup_logger()`, `test_properties.py` the Hypothesis properties of the validators and
+  `_to_response()`, and `test_pins.py` the PostgreSQL pin.
+- Hypothesis profiles live in `tests/conftest.py`: `dev` (50 examples) locally, `ci` (200) when
+  `CI` is set, both without a deadline. A strategy that must cross a boundary (the 72-byte cap)
+  draws its way there on purpose; check that both sides come up.
+- Coverage: `[tool.coverage]` in `pyproject.toml` (source `dummy_user_manager`, branch on,
+  `fail_under = 95`); CI runs `pytest --cov` and prints the per-file report. Raise the threshold
+  when coverage grows; never lower it to make a change pass.
+- A known bug a test reveals, not fixed in the same change, is recorded as
+  `@mark.xfail(strict=True, reason="Known bug, reported: ...")`, so the fix turns it into a
+  failure that asks for the marker to go.
 - A concurrency test proves its lock: it must fail when the lock (or the transaction) is removed.
 - Any change to schemas, a service, a repository or a route's access comes with a test that
   fails without it. A schema change comes with a migration and `test_migrations.py` updated.

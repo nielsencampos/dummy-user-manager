@@ -20,6 +20,7 @@ from uuid import uuid4
 
 from fastapi.testclient import TestClient
 from httpx2 import MockTransport, Request, Response
+from hypothesis import HealthCheck, settings
 from psycopg import Connection, connect, sql
 from pytest import fixture
 from sqlalchemy.engine import make_url
@@ -45,6 +46,18 @@ POSTGRES_IMAGE: Final[str] = (
     "postgres:19.0-alpine3.25"
     "@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89"
 )
+
+# Hypothesis: fewer examples locally, more in CI (GitHub Actions sets CI=true). No deadline: a
+# shared runner's pauses are not the code's. A failure prints the blob that replays it.
+settings.register_profile("dev", max_examples=50, deadline=None)
+settings.register_profile(
+    "ci",
+    max_examples=200,
+    deadline=None,
+    print_blob=True,
+    suppress_health_check=[HealthCheck.too_slow],
+)
+settings.load_profile("ci" if getenv("CI") else "dev")
 
 TEST_SETTINGS: AuthSettings = AuthSettings(
     secret_key="test-secret-key-that-is-long-enough-for-hs256-0123456789",

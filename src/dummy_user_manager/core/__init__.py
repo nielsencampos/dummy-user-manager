@@ -6,9 +6,11 @@ from .config import (
     AuthSettings,
     BreachCheckMode,
     admin_from_env,
+    check_log_level,
     load_auth_settings,
     load_breach_check_mode,
     load_database_url,
+    load_log_level,
 )
 from .exceptions import (
     BreachCheckUnavailableError,
@@ -41,7 +43,9 @@ __all__ = [
     "UserInactiveError",
     "UserNotFoundError",
     "admin_from_env",
+    "check_log_level",
     "load_auth_settings",
     "load_breach_check_mode",
     "load_database_url",
+    "load_log_level",
 ]

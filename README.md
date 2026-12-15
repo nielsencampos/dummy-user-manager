@@ -502,6 +502,7 @@ The MCP server's variables are in [MCP Server](#configuration-1).
 
 ```bash
 uv run pytest                 # run tests
+uv run pytest --cov           # with branch coverage per file (fails under 95%)
 uv run ruff check .           # lint
 uv run ruff format --check .  # format
 uv run codespell              # English spelling
@@ -515,8 +516,11 @@ container). The schema comes from the Alembic migrations and every test starts f
 They cover the schemas, the repositories, the services (lockout, roles, tokens), the HTTP layer
 with `TestClient` (login, refresh, logout, expired and forged tokens, and every route for each
 role), the migrations (an upgrade and downgrade round trip, the schema the repositories expect,
-concurrent runs), the DuckDB copy, and the races that row locks close: two refreshes with the same
-token, a reuse during a rotation, two admins removed at once.
+concurrent runs), the DuckDB copy, the startup (first admin, bad settings), the command-line
+scripts, and the races that row locks close: two refreshes with the same token, a reuse during a
+rotation, two admins removed at once. [Hypothesis](https://hypothesis.readthedocs.io/) generates
+names, emails and passwords for property-based tests of the validators (the 72-byte bcrypt limit
+included). CI runs the tests with branch coverage and fails under 95%.
 
 The docs are checked with [LanguageTool](https://languagetool.org/), in English and in Brazilian Portuguese (needs Java 17+; the script downloads LanguageTool once into `.cache/`):
 

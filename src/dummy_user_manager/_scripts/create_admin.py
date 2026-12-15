@@ -12,10 +12,12 @@ Usage:
 
 from __future__ import annotations
 
+import sys
 from getpass import getpass
 from os import getenv
 from sys import exit as sys_exit
 
+from psycopg import OperationalError
 from psycopg.errors import UndefinedTable
 from pydantic import ValidationError
 
@@ -65,14 +67,14 @@ def main() -> None:
         )
     except ValidationError as exception:
         for error in exception.errors():
-            print(f"  ✗ {error['loc'][0]}: {error['msg']}")
+            print(f"  ✗ {error['loc'][0]}: {error['msg']}", file=sys.stderr)
 
         sys_exit(1)
 
     try:
         breach_mode: BreachCheckMode = load_breach_check_mode()
     except ConfigurationError as exception:
-        print(f"  ✗ {exception}")
+        print(f"  ✗ {exception}", file=sys.stderr)
 
         sys_exit(1)
 
@@ -85,11 +87,19 @@ def main() -> None:
             )
             admin: UserResponse = service.create_admin(payload)
     except (ConfigurationError, EmailAlreadyExistsError, BreachedPasswordError) as exception:
-        print(f"  ✗ {exception}")
+        print(f"  ✗ {exception}", file=sys.stderr)
 
         sys_exit(1)
     except UndefinedTable:
-        print("  ✗ The database has no schema yet: run `uv run migrate` first.")
+        print("  ✗ The database has no schema yet: run `uv run migrate` first.", file=sys.stderr)
+
+        sys_exit(1)
+    except OperationalError:
+        # The driver's message may carry the host and user; the URL's password never reaches it.
+        print(
+            "  ✗ Could not connect to the database: check DATABASE_URL and that it is running.",
+            file=sys.stderr,
+        )
 
         sys_exit(1)
     finally:

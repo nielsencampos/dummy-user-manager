@@ -503,6 +503,7 @@ As variáveis do servidor MCP estão em [Servidor MCP](#configuração-1).
 
 ```bash
 uv run pytest                 # roda os testes
+uv run pytest --cov           # com cobertura de branches por arquivo (falha abaixo de 95%)
 uv run ruff check .           # lint
 uv run ruff format --check .  # formatação
 uv run codespell              # ortografia em inglês
@@ -516,9 +517,12 @@ definida (o service container do CI). O schema vem das migrations do Alembic, e 
 com as tabelas vazias. Eles cobrem os schemas, os repositórios, os serviços (bloqueio, papéis,
 tokens), a camada HTTP com `TestClient` (login, refresh, logout, tokens expirados e forjados, e
 todas as rotas para cada papel), as migrations (ida e volta com upgrade e downgrade, o schema que
-os repositórios esperam, execuções concorrentes), a cópia do DuckDB e as condições de corrida que
-os row locks fecham: dois refreshes com o mesmo token, um reuso durante uma rotação e dois admins
-removidos ao mesmo tempo.
+os repositórios esperam, execuções concorrentes), a cópia do DuckDB, a inicialização (primeiro
+admin, configurações inválidas), os scripts de linha de comando e as condições de corrida que os
+row locks fecham: dois refreshes com o mesmo token, um reuso durante uma rotação e dois admins
+removidos ao mesmo tempo. O [Hypothesis](https://hypothesis.readthedocs.io/) gera nomes, e-mails e
+senhas para testes baseados em propriedades dos validadores (incluindo o limite de 72 bytes do
+bcrypt). O CI roda os testes com cobertura de branches e falha abaixo de 95%.
 
 A documentação é revisada com o [LanguageTool](https://languagetool.org/), em inglês e em português do Brasil (precisa de Java 17+; o script baixa o LanguageTool uma vez em `.cache/`):
 

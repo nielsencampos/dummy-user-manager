@@ -128,8 +128,9 @@ jobs:
       - name: Show the Python version
         run: uv run python --version
 
-      - name: Run tests
-        run: uv run pytest
+      # Branch coverage, per file in the log; fails under [tool.coverage.report] fail_under.
+      - name: Run tests with coverage
+        run: uv run pytest --cov
 
   # Grammar and spelling of the docs, in English and in Brazilian Portuguese. LanguageTool runs
   # here and not in pre-commit because it needs Java and takes a while to start.

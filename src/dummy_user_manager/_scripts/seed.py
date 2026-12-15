@@ -15,13 +15,15 @@ Usage:
 
 from __future__ import annotations
 
+import sys
 from sys import exit as sys_exit
 from typing import Any, Final
 
 from bcrypt import gensalt, hashpw
+from psycopg import OperationalError
 from psycopg.errors import UndefinedTable
 
-from dummy_user_manager.core import EmailAlreadyExistsError
+from dummy_user_manager.core import ConfigurationError, EmailAlreadyExistsError
 from dummy_user_manager.db import get_connection
 from dummy_user_manager.repositories import UserRepository
 
@@ -76,28 +78,39 @@ def main() -> None:
     created: int = 0
     skipped: int = 0
 
-    with get_connection() as connection:
-        repository: UserRepository = UserRepository(connection)
+    try:
+        with get_connection() as connection:
+            repository: UserRepository = UserRepository(connection)
 
-        for user in DUMMY_USERS:
-            try:
-                hashed: str = _hash_password(user["password"])
-                result: dict[str, Any] = repository.create(
-                    name=user["name"],
-                    email=user["email"],
-                    hashed_password=hashed,
-                )
-            except EmailAlreadyExistsError as exception:
-                print(f"  Skipped {user['email']}: {exception}")
-                skipped += 1
+            for user in DUMMY_USERS:
+                try:
+                    hashed: str = _hash_password(user["password"])
+                    result: dict[str, Any] = repository.create(
+                        name=user["name"],
+                        email=user["email"],
+                        hashed_password=hashed,
+                    )
+                except EmailAlreadyExistsError as exception:
+                    print(f"  Skipped {user['email']}: {exception}")
+                    skipped += 1
 
-                continue
-            except UndefinedTable:
-                print("  ✗ The database has no schema yet: run `uv run migrate` first.")
-                sys_exit(1)
+                    continue
 
-            print(f"  Created: {result['name']} <{result['email']}> (id={result['id']})")
-            created += 1
+                print(f"  Created: {result['name']} <{result['email']}> (id={result['id']})")
+                created += 1
+    except ConfigurationError as exception:
+        print(f"  ✗ {exception}", file=sys.stderr)
+        sys_exit(1)
+    except UndefinedTable:
+        print("  ✗ The database has no schema yet: run `uv run migrate` first.", file=sys.stderr)
+        sys_exit(1)
+    except OperationalError:
+        # The driver's message may carry the host and user; the URL's password never reaches it.
+        print(
+            "  ✗ Could not connect to the database: check DATABASE_URL and that it is running.",
+            file=sys.stderr,
+        )
+        sys_exit(1)
 
     print(f"\nDone. {created} user(s) created, {skipped} skipped.")
 

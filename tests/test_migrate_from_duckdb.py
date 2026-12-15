@@ -335,4 +335,30 @@ class TestCommandLine:
         with raises(SystemExit):
             migrate_from_duckdb.main()
 
-        assert "No DuckDB file" in capsys.readouterr().out
+        assert "No DuckDB file" in capsys.readouterr().err
+
+    def test_unreachable_database(
+        self, tmp_path: Path, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    ) -> None:
+        """
+        A database that does not answer is one line on stderr, without the password, and exit 1;
+        the DuckDB file is closed.
+
+        Args:
+            tmp_path (Path): Pytest's per-test temporary directory.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            capsys (CaptureFixture[str]): Pytest's output capture.
+        """
+        make_v2_file(tmp_path / "users.duckdb")
+        monkeypatch.setenv("DATABASE_URL", "postgresql://nobody:s3cret@127.0.0.1:1/none")
+        monkeypatch.setattr("sys.argv", ["migrate-from-duckdb", str(tmp_path / "users.duckdb")])
+
+        with raises(SystemExit) as exit_info:
+            migrate_from_duckdb.main()
+
+        err: str = capsys.readouterr().err
+
+        assert exit_info.value.code == 1
+        assert len(err.strip().splitlines()) == 1
+        assert "Could not connect to the database" in err
+        assert "s3cret" not in err

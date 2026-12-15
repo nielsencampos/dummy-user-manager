@@ -50,6 +50,7 @@ dev = [
     "playwright>=1.50.0",
     "testcontainers>=4.15.0",
     "dummy-user-manager[mcp,duckdb]",
+    "hypothesis>=6.173.3",
 ]
 
 [build-system]
@@ -76,6 +77,18 @@ ignore-words-list = "inactivate,hel,dum"
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-v --tb=short -W error"
+
+# ---------------------------------------------------------------------------
+# Coverage (pytest --cov; CI fails under fail_under)
+# ---------------------------------------------------------------------------
+[tool.coverage.run]
+source = ["dummy_user_manager"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+exclude_also = ['if __name__ == "__main__":']
 
 # ---------------------------------------------------------------------------
 # Ruff

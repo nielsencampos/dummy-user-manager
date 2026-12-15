@@ -17,6 +17,7 @@ Usage:
 
 from __future__ import annotations
 
+import sys
 from argparse import ArgumentParser, Namespace
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -24,7 +25,7 @@ from pathlib import Path
 from sys import exit as sys_exit
 from typing import TYPE_CHECKING, Any, Final
 
-from psycopg import Connection
+from psycopg import Connection, OperationalError
 
 from dummy_user_manager.core import ConfigurationError
 from dummy_user_manager.db import get_connection
@@ -202,11 +203,14 @@ def main() -> None:
     try:
         from duckdb import connect as duckdb_connect
     except ImportError:
-        print("  ✗ DuckDB is not installed: run `uv run --extra duckdb migrate-from-duckdb`.")
+        print(
+            "  ✗ DuckDB is not installed: run `uv run --extra duckdb migrate-from-duckdb`.",
+            file=sys.stderr,
+        )
         sys_exit(1)
 
     if not path.is_file():
-        print(f"  ✗ No DuckDB file at '{path}'.")
+        print(f"  ✗ No DuckDB file at '{path}'.", file=sys.stderr)
         sys_exit(1)
 
     source: DuckDBPyConnection = duckdb_connect(str(path), read_only=True)
@@ -215,7 +219,14 @@ def main() -> None:
         with get_connection() as target:
             result: CopyResult = copy_from_duckdb(source, target)
     except ConfigurationError as exception:
-        print(f"  ✗ {exception}")
+        print(f"  ✗ {exception}", file=sys.stderr)
+        sys_exit(1)
+    except OperationalError:
+        # The driver's message may carry the host and user; the URL's password never reaches it.
+        print(
+            "  ✗ Could not connect to the database: check DATABASE_URL and that it is running.",
+            file=sys.stderr,
+        )
         sys_exit(1)
     finally:
         source.close()
