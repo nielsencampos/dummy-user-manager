@@ -20,7 +20,7 @@ from dummy_user_manager.core import (
     LastAdminError,
 )
 from dummy_user_manager.db import Database
-from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
+from dummy_user_manager.repositories import InviteRepository, RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import (
     PasswordChange,
     ProfileUpdate,
@@ -170,7 +170,9 @@ class TestLastAdmin:
         connection: Connection[Any] = open_connection(database_url)
         database: Database = database_on(connection)
         second: UserService = UserService(
-            UserRepository(database), RefreshTokenRepository(database)
+            UserRepository(database),
+            RefreshTokenRepository(database),
+            InviteRepository(database),
         )
         outcomes: list[str] = []
 
@@ -188,7 +190,7 @@ class TestLastAdmin:
 
         try:
             with service.repository.transaction():
-                assert service.repository.lock_active_admins() == 2
+                assert service.repository.lock_active_admins() == {admin.id, other.id}
 
                 service.repository.inactivate(admin.id)
                 thread.start()

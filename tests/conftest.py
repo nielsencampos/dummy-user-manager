@@ -39,12 +39,19 @@ from dummy_user_manager.db import Database, upgrade
 from dummy_user_manager.db.connection import CONNECTION_KWARGS
 from dummy_user_manager.main import app
 from dummy_user_manager.repositories import (
+    InviteRepository,
     PersonalTokenRepository,
     RefreshTokenRepository,
     UserRepository,
 )
 from dummy_user_manager.schemas import Role, UserCreate, UserResponse
-from dummy_user_manager.services import AuthService, PersonalTokenService, TokenService, UserService
+from dummy_user_manager.services import (
+    AuthService,
+    InviteService,
+    PersonalTokenService,
+    TokenService,
+    UserService,
+)
 
 # The image of docker/docker-compose.yml, the Helm chart's values.yaml and CI's service container.
 POSTGRES_IMAGE: Final[str] = (
@@ -274,7 +281,7 @@ def db(database_url: str) -> Iterator[Connection[Any]]:
         yield connection
     finally:
         connection.rollback()
-        connection.execute("TRUNCATE personal_access_tokens, refresh_tokens, users")
+        connection.execute("TRUNCATE user_invites, personal_access_tokens, refresh_tokens, users")
         connection.close()
 
 
@@ -321,18 +328,37 @@ def token_repository(database: Database) -> RefreshTokenRepository:
 
 
 @fixture()
-def service(repository: UserRepository, token_repository: RefreshTokenRepository) -> UserService:
+def invite_repository(database: Database) -> InviteRepository:
+    """
+    InviteRepository wired to the test database.
+
+    Args:
+        database (Database): The test Database fixture.
+
+    Returns:
+        InviteRepository: A repository backed by the test database.
+    """
+    return InviteRepository(database)
+
+
+@fixture()
+def service(
+    repository: UserRepository,
+    token_repository: RefreshTokenRepository,
+    invite_repository: InviteRepository,
+) -> UserService:
     """
     UserService wired to the test repositories.
 
     Args:
         repository (UserRepository): User repository fixture.
         token_repository (RefreshTokenRepository): Token repository fixture.
+        invite_repository (InviteRepository): Invite repository fixture.
 
     Returns:
         UserService: A service backed by the test repositories.
     """
-    return UserService(repository, token_repository)
+    return UserService(repository, token_repository, invite_repository)
 
 
 @fixture()
@@ -406,6 +432,24 @@ def personal_token_service(database: Database, clock: Clock) -> PersonalTokenSer
 
 
 @fixture()
+def invite_service(
+    service: UserService, invite_repository: InviteRepository, clock: Clock
+) -> InviteService:
+    """
+    InviteService on the test database, with the movable clock.
+
+    Args:
+        service (UserService): User service fixture.
+        invite_repository (InviteRepository): Invite repository fixture.
+        clock (Clock): The movable clock.
+
+    Returns:
+        InviteService: The service.
+    """
+    return InviteService(service, invite_repository, clock)
+
+
+@fixture()
 def auth_service(
     service: UserService,
     token_service: TokenService,
@@ -457,6 +501,20 @@ def user(service: UserService) -> UserResponse:
             name="Bia Souza", email="bia@example.com", password=USER_PASSWORD, role=Role.USER
         )
     )
+
+
+@fixture()
+def pending(service: UserService) -> UserResponse:
+    """
+    A user created without a password, with no invite yet.
+
+    Args:
+        service (UserService): User service fixture.
+
+    Returns:
+        UserResponse: The user.
+    """
+    return service.create_user(UserCreate(name="Pia Nunes", email="pia@example.com"))
 
 
 @fixture()

@@ -30,7 +30,11 @@ from dummy_user_manager.core import (
     load_breach_check_mode,
 )
 from dummy_user_manager.db import Database, get_connection
-from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
+from dummy_user_manager.repositories import (
+    InviteRepository,
+    RefreshTokenRepository,
+    UserRepository,
+)
 from dummy_user_manager.schemas import UserCreate, UserResponse
 from dummy_user_manager.services import UserService
 
@@ -83,7 +87,11 @@ def main() -> None:
     try:
         database: Database = Database(get_connection)
         service: UserService = UserService(
-            UserRepository(database), RefreshTokenRepository(database), pwned, breach_mode
+            UserRepository(database),
+            RefreshTokenRepository(database),
+            InviteRepository(database),
+            pwned,
+            breach_mode,
         )
         admin: UserResponse = service.create_admin(payload)
     except (ConfigurationError, EmailAlreadyExistsError, BreachedPasswordError) as exception:

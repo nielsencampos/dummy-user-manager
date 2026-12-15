@@ -26,7 +26,7 @@ from dummy_user_manager.core import (
     IncorrectPasswordError,
     load_breach_check_mode,
 )
-from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
+from dummy_user_manager.repositories import InviteRepository, RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import PasswordChange, UserCreate, UserResponse, UserUpdate
 from dummy_user_manager.services import UserService
 
@@ -73,7 +73,9 @@ def checked_service(
     Returns:
         UserService: The service.
     """
-    return UserService(repository, token_repository, pwned, mode)
+    return UserService(
+        repository, token_repository, InviteRepository(repository.database), pwned, mode
+    )
 
 
 @fixture()

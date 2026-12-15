@@ -20,7 +20,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 |---|---|---|---|
 | [x] | A | Open findings of the PR 39 review | - |
 | [x] | B1 | Personal access tokens in the API; the MCP server uses one | A |
-| [ ] | B2 | Users without a password, and invites | B1 |
+| [x] | B2 | Users without a password, and invites | B1 |
 | [ ] | B3 | Write tools in the MCP server | B1, B2 |
 | [ ] | 0 | Frozen OpenAPI contract, unwritten behavior, Go stack proposal | B3 |
 | [ ] | 1a | MySQL in the Python version | 0 |
@@ -192,8 +192,8 @@ Decided while building it, for the phases that copy or freeze this behavior:
 
 ### B2: users without a password, and invites
 
-`POST /users` without a password creates a pending user and a single-use, short-lived invite, stored
-as a hash. The person sets their password at a public route that takes the invite, with the usual
+`POST /users` without a password creates a pending user. An admin then asks for a single-use,
+short-lived invite, stored as a hash. The person sets their password at a public route that takes the invite, with the usual
 password rules and breach check.
 
 An invite is as good as the password, so the model must not see it. The maintainer chose option 1:
@@ -205,8 +205,45 @@ An invite is as good as the password, so the model must not see it. The maintain
    egress rule and an email server in every test, in both APIs.
 3. The tool returns the invite. Rejected: the model would hold a credential.
 
-Open detail for the phase: a pending user can keep `password NOT NULL` by storing the hash of a random,
-discarded secret. Every login path, 3.x pods included, then works with no special case.
+Decided while building it, for the phases that copy or freeze this behavior:
+
+- **The pending state** is `users.is_pending` (revision 0003), shown in `UserResponse`. `password` stays
+  `NOT NULL`, with the bcrypt hash of a random, discarded secret. A missing `password` and a `null` one
+  both create a pending user.
+- **The creation makes no invite**, since nobody would see it: the answer only says `is_pending: true`,
+  which is what B3's tool reports. `POST /users/{id}/invite` makes it: 201 with `invite` and `expires_at`,
+  404, or 409 when the user has a password, is blocked or is inactive. It takes a login (`AdminUser`).
+- **The invite** is `dum_inv_` and 43 random URL-safe characters. It lasts 24 hours, a constant. One row
+  per user in `user_invites`; a used, replaced or cancelled invite is deleted, so it is an unknown one.
+- **`POST /auth/accept-invite`** takes `invite` and `password` in the body and answers 204, with no
+  login. The order is: 422 for the body, 400 for the invite (one message, whatever the reason), 422 for a
+  breached password, then 400 again if the invite or the user changed meanwhile. The invite is looked
+  up before the breach check and bcrypt, so an unknown one costs neither. A refused password does not
+  spend it. An invite longer than 51 characters is a 422, like a long refresh token.
+- **Blocked or inactive:** the same 400, and an invite never lifts either state. Inactivating cancels
+  it; a block only suspends it.
+- **Any new password** (invite, admin's update, own change) ends the pending state, cancels the invite and
+  revokes the refresh tokens, in one transaction.
+- **Wrong logins of a pending user** get the usual 401, are not counted and never block.
+- **The last usable admin:** usable now means active, not blocked and not pending, and `has_admin()` on
+  startup ignores pending admins. `lock_active_admins()` returns ids instead of a count. With a count, a
+  pending admin removed while they accept their invite would get a wrong 409: they are not among the
+  admins that were locked, but are usable once their own row is. MySQL and Go need the same comparison.
+- **Locks:** accepting, creating and cancelling an invite all lock the user's row before they touch
+  `user_invites`. Accepting does not lock the admins: it can only add a usable one.
+- **`POST /users` with a personal token** is a 403 only with a `password`, so, as in
+  `PUT /users/{id}`, the body is validated first.
+- **No CLI:** Swagger UI or the two curl commands in the README are enough.
+- **3.x pods during the rolling update**, tried with 3.0.0 on the new schema. They work, but do not know
+  `is_pending`, so the upgrade guide must say:
+  - Five wrong passwords on a 3.x pod block a pending user. They cannot get or accept an invite until
+    an admin unblocks them.
+  - A 3.x pod counts a pending admin as one who can log in, so it lets the last real admin be removed.
+    Create no admin without a password until the rollout ends.
+  - A password set through a 3.x pod works, but leaves the user pending, with any invite still valid and
+    with wrong logins not counted by 4.0 pods. Set it again on 4.0.
+  - The rollback note in B1 also holds for revision 0003: the downgrade drops the invites, and pending
+    users become users whose password nobody knows, until an admin sets one.
 
 ### B3: write tools
 

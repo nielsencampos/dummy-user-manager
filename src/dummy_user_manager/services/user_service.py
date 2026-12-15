@@ -28,7 +28,11 @@ from dummy_user_manager.core import (
     UserNotFoundError,
     load_max_login_attempts,
 )
-from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
+from dummy_user_manager.repositories import (
+    InviteRepository,
+    RefreshTokenRepository,
+    UserRepository,
+)
 from dummy_user_manager.schemas import (
     MAX_PASSWORD_BYTES,
     PasswordChange,
@@ -107,12 +111,13 @@ def _to_response(data: dict[str, Any]) -> UserResponse:
         role=Role(data["role"]),
         is_active=data["is_active"],
         is_blocked=data["is_blocked"],
+        is_pending=data["is_pending"],
         created_at=data["created_at"],
         updated_at=data["updated_at"],
     )
 
 
-def _ensure_can_log_in(data: dict[str, Any]) -> None:
+def ensure_can_log_in(data: dict[str, Any]) -> None:
     """
     Refuse a blocked or inactive user. Blocked is checked first, so a user that is both gets
     UserBlockedError.
@@ -140,6 +145,7 @@ class UserService:
         self,
         repository: UserRepository,
         tokens: RefreshTokenRepository,
+        invites: InviteRepository,
         pwned: PwnedPasswordsClient | None = None,
         breach_mode: BreachCheckMode = BreachCheckMode.OFF,
     ) -> None:
@@ -150,6 +156,8 @@ class UserService:
             repository (UserRepository): The repository instance used for user data.
             tokens (RefreshTokenRepository): Storage of refresh tokens, revoked when a user loses
                 access or changes password.
+            invites (InviteRepository): Storage of invites, cancelled when a user gets a password
+                or is inactivated. All three repositories share one Database.
             pwned (PwnedPasswordsClient | None): Gateway to the Pwned Passwords API; None turns
                 the check off.
             breach_mode (BreachCheckMode): What to do with a breached password; OFF by default,
@@ -157,6 +165,7 @@ class UserService:
         """
         self.repository: UserRepository = repository
         self.tokens: RefreshTokenRepository = tokens
+        self.invites: InviteRepository = invites
         self.pwned: PwnedPasswordsClient | None = pwned
         self.breach_mode: BreachCheckMode = breach_mode
 
@@ -196,10 +205,59 @@ class UserService:
 
         raise BreachedPasswordError()
 
+    def hash_new_password(self, password: str) -> str:
+        """
+        Check a new password against known data breaches and hash it. Slow, so never call it inside
+        a transaction.
+
+        Args:
+            password (str): The new plain-text password; never logged.
+
+        Returns:
+            str: The bcrypt hash, for `store_password()`.
+
+        Raises:
+            BreachedPasswordError: If the password appears in a data breach (enforce mode).
+        """
+        self._ensure_not_breached(password)
+
+        return _hash_password(password)
+
+    def store_password(
+        self, user_id: str, hashed: str, fields: dict[str, Any] | None = None
+    ) -> dict[str, Any]:
+        """
+        Give a user a new password: they are no longer pending, their invite is cancelled and their
+        refresh tokens are revoked.
+
+        Call it inside `self.repository.transaction()`.
+
+        Args:
+            user_id (str): The UUID of the user.
+            hashed (str): The bcrypt hash of the password.
+            fields (dict[str, Any] | None): Other columns to update with it.
+
+        Returns:
+            dict[str, Any]: The updated user record.
+
+        Raises:
+            UserNotFoundError: If no user with the given ID exists.
+            EmailAlreadyExistsError: If `fields` has an email that is already in use.
+        """
+        data: dict[str, Any] = self.repository.update(
+            user_id, {**(fields or {}), "password": hashed, "is_pending": False}
+        )
+
+        self.invites.delete(data["id"])
+        self._revoke_tokens(data["id"])
+
+        return data
+
     def _lock_user(self, user_id: str) -> tuple[dict[str, Any], bool]:
         """
         Lock every usable admin and then the user, and tell whether the user is the last usable
-        admin. An admin is usable when active and not blocked: one who can log in.
+        admin. An admin is usable when active, not blocked and with a password set: one who can log
+        in.
 
         Call it inside `self.repository.transaction()`, before the write it guards: the rows stay
         locked until that write commits. The user is read after the locks, so a role or state
@@ -215,13 +273,18 @@ class UserService:
         Raises:
             UserNotFoundError: If no user with the given ID exists.
         """
-        usable_admins: int = self.repository.lock_active_admins()
+        usable_admins: set[str] = self.repository.lock_active_admins()
         data: dict[str, Any] = self.repository.lock(user_id)
         is_usable_admin: bool = (
-            data["role"] == Role.ADMIN and data["is_active"] and not data["is_blocked"]
+            data["role"] == Role.ADMIN
+            and data["is_active"]
+            and not data["is_blocked"]
+            and not data["is_pending"]
         )
 
-        return data, is_usable_admin and usable_admins <= 1
+        # The others, not a count: a user who became usable while this waited for their row is not
+        # in the set, and the admins who are in it are still locked and usable.
+        return data, is_usable_admin and not usable_admins - {data["id"]}
 
     def _ensure_not_last_admin(self, user_id: str) -> None:
         """
@@ -357,10 +420,13 @@ class UserService:
 
     def create_user(self, payload: UserCreate) -> UserResponse:
         """
-        Create a new user, hashing the password before persisting.
+        Create a new user, hashing the password before persisting. Without a password the user is
+        pending: they cannot log in until they accept an invite (see InviteService) or an admin
+        sets a password.
 
         Args:
-            payload (UserCreate): Validated request data with name, email, password and role.
+            payload (UserCreate): Validated request data with name, email, role and maybe a
+                password.
 
         Returns:
             UserResponse: The newly created user record.
@@ -369,31 +435,37 @@ class UserService:
             BreachedPasswordError: If the password appears in a data breach (enforce mode).
             EmailAlreadyExistsError: If the email is already registered.
         """
-        self._ensure_not_breached(payload.password)
-
-        hashed: str = _hash_password(payload.password)
+        is_pending: bool = payload.password is None
+        # The secret of a pending user is thrown away, so every login is a wrong password.
+        hashed: str = (
+            _hash_password(token_urlsafe(32))
+            if payload.password is None
+            else self.hash_new_password(payload.password)
+        )
         data: dict[str, Any] = self.repository.create(
             name=payload.name,
             email=payload.email,
             hashed_password=hashed,
             role=payload.role.value,
+            is_pending=is_pending,
         )
 
         logger.info(
-            "User created — id='{}', email='{}', role='{}'.",
+            "User created — id='{}', email='{}', role='{}', is_pending={}.",
             data["id"],
             data["email"],
             data["role"],
+            data["is_pending"],
         )
 
         return _to_response(data)
 
     def has_admin(self) -> bool:
         """
-        Tell whether any admin exists, active or not.
+        Tell whether any admin with a password exists, active or not.
 
         Returns:
-            bool: True when at least one admin exists.
+            bool: True when at least one does.
         """
         return self.repository.count_admins() > 0
 
@@ -417,8 +489,8 @@ class UserService:
         """
         Apply partial updates to a user, hashing the password if provided.
 
-        A new password revokes the user's refresh tokens. Demoting the last usable admin (active
-        and not blocked) is refused.
+        A new password revokes the user's refresh tokens, ends the pending state and cancels the
+        invite. Demoting the last usable admin (see _lock_user) is refused.
 
         Args:
             user_id (str): The UUID of the user to update.
@@ -443,10 +515,9 @@ class UserService:
         if payload.email is not None:
             fields["email"] = payload.email
 
-        if payload.password is not None:
-            self._ensure_not_breached(payload.password)
-
-            fields["password"] = _hash_password(payload.password)
+        hashed: str | None = (
+            None if payload.password is None else self.hash_new_password(payload.password)
+        )
 
         with self.repository.transaction():
             if payload.role is not None:
@@ -460,12 +531,15 @@ class UserService:
 
                     fields["role"] = payload.role.value
 
-            data: dict[str, Any] = self.repository.update(user_id, fields)
+            data: dict[str, Any] = (
+                self.repository.update(user_id, fields)
+                if hashed is None
+                else self.store_password(user_id, hashed, fields)
+            )
 
-            if "password" in fields:
-                self._revoke_tokens(user_id)
+        changed: list[str] = [*fields, *([] if hashed is None else ["password"])]
 
-        logger.info("User updated — id='{}', fields={}.", user_id, list(fields.keys()))
+        logger.info("User updated — id='{}', fields={}.", user_id, changed)
 
         return _to_response(data)
 
@@ -511,9 +585,7 @@ class UserService:
         if not _verify_password(payload.current_password, data["password"].encode()):
             raise IncorrectPasswordError()
 
-        self._ensure_not_breached(payload.new_password)
-
-        hashed: str = _hash_password(payload.new_password)
+        hashed: str = self.hash_new_password(payload.new_password)
 
         with self.repository.transaction():
             current: dict[str, Any] = self.repository.lock(user_id)
@@ -521,16 +593,15 @@ class UserService:
             if current["password"] != data["password"]:
                 raise IncorrectPasswordError()
 
-            _ensure_can_log_in(current)
+            ensure_can_log_in(current)
 
-            self.repository.update(user_id, {"password": hashed})
-            self._revoke_tokens(user_id)
+            self.store_password(user_id, hashed)
 
         logger.info("Password changed — id='{}'.", user_id)
 
     def inactivate_user(self, user_id: str) -> UserResponse:
         """
-        Set a user's is_active flag to False and revoke their refresh tokens.
+        Set a user's is_active flag to False, revoke their refresh tokens and cancel their invite.
 
         Args:
             user_id (str): The UUID of the user to inactivate.
@@ -547,7 +618,8 @@ class UserService:
 
             data: dict[str, Any] = self.repository.inactivate(user_id)
 
-            self._revoke_tokens(user_id)
+            self.invites.delete(data["id"])
+            self._revoke_tokens(data["id"])
 
         logger.info("User inactivated — id='{}'.", user_id)
 
@@ -603,7 +675,9 @@ class UserService:
         bcrypt check, so the time taken reveals nothing either.
 
         A wrong password increments failed_login_attempts and blocks the user once the count
-        reaches MAX_LOGIN_ATTEMPTS. A user that is already blocked or inactive is left unchanged.
+        reaches MAX_LOGIN_ATTEMPTS. A user that is already blocked or inactive is left unchanged,
+        and so is a pending one: there is no password to guess, and whoever knows the email could
+        otherwise block them before they accept the invite.
         The last usable admin is never blocked (see _count_failed_login).
 
         The password is checked without a connection, so the user may change meanwhile. The row is
@@ -636,7 +710,7 @@ class UserService:
 
         try:
             if not _verify_password(password, data["password"].encode()):
-                if not data["is_blocked"] and data["is_active"]:
+                if data["is_active"] and not data["is_blocked"] and not data["is_pending"]:
                     self._count_failed_login(data["id"])
 
                 raise InvalidCredentialsError()
@@ -647,7 +721,7 @@ class UserService:
                 if current["password"] != data["password"]:
                     raise InvalidCredentialsError()
 
-                _ensure_can_log_in(current)
+                ensure_can_log_in(current)
 
                 self.repository.reset_failed_attempts(current["id"])
 
@@ -662,7 +736,7 @@ class UserService:
 
     def delete_user(self, user_id: str) -> None:
         """
-        Permanently delete a user; the database deletes their refresh tokens with them.
+        Permanently delete a user; the database deletes their tokens and invite with them.
 
         Args:
             user_id (str): The UUID of the user to delete.

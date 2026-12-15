@@ -35,6 +35,7 @@ ERRORS: Final[dict[str, set[str]]] = {
     "POST /auth/token": {"401", "403", "422"},
     "POST /auth/refresh": {"401", "403", "422"},
     "POST /auth/logout": {"422"},
+    "POST /auth/accept-invite": {"400", "422"},
     "GET /users/me": USER,
     "PUT /users/me": USER | {"409", "422"},
     "PUT /users/me/password": USER | {"400", "422"},
@@ -43,6 +44,7 @@ ERRORS: Final[dict[str, set[str]]] = {
     "DELETE /users/me/tokens/{token_id}": USER | {"404", "422"},
     "GET /users": USER | {"422"},
     "POST /users": USER | {"409", "422"},
+    "POST /users/{user_id}/invite": USER | {"404", "409", "422"},
     "GET /users/{user_id}": USER | {"404", "422"},
     "PUT /users/{user_id}": USER | {"404", "409", "422"},
     "PATCH /users/{user_id}/inactivate": USER | {"404", "409", "422"},
@@ -139,6 +141,7 @@ class TestValidationErrors:
             ),
             client.post("/auth/token", data={"username": "§¤", "grant_type": "§¤"}),
             client.post("/auth/logout", json="§¤"),
+            client.post("/auth/accept-invite", json={"invite": "§¤" * 50, "password": "§¤"}),
         ]
 
         for response in responses:

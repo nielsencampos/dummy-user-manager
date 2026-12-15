@@ -27,6 +27,7 @@ from dummy_user_manager.core import (
 )
 from dummy_user_manager.db import Database
 from dummy_user_manager.repositories import (
+    InviteRepository,
     PersonalTokenRepository,
     RefreshTokenRepository,
     UserRepository,
@@ -35,6 +36,7 @@ from dummy_user_manager.schemas import Role, TokenScope, UserResponse
 from dummy_user_manager.services import (
     AuthService,
     Identity,
+    InviteService,
     PersonalTokenService,
     TokenService,
     UserService,
@@ -110,10 +112,29 @@ def get_user_service(db: DbDep, pwned: PwnedDep, breach_mode: BreachModeDep) -> 
     Returns:
         UserService: The service.
     """
-    return UserService(UserRepository(db), RefreshTokenRepository(db), pwned, breach_mode)
+    return UserService(
+        UserRepository(db), RefreshTokenRepository(db), InviteRepository(db), pwned, breach_mode
+    )
 
 
 UserServiceDep = Annotated[UserService, Depends(get_user_service)]
+
+
+def get_invite_service(db: DbDep, users: UserServiceDep) -> InviteService:
+    """
+    Wire an InviteService to the database.
+
+    Args:
+        db (DbDep): The application's database.
+        users (UserServiceDep): The request's UserService.
+
+    Returns:
+        InviteService: The service.
+    """
+    return InviteService(users, InviteRepository(db))
+
+
+InviteServiceDep = Annotated[InviteService, Depends(get_invite_service)]
 
 
 def get_personal_token_service(db: DbDep) -> PersonalTokenService:

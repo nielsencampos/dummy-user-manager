@@ -25,12 +25,14 @@ from dummy_user_manager.db import Database
 # id is a UUID column; it leaves the repository as text, the form the rest of the app uses.
 USER_COLUMNS: Final[LiteralString] = (
     "id::text AS id, name, email, password, role, is_active, is_blocked, "
-    "failed_login_attempts, created_at, updated_at"
+    "is_pending, failed_login_attempts, created_at, updated_at"
 )
 
 # The columns update() may set. They come from the service, never from the request, and are
 # checked here too, since they are spliced into the SQL as identifiers.
-UPDATABLE_COLUMNS: Final[frozenset[str]] = frozenset({"name", "email", "password", "role"})
+UPDATABLE_COLUMNS: Final[frozenset[str]] = frozenset(
+    {"name", "email", "password", "role", "is_pending"}
+)
 NUL: Final[str] = "\x00"
 
 
@@ -244,7 +246,12 @@ class UserRepository:
         )
 
     def create(
-        self, name: str, email: str, hashed_password: str, role: str = "user"
+        self,
+        name: str,
+        email: str,
+        hashed_password: str,
+        role: str = "user",
+        is_pending: bool = False,
     ) -> dict[str, Any]:
         """
         Insert a new user and return the created record.
@@ -257,6 +264,8 @@ class UserRepository:
             email (str): Email address of the user (must be unique).
             hashed_password (str): Pre-hashed password string.
             role (str): The user's role, `admin` or `user`.
+            is_pending (bool): Whether the user has yet to set a password: the hash is then of a
+                secret nobody knows.
 
         Returns:
             dict[str, Any]: The newly created user record.
@@ -269,9 +278,9 @@ class UserRepository:
             # abort it.
             with self.database.transaction():
                 row: dict[str, Any] | None = self._fetch_user(
-                    "INSERT INTO users (name, email, password, role) VALUES (%s, %s, %s, %s) "
-                    f"RETURNING {USER_COLUMNS}",
-                    [name, email, hashed_password, role],
+                    "INSERT INTO users (name, email, password, role, is_pending) "
+                    f"VALUES (%s, %s, %s, %s, %s) RETURNING {USER_COLUMNS}",
+                    [name, email, hashed_password, role, is_pending],
                 )
         except UniqueViolation as exception:
             raise EmailAlreadyExistsError(email) from exception
@@ -288,8 +297,8 @@ class UserRepository:
         Args:
             user_id (str): The UUID of the user to update.
             fields (dict[str, Any]):
-                Column names (name, email, password or role) to new values. An empty dict
-                returns the user unchanged; any other column is ignored.
+                Column names (name, email, password, role or is_pending) to new values. An empty
+                dict returns the user unchanged; any other column is ignored.
 
         Returns:
             dict[str, Any]: The updated user record.
@@ -422,37 +431,38 @@ class UserRepository:
 
     def count_admins(self) -> int:
         """
-        Return how many admins exist, active or not.
+        Return how many admins exist, active or not. One who has yet to set a password does not
+        count: nobody can log in as them.
 
         Returns:
             int: The number of admins.
         """
         with self._cursor() as cursor:
             row: dict[str, Any] | None = cursor.execute(
-                "SELECT COUNT(1) AS quantity FROM users WHERE role = 'admin'"
+                "SELECT COUNT(1) AS quantity FROM users WHERE role = 'admin' AND NOT is_pending"
             ).fetchone()
 
         return row["quantity"] if row is not None else 0
 
-    def lock_active_admins(self) -> int:
+    def lock_active_admins(self) -> set[str]:
         """
-        Lock the rows of every usable admin (active and not blocked) until the transaction ends,
-        and count them.
+        Lock the rows of every usable admin (active, not blocked and with a password set) until the
+        transaction ends, and return their IDs.
 
         Two requests that each remove or block a different admin take these locks in the same
-        order, so the second waits for the first and then counts what is left, instead of both
+        order, so the second waits for the first and then sees what is left, instead of both
         seeing two admins and leaving none. Call it inside `transaction()`, before any other lock.
 
         Returns:
-            int: The number of usable admins.
+            set[str]: The UUIDs of the usable admins.
         """
         with self._cursor() as cursor:
             rows: list[dict[str, Any]] = cursor.execute(
-                "SELECT id FROM users WHERE role = 'admin' AND is_active AND NOT is_blocked "
-                "ORDER BY id FOR UPDATE"
+                "SELECT id::text AS id FROM users WHERE role = 'admin' AND is_active "
+                "AND NOT is_blocked AND NOT is_pending ORDER BY users.id FOR UPDATE"
             ).fetchall()
 
-        return len(rows)
+        return {row["id"] for row in rows}
 
     def increment_failed_attempts(self, user_id: str) -> int:
         """
@@ -502,7 +512,7 @@ class UserRepository:
 
     def delete(self, user_id: str) -> None:
         """
-        Delete the user record; the foreign key deletes their refresh tokens with it.
+        Delete the user record; the foreign key deletes their tokens and invite with it.
 
         Args:
             user_id (str): The UUID of the user to delete.
