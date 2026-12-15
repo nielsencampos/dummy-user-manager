@@ -23,6 +23,8 @@ from dummy_user_manager.services import TokenService, UserService, utc_now
 
 from .conftest import ADMIN_PASSWORD, TEST_SETTINGS, USER_PASSWORD
 
+# A well-formed id that no user has.
+UNKNOWN_ID: Final[str] = "00000000-0000-4000-8000-000000000000"
 ADMIN_ROUTES: Final[list[tuple[str, str]]] = [
     ("GET", "/users"),
     ("POST", "/users"),
@@ -182,6 +184,19 @@ class TestLogin:
             assert right.status_code == 403
             assert right.json() == {"detail": detail}
 
+    def test_nul_in_the_email_is_an_unknown_email(self, client: TestClient) -> None:
+        """
+        An email with a NUL character, which PostgreSQL refuses in a text, gets the same 401 as
+        any unknown email, not a 500.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+        """
+        response: Response = login(client, "bia\x00@example.com", USER_PASSWORD)
+
+        assert response.status_code == 401
+        assert response.json() == {"detail": "Invalid credentials."}
+
     def test_overlong_password_is_a_wrong_password(
         self, client: TestClient, user: UserResponse
     ) -> None:
@@ -316,6 +331,29 @@ class TestRefreshAndLogout:
 
         assert response.status_code == 401
 
+    @mark.parametrize("value", [r'"\ud800"', "NaN"])
+    def test_input_that_json_cannot_carry_back(self, client: TestClient, value: str) -> None:
+        """
+        A rejected value that cannot be quoted in a JSON answer (a lone surrogate, a NaN) still
+        gets a 422 that says what is wrong, not a 500.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            value (str): The raw JSON value of `refresh_token`.
+        """
+        response: Response = client.post(
+            "/auth/refresh",
+            content=f'{{"refresh_token": {value}}}',
+            headers={"Content-Type": "application/json"},
+        )
+
+        assert response.status_code == 422
+
+        error: dict[str, Any] = response.json()["detail"][0]
+
+        assert error["loc"] == ["body", "refresh_token"]
+        assert set(error) == {"type", "loc", "msg"}
+
     def test_overlong_refresh_token_is_rejected(self, client: TestClient) -> None:
         """
         A refresh token longer than an issued one (64 characters) is refused before any lookup.
@@ -347,6 +385,33 @@ class TestRefreshAndLogout:
         assert (
             client.post("/auth/refresh", json={"refresh_token": refresh_token}).status_code == 401
         )
+
+    def test_refresh_for_blocked_user(
+        self, client: TestClient, user: UserResponse, service: UserService
+    ) -> None:
+        """
+        A lockout does not revoke the refresh tokens, but refreshing answers 403 and spends the
+        token: after an unblock, the user logs in again.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            user (UserResponse): An active user with the user role.
+            service (UserService): User service fixture.
+        """
+        body: dict[str, str] = {
+            "refresh_token": login(client, user.email, USER_PASSWORD).json()["refresh_token"]
+        }
+
+        service.repository.block(user.id)
+
+        response: Response = client.post("/auth/refresh", json=body)
+
+        assert response.status_code == 403
+        assert response.json() == {"detail": "User is blocked."}
+
+        service.unblock_user(user.id)
+
+        assert client.post("/auth/refresh", json=body).status_code == 401
 
 
 class TestBearerToken:
@@ -565,6 +630,89 @@ class TestPermissions:
         )
 
         assert response.status_code == 422
+
+    @mark.parametrize(("method", "path"), [route for route in ADMIN_ROUTES if "{id}" in route[1]])
+    @mark.parametrize("user_id", [UNKNOWN_ID, "not-a-uuid"])
+    def test_unknown_user_is_404(
+        self, client: TestClient, admin: UserResponse, method: str, path: str, user_id: str
+    ) -> None:
+        """
+        Every admin route about one user answers 404 for an id nobody has, and for what is not
+        an id at all.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            admin (UserResponse): An active admin.
+            method (str): The HTTP method of the route.
+            path (str): The route's path template.
+            user_id (str): The id that matches no user.
+        """
+        headers: dict[str, str] = bearer(client, "admin@example.com", ADMIN_PASSWORD)
+
+        response: Response = call(client, method, path.format(id=user_id), headers)
+
+        assert response.status_code == 404
+        assert response.json() == {"detail": f"User with id {user_id} not found."}
+
+    def test_recovery_routes(
+        self, client: TestClient, admin: UserResponse, user: UserResponse, service: UserService
+    ) -> None:
+        """
+        An admin inactivates a user and brings them back with reactivate, and brings back a
+        blocked one with unblock.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            admin (UserResponse): An active admin.
+            user (UserResponse): An active user with the user role.
+            service (UserService): User service fixture.
+        """
+        headers: dict[str, str] = bearer(client, "admin@example.com", ADMIN_PASSWORD)
+        url: str = f"/users/{user.id}"
+
+        assert client.patch(f"{url}/inactivate", headers=headers).json()["is_active"] is False
+        assert client.patch(f"{url}/reactivate", headers=headers).json()["is_active"] is True
+
+        service.repository.block(user.id)
+
+        assert client.get(url, headers=headers).json()["is_blocked"] is True
+        assert client.patch(f"{url}/unblock", headers=headers).json()["is_blocked"] is False
+
+    def test_duplicated_email_is_409(
+        self, client: TestClient, admin: UserResponse, user: UserResponse
+    ) -> None:
+        """
+        An email another user has gets 409, on create and on update.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            admin (UserResponse): An active admin.
+            user (UserResponse): An active user with the user role.
+        """
+        headers: dict[str, str] = bearer(client, "admin@example.com", ADMIN_PASSWORD)
+
+        created: Response = client.post(
+            "/users", json={**NEW_USER, "email": user.email}, headers=headers
+        )
+        updated: Response = client.put(
+            f"/users/{admin.id}", json={"email": user.email}, headers=headers
+        )
+
+        assert (created.status_code, updated.status_code) == (409, 409)
+
+    def test_offset_beyond_the_limit_is_422(self, client: TestClient, admin: UserResponse) -> None:
+        """
+        An offset PostgreSQL could not hold is refused as invalid, and the largest one allowed
+        works.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            admin (UserResponse): An active admin.
+        """
+        headers: dict[str, str] = bearer(client, "admin@example.com", ADMIN_PASSWORD)
+
+        assert client.get(f"/users?offset={10**30}", headers=headers).status_code == 422
+        assert client.get(f"/users?offset={2**31 - 1}", headers=headers).status_code == 200
 
     def test_last_admin_cannot_remove_themselves(
         self, client: TestClient, admin: UserResponse

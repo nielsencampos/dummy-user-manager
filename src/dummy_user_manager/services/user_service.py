@@ -7,9 +7,8 @@ Business logic layer that orchestrates operations between routes and the reposit
 from __future__ import annotations
 
 from functools import cache
-from os import getenv
 from secrets import token_urlsafe
-from typing import Any, Final
+from typing import Any
 
 from bcrypt import checkpw, gensalt, hashpw
 from loguru import logger
@@ -25,6 +24,7 @@ from dummy_user_manager.core import (
     UserBlockedError,
     UserEmailNotFoundError,
     UserInactiveError,
+    load_max_login_attempts,
 )
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import (
@@ -39,8 +39,6 @@ from dummy_user_manager.schemas import (
 )
 
 from .token_service import utc_now
-
-MAX_LOGIN_ATTEMPTS: Final[int] = int(getenv("MAX_LOGIN_ATTEMPTS", "5"))
 
 
 def _hash_password(plain: str) -> str:
@@ -200,6 +198,9 @@ class UserService:
         """
         Revoke every refresh token of a user, so their sessions cannot be refreshed.
 
+        Call it inside `self.repository.transaction()` (both repositories share the connection),
+        together with the write that calls for it: both happen or neither does.
+
         Args:
             user_id (str): The UUID of the user.
         """
@@ -214,7 +215,7 @@ class UserService:
         """
         new_count: int = self.repository.increment_failed_attempts(user_id)
 
-        if new_count >= MAX_LOGIN_ATTEMPTS:
+        if new_count >= load_max_login_attempts():
             self.repository.block(user_id)
 
             logger.warning(
@@ -385,8 +386,8 @@ class UserService:
 
             data: dict[str, Any] = self.repository.update(user_id, fields)
 
-        if "password" in fields:
-            self._revoke_tokens(user_id)
+            if "password" in fields:
+                self._revoke_tokens(user_id)
 
         logger.info("User updated — id='{}', fields={}.", user_id, list(fields.keys()))
 
@@ -430,8 +431,11 @@ class UserService:
 
         self._ensure_not_breached(payload.new_password)
 
-        self.repository.update(user_id, {"password": _hash_password(payload.new_password)})
-        self._revoke_tokens(user_id)
+        hashed: str = _hash_password(payload.new_password)
+
+        with self.repository.transaction():
+            self.repository.update(user_id, {"password": hashed})
+            self._revoke_tokens(user_id)
 
         logger.info("Password changed — id='{}'.", user_id)
 
@@ -454,7 +458,7 @@ class UserService:
 
             data: dict[str, Any] = self.repository.inactivate(user_id)
 
-        self._revoke_tokens(user_id)
+            self._revoke_tokens(user_id)
 
         logger.info("User inactivated — id='{}'.", user_id)
 

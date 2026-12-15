@@ -45,8 +45,9 @@ def login(
         TokenResponse: The access token, the refresh token and the access token lifetime.
 
     Raises:
-        HTTPException: 401 if the credentials are invalid.
-        HTTPException: 403 if the user is blocked or inactive.
+        HTTPException: 401 if the email is unknown or the password is wrong, whatever the state
+            of the user.
+        HTTPException: 403 if the password is right and the user is blocked or inactive.
     """
     try:
         return auth.login(form.username, form.password)

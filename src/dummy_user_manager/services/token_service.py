@@ -276,12 +276,3 @@ class TokenService:
             token (str): The refresh token.
         """
         self.repository.revoke(_hash(token), self.now())
-
-    def revoke_all(self, user_id: str) -> None:
-        """
-        Revoke every refresh token of a user.
-
-        Args:
-            user_id (str): The UUID of the user.
-        """
-        self.repository.revoke_all_for_user(user_id, self.now())

@@ -10,8 +10,8 @@ from __future__ import annotations
 from threading import Thread
 from typing import Any
 
-from psycopg import Connection
-from pytest import raises
+from psycopg import Connection, OperationalError
+from pytest import MonkeyPatch, mark, raises
 
 from dummy_user_manager.core import (
     EmailAlreadyExistsError,
@@ -353,6 +353,48 @@ class TestTokenRevocation:
 
         with raises(InvalidTokenError):
             auth_service.refresh(pair.refresh_token)
+
+    @mark.parametrize("action", ["change_password", "update_user", "inactivate_user"])
+    def test_revocation_and_change_are_one_transaction(
+        self, service: UserService, user: UserResponse, monkeypatch: MonkeyPatch, action: str
+    ) -> None:
+        """
+        If the tokens cannot be revoked, the change that calls for it is not saved either: a new
+        password (or an inactive user) never coexists with sessions that should be gone.
+
+        Args:
+            service (UserService): User service fixture.
+            user (UserResponse): An active user with the user role.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            action (str): The service method that revokes the tokens.
+        """
+        before: dict[str, Any] = service.repository.get_by_id(user.id)
+        arguments: dict[str, list[Any]] = {
+            "change_password": [
+                PasswordChange(current_password=USER_PASSWORD, new_password="Novo@12345")
+            ],
+            "update_user": [UserUpdate(password="Novo@12345")],
+            "inactivate_user": [],
+        }
+
+        def failing_revoke(*_: Any) -> None:
+            """
+            Fail as a lost connection would.
+
+            Args:
+                *_ (Any): Ignored.
+
+            Raises:
+                OperationalError: Always.
+            """
+            raise OperationalError("connection lost")
+
+        monkeypatch.setattr(service.tokens, "revoke_all_for_user", failing_revoke)
+
+        with raises(OperationalError):
+            getattr(service, action)(user.id, *arguments[action])
+
+        assert service.repository.get_by_id(user.id) == before
 
     def test_delete_removes_refresh_tokens(
         self, token_service: TokenService, service: UserService, user: UserResponse

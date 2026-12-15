@@ -296,7 +296,9 @@ class UserListResponse(BaseModel):
     Paginated list of users.
     """
 
-    total: int = Field(description="Total number of users in the system", examples=[100])
+    total: int = Field(
+        description="Number of users that match the filters, in every page", examples=[100]
+    )
     limit: int = Field(
         description="Maximum number of users returned in this response", examples=[10]
     )
