@@ -210,3 +210,25 @@ func TestUnknownRefreshToken(t *testing.T) {
 		assertInvalidToken(t, err)
 	})
 }
+
+// A refresh token lasts exact days of 24 hours, even when the server's time zone changes its clock meanwhile.
+func TestDaysAreExact(t *testing.T) {
+	zone, err := time.LoadLocation("America/New_York")
+	require.NoError(t, err)
+
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		w.create(t, userEmail, RoleUser)
+
+		for _, start := range []time.Time{
+			time.Date(2026, 3, 7, 12, 0, 0, 0, zone),   // the day before the clocks go forward
+			time.Date(2026, 10, 31, 12, 0, 0, 0, zone), // and back
+		} {
+			w.clock.current = start
+
+			stored, err := w.database.RefreshTokens().Get(t.Context(), hashToken(w.login(t, userEmail).RefreshToken))
+			require.NoError(t, err)
+			assert.Equal(t, 7*24*time.Hour, stored.ExpiresAt.Sub(start))
+		}
+	})
+}

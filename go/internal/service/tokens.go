@@ -125,7 +125,8 @@ func (s *TokenService) issuePair(ctx context.Context, tx *repository.Database, u
 	_, _ = rand.Read(random) // never fails: see crypto/rand
 
 	refreshToken := base64.RawURLEncoding.EncodeToString(random)
-	expiresAt := s.now().AddDate(0, 0, s.settings.RefreshTokenDays)
+	// In UTC every day has 24 hours. In a local time zone, one that changes the clock has 23 or 25.
+	expiresAt := s.now().UTC().AddDate(0, 0, s.settings.RefreshTokenDays)
 
 	if err := tx.RefreshTokens().Create(ctx, hashToken(refreshToken), user.ID, expiresAt); err != nil {
 		return TokenPair{}, err
