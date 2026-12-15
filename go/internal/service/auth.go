@@ -1,0 +1,99 @@
+package service
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"strings"
+	"uuid"
+
+	"dummy-user-manager/internal/repository"
+)
+
+// PersonalTokenPrefix tells a personal token from an access token.
+const PersonalTokenPrefix = "dum_pat_"
+
+// Scope is what a personal token may do.
+type Scope string
+
+// The scopes. A request after a login has none.
+const (
+	ScopeNone      Scope = ""
+	ScopeRead      Scope = "read"
+	ScopeReadWrite Scope = "read:write"
+)
+
+// Identity is who sent a request, and with what.
+type Identity struct {
+	User  User
+	Scope Scope // of the personal token, or ScopeNone after a login
+}
+
+// AuthService has the login, the refresh, the logout and the check of who sent a request.
+type AuthService struct {
+	database *repository.Database
+	users    *UserService
+	tokens   *TokenService
+	log      *slog.Logger
+}
+
+// NewAuthService makes the service.
+func NewAuthService(
+	database *repository.Database, users *UserService, tokens *TokenService, log *slog.Logger,
+) *AuthService {
+	return &AuthService{database: database, users: users, tokens: tokens, log: log}
+}
+
+// Login checks the credentials, with the rules of the lockout, and issues a pair of tokens.
+func (s *AuthService) Login(ctx context.Context, email, password string) (TokenPair, error) {
+	return s.users.Login(ctx, email, password, s.tokens.StartSession)
+}
+
+// Refresh exchanges a refresh token for a new pair. The old one stops working.
+func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (TokenPair, error) {
+	return s.tokens.RotateRefreshToken(ctx, refreshToken, s.allowedUser)
+}
+
+// Logout revokes a refresh token, if there is one to revoke.
+func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
+	return s.tokens.RevokeRefreshToken(ctx, refreshToken)
+}
+
+// Authenticate tells who is behind a bearer token, with the user read now from the database.
+func (s *AuthService) Authenticate(ctx context.Context, token string) (Identity, error) {
+	if strings.HasPrefix(token, PersonalTokenPrefix) {
+		// Phase 2b checks them here. Until then no route takes one, and an unknown one gets this answer.
+		return Identity{}, &InvalidTokenError{"unknown personal token"}
+	}
+
+	userID, err := s.tokens.DecodeAccessToken(token)
+	if err != nil {
+		return Identity{}, err
+	}
+
+	user, err := s.allowedUser(ctx, s.database, userID)
+
+	return Identity{User: user, Scope: ScopeNone}, err
+}
+
+// allowedUser is the LoadUser of this API.
+func (s *AuthService) allowedUser(
+	ctx context.Context, database *repository.Database, userID uuid.UUID,
+) (User, error) {
+	row, err := database.Users().GetByID(ctx, userID)
+	if errors.Is(err, repository.ErrUserNotFound) {
+		return User{}, &InvalidTokenError{"user '" + userID.String() + "' no longer exists"}
+	}
+
+	if err != nil {
+		return User{}, err
+	}
+
+	if err := ensureCanLogIn(row); err != nil {
+		return User{}, err
+	}
+
+	s.log.Debug("User read", "id", userID)
+
+	return toUser(row), nil
+}
