@@ -30,10 +30,17 @@ uv run pytest --engine mysql        # only on one of them (postgresql or mysql)
 uv run pytest --cov                 # the same, with branch coverage per file (fails under 97%)
 uv run pytest qa                    # QA: Playwright against a live API, report in qa/output/
 uv run pytest qa --engine mysql     # the same on MySQL (PostgreSQL is the default)
-uv run python scripts/export_openapi.py   # write api/openapi.yaml again, after a route changes
+uv run pytest qa --api go           # the same on the Go API, for the routes it already has
+uv run python scripts/export_openapi.py   # write api/openapi.yaml and Go's copy again, after a route changes
 uv run pytest tests/test_contract.py --record-cases   # write the answers in api/cases/ again
 scripts/k8s_netpol_check.sh         # NetworkPolicy check on a throwaway kind cluster, both DB modes
 helm lint charts/dummy-user-manager --set image.repository=ghcr.io/example/dummy-user-manager
+
+scripts/go_test.sh                  # Go tests, both databases, -race and coverage (fails under 95%)
+TEST_ENGINE=mysql scripts/go_test.sh -run TestContract   # one database, some tests
+(cd go && go run ./cmd/api)         # the Go API; it reads the environment, never `.env`
+(cd go && golangci-lint run && go vet ./... && go mod tidy -diff)
+(cd go && go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...)
 
 # Docs grammar and spelling, en, pt-BR and es-419 (needs Java 17+; downloads LanguageTool once)
 scripts/languagetool.sh --background && uv run python scripts/check_text.py
@@ -52,7 +59,9 @@ with branch coverage (`test`, `pytest --cov`, failing under the
 `UV_PYTHON`. So a Dependabot bump of the image is tested on the new Python with no edit to the
 workflow. `test` has `postgres` and `mysql` service containers (the pinned images) and sets
 `TEST_DATABASE_URL` and `TEST_MYSQL_DATABASE_URL` to them: one run covers both engines, and so does the
-coverage. A `helm` job (Helm and kubeconform pinned by version and checksum)
+coverage. `go-lint` (golangci-lint, `go vet`, `go mod tidy -diff`, govulncheck, all by exact version) and
+`go-test` (`scripts/go_test.sh`, with the same two service containers and uv for the migrations) check the Go
+API. A `helm` job (Helm and kubeconform pinned by version and checksum)
 runs `helm lint --strict` and `helm template` for both database modes (external with dummy
 Secret names) and `kubeconform -strict` on the output. `ci-ok` (`if: always()`) needs every other
 check job and fails unless all of them succeeded: it is the one check the `main` ruleset requires,
@@ -70,10 +79,13 @@ requests never publish.
 version (`ubuntu-24.04`), tools and actions by exact version or SHA, and the project's own image
 deployed by version. The PostgreSQL image (`postgres:19.0-alpine3.25@sha256:...`) is pinned in
 `docker/docker-compose.yml`, `charts/dummy-user-manager/values.yaml` (split into `repository`,
-`tag` and `digest`), `ci.yml`, `tests/conftest.py` and `qa/conftest.py`; `tests/test_pins.py`
-fails until all five match (Dependabot bumps only the first two). The MySQL image
-(`mysql:9.7.4@sha256:...`) is pinned in `ci.yml`, `tests/conftest.py`, `qa/conftest.py` and the three
-READMEs, and the same test compares them; Dependabot bumps none of these. uv is pinned twice, in
+`tag` and `digest`), `ci.yml`, `tests/conftest.py`, `qa/conftest.py` and
+`go/internal/dbtest/dbtest.go`; `tests/test_pins.py`
+fails until all six match (Dependabot bumps only the first two). The MySQL image
+(`mysql:9.7.4@sha256:...`) is pinned in `ci.yml`, `tests/conftest.py`, `qa/conftest.py`,
+`go/internal/dbtest/dbtest.go` and the three
+READMEs, and the same test compares them; Dependabot bumps none of these. The version of Go is in `go/go.mod`,
+patch included, and `setup-go` reads it there; Dependabot (`gomod`) bumps the libraries, not Go itself. uv is pinned twice, in
 `docker/Dockerfile` and in `ci.yml` (`UV_VERSION`, used by every `setup-uv` step), and the same test
 compares them. The pre-commit hooks run ruff, codespell and pyright from `uv.lock`, so they never
 disagree with CI.
@@ -246,6 +258,46 @@ Each layer talks only to its direct neighbor:
   The `mcp` SDK is the optional extra `mcp` (also pulled into the dev group), so `uv sync
   --no-dev` in the image never installs it. Logs go to stderr: stdout is the protocol.
 
+### The Go API
+
+`go/` is the same API in Go (phase 2 of [docs/plan-4.0.md](docs/plan-4.0.md)), with health, login, refresh and
+logout so far. `docs/contract.md` and `api/cases/` say what it must do, and the Python code is right when they
+disagree. The layers and most names are the Python ones:
+
+```text
+cmd/api → internal/api → internal/service → internal/repository → PostgreSQL or MySQL
+```
+
+- **`cmd/api`**: settings, pool, schema check, first admin, server, and a stop that waits for the requests in
+  progress. The version comes from `-ldflags "-X main.version=..."`.
+- **`internal/api`**: `routes.go` is the table of routes (method, path, who may call, fields of the body and of
+  the query, handler). **The zero value of `access` is the safe one**: a login is needed and a personal token is
+  refused. `api.go` runs the checks in the contract's order; `router.go` gives Starlette's 404, 405, `Allow` and 307
+  over `http.ServeMux`; `json.go` is a scanner of our own and `validation.go` has Pydantic's errors, both compared
+  with Python on random input. `openapi.json` is written by `scripts/export_openapi.py`, never by hand.
+- **`internal/service`**: business rules. No HTTP, no SQL. A refusal is a typed error, and any other error is a 500.
+- **`internal/repository`**: the SQL, once for both databases, with `?` as the placeholder. What differs is behind
+  the `engine` interface (`postgresql.go`, `mysql.go`). It never creates nor changes a table: `SchemaRevision`
+  (`schema.go`) is the newest Alembic revision it knows, and a new revision updates it.
+- **`internal/client`** (Pwned Passwords) and **`internal/config`** (settings, with the messages of `core/config.py`).
+- **`internal/dbtest`**: the real databases of the tests. Each package makes its own, migrated by the Python code.
+
+Rules:
+
+- **Every write that needs more than one statement is a function given to `Database.Run()`**, which repeats it
+  after a deadlock. Inside it use only `tx`, never the outer database: that one would take a second connection and
+  see nothing of the transaction. No bcrypt and no HTTP inside.
+- A request goes on when its client leaves (`finishWhatStarted`), or a client could stop the count of its wrong
+  passwords. Never hand `r.Context()` of net/http to a service without it.
+- Never print a driver's error: `repository.Error` keeps only its code or kind. Settings that are secret are a
+  `config.Secret`, which prints `[hidden]`.
+- No framework, no assertion on an error's text in the code, and a comment that says why, not what. Exported names
+  have a doc comment. `//nolint` names the rule and the reason.
+- **Tests:** `dbtest.Each` runs a test on both databases. `TestContract` runs every case whose route exists, and
+  `pendingCases` (`pending_test.go`) lists the rest by route: a test fails when a route that exists leaves a case out.
+  Never change a case for Go. The race tests are in `service/races_test.go`, and follow the rule of the Python ones:
+  each fails when its lock is removed. `crossover_test.go` crosses passwords and tokens with the Python services.
+
 ### The contract
 
 `api/openapi.yaml` and `api/cases/` freeze what the API answers, for the Go API of 4.0 to copy, and
@@ -253,7 +305,7 @@ Each layer talks only to its direct neighbor:
 events, settings). `tests/test_contract.py` fails when the app differs from the files, whether our
 code or a dependency changed. When a route, a schema, a message or a header changes on purpose:
 
-1. `uv run python scripts/export_openapi.py`.
+1. `uv run python scripts/export_openapi.py`, which writes the YAML and the JSON that the Go API embeds.
 2. Add cases to the file in `api/cases/` that fits: only `name` and `request`. Every declared status
    and a 422 for every field need one, or a test fails.
 3. `uv run pytest tests/test_contract.py --record-cases` writes the answers. Never write one by hand.
@@ -426,7 +478,7 @@ Times are aware and come back in UTC (the pool sets `TimeZone=UTC`); the code us
 datetimes too (`utc_now()`). Deleting a user deletes their tokens and invite through the foreign keys.
 
 A schema change is a new Alembic revision (`uv run alembic revision -m "..."`, raw SQL in
-`op.execute`, with a working `downgrade()`), never an edit of a released one. It has a branch for each
+`op.execute`, with a working `downgrade()`), never an edit of a released one. The Go API's `SchemaRevision` follows it. It has a branch for each
 engine (`mysql_ddl.is_mysql()`), the MySQL one safe to run again after it stopped halfway. With a rolling update
 the previous version still runs while the new pods migrate, so a revision must not break it: add
 first, remove in a later release. `tests/test_migrations.py` round-trips every revision and checks
@@ -763,7 +815,7 @@ PostgreSQL only, so `MYSQL_SSL_CA` and `SOURCE_DATABASE_URL` are in neither.
 - `pytest` runs with `-W error`: a new warning fails the suite.
 - `qa/` is the release QA, outside `testpaths` and outside CI. `qa/conftest.py` starts a throwaway
   PostgreSQL, or MySQL with `--engine mysql` (testcontainers, the pinned image), runs `migrate` on it in a subprocess, then starts
-  the API in a subprocess (random `JWT_SECRET_KEY` and admin password), and the
+  the API (or the Go one with `--api go`, only for the flows in `GO_TESTS`) in a subprocess (random `JWT_SECRET_KEY` and admin password), and the
   tests walk the flows in file order, each section building on the previous one, through
   Playwright's request context and, for Swagger UI's Authorize flow, a headless browser (its
   own Chromium, or the installed Google Chrome). Every check goes through `report.check()`, which

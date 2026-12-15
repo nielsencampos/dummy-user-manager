@@ -35,6 +35,9 @@ O código em si continua pequeno e fácil de ler. As rotas chamam os serviços, 
 repositórios e os repositórios rodam SQL parametrizado no PostgreSQL. Sem ORM, sem abstração
 escondida.
 
+Uma segunda versão da API, em Go e com o mesmo comportamento, está em construção em [`go/`](go). Ela ainda não
+está pronta para uso.
+
 Ele também é um template do GitHub: a seção [Usando este template](#usando-este-template) lista o
 que mudar num repositório criado a partir dele.
 

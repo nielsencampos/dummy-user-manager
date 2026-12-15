@@ -91,7 +91,7 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
 
 ## Passwords
 
-- bcrypt with cost 12. Python writes the `$2b$` prefix and Go `$2a$`; each reads the other's.
+- bcrypt with cost 12. Python writes the `$2b$` prefix and Go `$2a$`; each reads the other's (`go/internal/service/crossover_test.go`).
 - **More than 72 bytes is a wrong password, checked before bcrypt.** Go's bcrypt refuses to hash more,
   but compares only the first 72 bytes: without the check, a longer password logs in.
 - A new password cannot have a line feed, not even at the end. One stored before 4.0 may end in one: the
@@ -163,6 +163,9 @@ See `TokenService`, `PersonalTokenService` and `InviteService`, with `tests/test
 
 ## Locks and the last admin
 
+- **What starts, ends.** A client that leaves does not stop its request: the failed login it sent is counted,
+  and each write is a transaction, so nothing is left halfway. A server that cancels the work of a client that
+  is gone would let anyone guess passwords with no lockout.
 - The order is always the usable admins, by ID, then the user's row. Whoever already holds a user's
   row never asks for the admins. An invite or a token is touched only under its owner's lock.
 - An admin is usable when active, not blocked and not pending. The last one is never blocked, inactivated,
@@ -229,6 +232,8 @@ Read from the environment on startup. A wrong one stops the API, with a message 
 
 - Set but empty is an error for the numbers, `LOG_LEVEL` and `BREACHED_PASSWORD_CHECK`.
 - The API never creates the schema. It waits up to 30 seconds for the first connection.
+- The Go API also refuses to start on a database with no schema, or with one older than it needs. It accepts a
+  newer one, with a warning: in a rolling update the new version migrates first, and migrations only add.
 - The first admin is created when no admin with a password exists, through the same validation and breach
   check as any user. When the email is taken, it changes nobody: it logs a warning, or an `INFO` line if
   another replica just created that admin.
