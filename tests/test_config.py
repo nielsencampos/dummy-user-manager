@@ -99,11 +99,12 @@ class TestAuthSettings:
         assert (settings.access_token_minutes, settings.refresh_token_days) == (5, 30)
 
     @mark.parametrize("variable", ["ACCESS_TOKEN_EXPIRE_MINUTES", "REFRESH_TOKEN_EXPIRE_DAYS"])
-    @mark.parametrize("raw", ["0", "-5", "abc", "1.5", " 15", ""])
+    @mark.parametrize("raw", ["0", "-5", "abc", "1.5", " 15", "", "²", "١٥"])
     def test_bad_lifetimes(self, auth_env: MonkeyPatch, variable: str, raw: str) -> None:
         """
-        Zero, negative, non-numeric, decimal, padded and empty values are refused, naming the
-        variable and the value.
+        Zero, negative, non-numeric, decimal, padded and empty values, and digits other than
+        ASCII ones (a superscript, Arabic-Indic), are refused as a configuration error, naming
+        the variable and the value.
 
         Args:
             auth_env (MonkeyPatch): The environment fixture.
@@ -113,24 +114,6 @@ class TestAuthSettings:
         auth_env.setenv(variable, raw)
 
         with raises(ConfigurationError, match=f"{variable} must be a positive integer"):
-            load_auth_settings()
-
-    @mark.xfail(
-        strict=True,
-        raises=ValueError,
-        reason="Known bug, reported: str.isdigit() accepts '²', which int() refuses, so the "
-        "app stops with a ValueError instead of a ConfigurationError.",
-    )
-    def test_superscript_digit(self, auth_env: MonkeyPatch) -> None:
-        """
-        A superscript digit is refused as a configuration error, like any other bad value.
-
-        Args:
-            auth_env (MonkeyPatch): The environment fixture.
-        """
-        auth_env.setenv("ACCESS_TOKEN_EXPIRE_MINUTES", "²")
-
-        with raises(ConfigurationError):
             load_auth_settings()
 
 

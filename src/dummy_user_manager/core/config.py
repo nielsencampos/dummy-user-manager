@@ -66,7 +66,8 @@ def _positive_int(name: str, default: str) -> int:
     """
     raw: str = getenv(name, default)
 
-    if not raw.isdigit() or int(raw) <= 0:
+    # ASCII digits only: str.isdigit() alone also accepts "²", which int() refuses.
+    if not (raw.isascii() and raw.isdigit()) or int(raw) <= 0:
         raise ConfigurationError(f"{name} must be a positive integer, got '{raw}'.")
 
     return int(raw)
