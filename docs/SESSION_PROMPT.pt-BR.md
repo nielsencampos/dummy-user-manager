@@ -47,7 +47,7 @@ Como trabalhamos:
 Testes:
 - Todas as checagens estáticas, as mesmas do CI: `uv run pre-commit run --all-files`
   (codespell, ruff check, ruff format, pyright)
-- Testes: `uv run pytest` (PostgreSQL via testcontainers; um aviso novo faz a suíte falhar)
+- Testes: `uv run pytest` (PostgreSQL e MySQL via testcontainers; um aviso novo faz a suíte falhar)
 - Documentos, depois de mudar qualquer *.md (precisa de Java 17+):
   `scripts/languagetool.sh --background && uv run python scripts/check_text.py` e depois
   `uv run python scripts/check_docs.py` (links, âncoras e a mesma estrutura em todos os idiomas)

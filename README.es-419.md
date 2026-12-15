@@ -89,7 +89,7 @@ que cambiar en un repositorio creado a partir de ella.
 | Lenguaje | Python 3.13+ |
 | Gestor de paquetes | [uv](https://github.com/astral-sh/uv) |
 | Framework web | FastAPI |
-| Base de datos | PostgreSQL 19 (psycopg 3 y su pool de conexiones) |
+| Base de datos | PostgreSQL 19 (psycopg 3 y su pool de conexiones) o MySQL 9.7 LTS (PyMySQL, con el pool de SQLAlchemy) |
 | Migraciones | Alembic |
 | Validación | Pydantic v2 |
 | Hash de contraseñas | bcrypt |
@@ -139,7 +139,9 @@ src/
       invite_repository.py   # SQL sobre la tabla user_invites
     db/
       connection.py          # pool de conexiones, conexiones de los scripts, espera a la base de datos
-      database.py            # presta una conexión por unidad de trabajo
+      database.py            # presta una conexión por unidad de trabajo y la repite tras un deadlock
+      engines/               # lo que PostgreSQL y MySQL hacen distinto, un módulo para cada uno
+      mysql_ddl.py           # funciones de apoyo para el lado MySQL de las migraciones
       migrate.py             # ejecuta las migraciones de Alembic
       migrations/            # env.py y versions/ de Alembic (el esquema)
     core/
@@ -182,11 +184,12 @@ tests/
   test_scripts.py            # los puntos de entrada de línea de comandos
   test_properties.py         # propiedades de los validadores con Hypothesis
   test_database.py           # DATABASE_URL y el lifespan con un pool real
+  test_engines.py            # lo que pide código propio en cada base de datos, y los deadlocks
   test_migrations.py         # ida y vuelta de Alembic y el esquema
   test_migrate_from_duckdb.py
-  test_pins.py               # PostgreSQL y uv fijados igual en todas partes, y la versión del chart
+  test_pins.py               # imágenes de las bases de datos y uv fijados igual en todas partes, y la versión del chart
 qa/
-  conftest.py                # PostgreSQL desechable, migrate y luego la API; escribe el reporte
+  conftest.py                # base de datos desechable, migrate y luego la API; escribe el reporte
   report.py                  # genera el reporte de QA (HTML y PNG)
   test_api_qa.py             # verificaciones de punta a punta por HTTP
   test_swagger_qa.py         # el flujo de Authorize de Swagger UI en un navegador
@@ -271,6 +274,35 @@ La API se niega a arrancar si `DATABASE_URL` no está definida o si `JWT_SECRET_
 caracteres. No crea el esquema: de eso se encarga `uv run migrate`. En lugar de usar
 `uv run create-admin`, puedes definir `ADMIN_NAME`, `ADMIN_EMAIL` y `ADMIN_PASSWORD`: el admin se
 crea al arrancar la API cuando todavía no existe ninguno.
+
+### Ejecutar en MySQL
+
+La API también corre en MySQL 9.7 LTS, con el mismo comportamiento: el esquema de `DATABASE_URL` elige la
+base de datos, y nada más cambia. Por ahora, esto es para quien la ejecuta desde el código: Docker Compose
+y el chart de Helm todavía traen solo PostgreSQL. MariaDB no es compatible.
+
+```bash
+# Levanta MySQL (el primer arranque tarda unos segundos; migrate lo espera)
+docker run -d --name dum-mysql -p 127.0.0.1:3306:3306 \
+  -e MYSQL_RANDOM_ROOT_PASSWORD=yes -e MYSQL_DATABASE=dummy_user_manager \
+  -e MYSQL_USER=dum -e MYSQL_PASSWORD='<contraseña>' -v dum-mysql:/var/lib/mysql \
+  mysql:9.7.4@sha256:2649e23cc0ddb47550b1d4159662390e43a2326a190ae40365479ef94bded9c0
+
+# En .env, cambia la línea de DATABASE_URL por esta, sin el comentario
+# DATABASE_URL=mysql://dum:<contraseña>@127.0.0.1:3306/dummy_user_manager
+
+# Después, igual que con PostgreSQL
+uv run --env-file .env migrate
+uv run --env-file .env create-admin
+uv run serve
+```
+
+- **TLS:** apunta `MYSQL_SSL_CA` al archivo con el certificado de la CA del servidor, y se verifican el
+  certificado y el nombre del servidor. Sin ella, la conexión se cifra cuando el servidor ofrece TLS, pero
+  se acepta a quien responda. La URL no admite opciones.
+- **Migraciones:** MySQL no puede deshacer un cambio de esquema. Si `migrate` se detiene a la mitad,
+  ejecútalo de nuevo: termina lo que falta.
+- **Desde DuckDB:** `migrate-from-duckdb` solo copia a PostgreSQL.
 
 ### Ejecutar con Docker
 
@@ -812,6 +844,10 @@ CREATE TABLE user_invites (
 Eliminar un usuario elimina todos sus tokens y su invitación mediante las claves foráneas. Las fechas y horas se
 guardan con su zona horaria y se devuelven en UTC.
 
+Este es el esquema de PostgreSQL. MySQL tiene las mismas tablas y columnas, en sus propios tipos:
+`BINARY(16)` para los IDs, `VARCHAR` con tamaño para los textos y `DATETIME(6)`, siempre en UTC, para las
+fechas y horas.
+
 ---
 
 ## Configuración
@@ -824,7 +860,7 @@ Las variables del servidor MCP están en [Servidor MCP](#configuración-1).
 
 | Variable | Por defecto | Descripción |
 |----------|---------|-------------|
-| `DATABASE_URL` | **obligatoria** | URL de PostgreSQL, `postgresql://user:password@host:5432/database`. Usa solo letras y dígitos en la contraseña o codifícala para URL. Nunca se registra en los logs |
+| `DATABASE_URL` | **obligatoria** | URL de la base de datos, cuyo esquema elige cuál se usa: `postgresql://user:password@host:5432/database` o `mysql://user:password@host:3306/database`. Usa solo letras y dígitos en la contraseña o codifícala para URL. Nunca se registra en los logs |
 | `JWT_SECRET_KEY` | **obligatoria** | Clave que firma los access tokens, al menos 32 caracteres |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Duración del access token, en minutos |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Duración del refresh token, en días |
@@ -836,6 +872,7 @@ Las variables del servidor MCP están en [Servidor MCP](#configuración-1).
 | `RELOAD` | `false` | Activa el hot reload (solo para desarrollo) |
 | `MAX_LOGIN_ATTEMPTS` | `5` | Intentos fallidos antes de bloquear a un usuario (nunca al último admin que puede iniciar sesión) |
 | `BREACHED_PASSWORD_CHECK` | `enforce` | Verificación de contraseñas filtradas al definir una contraseña: `off`, `warn` (solo registra en el log) o `enforce` (rechaza con 422). Necesita salida por HTTPS hacia `api.pwnedpasswords.com` |
+| `MYSQL_SSL_CA` | — | Solo en MySQL: archivo con el certificado de la CA del servidor; con él se verifican el certificado y el nombre del servidor. PostgreSQL tiene `PGSSLMODE` y `PGSSLROOTCERT` |
 | `POSTGRES_PASSWORD` | — | Solo para Docker Compose y `.env`: la contraseña del servicio `postgres` de Compose, escrita una sola vez; Compose y `.env` arman `DATABASE_URL` a partir de ella |
 
 ---
@@ -851,10 +888,11 @@ uv run codespell              # ortografía en inglés
 uv run pyright                # verificación de tipos
 ```
 
-Las pruebas corren sobre un PostgreSQL 19 real: un contenedor desechable que se inicia una vez por
-ejecución con [testcontainers](https://testcontainers.com/) (Docker debe estar en ejecución), con la
-misma imagen fijada de Compose y del chart de Helm, o la base de datos de `TEST_DATABASE_URL` cuando
-está definida (el contenedor de servicio del CI). El esquema viene de las migraciones de Alembic y
+Cada prueba que usa una base de datos corre dos veces, sobre un PostgreSQL 19 y un MySQL 9.7 reales
+(`--engine postgresql` o `--engine mysql` ejecuta solo una): contenedores desechables que se inician una vez
+por ejecución con [testcontainers](https://testcontainers.com/) (Docker debe estar en ejecución), con
+imágenes fijadas, o las bases de datos de `TEST_DATABASE_URL` y `TEST_MYSQL_DATABASE_URL` cuando están
+definidas (los contenedores de servicio del CI). El esquema viene de las migraciones de Alembic y
 cada prueba empieza con las tablas vacías. Cubren los esquemas, los repositorios, los servicios
 (bloqueo, roles, tokens), la capa HTTP con `TestClient` (login, refresh, logout, tokens vencidos y
 falsificados, y cada ruta para cada rol), las migraciones (ida y vuelta con upgrade y downgrade, el
@@ -877,14 +915,15 @@ uv run python scripts/check_docs.py
 ### QA
 
 Antes de un release, una suite de [Playwright](https://playwright.dev/python/) en `qa/` prueba la API
-en vivo de punta a punta: levanta un PostgreSQL desechable, ejecuta `migrate`, arranca la API sobre
-él con una clave y un admin aleatorios, recorre cada flujo por HTTP, inicia sesión con el botón
+en vivo de punta a punta: levanta una base de datos desechable, ejecuta `migrate`, arranca la API sobre
+ella con una clave y un admin aleatorios, recorre cada flujo por HTTP, inicia sesión con el botón
 **Authorize** de Swagger UI en un navegador headless y escribe un reporte. No forma parte de
 `uv run pytest`, que ejecuta solo `tests/`.
 
 ```bash
 uv run playwright install chromium   # una vez; sin él, la suite usa el Google Chrome instalado
-uv run pytest qa                                     # reporte en qa/output/
+uv run pytest qa                                     # en PostgreSQL, reporte en qa/output/
+uv run pytest qa --engine mysql                      # lo mismo en MySQL
 uv run pytest qa --qa-report docs/qa-vX.Y.Z.png      # la captura para el release
 ```
 

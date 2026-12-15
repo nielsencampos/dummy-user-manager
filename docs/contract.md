@@ -10,6 +10,9 @@ Python API defines it, and CI fails when that API changes without it. English on
 | `api/cases/` | The exact answer to about 1,400 requests |
 | This page | What neither can say: what is stored, in which order, how long, what is logged |
 
+All of it holds on PostgreSQL and on MySQL: the tests run every case on both, and no case says which
+database it is for.
+
 When this page and the code disagree, the code is right, and this page has a bug.
 
 ## The schema
@@ -109,6 +112,9 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
 - An email that is not valid has only the first lookup. Whatever the email, there is one bcrypt check.
 - A filter of `GET /users` is plain text inside the name or email, in any case, accents included: `%`, `_`
   and `\` are themselves.
+- The application puts the filter in lowercase, one character at a time and always into one character
+  (`İ` becomes `i`, `Σ` becomes `σ`): the two databases know different letters, and MySQL's `LOWER()` turns
+  `Ⱥ` into nothing. A stored name or email can go through either database's.
 
 ## Breach check
 
@@ -159,6 +165,12 @@ See `TokenService`, `PersonalTokenService` and `InviteService`, with `tests/test
 - A failed login counts in a statement of its own, which commits whatever happens next. The block that may
   follow is another transaction, which reads the state and the count again.
 - The unique index decides who gets an email, not a query before the insert.
+- Every connection is in `READ COMMITTED`: what is read after waiting for a lock is what is there now.
+- A deadlock runs the whole transaction again, up to 3 attempts. Nothing in it reaches outside the
+  database, and the slow work before it is not repeated.
+- While an admin's invite is being accepted, PostgreSQL answers a removal of the other admin at once (409,
+  still the last one), and MySQL waits to see whether the password is committed, then answers by that. Both are
+  right, and neither leaves the system without an admin.
 
 Each race has a test that fails without its lock, in `tests/test_concurrency.py`, `test_tokens.py`,
 `test_invites.py` and `test_service_roles.py`. Another implementation needs the same tests.
@@ -183,11 +195,12 @@ Times are in UTC, end in `Z`, and have six decimals or, at a whole second, none.
   `{"detail": "Database unavailable."}`.
 - One query runs at a time, whatever the number of checks: the route is public. The others wait for their
   turn inside the same 2 seconds.
+- A slow query is never cut: only the login to the database has a timeout.
 - A connection to a server that vanished is given up in about 10 seconds: TCP keepalive after 5 seconds, 3
   probes 2 seconds apart, and a limit of 10 seconds on data sent and not acknowledged. Without it, the one
   query would stay on the dead connection after the database is back.
 
-See `readiness_check()` in `main.py`, `db/connection.py`, and `tests/test_errors.py`.
+See `readiness_check()` in `main.py`, `db/engines/`, and `tests/test_errors.py` and `test_engines.py`.
 
 ## Settings
 
@@ -196,7 +209,8 @@ Read from the environment on startup. A wrong one stops the API, with a message 
 
 | Variable | Default | Valid |
 |---|---|---|
-| `DATABASE_URL` | required | `postgresql://` or `postgres://`; never quoted in an error |
+| `DATABASE_URL` | required | `postgresql://`, `postgres://` or `mysql://`, which picks the database; never quoted in an error. A MySQL one takes no options |
+| `MYSQL_SSL_CA` | none | MySQL only: an existing file. With it, the server's certificate and name are checked |
 | `JWT_SECRET_KEY` | required | at least 32 characters |
 | `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `MAX_LOGIN_ATTEMPTS` | 15, 7, 5 | ASCII digits, more than 0 |
 | `BREACHED_PASSWORD_CHECK` | `enforce` | `off`, `warn`, `enforce`; any case, spaces around ignored |

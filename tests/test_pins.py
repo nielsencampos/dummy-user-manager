@@ -3,8 +3,8 @@ Pin Tests
 
 The PostgreSQL image is pinned (tag and digest) in several files: compose, the Helm chart's
 values, CI's service container, and the testcontainers of the tests and the QA. The MySQL image, in
-the last three. Dependabot bumps only some of them, so this test fails until every copy says the
-same thing, and never `latest`.
+the last three and in the READMEs. Dependabot bumps only some of them, so this test fails until
+every copy says the same thing, and never `latest`.
 The Helm chart's version and appVersion follow the app's, and CI's uv is the image's. No image is
 published unless every check passed.
 """
@@ -24,7 +24,13 @@ ROOT: Final[Path] = Path(__file__).parents[1]
 
 PINNED_IN: Final[dict[str, tuple[str, ...]]] = {
     POSTGRES_IMAGE: ("docker/docker-compose.yml", ".github/workflows/ci.yml", "qa/conftest.py"),
-    MYSQL_IMAGE: (".github/workflows/ci.yml", "qa/conftest.py"),
+    MYSQL_IMAGE: (
+        ".github/workflows/ci.yml",
+        "qa/conftest.py",
+        "README.md",
+        "README.pt-BR.md",
+        "README.es-419.md",
+    ),
 }
 
 # Not after an `@`: a host and port such as `user:password@postgres:5432` in a URL is not an image.
