@@ -164,8 +164,8 @@ Each layer talks only to its direct neighbor:
   - `postgresql.py`: psycopg 3 and `psycopg_pool`. `mysql.py`: PyMySQL, with SQLAlchemy's `QueuePool` only
     as a pool. A MySQL connection sets by itself what the app counts on: `READ COMMITTED`, a strict
     `sql_mode`, the time zone, `utf8mb4_0900_bin` and `FOUND_ROWS`. It opens its own socket, since PyMySQL
-    has no setting for the options that find a dead server. `MYSQL_SSL_CA` turns on the check of the
-    certificate and the name.
+    has no setting for the options that find a dead server. TLS is always required, and
+    `MYSQL_SSL_CA` turns on the check of the certificate and the name.
   - `migrations/` holds `env.py` and `versions/` (raw SQL DDL through `op.execute`, for each engine).
     PostgreSQL runs in one transaction under an advisory lock. MySQL commits each DDL statement, so it runs
     under `GET_LOCK`, and `mysql_ddl.py` skips what an interrupted run already did. A table is taken for a

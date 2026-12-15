@@ -15,12 +15,13 @@ import socket
 from collections.abc import Iterator
 from contextlib import AbstractContextManager, contextmanager, suppress
 from datetime import UTC, datetime
+from ssl import CERT_NONE, SSLContext, VerifyFlags, create_default_context
 from time import monotonic, sleep
 from typing import Any, Final, LiteralString
 from uuid import UUID
 
 from pymysql import connections, converters
-from pymysql.constants import CLIENT, ER, FIELD_TYPE
+from pymysql.constants import CLIENT, CR, ER, FIELD_TYPE
 from pymysql.cursors import Cursor as TupleCursor
 from pymysql.cursors import DictCursor
 from pymysql.err import Error, IntegrityError, OperationalError, ProgrammingError
@@ -218,6 +219,27 @@ class MySQLConnection(connections.Connection):
             self.query(f"ROLLBACK TO SAVEPOINT {savepoint}")
 
 
+def _tls(ca: str | None) -> SSLContext:
+    """
+    Build the TLS settings of a connection. Giving them to PyMySQL makes TLS required.
+
+    Args:
+        ca (str | None): The file with the CA's certificate; None to trust any server.
+
+    Returns:
+        SSLContext: The settings.
+    """
+    context: SSLContext = create_default_context(cafile=ca)
+    # Private CAs often leave out the extensions that the strict mode asks for, as MySQL's own do.
+    context.verify_flags &= ~VerifyFlags.VERIFY_X509_STRICT
+
+    if ca is None:
+        context.check_hostname = False
+        context.verify_mode = CERT_NONE
+
+    return context
+
+
 def _open_socket(address: MySQLAddress, timeout: int) -> socket.socket:
     """
     Connect to the server with the options that give up a dead connection: PyMySQL has no setting
@@ -355,8 +377,11 @@ class MySQL(Engine):
         """
         Open one connection, in autocommit.
 
-        With MYSQL_SSL_CA, the server's certificate and name are checked. Without it, TLS is used
-        when the server offers it, with no check, as libpq does by default.
+        Always with TLS. With MYSQL_SSL_CA, the server's certificate and name are checked; without
+        it, whoever answers is trusted.
+
+        A server without TLS is refused every time. PyMySQL could log in to one only while the
+        server remembers the user, so the API would stop working after the server's next restart.
 
         Args:
             url (str): The database's URL.
@@ -366,12 +391,10 @@ class MySQL(Engine):
             MySQLConnection: The connection. Close it when done.
 
         Raises:
-            ConfigurationError: If the URL or MYSQL_SSL_CA is wrong, or the server has no TLS and
-                its login needs it.
+            ConfigurationError: If the URL or MYSQL_SSL_CA is wrong, or the server has no TLS.
             OperationalError: If the database cannot be reached.
         """
         address: MySQLAddress = parse_mysql_url(url)
-        ca: str | None = load_mysql_ca()
         seconds: int = timeout or CONNECT_TIMEOUT_SECONDS
         connection: MySQLConnection = MySQLConnection(
             host=address.host,
@@ -386,21 +409,21 @@ class MySQL(Engine):
             init_command=SESSION,
             client_flag=CLIENT.FOUND_ROWS,  # count the rows an UPDATE matched, as PostgreSQL does
             conv=CONVERSIONS,
-            ssl_ca=ca,
-            ssl_verify_cert=True if ca else None,
-            ssl_verify_identity=True if ca else None,
+            ssl=_tls(load_mysql_ca()),
             read_timeout=seconds,
             defer_connect=True,
         )
 
         try:
             connection.connect(_open_socket(address, seconds))
-        except RuntimeError as exception:
-            # Without TLS, PyMySQL needs the `cryptography` package to hide the password.
-            raise ConfigurationError(
-                "The MySQL server does not offer TLS, which its login needs: enable it on the "
-                "server."
-            ) from exception
+        except OperationalError as exception:
+            if exception.args[0] == CR.CR_SSL_CONNECTION_ERROR:
+                raise ConfigurationError(
+                    "The MySQL server does not offer TLS, which the API needs: enable it on the "
+                    "server."
+                ) from exception
+
+            raise
 
         connection.wait_for_slow_queries()
 

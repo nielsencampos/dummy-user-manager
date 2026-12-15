@@ -298,8 +298,8 @@ uv run serve
 ```
 
 - **TLS:** aponte `MYSQL_SSL_CA` para o arquivo com o certificado da CA do servidor, e o certificado e o
-  nome do servidor passam a ser conferidos. Sem ela, a conexão é criptografada quando o servidor oferece
-  TLS, mas quem responder é aceito. A URL não aceita opções.
+  nome do servidor passam a ser conferidos. Sem ela, a conexão continua criptografada, mas quem responder
+  é aceito. Um servidor sem TLS é recusado (o MySQL já vem com TLS ligado). A URL não aceita opções.
 - **Migrations:** o MySQL não desfaz uma mudança de schema. Se o `migrate` parar no meio, rode de novo:
   ele termina o que faltou.
 - **Vindo do DuckDB:** o `migrate-from-duckdb` só grava no PostgreSQL.

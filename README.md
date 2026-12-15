@@ -296,8 +296,8 @@ uv run serve
 ```
 
 - **TLS:** set `MYSQL_SSL_CA` to the file with the server's CA certificate, and the certificate and the
-  server's name are checked. Without it, the connection is encrypted when the server offers TLS, but
-  whoever answers is trusted. The URL takes no options.
+  server's name are checked. Without it, the connection is still encrypted, but whoever answers is
+  trusted. A server without TLS is refused (MySQL has it on by default). The URL takes no options.
 - **Migrations:** MySQL cannot undo a schema change. If `migrate` stops halfway, run it again: it
   finishes what is missing.
 - **From DuckDB:** `migrate-from-duckdb` copies into PostgreSQL only.

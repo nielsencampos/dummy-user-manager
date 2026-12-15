@@ -10,10 +10,10 @@ from __future__ import annotations
 
 import socket
 from collections.abc import Callable, Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
-from threading import Barrier
+from threading import Barrier, Event
 from time import monotonic
 from typing import Any, Final
 from uuid import UUID
@@ -30,16 +30,20 @@ from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption,
 from cryptography.x509.oid import NameOID
 from fastapi.testclient import TestClient
 from httpx2 import Response
+from loguru import logger
 from psycopg.errors import DeadlockDetected
 from psycopg_pool import PoolTimeout
+from pymysql import connect
 from pymysql.err import DataError, Error, OperationalError
 from pytest import MonkeyPatch, TempPathFactory, fixture, mark, raises
 from sqlalchemy.exc import OperationalError as AlchemyOperationalError
 from testcontainers.community.mysql import MySqlContainer
 
+from dummy_user_manager._scripts import migrate
 from dummy_user_manager.core import (
     ConfigurationError,
     EmailAlreadyExistsError,
+    InvalidCredentialsError,
     MySQLAddress,
     load_database_url,
     parse_mysql_url,
@@ -57,10 +61,11 @@ from dummy_user_manager.db import (
     upgrade,
 )
 from dummy_user_manager.db.engines import mysql, postgresql
-from dummy_user_manager.db.engines.mysql import MySQL, MySQLConnection
+from dummy_user_manager.db.engines.mysql import MySQLConnection
 from dummy_user_manager.repositories import UserRepository
-from dummy_user_manager.schemas import UserCreate, UserResponse
-from dummy_user_manager.services import UserService, user_service
+from dummy_user_manager.schemas import TokenResponse, UserCreate, UserResponse
+from dummy_user_manager.services import AuthService, UserService, user_service
+from dummy_user_manager.services.token_service import hash_token
 
 from .conftest import (
     ADMIN_PASSWORD,
@@ -69,6 +74,7 @@ from .conftest import (
     database_on,
     limit_lock_wait,
     open_connection,
+    same,
 )
 from .test_concurrency import Attempt
 from .test_migrations import TABLES, columns, tables
@@ -193,6 +199,72 @@ def deadlock(engine: str) -> Exception:
     return OperationalError(1213, "Deadlock") if engine == "mysql" else DeadlockDetected("Deadlock")
 
 
+class Rival:
+    """
+    A transaction that locks two users in the opposite order of ours, and that the database keeps
+    when it ends one of the two.
+    """
+
+    def __init__(self, connection: Connection) -> None:
+        """
+        Prepare the transaction.
+
+        Args:
+            connection (Connection): A connection of its own.
+        """
+        self._database: Database = database_on(connection)
+        self._users: UserRepository = UserRepository(self._database)
+        self._holds: Event = Event()
+        self._attempt: Attempt | None = None
+
+        limit_lock_wait(connection)
+
+        # PostgreSQL ends whoever finds the deadlock, after waiting this long. MySQL ends whoever
+        # wrote fewer rows, so this one writes many.
+        if not isinstance(connection, MySQLConnection):
+            connection.execute("SET deadlock_timeout = '8s'")
+
+    def hold(self, first: str, then: str) -> None:
+        """
+        Lock a user, and wait for another that our transaction holds.
+
+        Args:
+            first (str): The user to lock.
+            then (str): The user to wait for.
+        """
+
+        def work() -> None:
+            """
+            Lock both, and undo everything at the end.
+            """
+            with suppress(InterruptedError), self._database.transaction():
+                self._users.lock(first)
+
+                for index in range(50):
+                    self._users.create("Ana Lima", f"rival{index}@example.com", "hash")
+
+                self._holds.set()
+                self._users.lock(then)
+
+                raise InterruptedError
+
+        self._attempt = Attempt(work)
+
+        assert self._holds.wait(5)
+        assert self._attempt.is_waiting()
+
+    def finish(self) -> str:
+        """
+        Wait for the transaction to end.
+
+        Returns:
+            str: "ok", or the name of the error it got.
+        """
+        assert self._attempt is not None
+
+        return self._attempt.finish()
+
+
 class TestDeadlocks:
     """
     Tests for a transaction that the database ends because of a deadlock.
@@ -261,6 +333,128 @@ class TestDeadlocks:
         assert [
             repository.get_by_id(each.id)["failed_login_attempts"] for each in (admin, user)
         ] == [2, 2]
+
+    @fixture()
+    def rival(self, database_url: str, db: Connection) -> Iterator[Rival]:
+        """
+        Another transaction, to have a deadlock with.
+
+        Args:
+            database_url (str): The session's database URL.
+            db (Connection): The test database connection fixture, so this one closes first.
+
+        Yields:
+            Rival: The transaction, not started.
+        """
+        with open_connection(database_url) as connection:
+            yield Rival(connection)
+
+    @fixture()
+    def log(self) -> Iterator[list[str]]:
+        """
+        What is logged at INFO and above.
+
+        Yields:
+            list[str]: The messages.
+        """
+        messages: list[str] = []
+        sink: int = logger.add(messages.append, format="{message}", level="INFO")
+
+        yield messages
+
+        logger.remove(sink)
+
+    def test_login_leaves_one_session(
+        self,
+        auth_service: AuthService,
+        admin: UserResponse,
+        user: UserResponse,
+        rival: Rival,
+        db: Connection,
+        log: list[str],
+    ) -> None:
+        """
+        A login that the database ends after its session was stored runs again and leaves one
+        refresh token, the one it returns, and one line in the log.
+        """
+        sessions: list[TokenResponse] = []
+        users: UserRepository = auth_service.users.repository
+
+        def start_session(current: UserResponse) -> TokenResponse:
+            """
+            Store the session and then, the first time, ask for the row the rival holds.
+
+            Args:
+                current (UserResponse): The user who logged in.
+
+            Returns:
+                TokenResponse: The session.
+            """
+            sessions.append(auth_service.tokens.start_session(current))
+
+            if len(sessions) == 1:
+                rival.hold(admin.id, then=user.id)
+                users.lock(admin.id)
+
+            return sessions[-1]
+
+        returned: TokenResponse = auth_service.users.login(user.email, USER_PASSWORD, start_session)
+
+        assert rival.finish() == "ok"
+        assert len(sessions) == 2
+        assert returned is sessions[1]
+        assert db.execute("SELECT token_hash FROM refresh_tokens").fetchall() == [
+            (hash_token(returned.refresh_token),)
+        ]
+        assert log == [f"User logged in — id='{user.id}'.\n"]
+
+    def test_failed_login_counts_once(
+        self,
+        service: UserService,
+        admin: UserResponse,
+        user: UserResponse,
+        rival: Rival,
+        log: list[str],
+        monkeypatch: MonkeyPatch,
+    ) -> None:
+        """
+        A block that the database ends runs again without the count before it, which was already
+        committed: one failed login, one block and one line in the log.
+        """
+        repository: UserRepository = service.repository
+        real_lock: Callable[[], set[str]] = repository.lock_active_admins
+        locks: list[set[str]] = []
+
+        def lock_active_admins() -> set[str]:
+            """
+            Lock the admins and then, the first time, let the rival take the user and wait for them.
+
+            Returns:
+                set[str]: The admins.
+            """
+            locks.append(real_lock())
+
+            if len(locks) == 1:
+                rival.hold(user.id, then=admin.id)
+
+            return locks[-1]
+
+        monkeypatch.setenv("MAX_LOGIN_ATTEMPTS", "2")
+
+        for _ in range(2):
+            if repository.get_by_id(user.id)["failed_login_attempts"] == 1:
+                monkeypatch.setattr(repository, "lock_active_admins", lock_active_admins)
+
+            with raises(InvalidCredentialsError):
+                service.login(user.email, "Wrong@1234", same)
+
+        stored: dict[str, Any] = repository.get_by_id(user.id)
+
+        assert rival.finish() == "ok"
+        assert len(locks) == 2
+        assert stored["failed_login_attempts"] == 2
+        assert stored["is_blocked"]
+        assert log == [f"User blocked after 2 failed login attempts — id='{user.id}'.\n"]
 
     def test_gives_up(self, engine: str, database: Database) -> None:
         """
@@ -846,29 +1040,30 @@ class TestMySQLTls:
             open_connection(server_url.replace("@localhost:", f"@{host}:"))
 
 
-def test_mysql_without_tls_says_so(monkeypatch: MonkeyPatch) -> None:
+@mark.only_on("mysql")
+def test_mysql_without_tls(engine: str, monkeypatch: MonkeyPatch) -> None:
     """
-    On a server without TLS, whose login PyMySQL cannot do without another package, the error says
-    what to enable.
+    A server without TLS is refused every time, with what to do about it, even when it remembers the
+    user and would let them in without the part of the login that needs TLS.
     """
+    container: MySqlContainer = MySqlContainer(MYSQL_IMAGE, username="root")
 
-    def refuse(connection: MySQLConnection, sock: socket.socket) -> None:
-        """
-        Fail as PyMySQL does.
+    container.with_command("--tls-version=")
 
-        Args:
-            connection (MySQLConnection): The connection.
-            sock (socket.socket): Its socket.
+    with container:
+        port: int = container.get_exposed_port(3306)
+        url: str = f"mysql://root:test@127.0.0.1:{port}/test"
 
-        Raises:
-            RuntimeError: Always.
-        """
-        sock.close()
-
-        raise RuntimeError("'cryptography' package is required")
-
-    monkeypatch.setattr(MySQLConnection, "connect", refuse)
-
-    with socket.create_server(("127.0.0.1", 0)) as server:
         with raises(ConfigurationError, match="TLS"):
-            MySQL().connect(f"mysql://app:pw@127.0.0.1:{server.getsockname()[1]}/users")
+            open_pool(url)
+
+        # The server remembers the user from here on. This login needs the `cryptography` package.
+        connect(host="127.0.0.1", port=port, user="root", password="test").close()
+
+        with raises(ConfigurationError, match="TLS"):
+            open_connection(url)
+
+        monkeypatch.setenv("DATABASE_URL", url)
+
+        with raises(SystemExit):
+            migrate.main()
