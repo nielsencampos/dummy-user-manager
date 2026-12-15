@@ -18,7 +18,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 
 | Done | Phase | Content | Needs |
 |---|---|---|---|
-| [ ] | A | Open findings of the PR 39 review | - |
+| [x] | A | Open findings of the PR 39 review | - |
 | [ ] | B1 | Personal access tokens in the API; the MCP server uses one | A |
 | [ ] | B2 | Users without a password, and invites | B1 |
 | [ ] | B3 | Write tools in the MCP server | B1, B2 |
@@ -117,6 +117,27 @@ Python only. A test for each behavior change. The table in
 
 Done: each item has its test, the concurrency tests fail without their lock, and the README (three
 languages), CLAUDE.md, the chart and the QA suite match.
+
+Decided while building it, for the phases that copy or freeze this behavior:
+
+- **The seam for 1a** is `db/database.py`: `Database` lends a connection per unit of work and
+  `transaction()` groups several repositories. Its type hints still name psycopg's `Connection`.
+- **Lock order:** the usable admins first, in id order, then the user's row. A transaction that
+  holds a user's row never asks for the admins.
+- **The failed login count commits on its own**, before the transaction that may block the user, so
+  a wrong password always counts.
+- **State changed during the slow hash:** a login answers as a new one would (401 or 403).
+  `PUT /users/me/password` answers 400 if the password changed, 403 if the user was blocked or
+  inactivated and 401 if they were deleted.
+- **422:** an email that is not valid has one message of ours, since the library's quotes the input.
+  Types and locations are still Pydantic's.
+- **Readiness:** the app keeps the 2-second deadline, not the driver, so it also holds for a database
+  that accepts connections and never answers. The 503 says only "Database unavailable.". One query
+  runs at a time, and the pool gives up a vanished server in about 10 seconds: without that, the one
+  query stays on the dead connection and the pod out of service after the database is back. MySQL and
+  Go need both.
+- **An expired refresh token that was also revoked** still revokes every token of its user when it is
+  reused, until a login deletes its row. After that it is an unknown token, with the same 401.
 
 ## Phase B: write actions in the MCP server
 
