@@ -383,6 +383,18 @@ The manifesto opens with its badge, `assets/xok.svg` (and `.png`): "eXtreme Over
 parody of the Go Horse Process seal, with lightning striking the duck, who keeps his tie on. Give it
 alt text in each language.
 
+Next to the duck goes a joke about him being a polyglot and a perfectionist. Each language has its own
+version, not a translation. Drafts, to polish in the phase:
+
+- en: "The most polyglot duck on GitHub: he speaks Python and Go, PostgreSQL and MySQL, and quacks in
+  three languages (*quack*, *quá*, *cuac*). He is also a perfectionist: he reviewed this sentence in
+  all three and still thinks the comma could be better."
+- pt-BR: "O pato mais poliglota do GitHub: fala Python e Go, PostgreSQL e MySQL, e faz *quá*, *quack* e
+  *cuac* sem sotaque. Também é perfeccionista: só entra na lagoa depois que o CI fica verde."
+- es-419: "El pato más políglota de GitHub: habla Python y Go, PostgreSQL y MySQL, y dice *cuac*,
+  *quack* y *quá* sin acento. También es perfeccionista: no entra al agua hasta que el CI está en
+  verde."
+
 Every command is run and every link checked.
 
 ## Release
