@@ -11,6 +11,7 @@ Usage:
 
 from __future__ import annotations
 
+import sys
 from sys import exit as sys_exit
 from typing import Final
 
@@ -29,11 +30,14 @@ def main() -> None:
     try:
         wait_for_database(timeout=WAIT_SECONDS)
     except ConfigurationError as exception:
-        print(f"  ✗ {exception}")
+        print(f"  ✗ {exception}", file=sys.stderr)
         sys_exit(1)
     except OperationalError:
         # The driver's message may carry the host and user; the URL's password never reaches it.
-        print(f"  ✗ The database did not accept connections within {WAIT_SECONDS:.0f}s.")
+        print(
+            f"  ✗ The database did not accept connections within {WAIT_SECONDS:.0f}s.",
+            file=sys.stderr,
+        )
         sys_exit(1)
 
     upgrade()

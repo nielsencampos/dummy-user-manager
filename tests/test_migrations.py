@@ -275,4 +275,4 @@ class TestCommandLine:
         with raises(SystemExit):
             migrate.main()
 
-        assert "DATABASE_URL is not set" in capsys.readouterr().out
+        assert "DATABASE_URL is not set" in capsys.readouterr().err

@@ -161,11 +161,11 @@ class TestWaitForDatabase:
         with raises(SystemExit) as exit_info:
             migrate.main()
 
-        out: str = capsys.readouterr().out
+        err: str = capsys.readouterr().err
 
         assert exit_info.value.code == 1
-        assert "did not accept connections" in out
-        assert "s3cret" not in out
+        assert "did not accept connections" in err
+        assert "s3cret" not in err
 
 
 @fixture()

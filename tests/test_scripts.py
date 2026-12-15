@@ -18,13 +18,15 @@ from typing import Any
 from bcrypt import checkpw
 from httpx2 import MockTransport
 from psycopg import Connection
-from pytest import CaptureFixture, MonkeyPatch, fixture, raises
+from pytest import CaptureFixture, MonkeyPatch, fixture, mark, raises
 
 from dummy_user_manager._scripts import clean, create_admin, mcp_server, seed, serve
 from dummy_user_manager.clients import PwnedPasswordsClient
 from dummy_user_manager.mcp_server import McpSettings
 
 from .conftest import ADMIN_PASSWORD, BREACHED_PASSWORD, PwnedRange
+
+UNREACHABLE_URL: str = "postgresql://nobody:s3cret@127.0.0.1:1/none"
 
 
 def must_not_be_called(*_: Any, **__: Any) -> Any:
@@ -334,7 +336,36 @@ class TestSeed:
             seed.main()
 
         assert exit_info.value.code == 1
-        assert "run `uv run migrate` first" in capsys.readouterr().out
+        assert "run `uv run migrate` first" in capsys.readouterr().err
+
+    @mark.parametrize("url", [None, UNREACHABLE_URL])
+    def test_database_errors(
+        self, url: str | None, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    ) -> None:
+        """
+        Without DATABASE_URL, or with a database that does not answer, it prints one line to
+        stderr, never the password, and exits with 1 instead of a traceback.
+
+        Args:
+            url (str | None): DATABASE_URL, or None to unset it.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            capsys (CaptureFixture[str]): Pytest's output capture.
+        """
+        if url is None:
+            monkeypatch.delenv("DATABASE_URL", raising=False)
+        else:
+            monkeypatch.setenv("DATABASE_URL", url)
+
+        with raises(SystemExit) as exit_info:
+            seed.main()
+
+        captured: Any = capsys.readouterr()
+
+        assert exit_info.value.code == 1
+        assert captured.out == ""
+        assert len(captured.err.strip().splitlines()) == 1
+        assert ("DATABASE_URL is not set" if url is None else "Could not connect") in captured.err
+        assert "s3cret" not in captured.err
 
 
 class TestCreateAdmin:
@@ -458,12 +489,12 @@ class TestCreateAdmin:
         with raises(SystemExit) as exit_info:
             create_admin.main()
 
-        out: str = capsys.readouterr().out
+        err: str = capsys.readouterr().err
 
         assert exit_info.value.code == 1
-        assert "✗ name:" in out
-        assert "✗ email:" in out
-        assert "✗ password:" in out
+        assert "✗ name:" in err
+        assert "✗ email:" in err
+        assert "✗ password:" in err
 
     def test_bad_breach_check_mode(
         self, database_env: None, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
@@ -484,7 +515,7 @@ class TestCreateAdmin:
         with raises(SystemExit):
             create_admin.main()
 
-        assert "BREACHED_PASSWORD_CHECK must be one of" in capsys.readouterr().out
+        assert "BREACHED_PASSWORD_CHECK must be one of" in capsys.readouterr().err
 
     def test_breached_password(
         self,
@@ -511,7 +542,7 @@ class TestCreateAdmin:
         with raises(SystemExit):
             create_admin.main()
 
-        assert "data breach" in capsys.readouterr().out
+        assert "data breach" in capsys.readouterr().err
         assert db.execute("SELECT COUNT(1) FROM users").fetchone() == (0,)
 
     def test_duplicated_email(
@@ -539,7 +570,7 @@ class TestCreateAdmin:
         with raises(SystemExit):
             create_admin.main()
 
-        assert "admin@example.com" in capsys.readouterr().out.splitlines()[-1]
+        assert "admin@example.com" in capsys.readouterr().err
 
     def test_without_database_url(
         self, database_env: None, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
@@ -561,7 +592,7 @@ class TestCreateAdmin:
         with raises(SystemExit):
             create_admin.main()
 
-        assert "DATABASE_URL is not set" in capsys.readouterr().out
+        assert "DATABASE_URL is not set" in capsys.readouterr().err
 
     def test_without_schema(
         self,
@@ -587,7 +618,34 @@ class TestCreateAdmin:
         with raises(SystemExit):
             create_admin.main()
 
-        assert "run `uv run migrate` first" in capsys.readouterr().out
+        assert "run `uv run migrate` first" in capsys.readouterr().err
+
+    def test_unreachable_database(
+        self, database_env: None, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    ) -> None:
+        """
+        A database that does not answer is one line on stderr, without the password, and exit 1.
+
+        Args:
+            database_env (None): The database environment fixture.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            capsys (CaptureFixture[str]): Pytest's output capture.
+        """
+        monkeypatch.setenv("DATABASE_URL", UNREACHABLE_URL)
+        monkeypatch.setenv("ADMIN_NAME", "Ana Admin")
+        monkeypatch.setenv("ADMIN_EMAIL", "admin@example.com")
+        monkeypatch.setenv("ADMIN_PASSWORD", ADMIN_PASSWORD)
+        monkeypatch.setenv("BREACHED_PASSWORD_CHECK", "off")
+
+        with raises(SystemExit) as exit_info:
+            create_admin.main()
+
+        err: str = capsys.readouterr().err
+
+        assert exit_info.value.code == 1
+        assert len(err.strip().splitlines()) == 1
+        assert "Could not connect to the database" in err
+        assert "s3cret" not in err
 
 
 class TestMcpServerScript:
