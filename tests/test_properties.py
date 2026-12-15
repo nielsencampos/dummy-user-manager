@@ -367,6 +367,7 @@ def user_rows(draw: st.DrawFn) -> dict[str, Any]:
         "role": draw(st.sampled_from(ROLES)),
         "is_active": draw(st.booleans()),
         "is_blocked": draw(st.booleans()),
+        "is_pending": draw(st.booleans()),
         "failed_login_attempts": draw(st.integers(min_value=0, max_value=10)),
         "created_at": draw(moments),
         "updated_at": draw(moments),

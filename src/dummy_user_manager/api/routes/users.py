@@ -16,7 +16,6 @@ from fastapi import APIRouter, HTTPException, Query, status
 from loguru import logger
 
 from dummy_user_manager.api.dependencies import (
-    AdminUser,
     AdminUserOrToken,
     CurrentUser,
     CurrentUserOrToken,
@@ -26,7 +25,6 @@ from dummy_user_manager.api.dependencies import (
     personal_token_denied,
 )
 from dummy_user_manager.api.responses import (
-    ADMIN_ERRORS,
     ADMIN_OR_TOKEN_ERRORS,
     BREACHED_PASSWORD,
     INVALID_REQUEST,
@@ -51,6 +49,7 @@ from dummy_user_manager.schemas import (
     UserResponse,
     UserUpdate,
 )
+from dummy_user_manager.services import Identity
 
 # Far beyond any list, and small enough for PostgreSQL's OFFSET (a bigint).
 MAX_OFFSET: Final[int] = 2**31 - 1
@@ -111,6 +110,22 @@ def _breached(exception: BreachedPasswordError, action: str) -> HTTPException:
     logger.warning("Breached password refused on {}.", action)
 
     return HTTPException(status_code=status.HTTP_422_UNPROCESSABLE_CONTENT, detail=str(exception))
+
+
+def _ensure_may_set_password(identity: Identity, password: str | None) -> None:
+    """
+    Refuse a password sent with a personal token. With a password it chose, whoever has a leaked
+    token could log in and outlive its revocation.
+
+    Args:
+        identity (Identity): Who sent the request.
+        password (str | None): The password in the request, if any.
+
+    Raises:
+        HTTPException: 403 if a personal token tries to set a password.
+    """
+    if identity.scope is not None and password is not None:
+        raise personal_token_denied(identity.user, "A personal token cannot set a password.")
 
 
 # ---------------------------------------------------------------------------
@@ -317,33 +332,41 @@ def get_user(user_id: str, _: AdminUserOrToken, service: UserServiceDep) -> User
     status_code=status.HTTP_201_CREATED,
     summary="Create user",
     description=(
-        "Create a user, with the `user` role unless the request says otherwise. Admins only, and "
-        "not with a personal token, which never sets a password."
+        "Create a user, with the `user` role unless the request says otherwise. Without a password "
+        "the user is pending: they cannot log in until they set one with an invite, which an admin "
+        "asks for at `/users/{user_id}/invite`. A personal token can only create a user without a "
+        "password. Admins only."
     ),
     responses=error_responses(
         {
-            **ADMIN_ERRORS,
+            **ADMIN_OR_TOKEN_ERRORS,
             status.HTTP_409_CONFLICT: EMAIL_TAKEN,
             status.HTTP_422_UNPROCESSABLE_CONTENT: BREACHED_PASSWORD,
         }
     ),
 )
-def create_user(payload: UserCreate, _: AdminUser, service: UserServiceDep) -> UserResponse:
+def create_user(
+    payload: UserCreate, _: AdminUserOrToken, identity: IdentityDep, service: UserServiceDep
+) -> UserResponse:
     """
     Create a new user. Returns 409 if the email is already in use.
 
     Args:
-        payload (UserCreate): Validated request body with name, email, password and role.
-        _ (AdminUser): The current user, required to be an admin.
+        payload (UserCreate): Validated request body with name, email, role and maybe a password.
+        _ (AdminUserOrToken): The current user, required to be an admin.
+        identity (IdentityDep): Who sent the request, to tell a personal token from a login.
         service (UserServiceDep): Injected UserService instance.
 
     Returns:
         UserResponse: The newly created user record.
 
     Raises:
+        HTTPException: 403 if a personal token tries to set a password.
         HTTPException: 409 if the email is already registered.
         HTTPException: 422 if the password appears in a data breach.
     """
+    _ensure_may_set_password(identity, payload.password)
+
     try:
         return service.create_user(payload)
     except EmailAlreadyExistsError as exception:
@@ -358,8 +381,8 @@ def create_user(payload: UserCreate, _: AdminUser, service: UserServiceDep) -> U
     summary="Update user",
     description=(
         "Change a user's name, email, password, role or any of them. Only the fields sent change. "
-        "A new password revokes every refresh token of the user, and cannot be set with a personal "
-        "token. Admins only."
+        "A new password revokes every refresh token of the user, cancels their invite, and cannot "
+        "be set with a personal token. Admins only."
     ),
     responses=error_responses(
         {
@@ -397,9 +420,7 @@ def update_user(
             last usable admin.
         HTTPException: 422 if the new password appears in a data breach.
     """
-    # With a password it chose, whoever has a leaked token could log in and outlive its revocation.
-    if identity.scope is not None and payload.password is not None:
-        raise personal_token_denied(identity.user, "A personal token cannot set a password.")
+    _ensure_may_set_password(identity, payload.password)
 
     try:
         return service.update_user(user_id, payload)
@@ -417,7 +438,7 @@ def update_user(
     summary="Inactivate user",
     description=(
         "Stop a user from logging in, without deleting them. Their refresh tokens are revoked and "
-        "their access tokens stop working. Admins only."
+        "their access tokens stop working, and their invite is cancelled. Admins only."
     ),
     responses=error_responses(
         {

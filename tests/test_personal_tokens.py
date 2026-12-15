@@ -63,17 +63,14 @@ from .conftest import (
 UNKNOWN_ID: Final[str] = "00000000-0000-4000-8000-000000000000"
 UNKNOWN_TOKEN: Final[str] = "dum_pat_" + "x" * 43
 TOKENS_PATH: Final[str] = "/users/me/tokens"
-NEW_USER: Final[dict[str, str]] = {
-    "name": "Caio Lima",
-    "email": "caio@example.com",
-    "password": "Caio@1234",
-}
+NEW_USER: Final[dict[str, str]] = {"name": "Caio Lima", "email": "caio@example.com"}
 
 # Routes that take no bearer token.
 PUBLIC: Final[set[str]] = {
     "POST /auth/token",
     "POST /auth/refresh",
     "POST /auth/logout",
+    "POST /auth/accept-invite",
     "GET /health",
     "GET /health/ready",
 }
@@ -81,6 +78,7 @@ PUBLIC: Final[set[str]] = {
 # token may call. A new route fails the tests until it is in one of these.
 READ: Final[set[str]] = {"GET /users/me", "GET /users", "GET /users/{user_id}"}
 WRITE: Final[set[str]] = {
+    "POST /users",
     "PUT /users/me",
     "PUT /users/{user_id}",
     "PATCH /users/{user_id}/inactivate",
@@ -90,7 +88,7 @@ WRITE: Final[set[str]] = {
 }
 LOGIN_ONLY: Final[set[str]] = {
     "PUT /users/me/password",
-    "POST /users",
+    "POST /users/{user_id}/invite",
     "GET /users/me/tokens",
     "POST /users/me/tokens",
     "DELETE /users/me/tokens/{token_id}",
@@ -727,6 +725,7 @@ class TestScopes:
         client: TestClient,
         admin: UserResponse,
         user: UserResponse,
+        pending: UserResponse,
         live: PersonalTokenService,
         name: str,
         scope: TokenScope,
@@ -737,7 +736,8 @@ class TestScopes:
         """
         created: PersonalTokenCreated = make(live, admin, scope)
         method, template = name.split(" ")
-        path: str = template.format(user_id=user.id, token_id=created.id)
+        target: UserResponse = pending if template.endswith("/invite") else user
+        path: str = template.format(user_id=target.id, token_id=created.id)
         allowed: bool = name in READ or (name in WRITE and scope == TokenScope.READ_WRITE)
         response: Response = client.request(
             method, path, json=BODIES.get(name), headers=bearer(created.token)
@@ -763,8 +763,9 @@ class TestScopes:
         scope: TokenScope,
     ) -> None:
         """
-        An admin's token cannot set a password through the update route, not even their own: with
-        it, a leaked token could log in and renew itself. The rest of the update is refused too.
+        An admin's token cannot set a password, not even their own, nor create a user with one:
+        with it, a leaked token could log in and renew itself. The rest of the request is refused
+        too.
         """
         token: str = make(live, admin, scope).token
 
@@ -781,6 +782,12 @@ class TestScopes:
                 == target.name
             )
 
+        created: Response = client.post(
+            "/users", json={**NEW_USER, "password": "Caio@1234"}, headers=bearer(token)
+        )
+
+        assert created.status_code == 403
+        assert client.get("/users", headers=bearer(token)).json()["total"] == 2
         assert login(client, admin.email, ADMIN_PASSWORD)
         assert login(client, user.email, USER_PASSWORD)
 

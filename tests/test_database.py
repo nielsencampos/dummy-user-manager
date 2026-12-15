@@ -358,6 +358,43 @@ class TestLifespan:
         assert any("No admin exists" in message for message in messages)
         assert db.execute("SELECT role FROM users").fetchall() == [("user",)]
 
+    def test_a_pending_admin_is_no_admin(
+        self, app_env: None, db: Connection[Any], monkeypatch: MonkeyPatch, service: UserService
+    ) -> None:
+        """
+        An admin who has yet to set a password cannot log in, so the first admin is still created.
+        When ADMIN_EMAIL is the pending admin's own, startup leaves them alone and logs a warning.
+
+        Args:
+            app_env (None): The lifespan's environment fixture.
+            db (Connection[Any]): The test database connection fixture.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            service (UserService): User service fixture.
+        """
+        service.create_user(UserCreate(name="Pia Nunes", email="pia@example.com", role=Role.ADMIN))
+
+        messages: list[str] = []
+        sink: int = logger.add(messages.append, level="WARNING", format="{message}")
+
+        try:
+            with monkeypatch.context() as patch:
+                patch.setenv("ADMIN_EMAIL", "pia@example.com")
+
+                with TestClient(app):
+                    pass
+
+            assert any("No admin exists" in message for message in messages)
+            assert db.execute("SELECT is_pending FROM users").fetchall() == [(True,)]
+
+            with TestClient(app):
+                pass
+        finally:
+            logger.remove(sink)
+
+        assert len(messages) == 1
+        assert service.has_admin()
+        assert db.execute("SELECT COUNT(1) FROM users").fetchone() == (2,)
+
     def test_another_replica_creates_the_admin_first(
         self, app_env: None, db: Connection[Any], monkeypatch: MonkeyPatch, service: UserService
     ) -> None:

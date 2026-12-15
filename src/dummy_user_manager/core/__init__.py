@@ -21,6 +21,7 @@ from .exceptions import (
     EmailAlreadyExistsError,
     IncorrectPasswordError,
     InvalidCredentialsError,
+    InvalidInviteError,
     InvalidTokenError,
     LastAdminError,
     PersonalTokenLimitError,
@@ -29,6 +30,7 @@ from .exceptions import (
     UserEmailNotFoundError,
     UserInactiveError,
     UserNotFoundError,
+    UserNotPendingError,
 )
 
 __all__ = [
@@ -40,6 +42,7 @@ __all__ = [
     "EmailAlreadyExistsError",
     "IncorrectPasswordError",
     "InvalidCredentialsError",
+    "InvalidInviteError",
     "InvalidTokenError",
     "LastAdminError",
     "PersonalTokenLimitError",
@@ -48,6 +51,7 @@ __all__ = [
     "UserEmailNotFoundError",
     "UserInactiveError",
     "UserNotFoundError",
+    "UserNotPendingError",
     "admin_from_env",
     "check_log_level",
     "load_auth_settings",

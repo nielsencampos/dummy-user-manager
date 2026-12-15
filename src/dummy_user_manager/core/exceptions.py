@@ -96,6 +96,24 @@ class InvalidCredentialsError(Exception):
         super().__init__("Invalid credentials.")
 
 
+class InvalidInviteError(Exception):
+    """
+    Raised when an invite cannot be accepted. The message is always the same, so the answer does not
+    tell an unknown invite from one that expired, was used or replaced, or whose user lost access.
+    """
+
+    def __init__(self, reason: str) -> None:
+        """
+        Initialize InvalidInviteError with the reason.
+
+        Args:
+            reason (str): What was wrong, for the log; never the invite.
+        """
+        self.reason: str = reason
+
+        super().__init__("Invalid or expired invite.")
+
+
 class InvalidTokenError(Exception):
     """
     Raised when an access, refresh or personal token is missing, malformed, expired, revoked
@@ -234,3 +252,20 @@ class UserNotFoundError(Exception):
         self.user_id: str = user_id
 
         super().__init__(f"User with id {user_id} not found.")
+
+
+class UserNotPendingError(Exception):
+    """
+    Raised when an invite is requested for a user who already has a password.
+    """
+
+    def __init__(self, user_id: str) -> None:
+        """
+        Initialize UserNotPendingError with the user ID.
+
+        Args:
+            user_id (str): The UUID of the user.
+        """
+        self.user_id: str = user_id
+
+        super().__init__(f"User with id {user_id} already has a password.")
