@@ -706,6 +706,19 @@ data: the MCP write tools in a real host (Claude Code or Claude Desktop), one ch
 accepted, and an invite from creation to the first login. Add this step to the checklist in CLAUDE.md. Update the two `ponytail-*` skills and the
 non-goals in CLAUDE.md. Delete this file. The maintainer tags.
 
+Before the tag, one last read of every text, in a session of its own that did not write them: the README,
+the site, the architecture document, the ADRs, the guides, the release notes, CONTRIBUTING, SECURITY and
+the session prompt, in the three languages.
+
+- **As a newcomer:** is it clear in one minute what this is, whom it is for and how to run it? Nothing may
+  need this plan or the conversations behind it to make sense.
+- **As a fact checker:** every number, version, command, link and claim against the code as it is that day. The
+  same thing is said the same way everywhere, and nothing still describes 3.x.
+- **As an editor, with permission to cut:** the plan collected more jokes and stories than fit. A joke stays when it
+  helps to understand something, none is told twice, and none stands between the reader and a command.
+- **In each language** on its own, not against the English one: does it sound like someone wrote it there?
+- The maintainer reads the result last. Their OK on the texts is part of the OK for the tag.
+
 Before the tag, the project's front window has to show what 4.0 is:
 
 - **Description and topics** in `infra/github/terraform.tfvars`: Go, MySQL, the choice of API and
