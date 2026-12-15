@@ -157,6 +157,11 @@ COUNTS: Final[dict[str, int]] = {
     "Invites": 1,
 }
 
+REMINDER: Final[str] = (
+    "  → Once the API works on the new database, remove SOURCE_DATABASE_URL from .env: it still "
+    "has the old database's password."
+)
+
 # Another value for each column. An id gets a new one, and an owner becomes BIA.
 CHANGES: Final[dict[str, Any]] = {
     "name": "Other",
@@ -877,6 +882,7 @@ class TestCommand:
             "  ✓ Personal tokens: 2 copied.",
             "  ✓ Invites: 1 copied.",
             f"  ✓ {direction}: done, and every row was read back and compared.",
+            REMINDER,
         ]
         assert snapshot_of(target) == snapshot_of(source)
 
@@ -884,7 +890,8 @@ class TestCommand:
 
         lines: list[str] = capsys.readouterr().out.splitlines()
         assert lines[0] == "  ✓ Users: 4 already there."
-        assert lines[-1].endswith("already has exactly these rows: nothing to copy.")
+        assert lines[-2].endswith("already has exactly these rows: nothing to copy.")
+        assert lines[-1] == REMINDER
 
     def test_check_refuses_too(
         self,
@@ -900,6 +907,19 @@ class TestCommand:
         monkeypatch.setattr("sys.argv", ["migrate-db", "--check"])
 
         assert "not empty" in self.refused(capsys)
+
+    def test_unknown_option(self, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]) -> None:
+        """
+        A typo in --check must not start a copy. It has its own exit code.
+        """
+        monkeypatch.setattr(migrate_db, "copy_database", None)
+        monkeypatch.setattr("sys.argv", ["migrate-db", "--chek"])
+
+        with raises(SystemExit) as exit_:
+            migrate_db.main()
+
+        assert exit_.value.code == 2
+        assert "--chek" in capsys.readouterr().err
 
     @mark.parametrize("variable", ["SOURCE_DATABASE_URL", "DATABASE_URL"])
     @mark.parametrize(

@@ -9,6 +9,9 @@ created its schema. Stop the API first: what it writes after the copy starts is 
 An empty destination gets everything, in one transaction. One that already has exactly the same rows
 is left as it is, with exit code 0. Anything else is refused, and nothing is written.
 
+Exit codes, the same with --check: 0 when the rows were copied, could be, or were already there; 1
+when the copy was refused or failed; 2 for an option that does not exist.
+
 The URLs carry passwords, so they come from the environment only, never from an argument.
 
 Usage:
@@ -117,6 +120,12 @@ def main() -> None:
         print(f"  ✓ {direction}: every check passed, and nothing was written.")
     else:
         print(f"  ✓ {direction}: done, and every row was read back and compared.")
+
+    if not arguments.check:
+        print(
+            f"  → Once the API works on the new database, remove {SOURCE_VARIABLE} from .env: it "
+            "still has the old database's password."
+        )
 
 
 if __name__ == "__main__":
