@@ -12,9 +12,8 @@ from __future__ import annotations
 from collections.abc import Iterator
 from os import environ
 from pathlib import Path
-from subprocess import CompletedProcess
 from sys import stderr
-from typing import Any
+from typing import Any, Final
 
 from bcrypt import checkpw
 from httpx2 import MockTransport
@@ -208,110 +207,78 @@ class TestClean:
     Tests for `uv run clean`, on a temporary tree.
     """
 
-    @fixture()
-    def tree(self, tmp_path: Path) -> Path:
-        """
-        A project-like tree with caches, logs and files that must stay.
-
-        Args:
-            tmp_path (Path): Pytest's per-test temporary directory.
-
-        Returns:
-            Path: The tree's root.
-        """
-        for directory in ("src/pkg/__pycache__", ".pytest_cache/v", ".ruff_cache/0.1", "logs"):
-            (tmp_path / directory).mkdir(parents=True)
-
-        for file in (
+    KEPT: Final[frozenset[str]] = frozenset(
+        {
+            "src/pkg/mod.py",
+            "README.md",
+            "data/backup.zip",
+            "logs/.gitkeep",
+            ".venv/lib/__pycache__/dependency.pyc",
+            ".venv/lib/data.zip",
+            ".venv/lib/build.log",
+            ".claude/worktrees/other/src/__pycache__/mod.pyc",
+            ".claude/worktrees/other/logs/app.log",
+        }
+    )
+    REMOVED: Final[frozenset[str]] = frozenset(
+        {
             "src/pkg/__pycache__/mod.cpython-313.pyc",
             "src/pkg/stray.pyc",
-            "src/pkg/mod.py",
+            "tests/__pycache__/test_mod.cpython-313.pyc",
             "logs/20260101.log",
             "logs/20251231.log.zip",
             "pytest_out.txt",
-            "README.md",
-        ):
-            (tmp_path / file).write_text("x")
+            ".pytest_cache/v/cache",
+            ".ruff_cache/0.1/cache",
+        }
+    )
 
-        return tmp_path
-
-    def test_removes_caches_and_logs_only(
-        self, tree: Path, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
-    ) -> None:
-        """
-        Caches, .pyc, logs and their archives go; source files and docs stay. uv and pre-commit
-        are run through their CLIs (replaced here).
-
-        Args:
-            tree (Path): The temporary tree.
-            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
-            capsys (CaptureFixture[str]): Pytest's output capture.
-        """
-        commands: list[list[str]] = []
-
-        def fake_run(command: list[str], **_: Any) -> CompletedProcess[str]:
-            """
-            Record the command and succeed.
-
-            Args:
-                command (list[str]): The command.
-                **_ (Any): The subprocess options.
-
-            Returns:
-                CompletedProcess[str]: A success.
-            """
-            commands.append(command)
-
-            return CompletedProcess(command, 0, "", "")
-
-        monkeypatch.chdir(tree)
-        monkeypatch.setattr(clean, "which", lambda name: f"/bin/{name}")
-        monkeypatch.setattr(clean, "run", fake_run)
-
-        clean.main()
-
-        remaining: set[str] = {str(p.relative_to(tree)) for p in tree.rglob("*") if p.is_file()}
-
-        assert remaining == {"src/pkg/mod.py", "README.md"}
-        assert not (tree / ".pytest_cache").exists()
-        assert not (tree / ".ruff_cache").exists()
-        assert commands == [["/bin/uv", "cache", "clean"], ["/bin/pre-commit", "clean"]]
-
-        out: str = capsys.readouterr().out
-
-        assert "UV cache cleared" in out
-        assert "pre-commit cache cleared" in out
-        assert "Cleanup complete" in out
-
-    def test_tools_missing_or_failing(
+    def test_removes_only_the_projects_own_caches_and_logs(
         self, tmp_path: Path, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
     ) -> None:
         """
-        A missing tool or a failing one is reported and does not stop the cleanup.
+        The project's caches, bytecode, logs and log archives go. Its other files stay, and so do
+        the virtual environment and the other worktrees, with caches and logs of their own.
 
         Args:
             tmp_path (Path): Pytest's per-test temporary directory.
             monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
             capsys (CaptureFixture[str]): Pytest's output capture.
         """
-        monkeypatch.setattr(clean, "which", lambda name: None)
+        for file in self.KEPT | self.REMOVED:
+            (tmp_path / file).parent.mkdir(parents=True, exist_ok=True)
+            (tmp_path / file).write_text("x")
 
-        clean.clean_uv_cache()
-        clean.clean_precommit_cache()
+        monkeypatch.chdir(tmp_path)
 
-        monkeypatch.setattr(clean, "which", lambda name: f"/bin/{name}")
-        monkeypatch.setattr(
-            clean, "run", lambda command, **_: CompletedProcess(command, 2, "", " boom \n")
-        )
+        clean.main()
 
-        clean.clean_uv_cache()
-        clean.clean_precommit_cache()
+        remaining: set[str] = {
+            str(p.relative_to(tmp_path)) for p in tmp_path.rglob("*") if p.is_file()
+        }
 
-        out: str = capsys.readouterr().out
+        assert remaining == self.KEPT
+        assert not (tmp_path / ".pytest_cache").exists()
+        assert not (tmp_path / ".ruff_cache").exists()
+        assert "Cleanup complete" in capsys.readouterr().out
 
-        assert "uv not found in PATH" in out
-        assert "pre-commit not found in PATH" in out
-        assert out.count("✗ Error: boom") == 2
+    def test_runs_no_other_program(self, tmp_path: Path, monkeypatch: MonkeyPatch) -> None:
+        """
+        No `uv cache clean` nor `pre-commit clean`: those caches belong to every project of the
+        machine.
+
+        Args:
+            tmp_path (Path): Pytest's per-test temporary directory.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        """
+        commands: list[Any] = []
+
+        monkeypatch.chdir(tmp_path)
+        monkeypatch.setattr("subprocess.Popen", lambda *args, **_: commands.append(args))
+
+        clean.main()
+
+        assert commands == []
 
     def test_remove_path_ignores_a_missing_path(self, tmp_path: Path) -> None:
         """

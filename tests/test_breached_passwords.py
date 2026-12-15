@@ -35,6 +35,7 @@ from .conftest import (
     BREACHED_PASSWORD,
     USER_PASSWORD,
     PwnedRange,
+    same,
     sha1_hex,
 )
 
@@ -501,7 +502,9 @@ class TestServiceModes:
             repository, token_repository, pwned, BreachCheckMode.ENFORCE
         )
 
-        assert enforcing.login("caio@example.com", BREACHED_PASSWORD).email == "caio@example.com"
+        assert (
+            enforcing.login("caio@example.com", BREACHED_PASSWORD, same).email == "caio@example.com"
+        )
         assert pwned_range.requests == []
 
 

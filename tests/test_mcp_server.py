@@ -529,10 +529,22 @@ def test_api_url_accepted(url: str) -> None:
     assert not check_api_url(url).endswith("/")
 
 
-@mark.parametrize("url", ["http://api.example.com", "ftp://127.0.0.1", "127.0.0.1:8000", ""])
+@mark.parametrize(
+    "url",
+    [
+        "http://api.example.com",
+        "ftp://127.0.0.1",
+        "127.0.0.1:8000",
+        "",
+        "http://[::1",
+        "https://[not-an-address]",
+        "http://localhost:port",
+    ],
+)
 def test_api_url_refused(url: str) -> None:
     """
-    Plain http to another machine and other schemes are refused.
+    Plain http to another machine, other schemes and a URL that cannot be parsed (a malformed IPv6
+    address, a port that is not a number) are refused with the same error, not a traceback.
     """
     with raises(ConfigurationError):
         check_api_url(url)

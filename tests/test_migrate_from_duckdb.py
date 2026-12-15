@@ -21,7 +21,7 @@ from pytest import CaptureFixture, MonkeyPatch, raises
 
 from dummy_user_manager._scripts import migrate_from_duckdb
 from dummy_user_manager._scripts.migrate_from_duckdb import CopyResult, copy_from_duckdb
-from dummy_user_manager.core import ConfigurationError
+from dummy_user_manager.core import ConfigurationError, InvalidTokenError
 from dummy_user_manager.schemas import UserResponse
 from dummy_user_manager.services import AuthService, TokenService, UserService
 
@@ -205,7 +205,10 @@ class TestCopy:
 
         tokens: TokenService = TokenService(TEST_SETTINGS, auth_service.tokens.repository)
 
-        assert tokens.consume_refresh_token(LIVE_TOKEN) == ADMIN_ID
+        assert tokens.rotate_refresh_token(LIVE_TOKEN, auth_service.users.get_user).access_token
+
+        with raises(InvalidTokenError):
+            tokens.rotate_refresh_token(LIVE_TOKEN, auth_service.users.get_user)
 
     def test_second_run_copies_nothing(self, tmp_path: Path, db: Connection[Any]) -> None:
         """

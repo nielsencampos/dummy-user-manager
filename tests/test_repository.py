@@ -21,7 +21,7 @@ from dummy_user_manager.core import (
 )
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 
-from .conftest import open_connection
+from .conftest import database_on, open_connection
 
 NOW: datetime = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 LATER: datetime = NOW + timedelta(days=1)
@@ -608,7 +608,7 @@ class TestRefreshTokenConsume:
             second_db (Connection[Any]): Another request's connection.
             owner (str): The ID of the token's owner.
         """
-        other: RefreshTokenRepository = RefreshTokenRepository(second_db)
+        other: RefreshTokenRepository = RefreshTokenRepository(database_on(second_db))
 
         token_repository.create("hash", owner, LATER)
 
@@ -635,7 +635,7 @@ class TestRefreshTokenConsume:
             second_db (Connection[Any]): Another request's connection.
             owner (str): The ID of the tokens' owner.
         """
-        other: RefreshTokenRepository = RefreshTokenRepository(second_db)
+        other: RefreshTokenRepository = RefreshTokenRepository(database_on(second_db))
 
         token_repository.create("hash", owner, LATER)
 

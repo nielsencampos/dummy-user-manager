@@ -4,7 +4,8 @@ Pin Tests
 The PostgreSQL image is pinned (tag and digest) in several files: compose, the Helm chart's
 values, CI's service container, and the testcontainers of the tests and the QA. Dependabot bumps
 only some of them, so this test fails until every copy says the same thing, and never `latest`.
-The Helm chart's version and appVersion follow the app's, and CI's uv is the image's.
+The Helm chart's version and appVersion follow the app's, and CI's uv is the image's. No image is
+published unless every check passed.
 """
 
 from __future__ import annotations
@@ -103,3 +104,17 @@ def test_chart_follows_the_app_version() -> None:
 
     assert findall(r'^version: "?([^"\s]+)"?$', chart, MULTILINE) == [app_version]
     assert findall(r'^appVersion: "?([^"\s]+)"?$', chart, MULTILINE) == [app_version]
+
+
+def test_the_image_needs_every_check() -> None:
+    """
+    build-and-push waits for the same jobs as ci-ok, the docs checks included (python-versions
+    comes with test): a new check job cannot be left out of it.
+    """
+    workflow: str = (ROOT / ".github/workflows/ci.yml").read_text()
+    needs: dict[str, set[str]] = {
+        job: set(jobs.split(", "))
+        for job, jobs in findall(r"^  ([\w-]+):\n    needs: \[([^\]]+)\]$", workflow, MULTILINE)
+    }
+
+    assert needs["build-and-push"] == needs["ci-ok"] - {"python-versions"}

@@ -24,7 +24,7 @@ from psycopg import OperationalError
 from psycopg.errors import UndefinedTable
 
 from dummy_user_manager.core import ConfigurationError, EmailAlreadyExistsError
-from dummy_user_manager.db import get_connection
+from dummy_user_manager.db import Database, get_connection
 from dummy_user_manager.repositories import UserRepository
 
 
@@ -79,25 +79,24 @@ def main() -> None:
     skipped: int = 0
 
     try:
-        with get_connection() as connection:
-            repository: UserRepository = UserRepository(connection)
+        repository: UserRepository = UserRepository(Database(get_connection))
 
-            for user in DUMMY_USERS:
-                try:
-                    hashed: str = _hash_password(user["password"])
-                    result: dict[str, Any] = repository.create(
-                        name=user["name"],
-                        email=user["email"],
-                        hashed_password=hashed,
-                    )
-                except EmailAlreadyExistsError as exception:
-                    print(f"  Skipped {user['email']}: {exception}")
-                    skipped += 1
+        for user in DUMMY_USERS:
+            try:
+                hashed: str = _hash_password(user["password"])
+                result: dict[str, Any] = repository.create(
+                    name=user["name"],
+                    email=user["email"],
+                    hashed_password=hashed,
+                )
+            except EmailAlreadyExistsError as exception:
+                print(f"  Skipped {user['email']}: {exception}")
+                skipped += 1
 
-                    continue
+                continue
 
-                print(f"  Created: {result['name']} <{result['email']}> (id={result['id']})")
-                created += 1
+            print(f"  Created: {result['name']} <{result['email']}> (id={result['id']})")
+            created += 1
     except ConfigurationError as exception:
         print(f"  ✗ {exception}", file=sys.stderr)
         sys_exit(1)

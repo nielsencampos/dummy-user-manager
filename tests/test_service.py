@@ -21,6 +21,8 @@ from dummy_user_manager.core import (
 from dummy_user_manager.schemas import UserCreate, UserResponse, UserUpdate
 from dummy_user_manager.services import UserService
 
+from .conftest import same
+
 
 class TestCreateUser:
     """
@@ -221,7 +223,7 @@ class TestLogin:
         service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
         )
-        response: UserResponse = service.login("alice@example.com", "Secret@123")
+        response: UserResponse = service.login("alice@example.com", "Secret@123", same)
 
         assert response.email == "alice@example.com"
 
@@ -237,7 +239,7 @@ class TestLogin:
         )
 
         with raises(InvalidCredentialsError):
-            service.login("alice@example.com", "WrongPass@1")
+            service.login("alice@example.com", "WrongPass@1", same)
 
     def test_unknown_email_raises(self, service: UserService) -> None:
         """
@@ -247,7 +249,7 @@ class TestLogin:
             service (UserService): User service fixture.
         """
         with raises(InvalidCredentialsError):
-            service.login("ghost@example.com", "Secret@123")
+            service.login("ghost@example.com", "Secret@123", same)
 
     def test_password_over_72_bytes_counts_as_wrong(self, service: UserService) -> None:
         """
@@ -262,7 +264,7 @@ class TestLogin:
         )
 
         with raises(InvalidCredentialsError):
-            service.login("alice@example.com", "A" * 100)
+            service.login("alice@example.com", "A" * 100, same)
 
         assert service.repository.get_by_email("alice@example.com")["failed_login_attempts"] == 1
 
@@ -309,7 +311,7 @@ class TestLogin:
 
         for email in ("ghost@example.com", "alice@example.com", "bruno@example.com"):
             with raises(InvalidCredentialsError):
-                service.login(email, "Wrong@1234")
+                service.login(email, "Wrong@1234", same)
 
         assert len(calls) == 3
 
@@ -332,12 +334,12 @@ class TestLogin:
 
         for _ in range(3):
             with raises(InvalidCredentialsError):
-                service.login("alice@example.com", "Wrong@1234")
+                service.login("alice@example.com", "Wrong@1234", same)
 
         assert service.repository.get_by_email("alice@example.com")["is_blocked"] is True
 
         with raises(UserBlockedError):
-            service.login("alice@example.com", "Secret@123")
+            service.login("alice@example.com", "Secret@123", same)
 
     def test_wrong_password_on_blocked_or_inactive_user(self, service: UserService) -> None:
         """
@@ -358,7 +360,7 @@ class TestLogin:
 
         for email in ("alice@example.com", "bruno@example.com"):
             with raises(InvalidCredentialsError):
-                service.login(email, "Wrong@1234")
+                service.login(email, "Wrong@1234", same)
 
             stored: dict[str, Any] = service.repository.get_by_email(email)
 
@@ -381,7 +383,7 @@ class TestLogin:
         service.inactivate_user(created.id)
 
         with raises(UserInactiveError):
-            service.login("alice@example.com", "Secret@123")
+            service.login("alice@example.com", "Secret@123", same)
 
     def test_blocked_user_raises(self, service: UserService) -> None:
         """
@@ -397,7 +399,7 @@ class TestLogin:
         service.repository.block(created.id)
 
         with raises(UserBlockedError):
-            service.login("alice@example.com", "Secret@123")
+            service.login("alice@example.com", "Secret@123", same)
 
 
 class TestDeleteUser:

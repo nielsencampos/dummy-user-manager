@@ -1,7 +1,9 @@
 """
 Clean Script
 
-Removes Python cache files, tool caches and logs.
+Removes the project's own Python cache files, tool caches and logs. It never touches the virtual
+environment, another folder of the project (a git worktree, the data) or a cache shared with other
+projects, such as uv's and pre-commit's.
 
 Usage:
     uv run clean
@@ -10,8 +12,16 @@ Usage:
 from __future__ import annotations
 
 from pathlib import Path
-from shutil import rmtree, which
-from subprocess import CompletedProcess, run
+from shutil import rmtree
+from typing import Final
+
+# The folders with Python code, the only ones searched for bytecode.
+CODE_FOLDERS: Final[tuple[str, ...]] = ("src", "tests", "qa", "scripts")
+# What the tools leave at the root of the project.
+TOOL_CACHES: Final[tuple[str, ...]] = (".pytest_cache", ".ruff_cache", "pytest_out.txt")
+# The default LOGS_PATH; loguru compresses the rotated files.
+LOGS_FOLDER: Final[str] = "logs"
+LOG_PATTERNS: Final[tuple[str, ...]] = ("*.log", "*.zip")
 
 
 def remove_path(path: Path) -> None:
@@ -33,98 +43,49 @@ def remove_path(path: Path) -> None:
 
 def clean_pycache(root: Path) -> None:
     """
-    Remove all __pycache__ directories and .pyc files under root.
+    Remove the __pycache__ directories and .pyc files of the project's code.
 
     Args:
-        root (Path): The root directory to search recursively.
+        root (Path): The project's root directory.
     """
     print("\n🐍 Cleaning Python cache...")
 
-    for pycache in root.rglob("__pycache__"):
-        remove_path(pycache)
-
-    for pyc in root.rglob("*.pyc"):
-        remove_path(pyc)
-
-
-def clean_uv_cache() -> None:
-    """
-    Run `uv cache clean` to clear the uv package cache.
-    """
-    print("\n📦 Cleaning UV cache...")
-
-    uv: str | None = which("uv")
-
-    if uv is None:
-        print("  ✗ uv not found in PATH.")
-
-        return
-
-    result: CompletedProcess[str] = run([uv, "cache", "clean"], capture_output=True, text=True)
-
-    if result.returncode == 0:
-        print("  ✓ UV cache cleared.")
-    else:
-        print(f"  ✗ Error: {result.stderr.strip()}")
-
-
-def clean_precommit_cache() -> None:
-    """
-    Run `pre-commit clean` to clear the pre-commit environment cache.
-    """
-    print("\n🔧 Cleaning pre-commit cache...")
-
-    precommit: str | None = which("pre-commit")
-
-    if precommit is None:
-        print("  ✗ pre-commit not found in PATH.")
-
-        return
-
-    result: CompletedProcess[str] = run([precommit, "clean"], capture_output=True, text=True)
-
-    if result.returncode == 0:
-        print("  ✓ pre-commit cache cleared.")
-    else:
-        print(f"  ✗ Error: {result.stderr.strip()}")
+    for folder in CODE_FOLDERS:
+        for pattern in ("__pycache__", "*.pyc"):
+            for path in list((root / folder).rglob(pattern)):
+                remove_path(path)
 
 
 def clean_logs(root: Path) -> None:
     """
-    Remove all .log and .zip files under root.
+    Remove the log files and their compressed archives from the logs directory.
 
     Args:
-        root (Path): The root directory to search recursively.
+        root (Path): The project's root directory.
     """
     print("\n📄 Cleaning log files...")
 
-    for log_file in root.rglob("*.log"):
-        remove_path(log_file)
-
-    for zip_file in root.rglob("*.zip"):
-        remove_path(zip_file)
+    for pattern in LOG_PATTERNS:
+        for path in list((root / LOGS_FOLDER).glob(pattern)):
+            remove_path(path)
 
 
 def clean_tool_caches(root: Path) -> None:
     """
-    Remove .pytest_cache, .ruff_cache directories and pytest_out.txt files under root.
+    Remove the pytest and Ruff caches, and pytest_out.txt, from the project's root.
 
     Args:
-        root (Path): The root directory to search recursively.
+        root (Path): The project's root directory.
     """
     print("\n🗑️  Cleaning tool caches...")
 
-    for name in (".pytest_cache", ".ruff_cache"):
-        for path in root.rglob(name):
-            remove_path(path)
-
-    for pytest_out in root.rglob("pytest_out.txt"):
-        remove_path(pytest_out)
+    for name in TOOL_CACHES:
+        remove_path(root / name)
 
 
 def main() -> None:
     """
-    Run the full cleanup sequence from the current working directory.
+    Run the full cleanup sequence from the current working directory, the project's root.
     """
     root: Path = Path.cwd()
 
@@ -132,8 +93,6 @@ def main() -> None:
 
     clean_pycache(root)
     clean_tool_caches(root)
-    clean_uv_cache()
-    clean_precommit_cache()
     clean_logs(root)
 
     print("\n✅ Cleanup complete!\n")

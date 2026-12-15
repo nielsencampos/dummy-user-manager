@@ -58,8 +58,8 @@ Rules that are easy to break:
 - Login never reveals whether an email exists: unknown email and wrong password are the same
   401. Blocked is checked before inactive. Never log passwords, hashes or tokens.
 - Every `/users` route needs a token: `/users/me` for any user, the rest for admins only
-  (`CurrentUser` / `AdminUser` in `api/dependencies.py`). The last active admin cannot be
-  inactivated, deleted or demoted. Secrets come from the environment, never from the code.
+  (`CurrentUser` / `AdminUser` in `api/dependencies.py`). The last usable admin (active and
+  not blocked) cannot be inactivated, deleted, demoted or locked out. Secrets come from the environment, never from the code.
 - Two tables (`users`, `refresh_tokens`), owned by Alembic: a schema change is a new migration,
   never an edit of a released one, and the API never creates tables. Several replicas share one
   PostgreSQL, so a race is closed in the database (a unique index, one atomic statement or a row
