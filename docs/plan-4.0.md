@@ -342,13 +342,28 @@ Decided while building it, for phase 4:
   sessions, even reading failed behind that balancer ("Session not found"), and a confirmation hung.
   Claude Code 2.1.347 speaks 2026-07-28 over HTTP.
 - **The sealed question** is bound to the token, the tool and the arguments, for 10 minutes, by the SDK with
-  our key. The same caller may send the same yes again within that time, which only repeats what they
-  confirmed. A new key refuses the questions open at that moment; they are asked again on another try.
+  our key. Another caller, another tool or other arguments: refused. A new key refuses the questions open
+  at that moment; they are asked again on another try.
+- **The same yes sent twice** for the very same call: the server reads the user again each time, and a yes
+  counts only for the question it answered, word for word. After an inactivation the state in the question
+  is another, so the second time it asks again. It counts twice only if the user is exactly as the person
+  saw them: the change left them as they were (inactivating who was already inactive, which repeats
+  nothing new), or someone put them back within the 10 minutes. Accepted: only that caller's host holds the
+  sealed question, and whoever has the token can make the change in the API with no question at all. Stopping
+  it would need a memory of used answers shared by the replicas.
 - **The token** is only checked for its format. A tool error, not a 401, says that the API refused it, with a
   text of its own: the stdio one talks about `DUM_API_TOKEN`.
 - **`DUM_API_ALLOW_PRIVATE_HTTP`** judges the host as it is written: one label, `*.svc`,
   `*.svc.cluster.local`, `*.internal`, or an address in 10/8, 172.16/12, 192.168/16 or fc00::/7. A cluster
-  with another domain uses the `.svc` form. It would also solve `host.docker.internal` for the stdio image,
+  with another domain uses the `.svc` form. Clouds' metadata services are refused: the link-local ranges were
+  never in, and AWS's and Google's IPv6 addresses (`fd00:ec2::/32`, `fd20:ce::/32`) and names (such as
+  `metadata.google.internal`) are taken out.
+- **A name that looks private and resolves to a public address is accepted.** The service does not resolve it: the
+  answer could change right after the check, and DNS may not be up yet when the process starts. Whoever
+  could make `api` or `*.svc` point elsewhere already controls the network or its DNS, and plain `http` is no
+  defense there: use `https`. The NetworkPolicy of phase 4, which lets the service reach only the API, is the
+  real limit.
+- `DUM_API_ALLOW_PRIVATE_HTTP` would also solve `host.docker.internal` for the stdio image,
   but today only the service reads it.
 - **Claude Desktop** stays on stdio: its remote connectors come from Anthropic's cloud.
 

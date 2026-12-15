@@ -580,7 +580,7 @@ PostgreSQL only, so `MYSQL_SSL_CA` is in neither.
 - The MCP server reads its own variables, `DUM_API_URL` (default `http://127.0.0.1:8000`; plain
   `http` only to a loopback host) and `DUM_API_TOKEN` (a personal token), from the environment its
   MCP host passes, not from `.env`. The service (`load_service_settings()`) reads `DUM_API_URL`,
-  `DUM_API_ALLOW_PRIVATE_HTTP` (plain `http` to a private network, never to a public host),
+  `DUM_API_ALLOW_PRIVATE_HTTP` (plain `http` to a private network, never to a public host nor a cloud's metadata service),
   `DUM_MCP_STATE_KEY` (required), `DUM_MCP_HOST`, `DUM_MCP_PORT`, `DUM_MCP_ALLOWED_HOSTS` and
   `LOG_LEVEL`, and refuses `DUM_API_TOKEN`. The 3.x `DUM_API_EMAIL` and `DUM_API_PASSWORD` stop it with an
   error that names the new variable, even when the token is set too. Neither is deployed until phase 4
