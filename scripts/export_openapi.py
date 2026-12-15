@@ -1,9 +1,9 @@
 """
 Export OpenAPI
 
-Writes api/openapi.yaml, the frozen contract of the API, from the FastAPI app, and the same schema as
-JSON for the Go API, which embeds it and serves it. A test compares both files with the app, so CI
-fails when one changes without the other.
+Writes api/openapi.yaml, the frozen contract of the API, from the FastAPI app, and the same schema
+as JSON for the Go API, which embeds it and serves it. A test compares both files with the app, so
+CI fails when one changes without the other.
 
 Usage:
     uv run python scripts/export_openapi.py

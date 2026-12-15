@@ -61,7 +61,9 @@ def main() -> None:
         )
         pair: TokenResponse = auth.login(given["email"], given["password"])
 
-        dump({"id": user.id, "access": pair.access_token, "refresh": pair.refresh_token}, sys.stdout)
+        dump(
+            {"id": user.id, "access": pair.access_token, "refresh": pair.refresh_token}, sys.stdout
+        )
 
         return
 

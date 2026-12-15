@@ -5,8 +5,9 @@ Start a throwaway PostgreSQL or MySQL (testcontainers, the pinned image), migrat
 start the API in a subprocess on it, give the tests Playwright's request context and a browser, and
 write the report (HTML and PNG) when the run ends.
 
-Run with `uv run pytest qa`, or `uv run pytest qa --engine mysql`. The report goes to
-`qa/output/report.png` unless `--qa-report` says otherwise.
+Run with `uv run pytest qa`, or `uv run pytest qa --engine mysql`. With `--api go` the API is the Go
+one, built from `go/` on the spot: it has only some of the routes so far, so only the flows in
+GO_TESTS run. The report goes to `qa/output/report.png` unless `--qa-report` says otherwise.
 """
 
 from __future__ import annotations
@@ -25,7 +26,18 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 from playwright.sync_api import APIRequestContext, Browser, Error, Playwright, sync_playwright
-from pytest import Config, FixtureRequest, Parser, Session, TempPathFactory, TestReport, fixture
+from pytest import (
+    Config,
+    FixtureRequest,
+    Function,
+    Item,
+    Parser,
+    Session,
+    TempPathFactory,
+    TestReport,
+    fixture,
+    mark,
+)
 from testcontainers.community.mysql import MySqlContainer
 from testcontainers.community.postgres import PostgresContainer
 
@@ -42,6 +54,15 @@ POSTGRES_IMAGE: Final[str] = (
 MYSQL_IMAGE: Final[str] = (
     "mysql:9.7.4@sha256:2649e23cc0ddb47550b1d4159662390e43a2326a190ae40365479ef94bded9c0"
 )
+GO_MODULE: Final[Path] = Path(__file__).parents[1] / "go"
+# The flows whose routes the Go API already has. Phase 2b of 4.0.0 brings the others, and then this
+# goes away.
+GO_TESTS: Final[set[str]] = {
+    "test_health",
+    "test_login",
+    "test_tokens",
+    "test_swagger_authorize",
+}
 
 
 @dataclass(frozen=True)
@@ -57,7 +78,7 @@ class Server:
 
 def pytest_addoption(parser: Parser) -> None:
     """
-    Add the --qa-report and --engine options.
+    Add the --qa-report, --engine and --api options.
 
     Args:
         parser (Parser): pytest's option parser.
@@ -73,6 +94,28 @@ def pytest_addoption(parser: Parser) -> None:
         default="postgresql",
         help="The database the API runs on.",
     )
+    parser.addoption(
+        "--api",
+        choices=("python", "go"),
+        default="python",
+        help="The API to test. The Go one is built from go/, which needs Go installed.",
+    )
+
+
+def pytest_collection_modifyitems(config: Config, items: list[Item]) -> None:
+    """
+    Skip the flows that need a route the Go API does not have yet.
+
+    Args:
+        config (Config): pytest's configuration.
+        items (list[Item]): The tests collected.
+    """
+    if config.getoption("--api") != "go":
+        return
+
+    for item in items:
+        if isinstance(item, Function) and item.name not in GO_TESTS:
+            item.add_marker(mark.skip(reason="The Go API does not have these routes yet"))
 
 
 def pytest_runtest_logreport(report: TestReport) -> None:
@@ -203,26 +246,55 @@ def database_url(request: FixtureRequest) -> Iterator[str]:
         yield url
 
 
+def api_command(api: str, workdir: Path, port: int) -> list[str]:
+    """
+    Prepare the API to test.
+
+    Args:
+        api (str): `python` or `go`.
+        workdir (Path): Where to put the Go binary.
+        port (int): The port to listen on. The Go API reads it from PORT.
+
+    Returns:
+        list[str]: The command that starts it.
+    """
+    if api == "python":
+        return [sys.executable, "-m", "uvicorn", "dummy_user_manager.main:app", "--port", str(port)]
+
+    binary: Path = workdir / "api"
+
+    subprocess.run(["go", "build", "-o", str(binary), "./cmd/api"], cwd=GO_MODULE, check=True)
+
+    return [str(binary)]
+
+
 @fixture(scope="session")
-def server(tmp_path_factory: TempPathFactory, database_url: str) -> Iterator[Server]:
+def server(
+    request: FixtureRequest, tmp_path_factory: TempPathFactory, database_url: str
+) -> Iterator[Server]:
     """
     Start the API on a free port, the throwaway database and a random key and admin password.
 
     Args:
+        request (FixtureRequest): pytest's request fixture, for the --api option.
         tmp_path_factory (TempPathFactory): pytest's temporary directories.
         database_url (str): The migrated throwaway database.
 
     Yields:
         Server: The running API.
     """
+    api: str = str(request.config.getoption("--api"))
     workdir: Path = tmp_path_factory.mktemp("qa-server")
     port: int = free_port()
+    command: list[str] = api_command(api, workdir, port)
     base_url: str = f"http://127.0.0.1:{port}"
     admin_email: str = "qa.admin@example.com"
     admin_password: str = f"Qa{token_hex(8)}!7"  # random, meets the password rules
     env: dict[str, str] = {
         **environ,
         "DATABASE_URL": database_url,
+        "HOST": "127.0.0.1",
+        "PORT": str(port),
         "LOGS_PATH": str(workdir / "logs"),
         "LOG_LEVEL": "WARNING",
         "JWT_SECRET_KEY": token_urlsafe(48),
@@ -239,11 +311,10 @@ def server(tmp_path_factory: TempPathFactory, database_url: str) -> Iterator[Ser
     log: Path = workdir / "server.log"
     output: IO[bytes] = log.open("wb")
     process: subprocess.Popen[bytes] = subprocess.Popen(
-        [sys.executable, "-m", "uvicorn", "dummy_user_manager.main:app", "--port", str(port)],
-        env=env,
-        stdout=output,
-        stderr=subprocess.STDOUT,
+        command, env=env, stdout=output, stderr=subprocess.STDOUT
     )
+
+    QA_REPORT.api = "Go" if api == "go" else "Python (FastAPI)"
 
     try:
         wait_until_up(base_url, process, log)

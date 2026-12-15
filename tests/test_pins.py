@@ -2,10 +2,11 @@
 Pin Tests
 
 The PostgreSQL image is pinned (tag and digest) in several files: compose, the Helm chart's
-values, CI's service container, and the testcontainers of the tests and the QA. The MySQL image, in
-the last three and in the READMEs. Dependabot bumps only some of them, so this test fails until
-every copy says the same thing, and never `latest`.
-The Helm chart's version and appVersion follow the app's, and CI's uv is the image's. No image is
+values, CI's service containers, and the testcontainers of the tests (Python and Go) and the QA.
+The MySQL image, in all but the first two, and in the READMEs. Dependabot bumps only some of them,
+so this test fails until every copy says the same thing, and never `latest`.
+The Helm chart's version and appVersion follow the app's, CI's uv is the image's, and Go has one
+version. No image is
 published unless every check passed.
 """
 
@@ -23,10 +24,16 @@ from .conftest import MYSQL_IMAGE, POSTGRES_IMAGE
 ROOT: Final[Path] = Path(__file__).parents[1]
 
 PINNED_IN: Final[dict[str, tuple[str, ...]]] = {
-    POSTGRES_IMAGE: ("docker/docker-compose.yml", ".github/workflows/ci.yml", "qa/conftest.py"),
+    POSTGRES_IMAGE: (
+        "docker/docker-compose.yml",
+        ".github/workflows/ci.yml",
+        "qa/conftest.py",
+        "go/internal/dbtest/dbtest.go",
+    ),
     MYSQL_IMAGE: (
         ".github/workflows/ci.yml",
         "qa/conftest.py",
+        "go/internal/dbtest/dbtest.go",
         "README.md",
         "README.pt-BR.md",
         "README.es-419.md",
@@ -102,6 +109,27 @@ def test_same_uv_in_ci_and_in_the_image() -> None:
     assert workflow.count("uses: astral-sh/setup-uv@") == workflow.count(
         "version: ${{ env.UV_VERSION }}"
     )
+
+
+def test_one_go_version() -> None:
+    """
+    go/go.mod says the exact Go, patch included, and everything else follows it: every setup-go step
+    reads that file, and a `golang` image in any Dockerfile is the same version, pinned by digest.
+    Without it, a build could use another Go than the one the tests ran on.
+    """
+    module: str = (ROOT / "go/go.mod").read_text()
+    workflow: str = (ROOT / ".github/workflows/ci.yml").read_text()
+    versions: list[str] = findall(r"^go (\d+\.\d+\.\d+)$", module, MULTILINE)
+
+    assert len(versions) == 1
+    assert "\ntoolchain " not in module  # it would name a second version
+    assert workflow.count("uses: actions/setup-go@") == workflow.count("go-version-file: go/go.mod")
+    assert "go-version:" not in workflow
+
+    for dockerfile in (ROOT / "docker").glob("*Dockerfile*"):
+        for image in findall(r"^FROM golang:(\S+)", dockerfile.read_text(), MULTILINE):
+            assert image.startswith(f"{versions[0]}-"), dockerfile.name
+            assert "@sha256:" in image, dockerfile.name
 
 
 def test_chart_follows_the_app_version() -> None:

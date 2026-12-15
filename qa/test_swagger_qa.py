@@ -54,31 +54,38 @@ def execute(page: Page, operation: str) -> int:
     return status
 
 
-def test_swagger_authorize(browser: Browser, server: Server, report: QaReport) -> None:
+def open_docs(browser: Browser, server: Server) -> Page:
     """
-    Log in through the Authorize button and call protected routes from Swagger UI.
+    Open /docs in a new page, and wait until Swagger UI shows the routes.
 
     Args:
         browser (Browser): The headless browser.
         server (Server): The running API.
-        report (QaReport): The QA report.
+
+    Returns:
+        Page: The page. Close it when done.
     """
-    report.section("Swagger UI — Authorize button (browser)")
     page: Page = browser.new_page()
 
     page.set_default_timeout(15_000)
 
     page.goto(f"{server.base_url}/docs")
     page.locator(ME_OPERATION).wait_for()
-    report.check(
-        "UI",
-        "/docs loads, with the Authorize button",
-        200 if page.locator(".auth-wrapper .authorize").is_visible() else 0,
-        200,
-    )
 
-    report.check("UI", "GET /users/me before Authorize", execute(page, ME_OPERATION), 401)
+    return page
 
+
+def authorize(page: Page, server: Server) -> bool:
+    """
+    Log the admin in through the Authorize button.
+
+    Args:
+        page (Page): The page with Swagger UI.
+        server (Server): The running API.
+
+    Returns:
+        bool: Whether Swagger UI holds a token now.
+    """
     page.locator(".auth-wrapper .authorize").click()
     modal: Locator = page.locator(".modal-ux")
     modal.locator("#oauth_username").fill(server.admin_email)
@@ -88,13 +95,54 @@ def test_swagger_authorize(browser: Browser, server: Server, report: QaReport) -
     logout.wait_for()
     logged_in: bool = logout.is_visible()
     modal.get_by_role("button", name="Close").first.click()
+
+    return logged_in
+
+
+def test_swagger_authorize(browser: Browser, server: Server, report: QaReport) -> None:
+    """
+    Log in through the Authorize button.
+
+    Args:
+        browser (Browser): The headless browser.
+        server (Server): The running API.
+        report (QaReport): The QA report.
+    """
+    report.section("Swagger UI — Authorize button (browser)")
+    page: Page = open_docs(browser, server)
+
+    report.check(
+        "UI",
+        "/docs loads, with the Authorize button",
+        200 if page.locator(".auth-wrapper .authorize").is_visible() else 0,
+        200,
+    )
     report.check(
         "UI",
         "Authorize with the admin's email and password",
-        200 if logged_in else 0,
+        200 if authorize(page, server) else 0,
         200,
         "Swagger holds the bearer token",
     )
+
+    page.close()
+
+
+def test_swagger_calls(browser: Browser, server: Server, report: QaReport) -> None:
+    """
+    Call protected routes from Swagger UI, before and after the login.
+
+    Args:
+        browser (Browser): The headless browser.
+        server (Server): The running API.
+        report (QaReport): The QA report.
+    """
+    report.section("Swagger UI — protected routes (browser)")
+    page: Page = open_docs(browser, server)
+
+    report.check("UI", "GET /users/me before Authorize", execute(page, ME_OPERATION), 401)
+
+    assert authorize(page, server)
 
     report.check("UI", "GET /users/me after Authorize", execute(page, ME_OPERATION), 200)
     report.check(

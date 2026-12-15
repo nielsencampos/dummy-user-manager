@@ -139,6 +139,7 @@ class QaReport:
         self.sections: list[Section] = []
         self.version: str = "?"
         self.database: str = "?"
+        self.api: str = "?"
         self.failed_tests: list[str] = []
 
     def section(self, title: str) -> None:
@@ -280,7 +281,7 @@ class QaReport:
             f"<title>Dummy User Manager QA v{escape(self.version)}</title>"
             f"<style>{STYLE}</style></head><body><main>"
             "<h1>Dummy User Manager — API Test Report</h1>"
-            f'<div class="subtitle">FastAPI · {escape(self.database)} · Python 3.13 · '
+            f'<div class="subtitle">{escape(self.api)} · {escape(self.database)} · '
             f"v{escape(self.version)} · OAuth2 + JWT · {self.total} checks · "
             f"{date.today().isoformat()}</div>"
             f"{''.join(parts)}{footer}</main></body></html>"
