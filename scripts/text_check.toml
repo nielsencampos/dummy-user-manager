@@ -77,6 +77,9 @@ pt-BR = [
     # Helm jargon kept in English: the chart, its values, the labels on objects, the Secrets, and
     # the commands and states around a release (rollout, uninstall, a node drain).
     "chart", "Chart", "value", "values", "labels", "Secrets", "rollout", "uninstall", "drain",
+    # GitHub settings as code (infra/github): the repository features and rulesets as the GitHub
+    # UI names them, Terraform's apply and drift, and the git command.
+    "ruleset", "rulesets", "topics", "projects", "discussions", "apply", "drift", "git",
 ]
 
 [ignore]

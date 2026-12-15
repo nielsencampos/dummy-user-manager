@@ -68,6 +68,7 @@ a repository made from it.
 - **PostgreSQL with migrations** — a connection pool, raw parameterized SQL, a foreign key with cascade, row locks where two requests race, and Alembic migrations (`uv run migrate`)
 - **Helm chart** — a hardened two-replica deployment (Pod Security `restricted`) that migrates in an init container, a PodDisruptionBudget, NetworkPolicies, and either an in-cluster PostgreSQL StatefulSet or an external database (URL and CA from Secrets, `sslmode=verify-full`); published to GHCR as an OCI chart on each release
 - **Terraform and a tested network** — a throwaway kind cluster in `infra/local/`, and a script that proves the NetworkPolicies block what they should, in both database modes
+- **GitHub settings as code** — the repository's settings, security features and the ruleset that protects `main` in `infra/github/`, imported from what GitHub has and applied only by the maintainer
 - **Tests** — pytest against a real PostgreSQL (testcontainers), Hypothesis properties, races checked with real row locks, a 95% branch coverage gate, and a Playwright QA suite for releases
 - **CI/CD** — GitHub Actions pipeline on Python 3.13 and the image's Python, with lint, format, spelling, type-check, tests, Helm lint and schema validation, Terraform checks, a grammar check of the docs, and image push to GHCR (the commit SHA from `main`; the version from `v*` tags; never `latest`)
 - **Pre-commit hooks** — codespell, ruff, pyright, and standard file hygiene checks
@@ -94,7 +95,7 @@ a repository made from it.
 | Linting | ruff |
 | Type checking | pyright |
 | Container | Docker + Kubernetes (Helm) |
-| Infrastructure as code | Terraform + kind |
+| Infrastructure as code | Terraform + kind, Terraform + the GitHub provider |
 | AI integration | MCP server (the `mcp` SDK, optional) |
 
 ---
@@ -179,6 +180,7 @@ infra/
   local/
     cluster/                 # kind cluster for testing the chart (Terraform)
     app/                     # installs the chart on it, either database mode (Terraform)
+  github/                    # the repository's settings and the main branch's ruleset (Terraform)
 scripts/
   k8s_netpol_check.sh        # tests the NetworkPolicies on a kind cluster, both modes
   languagetool.sh            # local LanguageTool server for the docs check
@@ -451,6 +453,13 @@ maintainer, though. In your new repository:
   chart's `version` and `appVersion` in `charts/dummy-user-manager/Chart.yaml`. Reset them
   together if you want to start your own numbering (and run `uv lock`): the release tag (`vX.Y.Z`) must
   match the chart, or CI refuses to publish it.
+- [ ] **GitHub settings:** `infra/github/terraform.tfvars` holds this repository's owner, name,
+  description, homepage and topics, and `is_template = true`; put yours, and delete the
+  `main_ruleset_id` line unless your default branch already has a ruleset (then put its ID). Check
+  `main.tf` too: it mirrors this repository (public, wiki, discussions and every merge method on).
+  Run `terraform plan`, review it, and only then `terraform apply` (see
+  [GitHub settings](#github-settings-infragithub)). Not using it? Delete `infra/github/` and its
+  lines in `ci.yml` and `dependabot.yml`.
 - [ ] **Dependabot:** `.github/dependabot.yml` opens weekly grouped updates for uv, GitHub Actions,
   the Docker images, the Helm chart and the Terraform providers; keep it, change the schedule, or
   remove what you do not use. No `CODEOWNERS` file ships; add one if you want required reviewers.
@@ -920,8 +929,8 @@ The API pods, their migrate init container and the PostgreSQL pod have the same,
 
 ## Infrastructure as Code
 
-`infra/` holds the Terraform (HashiCorp Terraform 1.9 or later). Today it has one environment,
-`infra/local/`: a throwaway [kind](https://kind.sigs.k8s.io/) cluster to test the Helm chart,
+`infra/` holds the Terraform (HashiCorp Terraform 1.9 or later): the repository's own settings in
+`infra/github/` ([below](#github-settings-infragithub)), and `infra/local/`: a throwaway [kind](https://kind.sigs.k8s.io/) cluster to test the Helm chart,
 above all its NetworkPolicies. It is split in two stacks, because the Kubernetes and Helm
 providers connect to the cluster while planning, so the cluster must exist first:
 
@@ -938,6 +947,49 @@ providers connect to the cluster while planning, so the cluster must exist first
 Provider versions are pinned and the `.terraform.lock.hcl` files are committed; the state is not (it
 holds the generated secrets). CI runs `terraform fmt -check` and `terraform validate` on every
 push, without applying anything.
+
+### GitHub settings (`infra/github/`)
+
+The repository itself is configured in code: description, homepage, topics, visibility, template
+flag, features (issues, projects, wiki, discussions), merge methods and their commit messages,
+deleting branches after merge, Dependabot alerts and security updates, secret scanning and push
+protection, the read-only default token of workflows, and the `protect-main` ruleset on the default
+branch: changes through a pull request only, the `ci-ok` check must pass (reported by GitHub
+Actions), no force push, no deletion. Repository admins can bypass it, so the maintainer is never
+locked out. `ci-ok` is a job of `ci.yml` that waits for every other check and fails if any of them
+did not succeed, so the required check keeps its name when the Python matrix changes.
+
+Everything was there before the code: `import` blocks bring it into the state, and the first plan
+changes nothing that is not meant to change. The repository is never created nor destroyed here
+(`prevent_destroy`). The provider cannot manage private vulnerability reporting: it stays a
+setting in the GitHub UI (on in this repository).
+
+The values live in `infra/github/terraform.tfvars`. The token comes from the environment only:
+`GITHUB_TOKEN`, or, when it is not set, the GitHub CLI's (`gh auth token`), which is enough for a
+plan. For `apply`, use a
+[fine-grained personal access token](https://github.com/settings/personal-access-tokens/new)
+with access to **only this repository**, a short expiration, and these repository permissions:
+
+| Permission | Access | Why |
+|---|---|---|
+| `Administration` | `Read and write` | Settings, topics, security features, workflow permissions and rulesets |
+| `Metadata` | `Read-only` | Mandatory for every token |
+
+Applying is the maintainer's action, after reading the plan:
+
+```bash
+cd infra/github
+terraform init
+terraform plan -out=github.tfplan       # read every line
+read -rsp 'Token: ' GITHUB_TOKEN && export GITHUB_TOKEN   # the fine-grained token, not echoed (bash)
+terraform apply github.tfplan
+unset GITHUB_TOKEN && rm github.tfplan
+```
+
+The state stays local and is ignored by git (`*.tfstate`, `*.tfplan`); it holds no secret, but it
+is not shared either, so apply from one machine, or move it to a remote backend. A change made in
+the GitHub UI shows up in the next plan as drift. CI only runs `terraform fmt -check` and
+`terraform validate` here: no plan, no token.
 
 ### Network policy check
 
@@ -989,7 +1041,9 @@ a tie, left the duck database to move into the elephant's house.
 
 They are here because they are what the market expects, and the repo shows them done right:
 restricted pods, least-privilege egress, infrastructure as code, and network rules that are
-tested instead of assumed. Take the patterns; skip the overkill when your own project does not
+tested instead of assumed. Even the repository's own settings and branch protection are Terraform,
+imported and reviewed before every apply, for one maintainer who could click two checkboxes. Take
+the patterns; skip the overkill when your own project does not
 need it.
 
 ---

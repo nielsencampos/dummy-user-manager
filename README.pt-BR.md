@@ -70,6 +70,7 @@ que mudar num repositório criado a partir dele.
 - **PostgreSQL com migrations**: pool de conexões, SQL direto e parametrizado, chave estrangeira com cascata, row locks onde duas requisições disputam a mesma linha, e migrations com Alembic (`uv run migrate`)
 - **Chart Helm**: deployment com hardening (Pod Security `restricted`) e duas réplicas que rodam as migrations num init container, PodDisruptionBudget, NetworkPolicies e, à escolha, um StatefulSet do PostgreSQL no cluster ou um banco externo (URL e CA vindos de Secrets, `sslmode=verify-full`); publicado no GHCR como chart OCI a cada release
 - **Terraform e uma rede testada**: um cluster kind descartável em `infra/local/` e um script que prova que as NetworkPolicies bloqueiam o que devem, nos dois modos de banco
+- **Configurações do GitHub como código**: as configurações do repositório, os recursos de segurança e o ruleset que protege a `main` ficam em `infra/github/`, importados do que o GitHub já tem e aplicados só pelo mantenedor
 - **Testes**: pytest contra um PostgreSQL de verdade (testcontainers), propriedades com Hypothesis, disputas checadas com row locks de verdade, um mínimo de 95% de cobertura de branches e uma suíte de QA com Playwright para as releases
 - **CI/CD**: pipeline no GitHub Actions no Python 3.13 e no Python da imagem, com lint, formatação, ortografia, checagem de tipos, testes, lint e validação de schema do Helm, checagens do Terraform, revisão gramatical da documentação e push da imagem para o GHCR (o SHA do commit a partir da `main`; a versão a partir das tags `v*`; nunca `latest`)
 - **Hooks de pre-commit**: codespell, ruff, pyright e checagens básicas dos arquivos
@@ -96,7 +97,7 @@ que mudar num repositório criado a partir dele.
 | Lint | ruff |
 | Checagem de tipos | pyright |
 | Contêineres | Docker + Kubernetes (Helm) |
-| Infraestrutura como código | Terraform + kind |
+| Infraestrutura como código | Terraform + kind, Terraform + o provider do GitHub |
 | Integração com IA | Servidor MCP (o SDK `mcp`, opcional) |
 
 ---
@@ -181,6 +182,7 @@ infra/
   local/
     cluster/                 # cluster kind para testar o chart (Terraform)
     app/                     # instala o chart nele, em qualquer modo de banco (Terraform)
+  github/                    # as configurações do repositório e o ruleset da main (Terraform)
 scripts/
   k8s_netpol_check.sh        # testa as NetworkPolicies num cluster kind, nos dois modos
   languagetool.sh            # servidor local do LanguageTool para checar a documentação
@@ -457,6 +459,13 @@ seu repositório novo:
   no `appVersion` do `charts/dummy-user-manager/Chart.yaml`. Redefina todas juntas se quiser começar a
   sua própria numeração (e rode `uv lock`): a tag da release (`vX.Y.Z`) precisa bater com o chart,
   senão o CI se recusa a publicá-la.
+- [ ] **Configurações do GitHub:** o `infra/github/terraform.tfvars` tem o dono, o nome, a
+  descrição, a homepage e os topics deste repositório, e `is_template = true`; coloque os seus, e
+  apague a linha do `main_ruleset_id`, exceto se a sua branch padrão já tenha um ruleset (aí
+  coloque o id dele). Olhe o `main.tf` também: ele espelha este repositório (público, com wiki,
+  discussions e todos os métodos de merge ligados). Rode `terraform plan`, revise e só depois rode
+  `terraform apply` (veja [Configurações do GitHub](#configurações-do-github-infragithub)). Não vai
+  usar? Apague o `infra/github/` e as linhas dele no `ci.yml` e no `dependabot.yml`.
 - [ ] **Dependabot:** o `.github/dependabot.yml` abre atualizações semanais agrupadas para o uv, o
   GitHub Actions, as imagens Docker, o chart Helm e os providers do Terraform; mantenha, mude a
   frequência ou tire o que você não usa. Nenhum arquivo `CODEOWNERS` vem junto; crie um se quiser
@@ -932,7 +941,8 @@ Os pods da API, o init container de migrate deles e o pod do PostgreSQL têm os 
 
 ## Infraestrutura como código
 
-O `infra/` guarda o Terraform (HashiCorp Terraform 1.9 ou mais novo). Hoje ele tem um ambiente, o
+O `infra/` guarda o Terraform (HashiCorp Terraform 1.9 ou mais novo): as configurações do próprio
+repositório no `infra/github/` ([mais abaixo](#configurações-do-github-infragithub)) e o
 `infra/local/`: um cluster [kind](https://kind.sigs.k8s.io/) descartável para testar o chart Helm,
 principalmente as NetworkPolicies dele. Ele é dividido em duas stacks, porque os providers do
 Kubernetes e do Helm se conectam ao cluster já no plan, então o cluster precisa existir antes:
@@ -951,6 +961,50 @@ Kubernetes e do Helm se conectam ao cluster já no plan, então o cluster precis
 As versões dos providers são fixadas e os arquivos `.terraform.lock.hcl` vão para o repo; o state
 não vai (ele guarda os secrets gerados). O CI roda `terraform fmt -check` e `terraform validate` em
 todo push, sem aplicar nada.
+
+### Configurações do GitHub (`infra/github/`)
+
+O próprio repositório é configurado em código: descrição, homepage, topics, visibilidade, a marca
+de template, os recursos (issues, projects, wiki, discussions), os métodos de merge e as mensagens
+de commit deles, apagar a branch depois do merge, as atualizações de segurança e os avisos de vulnerabilidade do
+Dependabot, o secret scanning e a push protection, o token padrão dos workflows só de leitura e o
+ruleset `protect-main` na branch padrão: mudanças só por pull request, o check `ci-ok` precisa
+passar (informado pelo GitHub Actions), sem force push e sem apagar a branch. Os admins do
+repositório podem passar por cima dele, então o mantenedor nunca fica trancado do lado de fora. O
+`ci-ok` é um job do `ci.yml` que espera todos os outros checks e falha se algum deles não deu
+certo, então o check obrigatório mantém o nome quando a matriz de Python muda.
+
+Tudo isso já existia antes do código: blocos `import` trazem tudo para o state, e o primeiro plan
+não muda nada que não deva mudar. O repositório nunca é criado nem destruído aqui
+(`prevent_destroy`). O provider não consegue gerenciar o private vulnerability reporting: ele
+continua sendo uma configuração na interface do GitHub (ligada neste repositório).
+
+Os valores ficam no `infra/github/terraform.tfvars`. O token vem só do ambiente: o `GITHUB_TOKEN`
+ou, quando ele não está definido, o do GitHub CLI (`gh auth token`), que basta para um plan. Para o
+`apply`, use um
+[fine-grained personal access token](https://github.com/settings/personal-access-tokens/new)
+com acesso **só a este repositório**, validade curta e estas permissões de repositório:
+
+| Permissão | Acesso | Para quê |
+|---|---|---|
+| `Administration` | `Read and write` | Configurações, topics, recursos de segurança, permissões dos workflows e rulesets |
+| `Metadata` | `Read-only` | Obrigatória em todo token |
+
+Aplicar é uma ação do mantenedor, depois de ler o plan:
+
+```bash
+cd infra/github
+terraform init
+terraform plan -out=github.tfplan       # leia cada linha
+read -rsp 'Token: ' GITHUB_TOKEN && export GITHUB_TOKEN   # o token fine-grained, sem eco (bash)
+terraform apply github.tfplan
+unset GITHUB_TOKEN && rm github.tfplan
+```
+
+O state fica local e é ignorado pelo git (`*.tfstate`, `*.tfplan`); ele não guarda segredo, mas
+também não é compartilhado, então aplique de uma máquina só, ou leve-o para um backend remoto. Uma
+mudança feita na interface do GitHub aparece no próximo plan como drift. Aqui o CI só roda
+`terraform fmt -check` e `terraform validate`: sem plan e sem token.
 
 ### Checagem da network policy
 
@@ -1002,7 +1056,9 @@ junto. Até o mascote, um pato de gravata, largou o banco de pato para morar na 
 
 Eles estão aqui porque são o que o mercado espera, e o repo mostra como fazer direito: pods
 restritos, saída com o mínimo de privilégio, infraestrutura como código e regras de rede testadas
-em vez de presumidas. Aproveite os padrões; dispense o exagero quando o seu projeto não precisar.
+em vez de presumidas. Até as configurações do próprio repositório e a proteção da branch são
+Terraform, importadas e revisadas antes de cada apply, para um mantenedor só que poderia marcar
+duas caixinhas. Aproveite os padrões; dispense o exagero quando o seu projeto não precisar.
 
 ---
 
