@@ -28,7 +28,7 @@ def default_user_agent() -> str:
     repository. No URL and no personal data.
 
     Returns:
-        str: For example `dummy-user-manager/2.0.0 (breached password check)`.
+        str: For example `dummy-user-manager/3.0.0 (breached password check)`.
     """
     package: PackageMetadata = metadata(__name__.partition(".")[0])
 

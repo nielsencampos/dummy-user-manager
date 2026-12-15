@@ -135,7 +135,7 @@ app: FastAPI = FastAPI(
         "A simple user management API built with FastAPI and PostgreSQL. Log in at `/auth/token` "
         "(or with the **Authorize** button) to call the protected routes."
     ),
-    version="2.0.0",
+    version="3.0.0",
     lifespan=lifespan,
 )
 

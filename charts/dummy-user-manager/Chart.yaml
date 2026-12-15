@@ -5,8 +5,8 @@ description: >-
   container, and either an in-cluster PostgreSQL StatefulSet or an external database.
 type: application
 # Both follow the app's version (pyproject.toml): each release bumps them with the image tag.
-version: 2.0.0
-appVersion: "2.0.0"
+version: 3.0.0
+appVersion: "3.0.0"
 kubeVersion: ">=1.29.0-0"
 keywords:
   - fastapi
