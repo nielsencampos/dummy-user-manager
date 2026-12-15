@@ -124,6 +124,7 @@ pt-BR = [
     { text = "os pull", rule = "GENERAL_NUMBER_AGREEMENT_ERRORS" },
     # The version number in the release notes title.
     { text = "v2.0", rule = "MORFOLOGIK_RULE_PT_BR" },
+    { text = "v3.0", rule = "MORFOLOGIK_RULE_PT_BR" },
     { text = "v1.0", rule = "MORFOLOGIK_RULE_PT_BR" },
     # "o CI publica": the verb, not the adjective "pública".
     { text = "o CI publica", rule = "PARONYM_PUBLICA_535" },
@@ -133,6 +134,7 @@ pt-BR = [
 es-419 = [
     # The version number in the QA section.
     { text = "v2.0", rule = "MORFOLOGIK_RULE_ES" },
+    { text = "v3.0", rule = "MORFOLOGIK_RULE_ES" },
     { text = "v1.0", rule = "MORFOLOGIK_RULE_ES" },
     # "private vulnerability reporting" is a GitHub setting, not a form of "privar".
     { text = "private", rule = "VOSEO" },
