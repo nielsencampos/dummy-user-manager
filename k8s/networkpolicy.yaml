@@ -1,6 +1,8 @@
-# The API's only outbound call is the breached password check (BREACHED_PASSWORD_CHECK), an HTTPS
-# request to api.pwnedpasswords.com when a password is set. So egress allows DNS, only to the
-# cluster's kube-dns pods, and HTTPS (TCP 443) to public addresses only: private ranges and the
+# The API's outbound calls are PostgreSQL (TCP 5432, only to the dummy-user-manager-postgres pods,
+# which have their own policy in postgres.yaml) and the breached password check
+# (BREACHED_PASSWORD_CHECK), an HTTPS request to api.pwnedpasswords.com when a password is set. So
+# egress allows DNS, only to the cluster's kube-dns pods, PostgreSQL, and HTTPS (TCP 443) to public
+# addresses only: private ranges and the
 # link-local range (cloud metadata endpoints) are excluded, so a request cannot reach the cluster
 # network. Ingress is allowed only on the API port. Enforced only when the cluster's network plugin
 # supports NetworkPolicy; otherwise the cluster ignores it.
@@ -22,6 +24,13 @@
 #     egress:
 #       - toEndpoints:
 #           - matchLabels:
+#               app: dummy-user-manager-postgres
+#         toPorts:
+#           - ports:
+#               - port: "5432"
+#                 protocol: TCP
+#       - toEndpoints:
+#           - matchLabels:
 #               k8s:io.kubernetes.pod.namespace: kube-system
 #               k8s-app: kube-dns
 #         toPorts:
@@ -38,8 +47,7 @@
 #               - port: "443"
 #                 protocol: TCP
 #
-# With BREACHED_PASSWORD_CHECK=off, the API makes no outbound call at all: set `egress: []` to deny
-# every one.
+# With BREACHED_PASSWORD_CHECK=off, the API needs only DNS and PostgreSQL: remove the 443 rule.
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -70,6 +78,14 @@ spec:
           port: 53
         - protocol: TCP
           port: 53
+    # PostgreSQL, only its pods in this namespace.
+    - to:
+        - podSelector:
+            matchLabels:
+              app: dummy-user-manager-postgres
+      ports:
+        - protocol: TCP
+          port: 5432
     # HTTPS to public addresses, for api.pwnedpasswords.com.
     - to:
         - ipBlock:

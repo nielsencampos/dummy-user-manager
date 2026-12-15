@@ -17,5 +17,8 @@ output "admin_password" {
 
 output "applied" {
   description = "Manifests applied from k8s/, as file/document index."
-  value       = sort(concat(keys(local.namespaces), keys(local.others), keys(local.deployments), ["secret.example/0"]))
+  value = sort(concat(
+    keys(local.namespaces), keys(local.others), keys(local.statefulsets), keys(local.deployments),
+    [for name in keys(local.secrets) : "secret.example/${name}"],
+  ))
 }

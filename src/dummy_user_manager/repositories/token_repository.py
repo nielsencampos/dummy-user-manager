@@ -2,18 +2,24 @@
 Refresh Token Repository
 
 Data access layer for the refresh_tokens table. Only SHA-256 hashes of the tokens are stored.
+
+Every write that must not interleave with a rotation of the same user's tokens (consuming one,
+revoking them all) first locks that user's row in `users`. The lock lasts until the surrounding
+transaction ends, so a rotation that consumes a token and stores its successor in one
+transaction is never split by another request's revoke-all.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import datetime
-from typing import Any, Final
+from typing import Any, Final, LiteralString
 
-from duckdb import DuckDBPyConnection, TransactionException
+from psycopg import Connection
+from psycopg.rows import dict_row
 
-# Revoking every token of a user conflicts when another connection is revoking the same rows at
-# that moment (two requests reusing the same token). The UPDATE is idempotent, so it is retried.
-REVOKE_ALL_ATTEMPTS: Final[int] = 5
+LOCK_USER: Final[LiteralString] = "SELECT 1 FROM users WHERE id = %s FOR NO KEY UPDATE"
 
 
 class RefreshTokenRepository:
@@ -21,14 +27,26 @@ class RefreshTokenRepository:
     Data access layer for the refresh_tokens table.
     """
 
-    def __init__(self, connection: DuckDBPyConnection) -> None:
+    def __init__(self, connection: Connection[Any]) -> None:
         """
-        Initialize RefreshTokenRepository with an active DuckDB connection.
+        Initialize RefreshTokenRepository with an active PostgreSQL connection.
 
         Args:
-            connection (DuckDBPyConnection): An active DuckDB connection.
+            connection (Connection[Any]): An active psycopg connection, in autocommit.
         """
-        self.connection: DuckDBPyConnection = connection
+        self.connection: Connection[Any] = connection
+
+    @contextmanager
+    def transaction(self) -> Iterator[None]:
+        """
+        Run the block in one transaction (a savepoint when one is already open): committed when
+        the block ends, rolled back when it raises. Row locks taken inside last until then.
+
+        Yields:
+            None: Control, inside the transaction.
+        """
+        with self.connection.transaction():
+            yield
 
     def create(self, token_hash: str, user_id: str, expires_at: datetime) -> None:
         """
@@ -37,10 +55,10 @@ class RefreshTokenRepository:
         Args:
             token_hash (str): SHA-256 hex digest of the token.
             user_id (str): The UUID of the user the token belongs to.
-            expires_at (datetime): When the token stops being valid (naive UTC).
+            expires_at (datetime): When the token stops being valid (UTC).
         """
         self.connection.execute(
-            "INSERT INTO refresh_tokens (token_hash, user_id, expires_at) VALUES (?, ?, ?)",
+            "INSERT INTO refresh_tokens (token_hash, user_id, expires_at) VALUES (%s, %s, %s)",
             [token_hash, user_id, expires_at],
         )
 
@@ -55,42 +73,45 @@ class RefreshTokenRepository:
             dict[str, Any] | None: The token's `user_id`, `expires_at` and `revoked_at`, or None
                 when no token has this hash.
         """
-        row: tuple[Any, ...] | None = self.connection.execute(
-            "SELECT user_id, expires_at, revoked_at FROM refresh_tokens WHERE token_hash = ?",
-            [token_hash],
-        ).fetchone()
-
-        if row is None:
-            return None
-
-        return {"user_id": row[0], "expires_at": row[1], "revoked_at": row[2]}
+        with self.connection.cursor(row_factory=dict_row) as cursor:
+            return cursor.execute(
+                "SELECT user_id::text AS user_id, expires_at, revoked_at "
+                "FROM refresh_tokens WHERE token_hash = %s",
+                [token_hash],
+            ).fetchone()
 
     def consume(self, token_hash: str, now: datetime) -> str | None:
         """
-        Revoke a refresh token only if it is still usable, in one statement, and return its user.
+        Revoke a refresh token only if it is still usable, and return its user.
 
-        The check and the revocation are the same conditional UPDATE, so of two requests with the
-        same token only one gets the user back. DuckDB uses optimistic concurrency: a connection
-        that updates the row while another one has an uncommitted change to it gets a transaction
-        conflict instead of zero rows. Both mean someone else used the token first.
+        The owner's row is locked first, then the token is revoked by a conditional UPDATE, so of
+        two requests with the same token only one gets the user back: the other waits for the
+        lock, then finds the token revoked. Call it inside `transaction()` and store the next
+        token in the same transaction, so the lock covers the whole rotation.
 
         Args:
             token_hash (str): SHA-256 hex digest of the token.
-            now (datetime): The revocation time, also the expiration check (naive UTC).
+            now (datetime): The revocation time, also the expiration check (UTC).
 
         Returns:
             str | None: The UUID of the token's user, or None when the token is unknown, already
-                revoked, expired, or being revoked by another connection right now.
+                revoked or expired.
         """
-        try:
+        with self.connection.transaction():
+            owner: tuple[Any, ...] | None = self.connection.execute(
+                "SELECT user_id FROM refresh_tokens WHERE token_hash = %s", [token_hash]
+            ).fetchone()
+
+            if owner is None:
+                return None
+
+            self.connection.execute(LOCK_USER, [owner[0]])
             row: tuple[Any, ...] | None = self.connection.execute(
-                "UPDATE refresh_tokens SET revoked_at = ? "
-                "WHERE token_hash = ? AND revoked_at IS NULL AND expires_at > ? "
-                "RETURNING user_id",
+                "UPDATE refresh_tokens SET revoked_at = %s "
+                "WHERE token_hash = %s AND revoked_at IS NULL AND expires_at > %s "
+                "RETURNING user_id::text",
                 [now, token_hash, now],
             ).fetchone()
-        except TransactionException:
-            return None
 
         if row is None:
             return None
@@ -103,10 +124,11 @@ class RefreshTokenRepository:
 
         Args:
             token_hash (str): SHA-256 hex digest of the token.
-            now (datetime): The revocation time (naive UTC).
+            now (datetime): The revocation time (UTC).
         """
         self.connection.execute(
-            "UPDATE refresh_tokens SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL",
+            "UPDATE refresh_tokens SET revoked_at = %s "
+            "WHERE token_hash = %s AND revoked_at IS NULL",
             [now, token_hash],
         )
 
@@ -114,34 +136,17 @@ class RefreshTokenRepository:
         """
         Mark every refresh token of a user as revoked.
 
-        A transaction conflict means another connection is writing the same rows right now; the
-        statement is run again, up to REVOKE_ALL_ATTEMPTS times, against the committed state.
+        The user's row is locked first, so a rotation in progress finishes (its new token
+        stored) before this runs, and that new token is revoked too.
 
         Args:
             user_id (str): The UUID of the user.
-            now (datetime): The revocation time (naive UTC).
-
-        Raises:
-            TransactionException: If every attempt conflicts.
+            now (datetime): The revocation time (UTC).
         """
-        for attempt in range(1, REVOKE_ALL_ATTEMPTS + 1):
-            try:
-                self.connection.execute(
-                    "UPDATE refresh_tokens SET revoked_at = ? "
-                    "WHERE user_id = ? AND revoked_at IS NULL",
-                    [now, user_id],
-                )
-
-                return
-            except TransactionException:
-                if attempt == REVOKE_ALL_ATTEMPTS:
-                    raise
-
-    def delete_all_for_user(self, user_id: str) -> None:
-        """
-        Delete every refresh token of a user, before the user is deleted.
-
-        Args:
-            user_id (str): The UUID of the user.
-        """
-        self.connection.execute("DELETE FROM refresh_tokens WHERE user_id = ?", [user_id])
+        with self.connection.transaction():
+            self.connection.execute(LOCK_USER, [user_id])
+            self.connection.execute(
+                "UPDATE refresh_tokens SET revoked_at = %s "
+                "WHERE user_id = %s AND revoked_at IS NULL",
+                [now, user_id],
+            )

@@ -63,8 +63,8 @@ def checked_service(
     Build a UserService with the breached password check in the given mode.
 
     Args:
-        repository (UserRepository): In-memory user repository.
-        token_repository (RefreshTokenRepository): In-memory token repository.
+        repository (UserRepository): User repository.
+        token_repository (RefreshTokenRepository): Token repository.
         pwned (PwnedPasswordsClient): The client on the fake range API.
         mode (BreachCheckMode): The mode.
 
@@ -235,8 +235,8 @@ class TestServiceModes:
         In enforce mode, a breached password is refused and no user is stored.
 
         Args:
-            repository (UserRepository): In-memory user repository fixture.
-            token_repository (RefreshTokenRepository): In-memory token repository fixture.
+            repository (UserRepository): User repository fixture.
+            token_repository (RefreshTokenRepository): Token repository fixture.
             pwned (PwnedPasswordsClient): The client on the fake range API.
         """
         service: UserService = checked_service(
@@ -258,8 +258,8 @@ class TestServiceModes:
         In enforce mode, a password that is not breached is accepted.
 
         Args:
-            repository (UserRepository): In-memory user repository fixture.
-            token_repository (RefreshTokenRepository): In-memory token repository fixture.
+            repository (UserRepository): User repository fixture.
+            token_repository (RefreshTokenRepository): Token repository fixture.
             pwned (PwnedPasswordsClient): The client on the fake range API.
         """
         service: UserService = checked_service(
@@ -279,8 +279,8 @@ class TestServiceModes:
         In warn mode, a breached password is accepted and a warning is logged.
 
         Args:
-            repository (UserRepository): In-memory user repository fixture.
-            token_repository (RefreshTokenRepository): In-memory token repository fixture.
+            repository (UserRepository): User repository fixture.
+            token_repository (RefreshTokenRepository): Token repository fixture.
             pwned (PwnedPasswordsClient): The client on the fake range API.
             logs (list[str]): The captured log lines.
         """
@@ -304,8 +304,8 @@ class TestServiceModes:
         In off mode, a breached password is accepted and nothing is sent.
 
         Args:
-            repository (UserRepository): In-memory user repository fixture.
-            token_repository (RefreshTokenRepository): In-memory token repository fixture.
+            repository (UserRepository): User repository fixture.
+            token_repository (RefreshTokenRepository): Token repository fixture.
             pwned (PwnedPasswordsClient): The client on the fake range API.
             pwned_range (PwnedRange): The fake range API.
         """
@@ -332,8 +332,8 @@ class TestServiceModes:
         When the API fails, even a breached password is accepted, with a warning.
 
         Args:
-            repository (UserRepository): In-memory user repository fixture.
-            token_repository (RefreshTokenRepository): In-memory token repository fixture.
+            repository (UserRepository): User repository fixture.
+            token_repository (RefreshTokenRepository): Token repository fixture.
             pwned (PwnedPasswordsClient): The client on the fake range API.
             pwned_range (PwnedRange): The fake range API.
             logs (list[str]): The captured log lines.
@@ -361,8 +361,8 @@ class TestServiceModes:
         Neither the password, its SHA-1 nor the prefix sent reach the log, whatever the outcome.
 
         Args:
-            repository (UserRepository): In-memory user repository fixture.
-            token_repository (RefreshTokenRepository): In-memory token repository fixture.
+            repository (UserRepository): User repository fixture.
+            token_repository (RefreshTokenRepository): Token repository fixture.
             pwned (PwnedPasswordsClient): The client on the fake range API.
             pwned_range (PwnedRange): The fake range API.
             logs (list[str]): The captured log lines.
@@ -399,8 +399,8 @@ class TestServiceModes:
         not checked.
 
         Args:
-            repository (UserRepository): In-memory user repository fixture.
-            token_repository (RefreshTokenRepository): In-memory token repository fixture.
+            repository (UserRepository): User repository fixture.
+            token_repository (RefreshTokenRepository): Token repository fixture.
             pwned (PwnedPasswordsClient): The client on the fake range API.
             user (UserResponse): An active user with the user role.
         """
@@ -425,8 +425,8 @@ class TestServiceModes:
         A password change with the wrong current password fails before anything is sent.
 
         Args:
-            repository (UserRepository): In-memory user repository fixture.
-            token_repository (RefreshTokenRepository): In-memory token repository fixture.
+            repository (UserRepository): User repository fixture.
+            token_repository (RefreshTokenRepository): Token repository fixture.
             pwned (PwnedPasswordsClient): The client on the fake range API.
             pwned_range (PwnedRange): The fake range API.
             user (UserResponse): An active user with the user role.
@@ -455,8 +455,8 @@ class TestServiceModes:
         A user whose stored password is breached still logs in, and login sends nothing.
 
         Args:
-            repository (UserRepository): In-memory user repository fixture.
-            token_repository (RefreshTokenRepository): In-memory token repository fixture.
+            repository (UserRepository): User repository fixture.
+            token_repository (RefreshTokenRepository): Token repository fixture.
             pwned (PwnedPasswordsClient): The client on the fake range API.
             pwned_range (PwnedRange): The fake range API.
             service (UserService): A service with the check off, to store the password.

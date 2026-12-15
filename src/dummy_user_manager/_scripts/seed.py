@@ -7,18 +7,22 @@ duplicates. It never creates an admin: use `uv run create-admin` for that.
 It writes through the repository, not UserService, so the breached password check does not run:
 the dummy passwords are public and weak on purpose, and seeding needs no network.
 
+Run `uv run migrate` first: the script does not create the schema.
+
 Usage:
     uv run seed
 """
 
 from __future__ import annotations
 
+from sys import exit as sys_exit
 from typing import Any, Final
 
 from bcrypt import gensalt, hashpw
-from duckdb import DuckDBPyConnection
+from psycopg.errors import UndefinedTable
 
-from dummy_user_manager.db import get_connection, init_db
+from dummy_user_manager.core import EmailAlreadyExistsError
+from dummy_user_manager.db import get_connection
 from dummy_user_manager.repositories import UserRepository
 
 
@@ -67,36 +71,33 @@ DUMMY_USERS: Final[list[dict[str, str]]] = [
 
 def main() -> None:
     """
-    Initialize the database and insert dummy users, skipping duplicates.
+    Insert the dummy users into DATABASE_URL, skipping the ones that already exist.
     """
-    print("Initializing database...")
-
-    init_db()
-
-    connection: DuckDBPyConnection = get_connection()
-    repository: UserRepository = UserRepository(connection)
-
     created: int = 0
     skipped: int = 0
 
-    for user in DUMMY_USERS:
-        try:
-            hashed: str = _hash_password(user["password"])
-            result: dict[str, Any] = repository.create(
-                name=user["name"],
-                email=user["email"],
-                hashed_password=hashed,
-            )
+    with get_connection() as connection:
+        repository: UserRepository = UserRepository(connection)
+
+        for user in DUMMY_USERS:
+            try:
+                hashed: str = _hash_password(user["password"])
+                result: dict[str, Any] = repository.create(
+                    name=user["name"],
+                    email=user["email"],
+                    hashed_password=hashed,
+                )
+            except EmailAlreadyExistsError as exception:
+                print(f"  Skipped {user['email']}: {exception}")
+                skipped += 1
+
+                continue
+            except UndefinedTable:
+                print("  ✗ The database has no schema yet: run `uv run migrate` first.")
+                sys_exit(1)
 
             print(f"  Created: {result['name']} <{result['email']}> (id={result['id']})")
-
             created += 1
-        except Exception as exc:
-            print(f"  Skipped {user['email']}: {exc}")
-
-            skipped += 1
-
-    connection.close()
 
     print(f"\nDone. {created} user(s) created, {skipped} skipped.")
 

@@ -1,7 +1,7 @@
 """
 API Tests
 
-HTTP tests with FastAPI's TestClient on an in-memory database: the OAuth2 login, refresh and
+HTTP tests with FastAPI's TestClient on the test PostgreSQL: the OAuth2 login, refresh and
 logout routes, bearer token checks, role permissions on every /users route, and attempts at
 access the caller should not have.
 """
@@ -100,7 +100,7 @@ class TestLogin:
         Valid credentials return a bearer token pair.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         response: Response = login(client, "bia@example.com", USER_PASSWORD)
@@ -118,7 +118,7 @@ class TestLogin:
         A wrong password and an unknown email give the same 401, so emails cannot be guessed.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         wrong: Response = login(client, "bia@example.com", "Wrong@1234")
@@ -134,7 +134,7 @@ class TestLogin:
         password then gets 403.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         statuses: list[int] = [
@@ -157,10 +157,10 @@ class TestLogin:
         the 403 needs the right password.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             admin (UserResponse): An active admin, so another one can be inactivated.
             user (UserResponse): An active user with the user role, blocked here.
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
         """
         inactive: UserResponse = service.create_user(
             UserCreate(name="Caio Lima", email="caio@example.com", password="Caio@1234")
@@ -189,7 +189,7 @@ class TestLogin:
         A password longer than bcrypt's 72 bytes gets the same 401 for a real and an unknown email.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         known: Response = login(client, "bia@example.com", "A" * 100)
@@ -203,7 +203,7 @@ class TestLogin:
         A line break in the username is escaped in the log, so it cannot start a fake log line.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
         """
         messages: list[str] = []
         sink_id: int = logger.add(lambda message: messages.append(str(message)), level="WARNING")
@@ -224,7 +224,7 @@ class TestLogin:
         The login takes the OAuth2 form, not JSON.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         response: Response = client.post(
@@ -238,7 +238,7 @@ class TestLogin:
         The v1 POST /login route no longer exists.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         response: Response = client.post(
@@ -258,7 +258,7 @@ class TestRefreshAndLogout:
         A refresh token gives a new pair once; using it again gets 401.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         refresh_token: str = login(client, "bia@example.com", USER_PASSWORD).json()["refresh_token"]
@@ -277,7 +277,7 @@ class TestRefreshAndLogout:
         After a stolen token is reused, the token rotated from it stops working too.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         stolen: str = login(client, "bia@example.com", USER_PASSWORD).json()["refresh_token"]
@@ -294,7 +294,7 @@ class TestRefreshAndLogout:
         Logout answers 204 and the refresh token stops working.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         refresh_token: str = login(client, "bia@example.com", USER_PASSWORD).json()["refresh_token"]
@@ -310,7 +310,7 @@ class TestRefreshAndLogout:
         A refresh token that was never issued gets 401.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
         """
         response: Response = client.post("/auth/refresh", json={"refresh_token": "garbage"})
 
@@ -321,7 +321,7 @@ class TestRefreshAndLogout:
         A refresh token longer than an issued one (64 characters) is refused before any lookup.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
         """
         body: dict[str, str] = {"refresh_token": "a" * 65}
 
@@ -335,7 +335,7 @@ class TestRefreshAndLogout:
         Once an admin inactivates a user, the user's refresh token no longer works.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             admin (UserResponse): An active admin.
             user (UserResponse): An active user with the user role.
         """
@@ -359,7 +359,7 @@ class TestBearerToken:
         A protected route without a token gets 401 with a Bearer challenge.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
         """
         response: Response = client.get("/users/me")
 
@@ -371,7 +371,7 @@ class TestBearerToken:
         A token that is not a JWT gets 401.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
         """
         response: Response = client.get(
             "/users/me", headers={"Authorization": "Bearer not-a-token"}
@@ -386,9 +386,9 @@ class TestBearerToken:
         An access token issued long enough ago gets 401.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
-            token_repository (RefreshTokenRepository): In-memory refresh token repository fixture.
+            token_repository (RefreshTokenRepository): Refresh token repository fixture.
         """
         past: TokenService = TokenService(
             TEST_SETTINGS, token_repository, now=lambda: utc_now() - timedelta(hours=1)
@@ -404,7 +404,7 @@ class TestBearerToken:
         A token claiming the admin role but signed with another key gets 401.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         claims: dict[str, Any] = {
@@ -427,7 +427,7 @@ class TestBearerToken:
         A refresh token sent as a bearer token gets 401.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         refresh_token: str = login(client, "bia@example.com", USER_PASSWORD).json()["refresh_token"]
@@ -445,8 +445,8 @@ class TestBearerToken:
         The access token of a deleted user gets 401 right away.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
-            service (UserService): In-memory user service fixture.
+            client (TestClient): Test client fixture on the test database.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
         headers: dict[str, str] = bearer(client, "bia@example.com", USER_PASSWORD)
@@ -462,8 +462,8 @@ class TestBearerToken:
         The access token of a user inactivated after login gets 403 right away.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
-            service (UserService): In-memory user service fixture.
+            client (TestClient): Test client fixture on the test database.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
         headers: dict[str, str] = bearer(client, "bia@example.com", USER_PASSWORD)
@@ -486,7 +486,7 @@ class TestPermissions:
         A regular user gets 403 on every admin route, even on their own id.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
             admin (UserResponse): An active admin.
             method (str): The HTTP method of the route.
@@ -506,7 +506,7 @@ class TestPermissions:
         Without a token every admin route gets 401, so there is no public sign-up.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
             method (str): The HTTP method of the route.
             path (str): The route's path template.
@@ -522,7 +522,7 @@ class TestPermissions:
         An admin lists every user, with their roles.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             admin (UserResponse): An active admin.
             user (UserResponse): An active user with the user role.
         """
@@ -538,7 +538,7 @@ class TestPermissions:
         An admin can create another admin.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             admin (UserResponse): An active admin.
         """
         headers: dict[str, str] = bearer(client, "admin@example.com", ADMIN_PASSWORD)
@@ -555,7 +555,7 @@ class TestPermissions:
         A role other than admin or user gets 422.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             admin (UserResponse): An active admin.
         """
         headers: dict[str, str] = bearer(client, "admin@example.com", ADMIN_PASSWORD)
@@ -573,7 +573,7 @@ class TestPermissions:
         The only admin cannot inactivate, delete or demote themselves (409).
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             admin (UserResponse): An active admin.
         """
         headers: dict[str, str] = bearer(client, "admin@example.com", ADMIN_PASSWORD)
@@ -596,7 +596,7 @@ class TestMe:
         GET /users/me returns the caller's profile, without the password.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         response: Response = client.get(
@@ -612,7 +612,7 @@ class TestMe:
         A user changes their own name.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         response: Response = client.put(
@@ -629,7 +629,7 @@ class TestMe:
         Fields outside the profile (role, is_active, password) are ignored on PUT /users/me.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         headers: dict[str, str] = bearer(client, "bia@example.com", USER_PASSWORD)
@@ -651,7 +651,7 @@ class TestMe:
         Taking another user's email gets 409.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
             admin (UserResponse): An active admin.
         """
@@ -668,7 +668,7 @@ class TestMe:
         A user changes their password: 204, the new one logs in, the old refresh token dies.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         tokens: dict[str, Any] = login(client, "bia@example.com", USER_PASSWORD).json()
@@ -693,7 +693,7 @@ class TestMe:
         A wrong current password gets 400.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         response: Response = client.put(
@@ -709,7 +709,7 @@ class TestMe:
         A new password that breaks the rules gets 422.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
             user (UserResponse): An active user with the user role.
         """
         response: Response = client.put(
@@ -731,7 +731,7 @@ class TestHealth:
         GET /health needs no token.
 
         Args:
-            client (TestClient): Test client fixture on the in-memory database.
+            client (TestClient): Test client fixture on the test database.
         """
         response: Response = client.get("/health")
 

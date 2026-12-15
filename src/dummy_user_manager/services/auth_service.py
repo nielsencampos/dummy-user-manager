@@ -6,8 +6,6 @@ Login, token refresh, logout and the check of the current user on every authenti
 
 from __future__ import annotations
 
-from loguru import logger
-
 from dummy_user_manager.core import (
     InvalidTokenError,
     UserBlockedError,
@@ -100,12 +98,7 @@ class AuthService:
             UserBlockedError: If the user is blocked.
             UserInactiveError: If the user is inactive.
         """
-        user_id: str = self.tokens.consume_refresh_token(refresh_token)
-        user: UserResponse = self._allowed_user(user_id)
-
-        logger.info("Tokens refreshed — id='{}'.", user.id)
-
-        return self.tokens.issue_pair(user)
+        return self.tokens.rotate_refresh_token(refresh_token, self._allowed_user)
 
     def logout(self, refresh_token: str) -> None:
         """

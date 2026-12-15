@@ -29,6 +29,10 @@ all = [
     "Terraform", "kindnet", "NetworkPolicies", "YAML", "VM", "PASS", "FAIL",
     # Technical terms: types of the query parameters, abbreviations.
     "int", "bool", "string", "CRUD", "ORM", "ORMs", "QA", "IDs",
+    # PostgreSQL: the driver, the migration tool and the library under it, the test containers,
+    # the transaction mode, the init containers and the Kubernetes kinds that hold the database.
+    "PostgreSQL", "psycopg", "Alembic", "SQLAlchemy", "testcontainers", "autocommit", "init",
+    "StatefulSet", "PersistentVolumeClaim",
     # File names in prose and the language links.
     "README", "LICENSE", "CONTRIBUTING", "SECURITY", "English", "Português", "Brasil",
 ]
@@ -59,6 +63,12 @@ pt-BR = [
     "pod", "policy", "manifests", "stacks", "plan", "provider", "providers", "state", "secrets",
     # Kubernetes resource fields, in the limits table.
     "Request", "Limit",
+    # Database and deploy jargon kept in English: Alembic migrations, the schema, row locks
+    # (advisory ones too), Kubernetes claims, services, labels, ports and operators, failover,
+    # the PostgreSQL socket, a Python dict, CI runners and GitHub actions, refresh calls.
+    "migration", "migrations", "Migrations", "migrate", "schema", "Schema", "lock", "advisory",
+    "container", "claim", "services", "label", "port", "operator", "hardening", "failover",
+    "socket", "dict", "runners", "actions", "refreshes",
 ]
 
 [ignore]

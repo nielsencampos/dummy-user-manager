@@ -2,7 +2,7 @@
 MCP Server Tests
 
 The read-only MCP server, driven by the SDK's in-process client. Its HTTP calls go to the app
-through an ASGI transport, on the same in-memory database as the other tests, so no network is
+through an ASGI transport, on the same test database as the other tests, so no network is
 used: each tool, the refresh on a 401, a sign-in that is refused, a non-admin account, clean API
 errors, and that no password, hash or token appears in what a tool returns.
 """
@@ -71,7 +71,7 @@ class RecordingTransport(AsyncBaseTransport):
 @fixture()
 def transport(client: TestClient) -> RecordingTransport:
     """
-    A recording ASGI transport to the app, on the in-memory database of `client`.
+    A recording ASGI transport to the app, on the test database of `client`.
 
     Args:
         client (TestClient): Sets the app's database and settings overrides.
@@ -475,7 +475,7 @@ def test_no_secret_in_any_output(
 @mark.parametrize(
     ("handler", "message"),
     [
-        (lambda request: Response(500, json={"detail": "duckdb: lock held"}), "status 500"),
+        (lambda request: Response(500, json={"detail": "psycopg: pool timeout"}), "status 500"),
         (lambda request: Response(418, text="<html>teapot</html>"), "status 418"),
     ],
 )
@@ -490,7 +490,7 @@ def test_api_errors_become_clean_tool_errors(
     )
 
     assert message in error_text(result)
-    assert "duckdb" not in error_text(result)
+    assert "psycopg" not in error_text(result)
     assert "html" not in error_text(result)
 
 

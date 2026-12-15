@@ -2,10 +2,13 @@
 # with yamldecode, so the YAML stays the single source of truth. Only three things change, all for a
 # throwaway local cluster:
 #
-# - the deployment runs the locally built image (var.image), never pulled from a registry;
-# - the secret comes from k8s/secret.example.yaml with a generated JWT_SECRET_KEY and a test admin
-#   with a generated password (a real k8s/secret.yaml, ignored by git, is never read);
-# - nothing else: the namespace, configmap, PVCs, service and NetworkPolicy are applied unchanged.
+# - the deployment (its migrate init container too) runs the locally built image (var.image),
+#   never pulled from a registry;
+# - the secrets come from k8s/secret.example.yaml with a generated JWT_SECRET_KEY, a generated
+#   PostgreSQL password (in POSTGRES_PASSWORD and DATABASE_URL) and a test admin with a generated
+#   password (a real k8s/secret.yaml, ignored by git, is never read);
+# - nothing else: the namespace, configmap, PostgreSQL StatefulSet, services and NetworkPolicies
+#   are applied unchanged.
 
 locals {
   manifests_dir = var.manifests_dir != "" ? var.manifests_dir : abspath("${path.module}/../../../k8s")
@@ -37,6 +40,12 @@ locals {
       spec = merge(m.spec, {
         template = merge(m.spec.template, {
           spec = merge(m.spec.template.spec, {
+            initContainers = [
+              for c in try(m.spec.template.spec.initContainers, []) : merge(c, {
+                image           = var.image
+                imagePullPolicy = "Never"
+              })
+            ]
             containers = [
               for c in m.spec.template.spec.containers : merge(c, {
                 image           = var.image
@@ -49,28 +58,52 @@ locals {
     }) if m.kind == "Deployment"
   }
 
-  others = { for k, m in local.manifests : k => m if !contains(["Namespace", "Deployment"], m.kind) }
+  # Waited on (rollout) before the deployment, whose init container migrates the database.
+  statefulsets = { for k, m in local.manifests : k => m if m.kind == "StatefulSet" }
 
-  secret_example = yamldecode(file("${local.manifests_dir}/secret.example.yaml"))
+  others = {
+    for k, m in local.manifests : k => m
+    if !contains(["Namespace", "Deployment", "StatefulSet"], m.kind)
+  }
+
+  # secret.example.yaml holds one Secret per document, keyed here by name.
+  secret_examples = {
+    for body in split("\n---\n", file("${local.manifests_dir}/secret.example.yaml")) :
+    yamldecode(body).metadata.name => yamldecode(body) if yamldecode(body) != null
+  }
 
   # The API reads ADMIN_* on startup and creates this admin when none exists.
   secret_values = {
-    JWT_SECRET_KEY = random_password.jwt_secret_key.result
-    ADMIN_NAME     = var.admin_name
-    ADMIN_EMAIL    = var.admin_email
-    ADMIN_PASSWORD = random_password.admin.result
+    dummy-user-manager-secrets = {
+      JWT_SECRET_KEY = random_password.jwt_secret_key.result
+      DATABASE_URL   = "postgresql://dum:${random_password.postgres.result}@dummy-user-manager-postgres:5432/dummy_user_manager"
+      ADMIN_NAME     = var.admin_name
+      ADMIN_EMAIL    = var.admin_email
+      ADMIN_PASSWORD = random_password.admin.result
+    }
+    dummy-user-manager-postgres = {
+      POSTGRES_PASSWORD = random_password.postgres.result
+    }
   }
 
-  # stringData is write-only in the API, so the secret is applied as base64 data instead.
-  secret = merge(
-    { for k, v in local.secret_example : k => v if k != "stringData" },
-    { data = { for k, v in local.secret_values : k => base64encode(v) } },
-  )
+  # stringData is write-only in the API, so the secrets are applied as base64 data instead.
+  secrets = {
+    for name, example in local.secret_examples : name => merge(
+      { for k, v in example : k => v if k != "stringData" },
+      { data = { for k, v in local.secret_values[name] : k => base64encode(v) } },
+    )
+  }
 }
 
 # A test key, only for this cluster; never a real one.
 resource "random_password" "jwt_secret_key" {
   length  = 48
+  special = false
+}
+
+# Letters and digits only: it goes into DATABASE_URL unencoded.
+resource "random_password" "postgres" {
+  length  = 32
   special = false
 }
 
@@ -99,7 +132,9 @@ resource "kubernetes_manifest" "namespace" {
 }
 
 resource "kubernetes_manifest" "secret" {
-  manifest = local.secret
+  for_each = local.secrets
+
+  manifest = each.value
 
   depends_on = [kubernetes_manifest.namespace]
 }
@@ -110,6 +145,23 @@ resource "kubernetes_manifest" "this" {
   manifest = each.value
 
   depends_on = [kubernetes_manifest.namespace]
+}
+
+resource "kubernetes_manifest" "statefulset" {
+  for_each = local.statefulsets
+
+  manifest = each.value
+
+  wait {
+    rollout = true
+  }
+
+  timeouts {
+    create = "5m"
+    update = "5m"
+  }
+
+  depends_on = [kubernetes_manifest.secret, kubernetes_manifest.this]
 }
 
 resource "kubernetes_manifest" "deployment" {
@@ -126,5 +178,5 @@ resource "kubernetes_manifest" "deployment" {
     update = "5m"
   }
 
-  depends_on = [kubernetes_manifest.secret, kubernetes_manifest.this]
+  depends_on = [kubernetes_manifest.secret, kubernetes_manifest.this, kubernetes_manifest.statefulset]
 }

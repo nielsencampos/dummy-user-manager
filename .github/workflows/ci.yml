@@ -19,7 +19,7 @@ jobs:
   # read from the files so a Dependabot bump of docker/Dockerfile is tested on the new version with
   # no edit here. One entry when both are the same.
   python-versions:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     outputs:
       versions: ${{ steps.versions.outputs.versions }}
 
@@ -43,7 +43,7 @@ jobs:
   # Lint, format, spelling and types do not depend on the interpreter: run them once, on the
   # version pinned in .python-version.
   lint:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
@@ -87,15 +87,33 @@ jobs:
 
   test:
     needs: python-versions
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     strategy:
       fail-fast: false
       matrix:
         python: ${{ fromJSON(needs.python-versions.outputs.versions) }}
     name: test (Python ${{ matrix.python }})
+    # The tests' PostgreSQL, from the same pinned image as compose, k8s and testcontainers. With
+    # TEST_DATABASE_URL set, tests/conftest.py uses it instead of starting a container.
+    services:
+      postgres:
+        image: postgres:19.0-alpine3.25@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
+        env:
+          POSTGRES_USER: dum
+          POSTGRES_PASSWORD: dum-ci-only
+          POSTGRES_DB: dum_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U dum -d dum_test"
+          --health-interval 2s
+          --health-timeout 5s
+          --health-retries 30
     env:
       # Overrides .python-version, so uv syncs and runs on the matrix interpreter
       UV_PYTHON: ${{ matrix.python }}
+      # A throwaway CI database, never reachable from outside the job: not a secret.
+      TEST_DATABASE_URL: postgresql://dum:dum-ci-only@localhost:5432/dum_test
 
     steps:
       - name: Checkout repository
@@ -116,7 +134,7 @@ jobs:
   # Grammar and spelling of the docs, in English and in Brazilian Portuguese. LanguageTool runs
   # here and not in pre-commit because it needs Java and takes a while to start.
   text:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
 
     steps:
       - name: Checkout repository
@@ -145,12 +163,12 @@ jobs:
           scripts/languagetool.sh --background
           uv run python scripts/check_text.py
 
-  # Publishes the image only from main (latest) and from v* tags (the version and, through
-  # metadata-action's default latest=auto, latest too), so a feature branch never overwrites latest
-  # before it is merged.
+  # Publishes the image only from main (the commit SHA) and from v* tags (the version and the commit
+  # SHA). Never a `latest` tag: deployments pin an exact version (flavor latest=false turns off
+  # metadata-action's latest=auto on tags).
   build-and-push:
     needs: [lint, test]
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     if: >-
       github.event_name == 'push' &&
       (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
@@ -173,10 +191,11 @@ jobs:
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
           images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          flavor: |
+            latest=false
           tags: |
             type=sha,prefix=
             type=semver,pattern={{version}}
-            type=raw,value=latest,enable=${{ github.ref == 'refs/heads/main' }}
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1

@@ -3,7 +3,8 @@ Create Admin Script
 
 Creates an admin user. Reads ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD from the environment and
 asks for any that are missing (the password without echoing it). The password goes through the
-breached password check, as BREACHED_PASSWORD_CHECK says.
+breached password check, as BREACHED_PASSWORD_CHECK says. Run `uv run migrate` first: the script
+does not create the schema.
 
 Usage:
     uv run create-admin
@@ -15,7 +16,7 @@ from getpass import getpass
 from os import getenv
 from sys import exit as sys_exit
 
-from duckdb import DuckDBPyConnection
+from psycopg.errors import UndefinedTable
 from pydantic import ValidationError
 
 from dummy_user_manager.clients import PwnedPasswordsClient
@@ -26,7 +27,7 @@ from dummy_user_manager.core import (
     EmailAlreadyExistsError,
     load_breach_check_mode,
 )
-from dummy_user_manager.db import get_connection, init_db
+from dummy_user_manager.db import get_connection
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import UserCreate, UserResponse
 from dummy_user_manager.services import UserService
@@ -54,7 +55,7 @@ def ask(variable: str, prompt: str, secret: bool = False) -> str:
 
 def main() -> None:
     """
-    Validate the admin's data, initialize the database and create the admin.
+    Validate the admin's data and create the admin in DATABASE_URL.
     """
     try:
         payload: UserCreate = UserCreate(
@@ -75,23 +76,24 @@ def main() -> None:
 
         sys_exit(1)
 
-    init_db()
-
-    connection: DuckDBPyConnection = get_connection()
     pwned: PwnedPasswordsClient = PwnedPasswordsClient()
 
     try:
-        service: UserService = UserService(
-            UserRepository(connection), RefreshTokenRepository(connection), pwned, breach_mode
-        )
-        admin: UserResponse = service.create_admin(payload)
-    except (EmailAlreadyExistsError, BreachedPasswordError) as exception:
+        with get_connection() as connection:
+            service: UserService = UserService(
+                UserRepository(connection), RefreshTokenRepository(connection), pwned, breach_mode
+            )
+            admin: UserResponse = service.create_admin(payload)
+    except (ConfigurationError, EmailAlreadyExistsError, BreachedPasswordError) as exception:
         print(f"  ✗ {exception}")
+
+        sys_exit(1)
+    except UndefinedTable:
+        print("  ✗ The database has no schema yet: run `uv run migrate` first.")
 
         sys_exit(1)
     finally:
         pwned.close()
-        connection.close()
 
     print(f"  ✓ Admin created: {admin.name} <{admin.email}> (id={admin.id})")
 

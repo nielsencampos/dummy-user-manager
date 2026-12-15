@@ -181,6 +181,9 @@ class UserService:
         """
         Refuse an action that would leave the system without an active admin.
 
+        Call it inside `self.repository.transaction()`, together with the write it guards: the
+        active admins stay locked until that write commits.
+
         Args:
             data (dict[str, Any]): The user about to be inactivated, deleted or demoted.
 
@@ -190,7 +193,7 @@ class UserService:
         if data["role"] != Role.ADMIN or not data["is_active"]:
             return
 
-        if self.repository.count_admins(active_only=True) <= 1:
+        if self.repository.lock_active_admins() <= 1:
             raise LastAdminError(data["id"])
 
     def _revoke_tokens(self, user_id: str) -> None:
@@ -370,13 +373,17 @@ class UserService:
 
             fields["password"] = _hash_password(payload.password)
 
-        if payload.role is not None and payload.role != current["role"]:
-            if payload.role == Role.USER:
-                self._ensure_not_last_admin(current)
+        demoted: bool = False
 
+        if payload.role is not None and payload.role != current["role"]:
+            demoted = payload.role == Role.USER
             fields["role"] = payload.role.value
 
-        data: dict[str, Any] = self.repository.update(user_id, fields)
+        with self.repository.transaction():
+            if demoted:
+                self._ensure_not_last_admin(current)
+
+            data: dict[str, Any] = self.repository.update(user_id, fields)
 
         if "password" in fields:
             self._revoke_tokens(user_id)
@@ -442,9 +449,10 @@ class UserService:
             UserNotFoundError: If no user with the given ID exists.
             LastAdminError: If the user is the last active admin.
         """
-        self._ensure_not_last_admin(self.repository.get_by_id(user_id))
+        with self.repository.transaction():
+            self._ensure_not_last_admin(self.repository.get_by_id(user_id))
 
-        data: dict[str, Any] = self.repository.inactivate(user_id)
+            data: dict[str, Any] = self.repository.inactivate(user_id)
 
         self._revoke_tokens(user_id)
 
@@ -542,7 +550,7 @@ class UserService:
 
     def delete_user(self, user_id: str) -> None:
         """
-        Permanently delete a user and their refresh tokens.
+        Permanently delete a user; the database deletes their refresh tokens with them.
 
         Args:
             user_id (str): The UUID of the user to delete.
@@ -551,8 +559,8 @@ class UserService:
             UserNotFoundError: If no user with the given ID exists.
             LastAdminError: If the user is the last active admin.
         """
-        self._ensure_not_last_admin(self.repository.get_by_id(user_id))
-        self.tokens.delete_all_for_user(user_id)
-        self.repository.delete(user_id)
+        with self.repository.transaction():
+            self._ensure_not_last_admin(self.repository.get_by_id(user_id))
+            self.repository.delete(user_id)
 
         logger.info("User deleted — id='{}'.", user_id)

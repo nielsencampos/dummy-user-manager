@@ -2,18 +2,28 @@
 Pytest Fixtures
 
 Shared fixtures available to all test modules.
+
+The tests run against a real PostgreSQL: TEST_DATABASE_URL when it is set (CI's service
+container), otherwise a throwaway container started once per session through testcontainers,
+from the same pinned image as compose and Kubernetes. The schema comes from the Alembic
+migrations, and every test starts from empty tables.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
-from datetime import datetime, timedelta
+from datetime import UTC, datetime, timedelta
 from hashlib import sha1
+from os import getenv
+from typing import Any, Final
+from uuid import uuid4
 
-from duckdb import DuckDBPyConnection, connect
 from fastapi.testclient import TestClient
 from httpx2 import MockTransport, Request, Response
+from psycopg import Connection, connect, sql
 from pytest import fixture
+from sqlalchemy.engine import make_url
+from testcontainers.community.postgres import PostgresContainer
 
 from dummy_user_manager.api.dependencies import (
     get_auth_settings,
@@ -23,11 +33,18 @@ from dummy_user_manager.api.dependencies import (
 )
 from dummy_user_manager.clients import PwnedPasswordsClient
 from dummy_user_manager.core import AuthSettings, BreachCheckMode
-from dummy_user_manager.db import create_schema
+from dummy_user_manager.db import upgrade
+from dummy_user_manager.db.connection import CONNECTION_KWARGS
 from dummy_user_manager.main import app
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import Role, UserCreate, UserResponse
 from dummy_user_manager.services import AuthService, TokenService, UserService
+
+# The image of docker/docker-compose.yml, k8s/postgres.yaml and CI's service container.
+POSTGRES_IMAGE: Final[str] = (
+    "postgres:19.0-alpine3.25"
+    "@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89"
+)
 
 TEST_SETTINGS: AuthSettings = AuthSettings(
     secret_key="test-secret-key-that-is-long-enough-for-hs256-0123456789",
@@ -112,16 +129,16 @@ class Clock:
 
     def __init__(self) -> None:
         """
-        Start the clock at a fixed naive UTC time.
+        Start the clock at a fixed UTC time.
         """
-        self.current: datetime = datetime(2026, 1, 1, 12, 0, 0)
+        self.current: datetime = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
 
     def __call__(self) -> datetime:
         """
         Return the clock's current time.
 
         Returns:
-            datetime: The current naive UTC time.
+            datetime: The current UTC time.
         """
         return self.current
 
@@ -135,45 +152,111 @@ class Clock:
         self.current += timedelta(**delta)
 
 
-@fixture()
-def db() -> DuckDBPyConnection:
+@fixture(scope="session")
+def database_url() -> Iterator[str]:
     """
-    In-memory DuckDB connection with the schema created.
+    A PostgreSQL database migrated to the latest revision, for the whole session.
 
-    Returns:
-        DuckDBPyConnection: An isolated in-memory connection ready for tests.
+    Yields:
+        str: Its URL: TEST_DATABASE_URL, or a testcontainers PostgreSQL.
     """
-    connection: DuckDBPyConnection = connect(":memory:")
+    url: str | None = getenv("TEST_DATABASE_URL")
 
-    create_schema(connection)
+    if url:
+        upgrade(url)
 
-    return connection
+        yield url
+
+        return
+
+    with PostgresContainer(POSTGRES_IMAGE, driver=None) as container:
+        url = container.get_connection_url()
+        upgrade(url)
+
+        yield url
 
 
-@fixture()
-def repository(db: DuckDBPyConnection) -> UserRepository:
+def open_connection(database_url: str) -> Connection[Any]:
     """
-    UserRepository wired to the in-memory database.
+    Open a connection to the test database, set up as the application's pool sets them up.
 
     Args:
-        db (DuckDBPyConnection): Active in-memory DuckDB connection fixture.
+        database_url (str): The test database's URL.
 
     Returns:
-        UserRepository: A repository backed by the in-memory database.
+        Connection[Any]: An autocommit connection. Close it when done.
+    """
+    return connect(database_url, **CONNECTION_KWARGS)
+
+
+@fixture()
+def empty_database_url(database_url: str) -> Iterator[str]:
+    """
+    A new, empty database on the test server (no migrations run), dropped after the test.
+
+    Args:
+        database_url (str): The session's database URL, whose server hosts the new database.
+
+    Yields:
+        str: The new database's URL.
+    """
+    name: str = f"scratch_{uuid4().hex}"
+
+    with open_connection(database_url) as admin:
+        admin.execute(sql.SQL("CREATE DATABASE {}").format(sql.Identifier(name)))
+
+    try:
+        yield make_url(database_url).set(database=name).render_as_string(hide_password=False)
+    finally:
+        with open_connection(database_url) as admin:
+            admin.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(sql.Identifier(name)))
+
+
+@fixture()
+def db(database_url: str) -> Iterator[Connection[Any]]:
+    """
+    A connection to the test database; the tables are emptied after the test.
+
+    Args:
+        database_url (str): The session's database URL.
+
+    Yields:
+        Connection[Any]: An autocommit connection, as the application's pool hands out.
+    """
+    connection: Connection[Any] = open_connection(database_url)
+
+    try:
+        yield connection
+    finally:
+        connection.rollback()
+        connection.execute("TRUNCATE refresh_tokens, users")
+        connection.close()
+
+
+@fixture()
+def repository(db: Connection[Any]) -> UserRepository:
+    """
+    UserRepository wired to the test database.
+
+    Args:
+        db (Connection[Any]): The test database connection fixture.
+
+    Returns:
+        UserRepository: A repository backed by the test database.
     """
     return UserRepository(db)
 
 
 @fixture()
-def token_repository(db: DuckDBPyConnection) -> RefreshTokenRepository:
+def token_repository(db: Connection[Any]) -> RefreshTokenRepository:
     """
-    RefreshTokenRepository wired to the in-memory database.
+    RefreshTokenRepository wired to the test database.
 
     Args:
-        db (DuckDBPyConnection): Active in-memory DuckDB connection fixture.
+        db (Connection[Any]): The test database connection fixture.
 
     Returns:
-        RefreshTokenRepository: A repository backed by the in-memory database.
+        RefreshTokenRepository: A repository backed by the test database.
     """
     return RefreshTokenRepository(db)
 
@@ -181,14 +264,14 @@ def token_repository(db: DuckDBPyConnection) -> RefreshTokenRepository:
 @fixture()
 def service(repository: UserRepository, token_repository: RefreshTokenRepository) -> UserService:
     """
-    UserService wired to the in-memory repositories.
+    UserService wired to the test repositories.
 
     Args:
-        repository (UserRepository): In-memory user repository fixture.
-        token_repository (RefreshTokenRepository): In-memory token repository fixture.
+        repository (UserRepository): User repository fixture.
+        token_repository (RefreshTokenRepository): Token repository fixture.
 
     Returns:
-        UserService: A service backed by the in-memory repositories.
+        UserService: A service backed by the test repositories.
     """
     return UserService(repository, token_repository)
 
@@ -239,7 +322,7 @@ def token_service(token_repository: RefreshTokenRepository, clock: Clock) -> Tok
     TokenService with the test settings and the movable clock.
 
     Args:
-        token_repository (RefreshTokenRepository): In-memory token repository fixture.
+        token_repository (RefreshTokenRepository): Token repository fixture.
         clock (Clock): The movable clock.
 
     Returns:
@@ -251,10 +334,10 @@ def token_service(token_repository: RefreshTokenRepository, clock: Clock) -> Tok
 @fixture()
 def auth_service(service: UserService, token_service: TokenService) -> AuthService:
     """
-    AuthService wired to the in-memory services.
+    AuthService wired to the test services.
 
     Args:
-        service (UserService): In-memory user service fixture.
+        service (UserService): User service fixture.
         token_service (TokenService): Token service fixture.
 
     Returns:
@@ -269,7 +352,7 @@ def admin(service: UserService) -> UserResponse:
     An active admin.
 
     Args:
-        service (UserService): In-memory user service fixture.
+        service (UserService): User service fixture.
 
     Returns:
         UserResponse: The admin.
@@ -285,7 +368,7 @@ def user(service: UserService) -> UserResponse:
     An active user with the user role.
 
     Args:
-        service (UserService): In-memory user service fixture.
+        service (UserService): User service fixture.
 
     Returns:
         UserResponse: The user.
@@ -298,28 +381,28 @@ def user(service: UserService) -> UserResponse:
 
 
 @fixture()
-def client(db: DuckDBPyConnection, pwned: PwnedPasswordsClient) -> Iterator[TestClient]:
+def client(db: Connection[Any], pwned: PwnedPasswordsClient) -> Iterator[TestClient]:
     """
-    TestClient for the app, on the in-memory database and the test settings, with the breached
+    TestClient for the app, on the test database and the test settings, with the breached
     password check enforced against the fake range API.
 
-    The lifespan does not run (no `with`), so no file database and no JWT_SECRET_KEY are needed.
+    The lifespan does not run (no `with`), so no pool, DATABASE_URL or JWT_SECRET_KEY are needed.
 
     Args:
-        db (DuckDBPyConnection): Active in-memory DuckDB connection fixture, shared with the
-            other fixtures so tests can arrange data through the services.
+        db (Connection[Any]): The test database connection fixture, shared with the other
+            fixtures so tests can arrange data through the services.
         pwned (PwnedPasswordsClient): The client on the fake range API.
 
     Yields:
         TestClient: The client.
     """
 
-    def shared_db() -> Iterator[DuckDBPyConnection]:
+    def shared_db() -> Iterator[Connection[Any]]:
         """
-        Yield the test's in-memory connection without closing it.
+        Yield the test's connection without closing it.
 
         Yields:
-            DuckDBPyConnection: The shared connection.
+            Connection[Any]: The shared connection.
         """
         yield db
 

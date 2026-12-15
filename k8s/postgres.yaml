@@ -1,0 +1,147 @@
+# PostgreSQL for the API: one instance, a StatefulSet with its own PersistentVolumeClaim, and a
+# headless Service that gives the pod a stable DNS name (dummy-user-manager-postgres), the host in
+# DATABASE_URL. The password comes from the dummy-user-manager-postgres Secret (see
+# secret.example.yaml).
+#
+# It runs under the Pod Security "restricted" profile with no exception: the alpine image's
+# postgres user is UID/GID 70, and the entrypoint runs as that user when started as it (no gosu,
+# no chown), as long as the data directory is writable, which fsGroup takes care of. The root
+# filesystem is read-only; the data volume, the socket directory and /tmp are the only writable
+# paths.
+#
+# One replica and no failover: a managed PostgreSQL (or an operator such as CloudNativePG) is the
+# way to get replicas and backups. This is a demo.
+apiVersion: v1
+kind: Service
+metadata:
+  name: dummy-user-manager-postgres
+  namespace: dummy-user-manager
+  labels:
+    app: dummy-user-manager-postgres
+spec:
+  clusterIP: None
+  selector:
+    app: dummy-user-manager-postgres
+  ports:
+    - name: postgres
+      protocol: TCP
+      port: 5432
+      targetPort: 5432
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: dummy-user-manager-postgres
+  namespace: dummy-user-manager
+  labels:
+    app: dummy-user-manager-postgres
+spec:
+  serviceName: dummy-user-manager-postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: dummy-user-manager-postgres
+  template:
+    metadata:
+      labels:
+        app: dummy-user-manager-postgres
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 70
+        runAsGroup: 70
+        fsGroup: 70
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: postgres
+          # Pinned by tag and digest; the same reference as docker/docker-compose.yml, CI and the
+          # tests (tests/test_pins.py keeps them equal).
+          image: postgres:19.0-alpine3.25@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          env:
+            - name: POSTGRES_USER
+              value: "dum"
+            - name: POSTGRES_DB
+              value: "dummy_user_manager"
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: dummy-user-manager-postgres
+                  key: POSTGRES_PASSWORD
+          ports:
+            - name: postgres
+              containerPort: 5432
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "dum", "-d", "dummy_user_manager", "-h", "127.0.0.1"]
+            initialDelaySeconds: 5
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            exec:
+              command: ["pg_isready", "-U", "dum", "-d", "dummy_user_manager", "-h", "127.0.0.1"]
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            # The image's PGDATA is /var/lib/postgresql/19/docker, a subdirectory of the volume.
+            - name: data
+              mountPath: /var/lib/postgresql
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: run
+          emptyDir:
+            sizeLimit: 8Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+  # The default StorageClass (local-path on kind and k3s, hostpath on Docker Desktop).
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        resources:
+          requests:
+            storage: 1Gi
+---
+# Only the API pods reach PostgreSQL, and only on 5432. No egress at all: PostgreSQL makes no
+# outbound connection (nor DNS lookup) here. Egress is in policyTypes with no egress rules, which
+# denies all of it (the same as `egress: []`, which the API server stores as no field at all).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: dummy-user-manager-postgres
+  namespace: dummy-user-manager
+spec:
+  podSelector:
+    matchLabels:
+      app: dummy-user-manager-postgres
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: dummy-user-manager
+      ports:
+        - protocol: TCP
+          port: 5432

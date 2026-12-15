@@ -279,7 +279,7 @@ class QaReport:
             f"<title>Dummy User Manager QA v{escape(self.version)}</title>"
             f"<style>{STYLE}</style></head><body><main>"
             "<h1>Dummy User Manager — API Test Report</h1>"
-            f'<div class="subtitle">FastAPI · DuckDB · Python 3.13 · v{escape(self.version)} · '
+            f'<div class="subtitle">FastAPI · PostgreSQL · Python 3.13 · v{escape(self.version)} · '
             f"OAuth2 + JWT · {self.total} checks · {date.today().isoformat()}</div>"
             f"{''.join(parts)}{footer}</main></body></html>"
         )

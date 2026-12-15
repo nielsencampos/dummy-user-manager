@@ -11,14 +11,19 @@ from collections.abc import Callable
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from secrets import token_urlsafe
-from typing import Any, Final
+from typing import Any, Final, NoReturn
 from uuid import uuid4
 
 from jwt import InvalidTokenError as JWTError
 from jwt import decode, encode
 from loguru import logger
 
-from dummy_user_manager.core import AuthSettings, InvalidTokenError
+from dummy_user_manager.core import (
+    AuthSettings,
+    InvalidTokenError,
+    UserBlockedError,
+    UserInactiveError,
+)
 from dummy_user_manager.repositories import RefreshTokenRepository
 from dummy_user_manager.schemas import TokenResponse, UserResponse
 
@@ -28,12 +33,12 @@ ACCESS_TYPE: Final[str] = "access"
 
 def utc_now() -> datetime:
     """
-    Return the current time in UTC, without a time zone (DuckDB TIMESTAMP is naive).
+    Return the current time, aware, in UTC (the TIMESTAMPTZ columns come back the same way).
 
     Returns:
-        datetime: The current naive UTC time.
+        datetime: The current UTC time.
     """
-    return datetime.now(UTC).replace(tzinfo=None)
+    return datetime.now(UTC)
 
 
 def _hash(token: str) -> str:
@@ -66,7 +71,7 @@ class TokenService:
         Args:
             settings (AuthSettings): The signing key and token lifetimes.
             repository (RefreshTokenRepository): Storage for refresh token hashes.
-            now (Callable[[], datetime]): Clock returning naive UTC time; tests replace it.
+            now (Callable[[], datetime]): Clock returning aware UTC time; tests replace it.
         """
         self.settings: AuthSettings = settings
         self.repository: RefreshTokenRepository = repository
@@ -82,7 +87,7 @@ class TokenService:
         Returns:
             str: The encoded JWT.
         """
-        issued_at: datetime = self.now().replace(tzinfo=UTC)
+        issued_at: datetime = self.now()
         claims: dict[str, Any] = {
             "sub": user.id,
             "role": user.role.value,
@@ -123,7 +128,7 @@ class TokenService:
             raise InvalidTokenError(f"undecodable access token: {exception}") from exception
 
         # Expiration is checked against self.now, not the system clock, so tests control time.
-        if claims["exp"] <= self.now().replace(tzinfo=UTC).timestamp():
+        if claims["exp"] <= self.now().timestamp():
             raise InvalidTokenError("expired access token")
 
         if claims["type"] != ACCESS_TYPE:
@@ -152,14 +157,45 @@ class TokenService:
             expires_in=self.settings.access_token_minutes * 60,
         )
 
+    def _reject_unusable(self, token_hash: str, now: datetime) -> NoReturn:
+        """
+        Explain why a token could not be consumed, revoking every token of its user on reuse.
+
+        Any use of a known, unexpired token that was not the one that consumed it means the token
+        was copied: every token of that user is revoked, so whoever holds the copies must log in
+        again. The revoke-all waits for a rotation of the same user in progress, so the token that
+        rotation stores is revoked too.
+
+        Args:
+            token_hash (str): SHA-256 hex digest of the token.
+            now (datetime): The time of the attempt (UTC).
+
+        Raises:
+            InvalidTokenError: Always: the token is unknown, expired or reused.
+        """
+        stored: dict[str, Any] | None = self.repository.get(token_hash)
+
+        if stored is None:
+            raise InvalidTokenError("unknown refresh token")
+
+        if stored["revoked_at"] is None and stored["expires_at"] <= now:
+            raise InvalidTokenError("expired refresh token")
+
+        self.repository.revoke_all_for_user(stored["user_id"], now)
+
+        logger.warning(
+            "Revoked refresh token reused; all tokens revoked — id='{}'.", stored["user_id"]
+        )
+
+        raise InvalidTokenError("reused refresh token")
+
     def consume_refresh_token(self, token: str) -> str:
         """
         Revoke a valid refresh token, so it can be used only once, and return its user.
 
         The revocation is the check: only the caller whose conditional revoke changed the row
         gets the user back, even when two requests send the same token at the same time. Any
-        other use of a known, unexpired token means it was copied: every token of that user is
-        revoked, so whoever holds the copies must log in again.
+        other use of a known, unexpired token is reuse (see _reject_unusable).
 
         Args:
             token (str): The refresh token.
@@ -174,25 +210,63 @@ class TokenService:
         now: datetime = self.now()
         user_id: str | None = self.repository.consume(token_hash, now)
 
-        if user_id is not None:
-            return user_id
+        if user_id is None:
+            self._reject_unusable(token_hash, now)
 
-        stored: dict[str, Any] | None = self.repository.get(token_hash)
+        return user_id
 
-        if stored is None:
-            raise InvalidTokenError("unknown refresh token")
+    def rotate_refresh_token(
+        self, token: str, load_user: Callable[[str], UserResponse]
+    ) -> TokenResponse:
+        """
+        Consume a refresh token and issue the next pair, in one transaction.
 
-        if stored["revoked_at"] is None and stored["expires_at"] <= now:
-            raise InvalidTokenError("expired refresh token")
+        Consuming locks the user's row until the new refresh token is stored, so a concurrent
+        reuse of the old token, which revokes every token of the user, waits and then revokes
+        the new one too: a copied token can never leave a live successor behind.
 
-        # Already revoked, or still unrevoked here because a concurrent request is revoking it.
-        self.repository.revoke_all_for_user(stored["user_id"], now)
+        load_user runs inside the transaction. When it refuses the user (blocked, inactive,
+        gone), the consumed token stays revoked and no pair is issued.
 
-        logger.warning(
-            "Revoked refresh token reused; all tokens revoked — id='{}'.", stored["user_id"]
-        )
+        Args:
+            token (str): The refresh token.
+            load_user (Callable[[str], UserResponse]): Loads the token's user and checks they may
+                still use the API.
 
-        raise InvalidTokenError("reused refresh token")
+        Returns:
+            TokenResponse: The new access and refresh tokens.
+
+        Raises:
+            InvalidTokenError: If the token is unknown, revoked, reused or expired, or load_user
+                says the user no longer exists.
+            UserBlockedError: If load_user finds the user blocked.
+            UserInactiveError: If load_user finds the user inactive.
+        """
+        token_hash: str = _hash(token)
+        now: datetime = self.now()
+        refused: InvalidTokenError | UserBlockedError | UserInactiveError | None = None
+        pair: TokenResponse | None = None
+
+        with self.repository.transaction():
+            user_id: str | None = self.repository.consume(token_hash, now)
+
+            if user_id is not None:
+                try:
+                    user: UserResponse = load_user(user_id)
+                except (InvalidTokenError, UserBlockedError, UserInactiveError) as exception:
+                    refused = exception  # raised after the commit, which keeps the revocation
+                else:
+                    pair = self.issue_pair(user)
+
+        if refused is not None:
+            raise refused
+
+        if pair is None:
+            self._reject_unusable(token_hash, now)
+
+        logger.info("Tokens refreshed — id='{}'.", user_id)
+
+        return pair
 
     def revoke_refresh_token(self, token: str) -> None:
         """

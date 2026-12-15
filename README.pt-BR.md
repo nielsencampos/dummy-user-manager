@@ -6,12 +6,12 @@
 
 [English](README.md) · **Português (Brasil)**
 
-> Um backend CRUD enxuto e pronto para produção para gerenciar usuários, feito com FastAPI, DuckDB e Python 3.13.
+> Um backend CRUD enxuto e pronto para produção para gerenciar usuários, feito com FastAPI, PostgreSQL e Python 3.13.
 
 [![CI](https://github.com/nielsencampos/dummy-user-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/nielsencampos/dummy-user-manager/actions/workflows/ci.yml)
 [![Python 3.13](https://img.shields.io/badge/python-3.13-blue.svg)](https://www.python.org/downloads/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com/)
-[![DuckDB](https://img.shields.io/badge/DuckDB-1.1+-yellow.svg)](https://duckdb.org/)
+[![PostgreSQL 19](https://img.shields.io/badge/PostgreSQL-19-336791.svg)](https://www.postgresql.org/)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 ![Claude](https://img.shields.io/badge/Claude-claude--code-D97757?logo=anthropic&logoColor=white)
@@ -22,7 +22,7 @@
 
 O Dummy User Manager é uma API de gerenciamento de usuários que cobre o essencial de um serviço de backend de verdade: camadas bem definidas, validação de entrada, tratamento de erros, logs estruturados, contêineres e manifestos prontos para Kubernetes. Tudo isso sem o peso de um framework inchado ou de uma arquitetura exagerada.
 
-O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: as rotas chamam os serviços, os serviços chamam os repositórios e os repositórios falam com o DuckDB. Não há ORM mágico nem abstração escondida.
+O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: as rotas chamam os serviços, os serviços chamam os repositórios e os repositórios falam com o PostgreSQL. Não há ORM mágico nem abstração escondida.
 
 > Escolhi um domínio simples de propósito, para que as decisões de engenharia fiquem fáceis de examinar. O objetivo do projeto não é a complexidade do negócio, e sim mostrar uma implementação limpa, um design moderno de API em Python, contêineres, testes e prontidão para deploy.
 
@@ -41,11 +41,12 @@ O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: a
 - **Logs estruturados**: loguru com rotação de arquivos por data e hora e nível configurável por variável de ambiente
 - **Swagger UI**: documentação interativa da API em `/docs`, sem configuração extra
 - **Docker**: `Dockerfile` e `docker-compose.yml` prontos para usar
-- **Manifestos Kubernetes**: namespace (Pod Security `restricted`), configmap, PersistentVolumeClaims, deployment com hardening, service e NetworkPolicy
-- **CI/CD**: pipeline no GitHub Actions com lint, formatação, ortografia, checagem de tipos, testes, revisão gramatical da documentação e push da imagem para o GHCR (`latest` a partir da `main`; a versão e a `latest` a partir das tags `v*`)
+- **PostgreSQL com migrations**: pool de conexões, SQL direto e parametrizado, chave estrangeira com cascata, row locks onde duas requisições disputam a mesma linha, e migrations com Alembic (`uv run migrate`)
+- **Manifestos Kubernetes**: namespace (Pod Security `restricted`), configmap, deployment com hardening e duas réplicas que rodam as migrations num init container, um StatefulSet do PostgreSQL, services e NetworkPolicies
+- **CI/CD**: pipeline no GitHub Actions com lint, formatação, ortografia, checagem de tipos, testes, revisão gramatical da documentação e push da imagem para o GHCR (o SHA do commit a partir da `main`; a versão a partir das tags `v*`; nunca `latest`)
 - **Hooks de pre-commit**: codespell, ruff, pyright e checagens básicas dos arquivos
 - **Documentação bilíngue**: em inglês e em português do Brasil, revisada com o LanguageTool
-- **Scripts de linha de comando**: `uv run serve`, `uv run seed`, `uv run create-admin` e `uv run clean`, registrados como entry points do projeto
+- **Scripts de linha de comando**: `uv run serve`, `uv run migrate`, `uv run seed`, `uv run create-admin`, `uv run clean` e `uv run migrate-from-duckdb`, registrados como entry points do projeto
 - **Servidor MCP**: um [servidor MCP](#servidor-mcp) opcional e somente leitura, para o Claude consultar usuários pela API
 
 ---
@@ -57,12 +58,13 @@ O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: a
 | Linguagem | Python 3.13 |
 | Gerenciador de pacotes | [uv](https://github.com/astral-sh/uv) |
 | Framework web | FastAPI |
-| Banco de dados | DuckDB (embutido, arquivo único) |
+| Banco de dados | PostgreSQL 19 (psycopg 3 e o pool de conexões dele) |
+| Migrations | Alembic |
 | Validação | Pydantic v2 |
 | Hash de senhas | bcrypt |
 | Tokens | PyJWT (HS256) |
 | Logs | loguru |
-| Testes | pytest |
+| Testes | pytest + testcontainers |
 | Lint | ruff |
 | Checagem de tipos | pyright |
 | Contêineres | Docker + Kubernetes |
@@ -75,9 +77,9 @@ O projeto é pequeno e fácil de ler de propósito. Cada camada é explícita: a
 ```
 src/
   dummy_user_manager/
-    main.py                  # app FastAPI, lifespan (checa a config, cria o schema e o primeiro admin)
+    main.py                  # app FastAPI, lifespan (checa a config, abre o pool, cria o primeiro admin)
     api/
-      dependencies.py        # conexão por requisição, serviços, usuário atual e guarda de admin
+      dependencies.py        # conexão emprestada do pool, serviços, usuário atual e guarda de admin
       routes/
         users.py             # handlers HTTP de /users
         auth.py              # handlers HTTP de /auth
@@ -90,20 +92,24 @@ src/
     clients/
       pwned_passwords.py     # API de faixas do Pwned Passwords (checagem de senhas vazadas)
     repositories/
-      user_repository.py     # consultas ao DuckDB na tabela users
-      token_repository.py    # consultas ao DuckDB na tabela refresh_tokens
+      user_repository.py     # SQL na tabela users
+      token_repository.py    # SQL na tabela refresh_tokens (rotação sob row lock)
     db/
-      connection.py          # conexão e criação do schema
+      connection.py          # pool de conexões, conexões dos scripts, espera pelo banco
+      migrate.py             # roda as migrations do Alembic
+      migrations/            # env.py e versions/ do Alembic (o schema)
     core/
-      config.py              # tokens, modo da checagem de vazamento e primeiro admin, lidos do ambiente
+      config.py              # URL do banco, tokens, modo da checagem de vazamento, primeiro admin
       exceptions.py          # exceções de domínio
     utils/
       setup_logger.py        # configuração do loguru
     _scripts/
       serve.py               # entry point do Uvicorn (uv run serve)
+      migrate.py             # alembic upgrade head (uv run migrate)
       seed.py                # cria 26 usuários fictícios (A-Z)
       create_admin.py        # cria um admin (uv run create-admin)
-      clean.py               # limpa caches, logs e arquivos WAL
+      clean.py               # limpa caches e logs
+      migrate_from_duckdb.py # cópia única de um arquivo DuckDB da 2.x (uv run migrate-from-duckdb)
       mcp_server.py          # entry point do servidor MCP (uv run --extra mcp mcp-server)
     mcp_server/
       config.py              # configurações DUM_API_*
@@ -121,8 +127,12 @@ tests/
   test_middleware.py
   test_breached_passwords.py
   test_mcp_server.py
+  test_database.py           # DATABASE_URL e o lifespan num pool de verdade
+  test_migrations.py         # ida e volta do Alembic e o schema
+  test_migrate_from_duckdb.py
+  test_pins.py               # a imagem do PostgreSQL está fixada igual em todo lugar
 qa/
-  conftest.py                # sobe a API num banco descartável e grava o relatório
+  conftest.py                # PostgreSQL descartável, migrate e depois a API; grava o relatório
   report.py                  # monta o relatório de QA (HTML e PNG)
   test_api_qa.py             # checagens de ponta a ponta por HTTP
   test_swagger_qa.py         # fluxo do Authorize do Swagger UI num navegador
@@ -132,20 +142,21 @@ docker/
 k8s/
   namespace.yaml
   configmap.yaml
-  secret.example.yaml
-  pvc.yaml
-  deployment.yaml
+  secret.example.yaml        # o secret da API e a senha do PostgreSQL
+  deployment.yaml            # a API, duas réplicas, init container de migrate
   service.yaml
-  networkpolicy.yaml
+  networkpolicy.yaml         # a NetworkPolicy da API
+  postgres.yaml              # PostgreSQL: StatefulSet, headless service, NetworkPolicy
 infra/
   local/
     cluster/                 # cluster kind para testar o k8s/ (Terraform)
     app/                     # aplica os k8s/*.yaml nele (Terraform)
 scripts/
-  k8s_netpol_check.sh        # testa a NetworkPolicy num cluster kind
+  k8s_netpol_check.sh        # testa as NetworkPolicies num cluster kind
   languagetool.sh            # servidor local do LanguageTool para checar a documentação
   check_text.py              # gramática e ortografia da documentação (en e pt-BR)
   text_check.toml            # o que a checagem da documentação aceita
+alembic.ini                  # para o `uv run alembic revision` durante o desenvolvimento
 docs/
   SESSION_PROMPT.md          # prompt para começar uma sessão com um assistente de IA
   releases/                  # notas de versão
@@ -159,6 +170,7 @@ docs/
 
 - Python 3.13+
 - [uv](https://docs.astral.sh/uv/getting-started/installation/)
+- Docker, para o PostgreSQL (ou qualquer PostgreSQL 19 que você consiga acessar) e para os testes
 
 ### Rodando localmente
 
@@ -168,34 +180,47 @@ git clone https://github.com/nielsencampos/dummy-user-manager.git
 cd dummy-user-manager
 uv sync
 
-# Configure: copie o exemplo e defina o JWT_SECRET_KEY
+# Configure: copie o exemplo, defina o JWT_SECRET_KEY e o POSTGRES_PASSWORD, e coloque a mesma
+# senha no DATABASE_URL
 cp .env.example .env
-python -c "import secrets; print(secrets.token_urlsafe(48))"   # cole a saída no .env
+python -c "import secrets; print(secrets.token_urlsafe(48))"   # JWT_SECRET_KEY
+python -c "import secrets; print(secrets.token_hex(24))"       # POSTGRES_PASSWORD
+
+# Suba o PostgreSQL (o service do compose, em 127.0.0.1:5432)
+docker compose --env-file .env -f docker/docker-compose.yml up -d postgres
+
+# Crie o schema (Alembic); rode de novo a cada atualização
+uv run --env-file .env migrate
 
 # Crie o primeiro admin (pede nome, e-mail e senha)
-uv run create-admin
+uv run --env-file .env create-admin
 
-# Suba a API
+# Suba a API (ela lê o .env sozinha)
 uv run serve
 
 # Crie 26 usuários fictícios (opcional)
-uv run seed
+uv run --env-file .env seed
 ```
 
 A API fica disponível em `http://localhost:8000`.
 A documentação interativa (Swagger UI) fica em `http://localhost:8000/docs`: clique em
 **Authorize** e entre com o e-mail do admin (no campo `username`) e a senha.
 
-A API não sobe sem um `JWT_SECRET_KEY` de pelo menos 32 caracteres. Em vez do
+A API não sobe sem o `DATABASE_URL` definido e um `JWT_SECRET_KEY` de pelo menos 32 caracteres.
+Ela não cria o schema: quem cria é o `uv run migrate`. Em vez do
 `uv run create-admin`, você pode definir `ADMIN_NAME`, `ADMIN_EMAIL` e `ADMIN_PASSWORD`: o admin é
 criado na subida da API quando ainda não existe nenhum.
 
 ### Rodando com Docker
 
 ```bash
-cp .env.example .env   # defina o JWT_SECRET_KEY e as variáveis ADMIN_*
-docker-compose -f docker/docker-compose.yml up --build
+cp .env.example .env   # defina o JWT_SECRET_KEY, o POSTGRES_PASSWORD e as variáveis ADMIN_*
+docker compose --env-file .env -f docker/docker-compose.yml up --build
 ```
+
+O Compose sobe o PostgreSQL (com os dados no volume nomeado `pgdata`), roda o `migrate` assim que
+o banco fica saudável e só então sobe a API. O `--env-file .env` é necessário: o Compose coloca o
+`POSTGRES_PASSWORD` no `DATABASE_URL` da API, e sem a flag ele procuraria o `docker/.env`.
 
 ### Rodando no Kubernetes
 
@@ -206,26 +231,54 @@ docker-compose -f docker/docker-compose.yml up --build
 # Primeiro o namespace: ele exige o perfil "restricted" do Pod Security
 kubectl apply -f k8s/namespace.yaml
 
-# Configurações, armazenamento, service e network policy
-kubectl apply -f k8s/configmap.yaml -f k8s/pvc.yaml -f k8s/service.yaml \
-  -f k8s/networkpolicy.yaml
-
-# Crie o secret com o JWT_SECRET_KEY (e, se quiser, as variáveis ADMIN_*)
+# Os secrets: JWT_SECRET_KEY e DATABASE_URL (e, se quiser, as variáveis ADMIN_*), e a senha
+# do PostgreSQL
 cp k8s/secret.example.yaml k8s/secret.yaml   # preencha; o k8s/secret.yaml é ignorado pelo git
 kubectl apply -f k8s/secret.yaml
 
-# Faça o deploy
+# Configurações, PostgreSQL, service e network policies
+kubectl apply -f k8s/configmap.yaml -f k8s/postgres.yaml -f k8s/service.yaml \
+  -f k8s/networkpolicy.yaml
+
+# Faça o deploy: o init container de cada pod roda as migrations, depois a API sobe
 kubectl apply -f k8s/deployment.yaml
 
 # Redirecione a porta para acessar localmente
 kubectl port-forward -n dummy-user-manager svc/dummy-user-manager 8000:80
 ```
 
-O arquivo do DuckDB e os logs ficam em dois PersistentVolumeClaims da StorageClass padrão do
-cluster (`local-path` no kind e no k3s, `hostpath` no Docker Desktop), então sobrevivem a restarts e
-a novos deploys. Num cluster sem StorageClass padrão, eles ficam em `Pending`. Os logs também saem
-no stdout (`kubectl -n dummy-user-manager logs deploy/dummy-user-manager`). Apagar o namespace apaga
-os claims e os dados junto.
+O PostgreSQL guarda os dados num PersistentVolumeClaim (criado pelo claim template do StatefulSet)
+da StorageClass padrão do cluster (`local-path` no kind e no k3s, `hostpath` no Docker Desktop),
+então eles sobrevivem a restarts e a novos deploys. Num cluster sem StorageClass padrão, o claim
+fica em `Pending`. Apagar o namespace apaga o claim e os dados junto. Os pods da API não guardam
+nada: os arquivos de log são de cada pod, e os logs que importam saem no stdout
+(`kubectl -n dummy-user-manager logs deploy/dummy-user-manager`).
+
+### Atualizando a partir da 2.x
+
+A 3.0.0 troca o DuckDB pelo PostgreSQL. Nada migra sozinho:
+
+1. **Configuração:** o `DB_PATH` saiu; defina o `DATABASE_URL`
+   (`postgresql://user:password@host:5432/database`). No Kubernetes, ele vai no Secret
+   `dummy-user-manager-secrets`, e a senha do PostgreSQL vai no Secret novo
+   `dummy-user-manager-postgres` (veja o `k8s/secret.example.yaml`).
+2. **Schema:** a API não cria mais as tabelas na subida. Rode o `uv run migrate` (Alembic) antes de
+   subir a API e a cada atualização; o Compose e o init container do Kubernetes fazem isso por você.
+3. **Dados:** copie os usuários e os refresh tokens do seu arquivo DuckDB, uma vez só, para o banco
+   já migrado. Os IDs, os hashes das senhas e as sessões são mantidos, e rodar de novo não duplica
+   nada:
+
+   ```bash
+   uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb
+   ```
+
+   No Kubernetes, o arquivo do DuckDB ficava no claim `dummy-user-manager-data` (2.0.0) ou num
+   `hostPath` (antes disso): copie-o para fora (`kubectl cp` de um pod que o monte) e rode o comando
+   da sua máquina, com um port-forward para o PostgreSQL. O `k8s/pvc.yaml` saiu; apague os claims
+   antigos `dummy-user-manager-data` e `dummy-user-manager-logs` depois de conferir a cópia.
+4. **Rede:** a NetworkPolicy da API agora libera a saída para os pods do PostgreSQL na 5432, além
+   do DNS e do HTTPS da checagem de senhas vazadas; o PostgreSQL ganha a própria policy.
+5. **Tags da imagem:** o CI não publica mais a `latest`; fixe uma versão (`:3.0.0`).
 
 ---
 
@@ -388,48 +441,53 @@ aviso (`warn`). O `uv run seed` grava direto no banco, então nunca passa pela c
 
 ## Modelo de dados
 
+O schema pertence às migrations do Alembic em `src/dummy_user_manager/db/migrations/`; a primeira
+revisão cria:
+
 ```sql
 CREATE TABLE users (
-    id                    VARCHAR   PRIMARY KEY,
-    name                  VARCHAR   NOT NULL,
-    email                 VARCHAR   NOT NULL UNIQUE,
-    password              VARCHAR   NOT NULL,
-    role                  VARCHAR   NOT NULL DEFAULT 'user',
-    is_active             BOOLEAN   NOT NULL DEFAULT TRUE,
-    is_blocked            BOOLEAN   NOT NULL DEFAULT FALSE,
-    failed_login_attempts INTEGER   NOT NULL DEFAULT 0,
-    created_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    updated_at            TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    id                    UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    name                  TEXT        NOT NULL,
+    email                 TEXT        NOT NULL,   -- índice único em lower(email)
+    password              TEXT        NOT NULL,   -- hash bcrypt
+    role                  TEXT        NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
+    is_active             BOOLEAN     NOT NULL DEFAULT TRUE,
+    is_blocked            BOOLEAN     NOT NULL DEFAULT FALSE,
+    failed_login_attempts INTEGER     NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0),
+    created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
+    updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE UNIQUE INDEX users_email_key ON users (lower(email));
 
 CREATE TABLE refresh_tokens (
-    token_hash VARCHAR   PRIMARY KEY,  -- SHA-256 do token, nunca o token em si
-    user_id    VARCHAR   NOT NULL,
-    expires_at TIMESTAMP NOT NULL,
-    revoked_at TIMESTAMP,
-    created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+    token_hash TEXT        PRIMARY KEY,  -- SHA-256 do token, nunca o token em si
+    user_id    UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    revoked_at TIMESTAMPTZ,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+CREATE INDEX refresh_tokens_user_id_idx ON refresh_tokens (user_id);
 ```
 
-Um banco da v1 é atualizado na subida da API: a coluna `role` é criada, com `user` para todos os
-usuários que já existem. Não há chave estrangeira entre as tabelas (o DuckDB não faz exclusão em
-cascata); o serviço apaga os tokens do usuário antes de apagar o usuário.
+Excluir um usuário apaga os refresh tokens dele pela chave estrangeira. Os horários são gravados
+com o fuso horário e voltam em UTC.
 
 ---
 
 ## Configuração
 
 Toda a configuração é feita por variáveis de ambiente. O `uv run serve` e o Docker Compose também
-leem um arquivo `.env` (veja o `.env.example`); no Kubernetes, elas vêm do configmap e do secret.
+leem um arquivo `.env` (veja o `.env.example`); os outros scripts o leem pelo
+`uv run --env-file .env`. No Kubernetes, elas vêm do configmap e dos secrets.
 As variáveis do servidor MCP estão em [Servidor MCP](#configuração-1).
 
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
+| `DATABASE_URL` | **obrigatória** | URL do PostgreSQL, `postgresql://user:password@host:5432/database`. Use só letras e dígitos na senha, ou codifique-a para URL. Nunca vai para o log |
 | `JWT_SECRET_KEY` | **obrigatória** | Chave que assina os access tokens, com pelo menos 32 caracteres |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Tempo de vida do access token |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Tempo de vida do refresh token |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | — | Opcionais: criam esse admin na subida da API quando não existe nenhum |
-| `DB_PATH` | resolvido via `__file__` para `<raiz-do-projeto>/data/users.duckdb` | Caminho do arquivo DuckDB |
 | `LOGS_PATH` | resolvido via `__file__` para `<raiz-do-projeto>/logs` | Pasta dos arquivos de log |
 | `LOG_LEVEL` | `INFO` | Nível de log: `DEBUG`, `INFO` ou `WARNING` |
 | `HOST` | `127.0.0.1` | Host do servidor. O `uv run serve` só escuta nesta máquina; a imagem Docker, o Compose e o configmap usam `0.0.0.0` |
@@ -437,6 +495,7 @@ As variáveis do servidor MCP estão em [Servidor MCP](#configuração-1).
 | `RELOAD` | `false` | Ativa o hot reload (só em desenvolvimento) |
 | `MAX_LOGIN_ATTEMPTS` | `5` | Tentativas com falha antes de o usuário ser bloqueado |
 | `BREACHED_PASSWORD_CHECK` | `enforce` | Checagem de senhas vazadas quando uma senha é definida: `off`, `warn` (só registra no log) ou `enforce` (recusa com 422). Precisa de saída HTTPS para `api.pwnedpasswords.com` |
+| `POSTGRES_PASSWORD` | — | Só no Docker Compose: a senha do service `postgres` dele, também colocada no `DATABASE_URL` da API |
 
 ---
 
@@ -450,9 +509,16 @@ uv run codespell              # ortografia em inglês
 uv run pyright                # checagem de tipos
 ```
 
-Os testes usam uma instância do DuckDB em memória: não há I/O em disco nem nada para limpar depois.
-Eles cobrem os schemas, o repositório, os serviços (bloqueio, papéis, tokens) e a camada HTTP com
-`TestClient` (login, refresh, logout, tokens expirados e forjados, e todas as rotas para cada papel).
+Os testes rodam num PostgreSQL 19 de verdade: um contêiner descartável, iniciado uma vez por
+execução pelo [testcontainers](https://testcontainers.com/) (o Docker precisa estar rodando), da
+mesma imagem fixada do Compose e do Kubernetes, ou o banco do `TEST_DATABASE_URL`, quando ela está
+definida (o service container do CI). O schema vem das migrations do Alembic, e todo teste começa
+com as tabelas vazias. Eles cobrem os schemas, os repositórios, os serviços (bloqueio, papéis,
+tokens), a camada HTTP com `TestClient` (login, refresh, logout, tokens expirados e forjados, e
+todas as rotas para cada papel), as migrations (ida e volta com upgrade e downgrade, o schema que
+os repositórios esperam, execuções concorrentes), a cópia do DuckDB e as condições de corrida que
+os row locks fecham: dois refreshes com o mesmo token, um reuso durante uma rotação e dois admins
+removidos ao mesmo tempo.
 
 A documentação é revisada com o [LanguageTool](https://languagetool.org/), em inglês e em português do Brasil (precisa de Java 17+; o script baixa o LanguageTool uma vez em `.cache/`):
 
@@ -463,8 +529,8 @@ scripts/languagetool.sh --background && uv run python scripts/check_text.py
 ### QA
 
 Antes de cada release, uma suíte do [Playwright](https://playwright.dev/python/) em `qa/` testa a
-API rodando, de ponta a ponta: sobe a API num banco descartável, com chave e admin aleatórios,
-percorre todos os fluxos por HTTP, faz login pelo botão **Authorize** do Swagger UI num navegador
+API rodando, de ponta a ponta: sobe um PostgreSQL descartável, roda o `migrate`, sobe a API nele
+com chave e admin aleatórios, percorre todos os fluxos por HTTP, faz login pelo botão **Authorize** do Swagger UI num navegador
 headless e grava um relatório. Ela não faz parte do `uv run pytest`, que roda só a pasta `tests/`.
 
 ```bash
@@ -496,10 +562,10 @@ Requisição HTTP
 [Services]           ← regras de negócio: hash de senha, bloqueio, papéis, tokens
     │
     ▼
-[Repositories]       ← consultas SQL diretas ao DuckDB, retornam dicts simples
+[Repositories]       ← SQL direto e parametrizado (psycopg 3), retornam dicts simples
     │
     ▼
-[DuckDB]             ← banco embutido em um único arquivo
+[PostgreSQL]         ← pool de conexões; schema pelas migrations do Alembic
 ```
 
 Cada camada tem uma única responsabilidade e só conversa com a camada vizinha. A única chamada
@@ -509,11 +575,11 @@ simulado.
 
 ### Decisões de design
 
-**Por que DuckDB?**
-O DuckDB é um banco analítico embutido que dispensa servidor, pool de conexões e processo separado. Para um serviço de demonstração com uma única tabela e poucas escritas, ele atende muito bem. A contrapartida é não aceitar escritas concorrentes, por isso o deployment no Kubernetes fica travado em `replicas: 1`.
+**Por que PostgreSQL (e por que não mais DuckDB)?**
+Até a 2.x, a API rodava no DuckDB, um banco embutido em um único arquivo: sem servidor, mas com um escritor por vez, então o deployment ficava travado em `replicas: 1`. O PostgreSQL aceita escritas concorrentes, faz exclusão em cascata pela chave estrangeira e tem row locks para os poucos lugares onde duas requisições disputam a mesma linha (a rotação do refresh token, o último admin). Assim, a API pode rodar várias réplicas, e o código dos serviços perdeu os contornos que tinha (as novas tentativas em caso de conflito, a exclusão manual dos tokens).
 
 **Por que não usar ORM?**
-SQL é expressivo e previsível. Consultas diretas, com o mapeamento das linhas feito a partir de `cursor.description`, deixam a camada de repositório transparente, fácil de testar e livre da mágica de frameworks.
+SQL é expressivo e previsível. Consultas diretas e parametrizadas, com as linhas em dict do psycopg, deixam a camada de repositório transparente, fácil de testar e livre da mágica de frameworks. O Alembic (sobre o SQLAlchemy) só roda as migrations; nenhuma consulta passa por um ORM.
 
 **Por que loguru?**
 O loguru tem uma API bem mais simples que o módulo `logging` padrão, aceita saída estruturada e rotação de arquivos com uma única chamada a `logger.add()` e colore a saída no terminal sem configuração extra.
@@ -521,8 +587,14 @@ O loguru tem uma API bem mais simples que o módulo `logging` padrão, aceita sa
 **Por que uv?**
 O uv resolve e instala dependências em milissegundos, gera lockfiles reproduzíveis e ainda roda scripts, substituindo pip, virtualenv e alvos de Make com uma só ferramenta.
 
-**Por que uma conexão nova a cada requisição?**
-A dependência `get_db()` abre uma conexão nova com o DuckDB a cada requisição, e a fecha depois da resposta, em vez de compartilhar uma instância única. Para um serviço de demonstração com uma réplica e poucas escritas, isso basta: o DuckDB lida bem com uma conexão por requisição. Um serviço de produção com mais escritas ganharia com um pool de conexões ou uma conexão compartilhada, mas essa complexidade está fora do escopo.
+**Por que um pool de conexões, em autocommit?**
+Abrir uma conexão com o PostgreSQL custa uma ida e volta na rede e um processo no servidor, então o lifespan abre um `psycopg_pool.ConnectionPool` (de 1 a 10 conexões por réplica) e o `get_db()` pega uma emprestada a cada requisição. As conexões ficam em autocommit, como as do DuckDB ficavam: um login que falhou precisa continuar contado depois que a requisição termina com 401. As poucas operações que precisam ser atômicas abrem uma transação explicitamente.
+
+**Por que os row locks?**
+Um refresh consome o token antigo e grava o próximo numa só transação, segurando um lock na linha do usuário; uma revogação geral (um token reusado, uma troca de senha) pega o mesmo lock. Assim, um token roubado usado no mesmo instante que o verdadeiro nunca deixa um sucessor válido para trás. Remover um admin trava antes os admins ativos, então dois admins removidos juntos não deixam o sistema sem nenhum.
+
+**Por que as migrations num passo separado?**
+O `uv run migrate` (um init container no Kubernetes, um service que roda uma vez no Compose) executa `alembic upgrade head` sob um advisory lock, então réplicas que sobem juntas esperam a vez. A API nunca mexe no schema, e, com um rolling update, uma migration precisa funcionar com a versão anterior ainda rodando.
 
 **Por que `unblock` se comporta igual a `reactivate`?**
 As duas operações devolvem o usuário a um estado totalmente operacional: `is_active = true`, `is_blocked = false` e `failed_login_attempts = 0`. A diferença é de significado: `reactivate` serve para usuários inativados por um administrador, e `unblock`, para usuários bloqueados por errar a senha. Como o estado final é o mesmo, `unblock` delega para `reactivate` internamente, em vez de duplicar o SQL.
@@ -556,14 +628,20 @@ A v1 não tinha autorização, então as rotas só convertiam exceções. Com to
 # Sobe o servidor da API
 uv run serve
 
+# Cria ou atualiza o schema (alembic upgrade head; espera até 60s pelo banco)
+uv run migrate
+
 # Popula o banco com 26 usuários fictícios (um para cada letra de A a Z), todos com o papel user
 uv run seed
 
 # Cria um admin (lê as variáveis ADMIN_* do ambiente e pergunta o que faltar)
 uv run create-admin
 
-# Limpa caches do Python e das ferramentas, logs e arquivos WAL do DuckDB
+# Limpa caches do Python e das ferramentas e logs
 uv run clean
+
+# Copia um arquivo DuckDB da 2.x para o PostgreSQL, uma vez só (veja Atualizando a partir da 2.x)
+uv run --extra duckdb migrate-from-duckdb data/users.duckdb
 
 # Roda o servidor MCP somente leitura via stdio (quem o inicia é um host MCP; veja Servidor MCP)
 uv run --extra mcp mcp-server
@@ -576,7 +654,7 @@ uv run --extra mcp mcp-server
 Um servidor [MCP](https://modelcontextprotocol.io) opcional e somente leitura deixa um host de IA,
 como o Claude Code ou o Claude Desktop, consultar usuários por meio desta API. Ele roda na sua
 máquina via stdio: o host o inicia como processo filho, e ele chama a API REST por HTTP com um
-bearer token, como qualquer outro cliente. Ele nunca abre o arquivo do DuckDB, então todas as
+bearer token, como qualquer outro cliente. Ele nunca se conecta ao banco, então todas as
 regras (papéis, bloqueio, o que uma resposta pode conter) continuam sendo aplicadas pela API.
 
 | Tool | Chamada à API | Quem pode usar |
@@ -653,18 +731,20 @@ Desktop. Troque o caminho pela pasta onde você clonou o repositório:
 
 ## Limites de recursos no Kubernetes
 
+Os pods da API, o init container de migrate deles e o pod do PostgreSQL têm os mesmos:
+
 | Recurso | Request | Limit |
 |---------|---------|-------|
 | CPU | 100m | 500m |
 | Memória | 128Mi | 256Mi |
 
-> O deployment roda uma única réplica (`replicas: 1`) porque o DuckDB é um banco embutido em um único arquivo e não aceita escritas concorrentes de vários processos.
+> A API roda duas réplicas: ela não guarda estado próprio, então o segundo pod garante um rolling update sem downtime e aguenta a perda de um pod. O PostgreSQL é uma instância só; para réplicas, failover e backups, use um serviço gerenciado ou um operator.
 
 ## Infraestrutura como código
 
 O `infra/` guarda o Terraform (HashiCorp Terraform 1.9 ou mais novo). Hoje ele tem um ambiente, o
 `infra/local/`: um cluster [kind](https://kind.sigs.k8s.io/) descartável para testar os manifests
-do `k8s/`, principalmente a NetworkPolicy. Ele é dividido em duas stacks, porque o
+do `k8s/`, principalmente as NetworkPolicies. Ele é dividido em duas stacks, porque o
 `kubernetes_manifest` consulta a API do cluster já no plan, então o cluster precisa existir antes:
 
 - `infra/local/cluster/`: cria o cluster kind e carrega nele uma imagem gerada localmente, pelo CLI
@@ -672,9 +752,11 @@ do `k8s/`, principalmente a NetworkPolicy. Ele é dividido em duas stacks, porqu
   de qualquer jeito). O plugin de rede padrão do kind, o kindnet, aplica NetworkPolicy, então não
   precisa de Calico.
 - `infra/local/app/`: aplica todos os `k8s/*.yaml` com `kubernetes_manifest` e `yamldecode`, e os
-  arquivos YAML continuam sendo a única fonte da verdade. Só mudam a imagem (a local, nunca baixada)
-  e o secret: ele sai do `k8s/secret.example.yaml`, com um `JWT_SECRET_KEY` de teste gerado na hora
-  e um admin de teste com senha gerada.
+  arquivos YAML continuam sendo a única fonte da verdade. Só mudam a imagem (a local, nunca baixada,
+  para a API e o init container dela) e os secrets: eles saem do `k8s/secret.example.yaml`, com um
+  `JWT_SECRET_KEY` de teste gerado na hora, uma senha do PostgreSQL gerada (no `POSTGRES_PASSWORD` e
+  no `DATABASE_URL`) e um admin de teste com senha gerada. O StatefulSet do PostgreSQL é aplicado,
+  e esperado, antes do deployment.
 
 As versões dos providers são fixadas e os arquivos `.terraform.lock.hcl` vão para o repo; o state
 não vai (ele guarda os secrets gerados). O CI roda `terraform fmt -check` e `terraform validate` em
@@ -683,19 +765,22 @@ todo push, sem aplicar nada.
 ### Checagem da network policy
 
 O `scripts/k8s_netpol_check.sh` (precisa de Docker, kind, kubectl e Terraform) gera a imagem, cria
-o cluster com o `infra/local/`, aplica os manifests e testa a NetworkPolicy de dentro do cluster,
+o cluster com o `infra/local/`, aplica os manifests e testa as NetworkPolicies de dentro do cluster,
 mostrando PASS ou FAIL para cada checagem:
 
 - **Entrada:** de um pod em outro namespace, o `/health` na porta 8000 responde, e outra porta do
   pod da API não.
-- **Saída** do pod da API: o DNS resolve e o HTTPS chega no `api.pwnedpasswords.com`; TCP 80 para
-  a internet, `169.254.169.254` (metadados da nuvem), outro pod e a API do Kubernetes ficam
-  bloqueados.
+- **Saída** do pod da API: o DNS resolve, o PostgreSQL responde na 5432 e o HTTPS chega no
+  `api.pwnedpasswords.com`; TCP 80 para a internet, `169.254.169.254` (metadados da nuvem), outro
+  pod e a API do Kubernetes ficam bloqueados.
+- **PostgreSQL:** só os pods da API chegam nele. Um pod em outro namespace e um pod no mesmo
+  namespace sem o label da API ficam bloqueados na 5432, e, a partir do pod do PostgreSQL, o DNS e
+  a internet ficam bloqueados.
 - **Ponta a ponta:** o admin de teste faz login, e criar um usuário com `Password1!` (uma senha
   vazada) dá 422 e com uma senha forte aleatória dá 201, ou seja, a checagem de senhas vazadas
   passa pela policy.
-- **Controle negativo:** a NetworkPolicy é apagada e o tráfego bloqueado passa a funcionar, o que
-  prova que é a policy que bloqueia. O endereço de metadados fica de fora aí: num host kind local,
+- **Controle negativo:** as duas NetworkPolicies são apagadas e o tráfego bloqueado passa a
+  funcionar, o que prova que são as policies que bloqueiam. O endereço de metadados fica de fora aí: num host kind local,
   nada responde nele, com ou sem a policy.
 
 ```bash
@@ -711,10 +796,12 @@ check** (manual, `workflow_dispatch`).
 
 ## Por que isto é exagero (de propósito)
 
-Sendo sincero: uma API de uma réplica só, com banco embutido, não precisa de Kubernetes,
-NetworkPolicies nem Terraform. Uma VM pequena, ou um contêiner com um volume, já resolveria. O
-próprio deployment diz `replicas: 1`, porque o DuckDB aceita um escritor por vez: um orquestrador
-inteiro para manter exatamente um pod de pé tem lá sua ironia.
+Sendo sincero: uma API que gerencia algumas dezenas de usuários não precisa de Kubernetes,
+NetworkPolicies, Terraform nem pool de conexões. Uma VM pequena com SQLite já resolveria. Até a 2.x,
+o próprio deployment dizia `replicas: 1`, porque o DuckDB aceitava um escritor por vez. A 3.0.0
+resolveu isso com o PostgreSQL, e agora a API roda duas réplicas na frente de um banco que roda uma.
+O ponto único de falha não sumiu: só andou um pod para a esquerda, e ainda trouxe um StatefulSet
+junto. Até o mascote, um pato de gravata, largou o banco de pato para morar na casa do elefante.
 
 Eles estão aqui porque são o que o mercado espera, e o repo mostra como fazer direito: pods
 restritos, saída com o mínimo de privilégio, infraestrutura como código e regras de rede testadas
@@ -735,18 +822,23 @@ O que o repo já faz:
   somente leitura.
 - **Kubernetes:** o namespace exige o perfil `restricted` do Pod Security. O contêiner roda sem
   root, sem escalada de privilégios, sem capabilities do Linux, com o perfil seccomp
-  `RuntimeDefault` e com a raiz somente leitura (só `data`, `logs` e `/tmp` aceitam escrita), e sem
-  token de service account. O `k8s/networkpolicy.yaml` só libera a entrada na porta 8000, e a
-  saída só para a checagem de senhas vazadas: DNS para os pods do `kube-dns` do cluster e HTTPS (TCP
-  443) para endereços públicos, sem as faixas privadas e sem `169.254.0.0/16` (metadados da
-  nuvem). Uma NetworkPolicy comum não filtra por nome de host; para restringir a saída a
+  `RuntimeDefault` e com a raiz somente leitura (só `logs` e `/tmp` aceitam escrita), e sem token
+  de service account. O PostgreSQL roda sob o mesmo perfil, sem exceção (UID 70, o usuário
+  `postgres` da imagem; só o volume de dados, a pasta do socket e o `/tmp` aceitam escrita). O
+  `k8s/networkpolicy.yaml` só libera a entrada na porta 8000, e a saída só para o PostgreSQL (TCP
+  5432, só para os pods dele) e para a checagem de senhas vazadas: DNS para os pods do `kube-dns`
+  do cluster e HTTPS (TCP 443) para endereços públicos, sem as faixas privadas e sem
+  `169.254.0.0/16` (metadados da nuvem). A policy do PostgreSQL, no `k8s/postgres.yaml`, só deixa
+  entrar os pods da API na 5432 e não libera saída nenhuma. Uma NetworkPolicy comum não filtra por nome de host; para restringir a saída a
   `api.pwnedpasswords.com`, use um plugin de rede com políticas por FQDN (Cilium ou Calico; o
   arquivo traz um exemplo comentado) ou um proxy de saída (o cliente respeita o `HTTPS_PROXY`). Com
-  `BREACHED_PASSWORD_CHECK=off`, volte para `egress: []` e bloqueie toda a saída. A policy é
-  testada, não presumida: veja a [checagem da network policy](#checagem-da-network-policy).
+  `BREACHED_PASSWORD_CHECK=off`, remova a regra da 443. As policies são testadas, não presumidas: veja a [checagem da network policy](#checagem-da-network-policy).
 - **Senhas:** toda senha nova é consultada no Pwned Passwords com k-anonimato; nem a senha, nem o
   hash, nem o prefixo enviado vão para o log.
-- **CI:** todas as GitHub Actions estão fixadas pelo SHA do commit.
+- **Banco de dados:** todo valor passa por um parâmetro, nunca entra no texto do SQL; o
+  `DATABASE_URL` (com a senha) nunca vai para o log nem aparece numa mensagem de erro.
+- **CI:** todas as GitHub Actions estão fixadas pelo SHA do commit, e todas as imagens por tag e
+  digest.
 - **Servidor MCP:** tools somente leitura e só local; veja as [notas de segurança](#notas-de-segurança).
 
 O que fica na borda (ingress, gateway ou proxy reverso), e não na API:

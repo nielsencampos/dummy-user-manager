@@ -8,6 +8,7 @@ from .config import (
     admin_from_env,
     load_auth_settings,
     load_breach_check_mode,
+    load_database_url,
 )
 from .exceptions import (
     BreachCheckUnavailableError,
@@ -42,4 +43,5 @@ __all__ = [
     "admin_from_env",
     "load_auth_settings",
     "load_breach_check_mode",
+    "load_database_url",
 ]

@@ -1,0 +1,278 @@
+"""
+Migration Tests
+
+Tests for the Alembic migrations: a round trip up and down on an empty database, and the
+migrated schema against what the repositories and the business rules expect.
+"""
+
+from __future__ import annotations
+
+from os import environ
+from subprocess import PIPE, STDOUT, Popen
+from sys import executable
+from typing import Any, Final
+
+from alembic.script import ScriptDirectory
+from psycopg import Connection
+from psycopg.errors import CheckViolation
+from pytest import CaptureFixture, MonkeyPatch, raises
+
+from dummy_user_manager._scripts import migrate
+from dummy_user_manager.db import alembic_config, downgrade, upgrade
+from dummy_user_manager.repositories.user_repository import UPDATABLE_COLUMNS
+
+from .conftest import open_connection
+
+EXPECTED_COLUMNS: Final[dict[str, dict[str, tuple[str, str]]]] = {
+    "users": {
+        "id": ("uuid", "NO"),
+        "name": ("text", "NO"),
+        "email": ("text", "NO"),
+        "password": ("text", "NO"),
+        "role": ("text", "NO"),
+        "is_active": ("boolean", "NO"),
+        "is_blocked": ("boolean", "NO"),
+        "failed_login_attempts": ("integer", "NO"),
+        "created_at": ("timestamp with time zone", "NO"),
+        "updated_at": ("timestamp with time zone", "NO"),
+    },
+    "refresh_tokens": {
+        "token_hash": ("text", "NO"),
+        "user_id": ("uuid", "NO"),
+        "expires_at": ("timestamp with time zone", "NO"),
+        "revoked_at": ("timestamp with time zone", "YES"),
+        "created_at": ("timestamp with time zone", "NO"),
+    },
+}
+
+
+def tables(connection: Connection[Any]) -> set[str]:
+    """
+    Return the tables of the public schema.
+
+    Args:
+        connection (Connection[Any]): A connection to the database.
+
+    Returns:
+        set[str]: The table names.
+    """
+    rows: list[tuple[Any, ...]] = connection.execute(
+        "SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"
+    ).fetchall()
+
+    return {row[0] for row in rows}
+
+
+def columns(connection: Connection[Any], table: str) -> dict[str, tuple[str, str]]:
+    """
+    Return the columns of a table with their type and nullability.
+
+    Args:
+        connection (Connection[Any]): A connection to the database.
+        table (str): The table name.
+
+    Returns:
+        dict[str, tuple[str, str]]: Column name to (data_type, is_nullable).
+    """
+    rows: list[tuple[Any, ...]] = connection.execute(
+        "SELECT column_name, data_type, is_nullable FROM information_schema.columns "
+        "WHERE table_schema = 'public' AND table_name = %s",
+        [table],
+    ).fetchall()
+
+    return {row[0]: (row[1], row[2]) for row in rows}
+
+
+class TestRevisions:
+    """
+    Tests for the revision history itself.
+    """
+
+    def test_single_head(self, database_url: str) -> None:
+        """
+        The history is linear: one head, so `upgrade head` is never ambiguous.
+
+        Args:
+            database_url (str): The session's database URL (only to build the config).
+        """
+        script: ScriptDirectory = ScriptDirectory.from_config(alembic_config(database_url))
+
+        assert len(script.get_heads()) == 1
+
+
+class TestRoundTrip:
+    """
+    Tests for upgrade and downgrade on an empty database.
+    """
+
+    def test_upgrade_downgrade_upgrade(self, empty_database_url: str) -> None:
+        """
+        Upgrading creates both tables, downgrading to base drops them, and upgrading again
+        works: every revision's downgrade undoes its upgrade.
+
+        Args:
+            empty_database_url (str): A new database with no schema.
+        """
+        upgrade(empty_database_url)
+
+        with open_connection(empty_database_url) as connection:
+            assert tables(connection) == {"alembic_version", "users", "refresh_tokens"}
+
+        downgrade(empty_database_url)
+
+        with open_connection(empty_database_url) as connection:
+            assert tables(connection) == {"alembic_version"}
+            assert connection.execute("SELECT COUNT(1) FROM alembic_version").fetchone() == (0,)
+
+        upgrade(empty_database_url)
+
+        with open_connection(empty_database_url) as connection:
+            assert tables(connection) == {"alembic_version", "users", "refresh_tokens"}
+
+    def test_concurrent_upgrades(self, empty_database_url: str) -> None:
+        """
+        Three `migrate` processes at once on an empty database (replicas' init containers) all
+        succeed: the advisory lock makes the others wait and find the schema at head.
+
+        Args:
+            empty_database_url (str): A new database with no schema.
+        """
+        processes: list[Popen[bytes]] = [
+            Popen(
+                [executable, "-m", "dummy_user_manager._scripts.migrate"],
+                env={**environ, "DATABASE_URL": empty_database_url},
+                stdout=PIPE,
+                stderr=STDOUT,
+            )
+            for _ in range(3)
+        ]
+        outputs: list[bytes] = [process.communicate(timeout=60)[0] for process in processes]
+
+        assert [process.returncode for process in processes] == [0, 0, 0], outputs
+
+        with open_connection(empty_database_url) as connection:
+            assert tables(connection) == {"alembic_version", "users", "refresh_tokens"}
+
+    def test_upgrade_is_idempotent(self, empty_database_url: str) -> None:
+        """
+        Running the migrations on an up-to-date database changes nothing (every deploy runs
+        them).
+
+        Args:
+            empty_database_url (str): A new database with no schema.
+        """
+        upgrade(empty_database_url)
+        upgrade(empty_database_url)
+
+        with open_connection(empty_database_url) as connection:
+            assert tables(connection) == {"alembic_version", "users", "refresh_tokens"}
+
+
+class TestSchema:
+    """
+    Tests for the migrated schema, against what the repositories expect.
+    """
+
+    def test_columns(self, db: Connection[Any]) -> None:
+        """
+        Both tables have exactly the columns, types and nullability the repositories use.
+
+        Args:
+            db (Connection[Any]): The test database connection fixture.
+        """
+        for table, expected in EXPECTED_COLUMNS.items():
+            assert columns(db, table) == expected
+
+    def test_updatable_columns_exist(self, db: Connection[Any]) -> None:
+        """
+        Every column UserRepository.update may set is a column of users.
+
+        Args:
+            db (Connection[Any]): The test database connection fixture.
+        """
+        assert UPDATABLE_COLUMNS <= set(columns(db, "users"))
+
+    def test_email_is_unique_case_insensitively(self, db: Connection[Any]) -> None:
+        """
+        The unique index on users is on lower(email).
+
+        Args:
+            db (Connection[Any]): The test database connection fixture.
+        """
+        row: tuple[Any, ...] | None = db.execute(
+            "SELECT indexdef FROM pg_indexes WHERE indexname = 'users_email_key'"
+        ).fetchone()
+
+        assert row is not None
+        assert "UNIQUE" in row[0]
+        assert "lower(email)" in row[0]
+
+    def test_role_is_checked(self, db: Connection[Any]) -> None:
+        """
+        The database refuses a role other than admin and user.
+
+        Args:
+            db (Connection[Any]): The test database connection fixture.
+        """
+        with raises(CheckViolation):
+            db.execute(
+                "INSERT INTO users (name, email, password, role) VALUES (%s, %s, %s, %s)",
+                ["Root User", "root@example.com", "pw", "root"],
+            )
+
+    def test_refresh_tokens_cascade_from_users(self, db: Connection[Any]) -> None:
+        """
+        refresh_tokens.user_id references users with ON DELETE CASCADE.
+
+        Args:
+            db (Connection[Any]): The test database connection fixture.
+        """
+        row: tuple[Any, ...] | None = db.execute(
+            "SELECT confrelid::regclass::text, confdeltype FROM pg_constraint "
+            "WHERE conrelid = 'refresh_tokens'::regclass AND contype = 'f'"
+        ).fetchone()
+
+        assert row == ("users", "c")
+
+
+class TestCommandLine:
+    """
+    Tests for the `uv run migrate` entry point.
+    """
+
+    def test_migrates_database_url(
+        self, empty_database_url: str, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    ) -> None:
+        """
+        The command migrates the database DATABASE_URL points to.
+
+        Args:
+            empty_database_url (str): A new database with no schema.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            capsys (CaptureFixture[str]): Pytest's output capture.
+        """
+        monkeypatch.setenv("DATABASE_URL", empty_database_url)
+
+        migrate.main()
+
+        assert "up to date" in capsys.readouterr().out
+
+        with open_connection(empty_database_url) as connection:
+            assert "users" in tables(connection)
+
+    def test_without_database_url(
+        self, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    ) -> None:
+        """
+        Without DATABASE_URL the command exits with an error that says what to set.
+
+        Args:
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            capsys (CaptureFixture[str]): Pytest's output capture.
+        """
+        monkeypatch.delenv("DATABASE_URL", raising=False)
+
+        with raises(SystemExit):
+            migrate.main()
+
+        assert "DATABASE_URL is not set" in capsys.readouterr().out
