@@ -627,6 +627,11 @@ last admin, with the same proof as in Python (they fail without the lock).
   1. The name resolves, and to which address: the private one, and IPv4 or IPv6 as the network can reach.
   2. There is a route: the same network, or a peering, transit gateway, VPN or private endpoint, with the
      route tables of **both** sides.
+     And no overlap: when Docker, the pods or the services of the cluster use a range that the VPN or the company's
+     network also uses (the database, or its DNS server), the packets stay inside and never leave. Docker takes
+     `172.17.0.0/16` and the ranges after it by default, kind and others take from `10.0.0.0/8`. Show how to
+     see the ranges in use, and how to choose others: `default-address-pools` in Docker, `networks` in
+     Compose, the pod and service ranges when the cluster is created, since later is too late.
   3. The NetworkPolicy lets the pods out: `externalDatabase.cidrs` and `externalDatabase.port` (5432 or 3306).
   4. The firewall or security group of the database lets them in, from the address it really sees (the pod's, the
      node's or a NAT's).
