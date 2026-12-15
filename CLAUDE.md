@@ -112,11 +112,14 @@ Each layer talks only to its direct neighbor:
 - **`core/config.py`**: `load_database_url()` (`DATABASE_URL`, `postgresql://` or `postgres://`,
   checked on startup and never logged), `load_auth_settings()` (the JWT key and token lifetimes,
   checked on startup), `load_breach_check_mode()` (`BreachCheckMode`, from `BREACHED_PASSWORD_CHECK`, checked
-  on startup) and `admin_from_env()` (the optional first admin).
+  on startup), `load_log_level()` (`LOG_LEVEL`, any case, normalized by `check_log_level()`) and
+  `admin_from_env()` (the optional first admin).
 - **`utils/setup_logger.py`**: loguru setup (stdout plus a rotating file in `LOGS_PATH`).
 - **`_scripts/`**: the `serve`, `migrate`, `seed`, `create-admin`, `clean`, `mcp-server` and
   `migrate-from-duckdb` entry points from `[project.scripts]`. `migrate` waits up to 60s for the
   database, then runs `alembic upgrade head`; `seed` and `create-admin` need the schema and say so.
+  A missing `DATABASE_URL`, a database that does not answer or any other expected error is one
+  line on stderr (never the URL nor the driver's message) and exit code 1, not a traceback.
   `migrate-from-duckdb` (extra `duckdb`) copies a 2.x DuckDB file's users and refresh tokens into
   a migrated database: one transaction, `ON CONFLICT DO NOTHING` (idempotent), ids and hashes kept,
   naive DuckDB timestamps read as UTC, orphan tokens skipped, 1.x files (no `role`, no tokens)
@@ -193,7 +196,8 @@ calls become savepoints.
 - A value that did not pass validation (the login `username`) is logged through `repr()` and
   truncated, so a line break in it cannot forge a log line.
 - `setup_logger()` is called once, in the app lifespan, with `LOG_LEVEL` (`DEBUG`, `INFO` or
-  `WARNING`).
+  `WARNING`, in any case; another value is a `ConfigurationError`). `serve` reads it the same way
+  and hands it to uvicorn in lowercase.
 
 ## Data Model
 
