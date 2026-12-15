@@ -138,7 +138,7 @@ user = {
 request = urllib.request.Request(
     f"{base}/users",
     data=json.dumps(user).encode(),
-    headers={"Authorization": f"Bearer {body['access_token']}", "Content-Type": "application/json"},
+    headers={"Authorization": f"Bearer {body["access_token"]}", "Content-Type": "application/json"},
 )
 print(call(request)[0])
 '
@@ -148,13 +148,17 @@ check() {
   local name=$1 expect=$2 ns=$3 pod=$4
   shift 5
   local out code=0
-  out=$(k -n "$ns" exec "$pod" -- python -c "$PROBE_PY" "$@" 2>&1) || code=$?
+  out=$(k -n "$ns" exec "$pod" -- python -c "$PROBE_PY" "$@" 2>"$WORK/stderr") || code=$?
   report "$name" "$expect" "$code" "$out"
 }
 
 report() {
   local name=$1 expect=$2 code=$3 out=$4 ok=false
   out=$(printf '%s' "$out" | tail -n 1)
+  # Exit 0 and 3 are answers; anything else is the check breaking: show why.
+  if [ "$code" -ne 0 ] && [ "$code" -ne 3 ]; then
+    out="error (exit $code): $(tail -n 3 "$WORK/stderr" | tr '\n' ' ')"
+  fi
   case "$expect" in
     reach) [ "$code" -eq 0 ] && ok=true ;;
     block) [ "$code" -eq 3 ] && ok=true ;;
@@ -171,7 +175,8 @@ report() {
 e2e() {
   local name=$1 expect=$2 kind=$3 out code=0
   out=$(printf '%s\n%s\n' "$ADMIN_EMAIL" "$ADMIN_PASSWORD" |
-    k -n "$PROBE_NS" exec -i probe -- python -c "$E2E_PY" "$API_URL" "$kind" 2>&1) || code=$?
+    k -n "$PROBE_NS" exec -i probe -- python -c "$E2E_PY" "$API_URL" "$kind" 2>"$WORK/stderr") ||
+    code=$?
   report "$name" "$expect" "$code" "$out"
 }
 
