@@ -4,7 +4,7 @@
 
 # Dummy User Manager
 
-[English](README.md) · **Português (Brasil)**
+[English](README.md) · **Português (Brasil)** · [Español (Latinoamérica)](README.es-419.md)
 
 > Uma API pequena de gerenciamento de usuários, construída com exagero de propósito: FastAPI, PostgreSQL, Helm e Terraform, em Python 3.13+.
 
@@ -74,7 +74,7 @@ que mudar num repositório criado a partir dele.
 - **Testes**: pytest contra um PostgreSQL de verdade (testcontainers), propriedades com Hypothesis, disputas checadas com row locks de verdade, um mínimo de 95% de cobertura de branches e uma suíte de QA com Playwright para as releases
 - **CI/CD**: pipeline no GitHub Actions no Python 3.13 e no Python da imagem, com lint, formatação, ortografia, checagem de tipos, testes, lint e validação de schema do Helm, checagens do Terraform, revisão gramatical da documentação e push da imagem para o GHCR (o SHA do commit a partir da `main`; a versão a partir das tags `v*`; nunca `latest`)
 - **Hooks de pre-commit**: codespell, ruff, pyright e checagens básicas dos arquivos
-- **Documentação bilíngue**: em inglês e em português do Brasil, revisada com o LanguageTool
+- **Documentação trilíngue**: em inglês, em português do Brasil e em espanhol latino-americano, revisada com o LanguageTool e com um script que compara a estrutura e os links
 - **Scripts de linha de comando**: `uv run serve`, `uv run migrate`, `uv run seed`, `uv run create-admin`, `uv run clean` e `uv run migrate-from-duckdb`, registrados como entry points do projeto
 - **Servidor MCP**: um [servidor MCP](#servidor-mcp) opcional e somente leitura, para o Claude consultar usuários pela API
 
@@ -186,7 +186,8 @@ infra/
 scripts/
   k8s_netpol_check.sh        # testa as NetworkPolicies num cluster kind, nos dois modos
   languagetool.sh            # servidor local do LanguageTool para checar a documentação
-  check_text.py              # gramática e ortografia da documentação (en e pt-BR)
+  check_text.py              # gramática e ortografia da documentação (en, pt-BR e es-419)
+  check_docs.py              # links, âncoras e a mesma estrutura em todos os idiomas
   text_check.toml            # o que a checagem da documentação aceita
 alembic.ini                  # para o `uv run alembic revision` durante o desenvolvimento
 docs/
@@ -429,10 +430,10 @@ seu repositório novo:
 
 - [ ] **Patrocínio:** o `.github/FUNDING.yml` aponta para o GitHub Sponsors do mantenedor. Coloque
   a sua conta nele ou apague o arquivo, e faça o mesmo com a seção [Apoie](#apoie).
-- [ ] **Links:** o badge do CI e o URL do `git clone` no `README.md` e no `README.pt-BR.md` apontam
-  para este repositório; troque pelos do seu.
+- [ ] **Links:** o badge do CI e o URL do `git clone` apontam para este repositório nos três idiomas
+  (`README.md`, `README.pt-BR.md` e `README.es-419.md`); troque pelos do seu.
 - [ ] **Licença e contato de segurança:** troque a linha de copyright do `LICENSE`. O `SECURITY.md`
-  e o `SECURITY.pt-BR.md` pedem um relato privado ao dono do repositório: ative o private
+  e as duas traduções dele pedem um relato privado ao dono do repositório: ative o private
   vulnerability reporting nas configurações de segurança do repositório, ou escreva um contato ali.
 - [ ] **Segredos:** gere o seu próprio `JWT_SECRET_KEY` para cada ambiente (pelo menos 32
   caracteres), nunca um tirado de exemplo:
@@ -718,10 +719,11 @@ removidos ao mesmo tempo. O [Hypothesis](https://hypothesis.readthedocs.io/) ger
 senhas para testes baseados em propriedades dos validadores (incluindo o limite de 72 bytes do
 bcrypt). O CI roda os testes com cobertura de branches e falha abaixo de 95%.
 
-A documentação é revisada com o [LanguageTool](https://languagetool.org/), em inglês e em português do Brasil (precisa de Java 17+; o script baixa o LanguageTool uma vez em `.cache/`):
+A documentação é revisada com o [LanguageTool](https://languagetool.org/), em inglês, em português do Brasil e em espanhol latino-americano (precisa de Java 17+; o script baixa o LanguageTool uma vez em `.cache/`). Um segundo script, sem usar a rede, confere se todos os links relativos e âncoras funcionam e se cada tradução tem os mesmos títulos, blocos de código e tabelas do arquivo em inglês:
 
 ```bash
 scripts/languagetool.sh --background && uv run python scripts/check_text.py
+uv run python scripts/check_docs.py
 ```
 
 ### QA

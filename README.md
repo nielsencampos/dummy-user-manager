@@ -4,7 +4,7 @@
 
 # Dummy User Manager
 
-**English** · [Português (Brasil)](README.pt-BR.md)
+**English** · [Português (Brasil)](README.pt-BR.md) · [Español (Latinoamérica)](README.es-419.md)
 
 > A small user management API, built way overkill on purpose: FastAPI, PostgreSQL, Helm and Terraform, on Python 3.13+.
 
@@ -72,7 +72,7 @@ a repository made from it.
 - **Tests** — pytest against a real PostgreSQL (testcontainers), Hypothesis properties, races checked with real row locks, a 95% branch coverage gate, and a Playwright QA suite for releases
 - **CI/CD** — GitHub Actions pipeline on Python 3.13 and the image's Python, with lint, format, spelling, type-check, tests, Helm lint and schema validation, Terraform checks, a grammar check of the docs, and image push to GHCR (the commit SHA from `main`; the version from `v*` tags; never `latest`)
 - **Pre-commit hooks** — codespell, ruff, pyright, and standard file hygiene checks
-- **Bilingual docs** — English and Brazilian Portuguese, checked with LanguageTool
+- **Trilingual docs** — English, Brazilian Portuguese and Latin American Spanish, checked with LanguageTool and a script that compares their structure and links
 - **CLI scripts** — `uv run serve`, `uv run migrate`, `uv run seed`, `uv run create-admin`, `uv run clean` and `uv run migrate-from-duckdb` registered as project entry points
 - **MCP server** — an optional, read-only [MCP server](#mcp-server) so Claude can look up users through the API
 
@@ -184,7 +184,8 @@ infra/
 scripts/
   k8s_netpol_check.sh        # tests the NetworkPolicies on a kind cluster, both modes
   languagetool.sh            # local LanguageTool server for the docs check
-  check_text.py              # grammar and spelling of the docs (en and pt-BR)
+  check_text.py              # grammar and spelling of the docs (en, pt-BR and es-419)
+  check_docs.py              # links, anchors and the same structure in every language
   text_check.toml            # what the docs check allows
 alembic.ini                  # for `uv run alembic revision` during development
 docs/
@@ -424,10 +425,10 @@ maintainer, though. In your new repository:
 
 - [ ] **Funding:** `.github/FUNDING.yml` points to the maintainer's GitHub Sponsors. Put your own
   account there or delete the file, and do the same with the [Support](#support) section.
-- [ ] **Links:** the CI badge and the `git clone` URL in `README.md` and `README.pt-BR.md` point to
-  this repository; change them to yours.
-- [ ] **License and security contact:** replace the copyright line in `LICENSE`. `SECURITY.md` and
-  `SECURITY.pt-BR.md` ask for a private report to the repository owner: turn on private
+- [ ] **Links:** the CI badge and the `git clone` URL point to this repository in all three languages
+  (`README.md`, `README.pt-BR.md` and `README.es-419.md`); change them to yours.
+- [ ] **License and security contact:** replace the copyright line in `LICENSE`. `SECURITY.md` and its
+  two translations ask for a private report to the repository owner: turn on private
   vulnerability reporting in the repository's security settings, or write a contact there.
 - [ ] **Secrets:** generate your own `JWT_SECRET_KEY` for each environment (at least 32
   characters), never one from an example:
@@ -710,10 +711,11 @@ rotation, two admins removed at once. [Hypothesis](https://hypothesis.readthedoc
 names, emails and passwords for property-based tests of the validators (the 72-byte bcrypt limit
 included). CI runs the tests with branch coverage and fails under 95%.
 
-The docs are checked with [LanguageTool](https://languagetool.org/), in English and in Brazilian Portuguese (needs Java 17+; the script downloads LanguageTool once into `.cache/`):
+The docs are checked with [LanguageTool](https://languagetool.org/), in English, Brazilian Portuguese and Latin American Spanish (needs Java 17+; the script downloads LanguageTool once into `.cache/`). A second script, with no network, checks that every relative link and anchor resolves and that each translation has the same headings, code blocks and tables as the English file:
 
 ```bash
 scripts/languagetool.sh --background && uv run python scripts/check_text.py
+uv run python scripts/check_docs.py
 ```
 
 ### QA
