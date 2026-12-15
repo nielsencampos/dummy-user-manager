@@ -645,6 +645,19 @@ last admin, with the same proof as in Python (they fail without the lock).
 - Compose: `include` with variables, for example `db.${DB_ENGINE:-postgresql}.yml`. Tried on
   2026-12-15: with no variable set it gives Python and PostgreSQL, so a 3.x `.env` still works. The
   3.x commands and the `pgdata` volume keep their names. One example `.env` per combination.
+- `scripts/switch_database.sh`, the maintainer's idea: give it the new database, and it does the whole move on a
+  Compose install, so that nobody follows six steps by hand at night.
+  1. Checks with the API still up (`migrate-db --check`), and stops there if the copy would be refused.
+  2. Says what it will do and how long the API may be down, and asks once.
+  3. Stops the API, keeps a copy of `.env`, migrates the new database and copies the data.
+  4. Points `.env` to the new database, starts the API and waits for `/health/ready`.
+  5. Removes `SOURCE_DATABASE_URL` from `.env`, and says where the old database still is.
+
+  Any failure puts `.env` back and starts the API on the old database, which was only read. It never deletes the
+  old database nor its volume. The new URL is typed or read from a file, never an argument. The copy of
+  `.env` holds passwords: same permissions, ignored by git, deleted at the end. Test each failure by making it
+  happen. On Kubernetes the same steps are a page of the docs, since there the values and the Secrets belong
+  to whoever deploys.
 - `k8s_netpol_check.sh` covers both engines and both modes, external with a Secret and TLS.
 - Upgrade test from 3.0.0 with the 3.x values and `.env` untouched, on Docker and on kind.
 - A short guide, "EKS and RDS", in the three languages, as the example of external mode in a managed cloud,
