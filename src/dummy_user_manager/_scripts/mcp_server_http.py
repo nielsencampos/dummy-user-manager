@@ -75,6 +75,8 @@ def main() -> None:
     logger.add(sys.stderr, level=log_level, diagnose=False)
     # It logs each URL, and a search has part of a name or an email in it.
     getLogger("httpx2").setLevel(WARNING)
+    # One line per request, about a session that does not exist.
+    getLogger("mcp").setLevel(WARNING)
 
     run(_serve, settings, log_level)
 
