@@ -14,7 +14,7 @@
 [![PostgreSQL 19](https://img.shields.io/badge/PostgreSQL-19-336791.svg)](https://www.postgresql.org/)
 [![Helm chart](https://img.shields.io/badge/Helm-chart-0F1689?logo=helm&logoColor=white)](#run-on-kubernetes)
 [![Terraform](https://img.shields.io/badge/Terraform-kind-844FBA?logo=terraform&logoColor=white)](#infrastructure-as-code)
-[![MCP read-only](https://img.shields.io/badge/MCP-read--only-555555)](#mcp-server)
+[![MCP server](https://img.shields.io/badge/MCP-server-555555)](#mcp-server)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 ![Claude](https://img.shields.io/badge/Claude-claude--code-D97757?logo=anthropic&logoColor=white)
@@ -27,7 +27,7 @@ Dummy User Manager is a user management API with four tables and twenty-one endp
 everything a production service is expected to have: JWT access tokens, rotating refresh tokens and
 personal tokens, admin and user roles, a login lockout that does not reveal which accounts exist, a breached
 password check, PostgreSQL with Alembic migrations, a hardened Helm chart, Terraform for a local
-cluster, NetworkPolicies that are tested instead of assumed, and a read-only MCP server. That is far
+cluster, NetworkPolicies that are tested instead of assumed, and an MCP server. That is far
 more than a few dozen users need: it is [overkill on purpose](#why-this-is-overkill-on-purpose).
 
 The code itself stays small and easy to read. Routes call services, services call repositories,
@@ -76,7 +76,7 @@ a repository made from it.
 - **Pre-commit hooks** — codespell, ruff, pyright, and standard file hygiene checks
 - **Trilingual docs** — English, Brazilian Portuguese and Latin American Spanish, checked with LanguageTool and a script that compares their structure and links
 - **CLI scripts** — `uv run serve`, `uv run migrate`, `uv run seed`, `uv run create-admin`, `uv run clean` and `uv run migrate-from-duckdb` registered as project entry points
-- **MCP server** — an optional, read-only [MCP server](#mcp-server) so Claude can look up users through the API
+- **MCP server** — an optional [MCP server](#mcp-server) that lets Claude look up users through the API and, with a token that allows it, change them once you confirm
 
 ---
 
@@ -156,7 +156,10 @@ src/
     mcp_server/
       config.py              # DUM_API_* settings
       api_client.py          # HTTP client of the API: token and errors
-      server.py              # the read-only MCP tools
+      server.py              # the server and its read-only tools
+      write_tools.py         # the tools that change users
+      confirmation.py        # the question a person answers before a change
+      tool_calls.py          # how a tool calls the API: log, errors, schemas
 tests/
   conftest.py
   test_schemas.py
@@ -172,6 +175,7 @@ tests/
   test_middleware.py
   test_breached_passwords.py
   test_mcp_server.py
+  test_mcp_write_tools.py    # the MCP tools that change users, and the confirmation
   test_config.py             # settings and the logger
   test_scripts.py            # the CLI entry points
   test_properties.py         # Hypothesis properties of the validators
@@ -589,6 +593,8 @@ keeps its SHA-256 hash. Send it like an access token, in `Authorization: Bearer`
 - It never manages tokens, sets a password or reads an invite, whatever its scope. Otherwise, whoever
   stole one could get a login and outlive its revocation. So an admin's `read:write` token can create
   a user only [without a password](#users-without-a-password).
+- `GET /users/me` shows the scope of the token it was called with, in `token_scope` (`null` after a
+  login), so a program can tell what it may do.
 - `GET /users/me/tokens` lists yours, with the last use (up to 5 minutes behind). Expired ones stay
   in the list until you create another. `DELETE /users/me/tokens/{token_id}` revokes one at once.
 - Nobody else sees or revokes your tokens, not even an admin. To cut them all, an admin inactivates
@@ -972,7 +978,7 @@ uv run clean
 # Copy a 2.x DuckDB file into PostgreSQL, once (see Upgrading from 2.x)
 uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb
 
-# Run the read-only MCP server over stdio (an MCP host starts it; see MCP Server)
+# Run the MCP server over stdio (an MCP host starts it; see MCP Server)
 uv run --extra mcp mcp-server
 ```
 
@@ -980,8 +986,9 @@ uv run --extra mcp mcp-server
 
 ## MCP Server
 
-An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI host such as
-Claude Code or Claude Desktop look up users through this API. It runs on your machine over stdio:
+An optional [MCP](https://modelcontextprotocol.io) server lets an AI host such as Claude Code or
+Claude Desktop look up users through this API and, if you allow it, change them. It runs on your
+machine over stdio:
 the host starts it as a child process, and it calls the REST API over HTTP with a
 [personal token](#personal-tokens), like any other client. It never connects to the database, so every
 rule (roles, scopes, what a response may contain) is still enforced by the API.
@@ -993,9 +1000,37 @@ rule (roles, scopes, what a response may contain) is still enforced by the API.
 | `get_user` | `GET /users/{user_id}` (`user_id` must be a UUID) | admin |
 | `user_counts` | every page of `GET /users`, counted by role and status (up to 10,000 users) | admin |
 
-Every tool is marked read-only and returns structured content with the API's user fields only:
-never a password, a hash or a token. With an account whose role is `user`, only `whoami` works;
-the other tools answer with the API's "Admin role required." error.
+These four are marked read-only. Every tool returns structured content with the API's user fields
+only: never a password, an invite, a hash or a token. With an account whose role is `user`, only
+`whoami` works; the other tools answer with the API's "Admin role required." error.
+
+### Changing users
+
+These tools appear only when the token has the `read:write` scope and its owner is an admin:
+
+| Tool | API call | Asks you first |
+|---|---|---|
+| `create_user` | `POST /users` | no |
+| `update_user` | `PUT /users/{user_id}` | only when the email changes |
+| `reactivate_user` | `PATCH /users/{user_id}/reactivate` | yes |
+| `inactivate_user` | `PATCH /users/{user_id}/inactivate` | yes |
+| `change_user_role` | `PUT /users/{user_id}` | yes |
+
+- **Asking first.** Before a change that decides who can get in, the host shows you a question with
+  the user's name, email, role and state, and what will happen. Without your yes, nothing changes.
+  The model cannot answer for you, and if the user changed while the question was open, the
+  tool refuses to go on or asks you again. The host must support MCP `elicitation`; if it does not,
+  the tool refuses.
+- **No passwords, no invites.** `create_user` makes a [user without a password](#users-without-a-password),
+  always with the `user` role, and says that the invite is still to be made: an admin logs in to the
+  API and asks for it. No tool sets a password or shows an invite.
+- **Reactivating also unblocks** a user who got too many passwords wrong. There is no tool to delete
+  a user: inactivate them, or use the API.
+- **Nothing is sent twice.** If the API's answer to a change is lost, the tool says that the change may
+  have been made, and to look at the user before trying again.
+- **The tools are missing?** The server asks the API what the token may do each time the host lists the
+  tools. If the API is down at that moment, only the read-only ones appear: start the API and
+  reconnect the server in the host.
 
 The `mcp` SDK is an optional extra, so the API image does not ship it. `uv sync` installs it with
 the dev tools, and `uv run --extra mcp mcp-server` installs it on demand.
@@ -1007,7 +1042,7 @@ The server reads these variables from the environment the host gives it (not fro
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `DUM_API_URL` | `http://127.0.0.1:8000` | The API's base URL. Plain `http` only for `localhost`, `127.0.0.1` or `::1`; any other host needs `https` |
-| `DUM_API_TOKEN` | **required** | A [personal token](#personal-tokens) of the account the server acts as. The `read` scope is enough |
+| `DUM_API_TOKEN` | **required** | A [personal token](#personal-tokens) of the account the server acts as. `read` is enough to look up users; changing them needs `read:write` |
 
 The token cannot be renewed: when it expires or is revoked, the tools answer with an error that says
 so, and you create another one and restart the server. Up to 3.x the server signed in with
@@ -1037,9 +1072,12 @@ Code, the `.mcp.json` file at the root of a project; for Claude Desktop,
 
 ### Security notes
 
-- **Give the token the `read` scope.** It is all the tools need, and the API refuses any change it tries to make.
-  Whoever reads the host's config file gets that token: they can read every user if its owner is an
-  admin, but change nothing.
+- **Give the token the `read` scope** unless you want Claude to change users. The API then refuses
+  any change. Whoever reads the host's config file gets that token: with `read`, they can read every
+  user if its owner is an admin, but change nothing. With `read:write`, they can call the API directly,
+  where nobody is asked to confirm: give it a short expiration.
+- **The confirmation is only as good as the host.** The server cannot tell whether a person or the
+  host itself answered. Use `read:write` only with a host that shows you the question.
 - **Cut its access at once** by revoking the token (`DELETE /users/me/tokens/{token_id}`). Your login
   and your other tokens are not affected. A token of an account with the `user` role is enough if you
   only need `whoami`.
@@ -1252,7 +1290,8 @@ What the repo already does:
 - **Database:** every value goes through a parameter, never into the SQL text; `DATABASE_URL`
   (with its password) is never logged nor echoed in an error.
 - **CI:** every GitHub Action is pinned to a commit SHA, and every image to a tag and digest.
-- **MCP server:** read-only tools, local only; see its [security notes](#security-notes).
+- **MCP server:** local only, no password or invite ever goes through it, and a change that decides who
+  can get in asks a person first; see its [security notes](#security-notes).
 
 What belongs at the edge (ingress, gateway or reverse proxy), not in the app:
 

@@ -14,7 +14,7 @@
 [![PostgreSQL 19](https://img.shields.io/badge/PostgreSQL-19-336791.svg)](https://www.postgresql.org/)
 [![Chart de Helm](https://img.shields.io/badge/Helm-chart-0F1689?logo=helm&logoColor=white)](#ejecutar-en-kubernetes)
 [![Terraform](https://img.shields.io/badge/Terraform-kind-844FBA?logo=terraform&logoColor=white)](#infraestructura-como-código)
-[![MCP de solo lectura](https://img.shields.io/badge/MCP-read--only-555555)](#servidor-mcp)
+[![Servidor MCP](https://img.shields.io/badge/MCP-server-555555)](#servidor-mcp)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 ![Claude](https://img.shields.io/badge/Claude-claude--code-D97757?logo=anthropic&logoColor=white)
@@ -27,8 +27,8 @@ Dummy User Manager es una API de gestión de usuarios con cuatro tablas y veinti
 en todo lo que se espera de un servicio en producción: access tokens JWT, refresh tokens rotativos y
 tokens personales, roles de admin y de usuario, un bloqueo de login que no revela qué cuentas existen, una verificación
 de contraseñas filtradas, PostgreSQL con migraciones de Alembic, un chart de Helm con hardening,
-Terraform para un clúster local, NetworkPolicies probadas en lugar de supuestas y un servidor MCP de
-solo lectura. Es mucho más de lo que necesitan unas decenas de usuarios: es
+Terraform para un clúster local, NetworkPolicies probadas en lugar de supuestas y un servidor
+MCP. Es mucho más de lo que necesitan unas decenas de usuarios: es
 [exagerado a propósito](#por-qué-esto-es-exagerado-a-propósito).
 
 El código en sí sigue siendo pequeño y fácil de leer. Las rutas llaman a los servicios, los servicios
@@ -78,7 +78,7 @@ que cambiar en un repositorio creado a partir de ella.
 - **Hooks de pre-commit**: codespell, ruff, pyright y verificaciones básicas de los archivos
 - **Documentación trilingüe**: en inglés, portugués de Brasil y español latinoamericano, revisada con LanguageTool y con un script que compara la estructura y los enlaces
 - **Scripts de línea de comandos**: `uv run serve`, `uv run migrate`, `uv run seed`, `uv run create-admin`, `uv run clean` y `uv run migrate-from-duckdb`, registrados como entry points del proyecto
-- **Servidor MCP**: un [servidor MCP](#servidor-mcp) opcional y de solo lectura, para que Claude consulte usuarios a través de la API
+- **Servidor MCP**: un [servidor MCP](#servidor-mcp) opcional, para que Claude consulte usuarios a través de la API y, con un token que lo permita, los modifique después de tu confirmación
 
 ---
 
@@ -158,7 +158,10 @@ src/
     mcp_server/
       config.py              # configuración DUM_API_*
       api_client.py          # cliente HTTP de la API: token y errores
-      server.py              # las tools MCP de solo lectura
+      server.py              # el servidor y las tools de solo lectura
+      write_tools.py         # las tools que modifican usuarios
+      confirmation.py        # la pregunta que una persona responde antes de un cambio
+      tool_calls.py          # cómo una tool llama a la API: log, errores, schemas
 tests/
   conftest.py
   test_schemas.py
@@ -174,6 +177,7 @@ tests/
   test_middleware.py
   test_breached_passwords.py
   test_mcp_server.py
+  test_mcp_write_tools.py    # las tools MCP que modifican usuarios, y la confirmación
   test_config.py             # la configuración y el logger
   test_scripts.py            # los puntos de entrada de línea de comandos
   test_properties.py         # propiedades de los validadores con Hypothesis
@@ -602,6 +606,8 @@ guarda únicamente su hash SHA-256. Envíalo como un access token, en `Authoriza
   contrario, quien robara uno podría conseguir un login y conservar el acceso después de la revocación.
   Por eso, el token `read:write` de un admin solo crea usuarios
   [sin contraseña](#usuarios-sin-contraseña).
+- `GET /users/me` muestra el alcance del token usado en la llamada, en `token_scope` (`null` después de
+  un login), para que un programa sepa qué puede hacer.
 - `GET /users/me/tokens` lista los tuyos, con el último uso (con hasta 5 minutos de retraso). Los
   vencidos siguen en la lista hasta que crees otro. `DELETE /users/me/tokens/{token_id}` revoca uno de
   inmediato.
@@ -994,7 +1000,7 @@ uv run clean
 # Copia un archivo DuckDB de 2.x a PostgreSQL, una sola vez (consulta Actualizar desde 2.x)
 uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb
 
-# Ejecuta el servidor MCP de solo lectura por stdio (lo inicia un host MCP; consulta Servidor MCP)
+# Ejecuta el servidor MCP por stdio (lo inicia un host MCP; consulta Servidor MCP)
 uv run --extra mcp mcp-server
 ```
 
@@ -1002,8 +1008,8 @@ uv run --extra mcp mcp-server
 
 ## Servidor MCP
 
-Un servidor [MCP](https://modelcontextprotocol.io) opcional y de solo lectura permite que un host de
-IA como Claude Code o Claude Desktop consulte usuarios a través de esta API. Se ejecuta en tu máquina
+Un servidor [MCP](https://modelcontextprotocol.io) opcional permite que un host de IA como Claude Code
+o Claude Desktop consulte usuarios a través de esta API y, si tú lo permites, los modifique. Se ejecuta en tu máquina
 por stdio: el host lo inicia como proceso hijo, y el servidor llama a la API REST por HTTP con un
 [token personal](#tokens-personales), como cualquier otro cliente. Nunca se conecta a la base de
 datos, así que la API sigue aplicando todas las reglas (roles, alcances, qué puede contener una respuesta).
@@ -1015,10 +1021,39 @@ datos, así que la API sigue aplicando todas las reglas (roles, alcances, qué p
 | `get_user` | `GET /users/{user_id}` (`user_id` debe ser un UUID) | admin |
 | `user_counts` | todas las páginas de `GET /users`, contadas por rol y estado (hasta diez mil usuarios) | admin |
 
-Todas las tools están marcadas como de solo lectura y devuelven contenido estructurado solo con los
-campos de usuario de la API: nunca una contraseña, un hash ni un token. Con una cuenta cuyo rol es
-`user`, solo funciona `whoami`; las demás tools responden con el error de la API "Admin role
-required.".
+Estas cuatro están marcadas como de solo lectura. Todas las tools devuelven contenido estructurado solo
+con los campos de usuario de la API: nunca una contraseña, una invitación, un hash ni un token. Con una
+cuenta cuyo rol es `user`, solo funciona `whoami`; las demás tools responden con el error de la API
+"Admin role required.".
+
+### Cómo modificar usuarios
+
+Estas tools solo aparecen cuando el token tiene el alcance `read:write` y su dueño es admin:
+
+| Tool | Llamada a la API | Te pregunta antes |
+|---|---|---|
+| `create_user` | `POST /users` | no |
+| `update_user` | `PUT /users/{user_id}` | solo cuando cambia el email |
+| `reactivate_user` | `PATCH /users/{user_id}/reactivate` | sí |
+| `inactivate_user` | `PATCH /users/{user_id}/inactivate` | sí |
+| `change_user_role` | `PUT /users/{user_id}` | sí |
+
+- **La pregunta va primero.** Antes de un cambio que decide quién puede entrar, el host te muestra una
+  pregunta con el nombre, el email, el rol y el estado del usuario, y con lo que va a pasar. Sin tu sí,
+  nada cambia. El modelo no puede responder por ti y, si el usuario cambia mientras la pregunta está
+  abierta, no se guarda nada o recibes la pregunta otra vez. El host debe ser compatible con la
+  `elicitation` de MCP; si no lo es, la tool se niega a hacer el cambio.
+- **Sin contraseñas ni invitaciones.** `create_user` crea un
+  [usuario sin contraseña](#usuarios-sin-contraseña), siempre con el rol `user`, y avisa que falta crear
+  la invitación: un admin inicia sesión en la API y la pide. Ninguna tool define una contraseña ni
+  muestra una invitación.
+- **Reactivar también desbloquea** a quien se equivocó de contraseña demasiadas veces. No hay una tool
+  para eliminar usuarios: inactívalos o usa la API.
+- **Nada se envía dos veces.** Si se pierde la respuesta de la API a un cambio, la tool avisa que el
+  cambio pudo haberse hecho y que hay que revisar el usuario antes de intentarlo de nuevo.
+- **¿No aparecen las tools?** El servidor le pregunta a la API qué puede hacer el token cada vez que el
+  host lista las tools. Si la API está caída en ese momento, solo aparecen las de lectura: inicia la
+  API y vuelve a conectar el servidor en el host.
 
 El SDK `mcp` es un extra opcional, así que la imagen de la API no lo incluye. `uv sync` lo instala con
 las herramientas de desarrollo, y `uv run --extra mcp mcp-server` lo instala cuando hace falta.
@@ -1030,7 +1065,7 @@ El servidor lee estas variables del entorno que le da el host (no de `.env`):
 | Variable | Por defecto | Descripción |
 |----------|---------|-------------|
 | `DUM_API_URL` | `http://127.0.0.1:8000` | La URL base de la API. `http` sin cifrar solo para `localhost`, `127.0.0.1` o `::1`; cualquier otro host necesita `https` |
-| `DUM_API_TOKEN` | **obligatoria** | Un [token personal](#tokens-personales) de la cuenta que usa el servidor. El alcance `read` es suficiente |
+| `DUM_API_TOKEN` | **obligatoria** | Un [token personal](#tokens-personales) de la cuenta que usa el servidor. `read` es suficiente para consultar usuarios; para modificarlos hace falta `read:write` |
 
 El token no se puede renovar: cuando vence o se revoca, las tools responden con un error que lo dice, y
 tú creas otro y reinicias el servidor. Hasta la 3.x, el servidor iniciaba sesión con `DUM_API_EMAIL` y
@@ -1060,9 +1095,12 @@ Claude Code, el archivo `.mcp.json` en la raíz de un proyecto; para Claude Desk
 
 ### Notas de seguridad
 
-- **Usa un token `read`.** Es todo lo que necesitan las tools, y la API rechaza cualquier cambio que
-  intente hacer. Quien lea el archivo de configuración del host obtiene ese token: si su dueño es admin,
-  puede leer todos los usuarios, pero no cambiar nada.
+- **Usa un token `read`**, salvo que quieras que Claude modifique usuarios. Con él, la API rechaza
+  cualquier cambio. Quien lea el archivo de configuración del host obtiene ese token: con `read`, si su
+  dueño es admin, puede leer todos los usuarios, pero no cambiar nada. Con `read:write`, puede llamar a
+  la API directamente, donde nadie confirma nada: ponle un vencimiento corto.
+- **La confirmación vale tanto como el host.** El servidor no puede saber si respondió una persona o el
+  propio host. Usa `read:write` solo con un host que te muestre la pregunta.
 - **Corta el acceso de inmediato** revocando el token (`DELETE /users/me/tokens/{token_id}`). Tu login
   y tus otros tokens no se ven afectados. El token de una cuenta con el rol `user` basta si solo
   necesitas `whoami`.
@@ -1286,7 +1324,8 @@ Lo que el repo ya hace:
 - **Base de datos:** cada valor pasa por un parámetro, nunca por el texto del SQL; `DATABASE_URL` (con
   su contraseña) nunca se registra en los logs ni se repite en un error.
 - **CI:** cada action de GitHub está fijada a un SHA de commit, y cada imagen, a un tag y un digest.
-- **Servidor MCP:** tools de solo lectura, solo local; consulta sus
+- **Servidor MCP:** solo local, ninguna contraseña ni invitación pasa por él, y un cambio que decide
+  quién puede entrar le pregunta antes a una persona; consulta sus
   [notas de seguridad](#notas-de-seguridad).
 
 Lo que corresponde al borde (ingress, gateway o proxy inverso), no a la app:
