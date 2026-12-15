@@ -701,6 +701,10 @@ rest). Everything here happened; check the numbers again before they are publish
 - **The scoreboard.** What each excess found: recording the contract, two login bugs that were already in
   3.0.0; a person pressing Enter in a real MCP host, a question cut in half and a confusing box, with 685
   tests passing; a review before the merge, a health check that left threads behind.
+  On MySQL (as phase 1a reported it; confirm before publishing): taking each lock away on purpose, race tests
+  that passed for the wrong reason, since InnoDB's own locks hid the missing one; a load of 16 threads, 20
+  deadlocks, all retried with no error.
+  The lesson: no kind of test is enough alone, each has its blind spot, and somebody has to test the tests.
 - **Where even XOK stops.** No microservices: one service, whose parts can be swapped, and never two APIs at
   once. No Bitnami chart, no ORM, no frontend. Knowing what to refuse is half of the joke's lesson.
 - **Agnostic has a price.** The rule about the last admin is written once and does not know its database.
