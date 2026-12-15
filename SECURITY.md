@@ -1,6 +1,6 @@
 # Security Policy
 
-**English** · [Português (Brasil)](SECURITY.pt-BR.md)
+**English** · [Português (Brasil)](SECURITY.pt-BR.md) · [Español (Latinoamérica)](SECURITY.es-419.md)
 
 ## Reporting a Vulnerability
 

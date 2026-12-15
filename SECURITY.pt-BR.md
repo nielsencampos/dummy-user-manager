@@ -1,6 +1,6 @@
 # Política de Segurança
 
-[English](SECURITY.md) · **Português (Brasil)**
+[English](SECURITY.md) · **Português (Brasil)** · [Español (Latinoamérica)](SECURITY.es-419.md)
 
 ## Como relatar uma vulnerabilidade
 
