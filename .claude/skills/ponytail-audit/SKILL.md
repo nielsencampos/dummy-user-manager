@@ -32,7 +32,7 @@ give it in full.
   through the route, its token and role check, the services and
   repositories to PostgreSQL and back; login, lockout, refresh and logout;
   startup (`lifespan`, the pool, `bootstrap_admin`, `setup_logger`); the
-  scripts (`migrate`, `seed`, `create-admin`, `clean`, `migrate-from-duckdb`);
+  scripts (`migrate`, `seed`, `create-admin`, `clean`, `migrate-db`, `migrate-from-duckdb`);
   the MCP server, an HTTP client of the API; the image, the chart in both
   database modes, the NetworkPolicies and the Terraform.
 - Read fully what costs the most when wrong: authentication, password

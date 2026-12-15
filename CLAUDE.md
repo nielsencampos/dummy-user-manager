@@ -19,6 +19,7 @@ uv run --env-file .env seed      # create the 26 dummy users (skips existing one
 uv run --env-file .env create-admin   # create an admin (ADMIN_* env vars, or asks)
 uv run clean                     # remove the project's own caches and logs
 uv run --extra mcp mcp-server    # MCP server over stdio (an MCP host starts it)
+uv run --env-file .env migrate-db   # SOURCE_DATABASE_URL into DATABASE_URL, the other engine
 uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb   # 2.x upgrade, once
 uv run --env-file .env alembic revision -m "..."   # a new migration (see alembic.ini)
 
@@ -170,6 +171,11 @@ Each layer talks only to its direct neighbor:
     PostgreSQL runs in one transaction under an advisory lock. MySQL commits each DDL statement, so it runs
     under `GET_LOCK`, and `mysql_ddl.py` skips what an interrupted run already did. A table is taken for a
     leftover only by its comment, `dummy-user-manager`.
+  - `copy.py` has `copy_database()`, what `migrate-db` runs. The source is read in `Database.snapshot()`, a
+    transaction the server keeps read-only, and the destination gets everything in one `run()`, under a
+    lock (`Engine.lock_copy`), and is read back and compared before the commit. Rows go in batches of
+    `BATCH_SIZE`, by primary key. `TABLES` names every column: a migration that adds one adds it there, and a
+    test fails until it does. Rows are compared by key, never side by side: each engine sorts text its way.
 - **`schemas/`**: Pydantic v2 request/response models and their validators.
 - **`core/exceptions.py`**: domain exceptions.
 - **`main.py`**: the app, its lifespan (checks the settings, opens the pool, creates the first admin),
@@ -185,12 +191,17 @@ Each layer talks only to its direct neighbor:
   on startup), `load_log_level()` (`LOG_LEVEL`, any case, normalized by `check_log_level()`) and
   `admin_from_env()` (the optional first admin).
 - **`utils/setup_logger.py`**: loguru setup (stdout plus a rotating file in `LOGS_PATH`).
-- **`_scripts/`**: the `serve`, `migrate`, `seed`, `create-admin`, `clean`, `mcp-server` and
+- **`_scripts/`**: the `serve`, `migrate`, `seed`, `create-admin`, `clean`, `mcp-server`, `migrate-db` and
   `migrate-from-duckdb` entry points from `[project.scripts]`. `serve` loads `.env` into the
   environment (which wins over it) before it reads its own settings. `migrate` waits up to 60s for the
   database, then runs `alembic upgrade head`; `seed` and `create-admin` need the schema and say so.
   A missing `DATABASE_URL`, a database that does not answer or any other expected error is one
   line on stderr (never the URL nor the driver's message) and exit code 1, not a traceback.
+  `migrate-db` copies every row from `SOURCE_DATABASE_URL` to `DATABASE_URL`, in either direction between the
+  two engines: an empty destination gets everything, one with exactly the same rows is a no-op (exit code 0),
+  and anything else is refused with nothing written (other rows, two databases of one engine, a schema
+  that is not at head, a value that does not fit). Errors name a row by its id, never by a value or a hash.
+  `--check` makes the checks only. The URLs come from the environment, never from an argument.
   `migrate-from-duckdb` (extra `duckdb`) copies a 2.x DuckDB file's users and refresh tokens into
   a migrated PostgreSQL database (it refuses a MySQL URL): one transaction, `ON CONFLICT DO NOTHING` (idempotent), ids and hashes kept,
   naive DuckDB timestamps read as UTC, orphan tokens skipped, 1.x files (no `role`, no tokens)
@@ -542,9 +553,10 @@ All configuration comes from environment variables: `LOGS_PATH`, `LOG_LEVEL`, `H
 `RELOAD`, `MAX_LOGIN_ATTEMPTS`, `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`,
 `BREACHED_PASSWORD_CHECK` (defaults in the README), and the secrets `DATABASE_URL` and
 `JWT_SECRET_KEY` (both required: the app does not start without them; the key has at least 32
-characters), `MYSQL_SSL_CA` (optional, MySQL only) and the optional `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. The pool sizes are
+characters), `MYSQL_SSL_CA` (optional, MySQL only), `SOURCE_DATABASE_URL` (only for
+`migrate-db`) and the optional `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. The pool sizes are
 constants in `db/engines/base.py`, not settings. Until phase 4 of 4.0.0, the compose file and the chart know
-PostgreSQL only, so `MYSQL_SSL_CA` is in neither.
+PostgreSQL only, so `MYSQL_SSL_CA` and `SOURCE_DATABASE_URL` are in neither.
 
 - Locally, `uv run serve` reads a `.env` file when there is one, its own `HOST`, `PORT`,
   `LOG_LEVEL` and `RELOAD` included (a variable already set wins); the other scripts read it through
@@ -710,7 +722,9 @@ PostgreSQL only, so `MYSQL_SSL_CA` is in neither.
   and the lifespan on a real pool, `test_engines.py` what each engine needs its own code for (filters,
   sizes, deadlocks and their retry on every write of the API, dead and slow servers) and what is only
   MySQL's (its URL, its session, TLS on a server of its own, migrations that stop halfway), `test_migrations.py` the Alembic round trip, concurrent `migrate`
-  processes, the schema and the `migrate` command, `test_migrate_from_duckdb.py` the 2.x copy,
+  processes, the schema and the `migrate` command, `test_migrate_db.py` the copy between the engines (the
+  source is the engine of the test, so both directions run; it always needs both servers),
+  `test_migrate_from_duckdb.py` the 2.x copy,
   `test_scripts.py` the other `_scripts/` entry points (called as functions: uvicorn and the MCP
   stdio loop replaced, `seed` and `create-admin` on the test database, prompts through monkeypatched
   `input`/`getpass`), `test_config.py` the settings and `setup_logger()`, `test_contract.py` the frozen contract (every case runs on the rows of `api/cases/setup.json`, in a
