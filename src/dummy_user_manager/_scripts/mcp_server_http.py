@@ -10,8 +10,9 @@ Usage:
 
 from __future__ import annotations
 
+import sys
 from logging import WARNING, getLogger
-from sys import exit, stderr
+from sys import exit as sys_exit
 from typing import Final
 
 from anyio import run
@@ -67,11 +68,11 @@ def main() -> None:
         log_level: str = load_log_level()
         settings: ServiceSettings = load_service_settings()
     except ConfigurationError as exception:
-        print(f"  ✗ {exception}", file=stderr)
-        exit(1)
+        print(f"  ✗ {exception}", file=sys.stderr)
+        sys_exit(1)
 
     # diagnose would print the variables of a traceback, a token among them.
-    logger.add(stderr, level=log_level, diagnose=False)
+    logger.add(sys.stderr, level=log_level, diagnose=False)
     # It logs each URL, and a search has part of a name or an email in it.
     getLogger("httpx2").setLevel(WARNING)
 
