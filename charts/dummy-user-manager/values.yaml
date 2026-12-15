@@ -152,6 +152,11 @@ networkPolicy:
     namespace: kube-system
     podLabels:
       k8s-app: kube-dns
+  # -- The HTTPS egress rule (TCP 443 to public addresses), for the breached password check. Set it
+  # to false when something narrower allows that traffic instead, such as a Cilium policy with
+  # toFQDNs for api.pwnedpasswords.com or an egress proxy (see the README). Left out anyway with
+  # BREACHED_PASSWORD_CHECK=off.
+  allowHttpsEgress: true
   # -- HTTPS egress (for the breached password check) goes to 0.0.0.0/0 except these ranges: the
   # private ones and link-local (cloud metadata endpoints), so it cannot reach the cluster network.
   httpsExcept:

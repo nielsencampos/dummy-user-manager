@@ -4,12 +4,14 @@ Pin Tests
 The PostgreSQL image is pinned (tag and digest) in several files: compose, the Helm chart's
 values, CI's service container, and the testcontainers of the tests and the QA. Dependabot bumps
 only some of them, so this test fails until every copy says the same thing, and never `latest`.
+The Helm chart's version and appVersion follow the app's.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from re import findall
+from re import MULTILINE, findall
+from tomllib import loads
 from typing import Final
 
 from .conftest import POSTGRES_IMAGE
@@ -71,3 +73,15 @@ def test_same_postgres_image_in_the_chart() -> None:
     )
 
     assert [f"{name}:{tag}@{digest}" for _, name, tag, digest in pins] == [POSTGRES_IMAGE]
+
+
+def test_chart_follows_the_app_version() -> None:
+    """
+    The chart's version and appVersion (the default image tag) are the app's version, so a
+    release bumps them together and the chart never deploys another version's image.
+    """
+    app_version: str = loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    chart: str = (ROOT / "charts/dummy-user-manager/Chart.yaml").read_text()
+
+    assert findall(r'^version: "?([^"\s]+)"?$', chart, MULTILINE) == [app_version]
+    assert findall(r'^appVersion: "?([^"\s]+)"?$', chart, MULTILINE) == [app_version]

@@ -68,7 +68,7 @@ spec:
         - protocol: TCP
           port: {{ .Values.externalDatabase.port }}
     {{- end }}
-    {{- if ne (lower (toString .Values.config.BREACHED_PASSWORD_CHECK)) "off" }}
+    {{- if include "dum.httpsEgress" . }}
     # HTTPS to public addresses, for api.pwnedpasswords.com.
     - to:
         - ipBlock:

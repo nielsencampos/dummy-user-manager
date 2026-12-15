@@ -117,6 +117,13 @@ PostgreSQL's password Secret (local mode): an existing one or the chart's own.
 {{- default (include "dum.postgresql.fullname" .) .Values.postgresql.auth.existingSecret }}
 {{- end }}
 
+{{/*
+Whether the API's NetworkPolicy has the HTTPS (443) egress rule: on, and the check not off.
+*/}}
+{{- define "dum.httpsEgress" -}}
+{{- if and .Values.networkPolicy.allowHttpsEgress (ne (lower (toString .Values.config.BREACHED_PASSWORD_CHECK)) "off") }}true{{ end }}
+{{- end }}
+
 {{- define "dum.databaseCaDir" -}}
 /etc/dummy-user-manager/database-ca
 {{- end }}

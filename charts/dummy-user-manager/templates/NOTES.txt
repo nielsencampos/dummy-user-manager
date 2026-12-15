@@ -36,7 +36,7 @@ which may not verify the server. Set it for anything beyond a test.
 {{- end }}
 {{- if .Values.networkPolicy.enabled }}
 
-NetworkPolicy: ingress only on 8000; egress only to DNS, the database{{ if ne (lower (toString .Values.config.BREACHED_PASSWORD_CHECK)) "off" }} and HTTPS to public
+NetworkPolicy: ingress only on 8000; egress only to DNS, the database{{ if include "dum.httpsEgress" . }} and HTTPS to public
 addresses (the breached password check){{ end }}. Enforced only if the cluster's network plugin supports it.
 {{- end }}
 {{- if or (not .Values.auth.existingSecret) (and (include "dum.localDatabase" .) (not .Values.postgresql.auth.existingSecret)) }}
