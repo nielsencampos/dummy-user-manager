@@ -7,6 +7,9 @@ migrated schema against what the repositories and the business rules expect.
 
 from __future__ import annotations
 
+from os import environ
+from subprocess import PIPE, STDOUT, Popen
+from sys import executable
 from typing import Any, Final
 
 from alembic.script import ScriptDirectory
@@ -122,6 +125,30 @@ class TestRoundTrip:
             assert connection.execute("SELECT COUNT(1) FROM alembic_version").fetchone() == (0,)
 
         upgrade(empty_database_url)
+
+        with open_connection(empty_database_url) as connection:
+            assert tables(connection) == {"alembic_version", "users", "refresh_tokens"}
+
+    def test_concurrent_upgrades(self, empty_database_url: str) -> None:
+        """
+        Three `migrate` processes at once on an empty database (replicas' init containers) all
+        succeed: the advisory lock makes the others wait and find the schema at head.
+
+        Args:
+            empty_database_url (str): A new database with no schema.
+        """
+        processes: list[Popen[bytes]] = [
+            Popen(
+                [executable, "-m", "dummy_user_manager._scripts.migrate"],
+                env={**environ, "DATABASE_URL": empty_database_url},
+                stdout=PIPE,
+                stderr=STDOUT,
+            )
+            for _ in range(3)
+        ]
+        outputs: list[bytes] = [process.communicate(timeout=60)[0] for process in processes]
+
+        assert [process.returncode for process in processes] == [0, 0, 0], outputs
 
         with open_connection(empty_database_url) as connection:
             assert tables(connection) == {"alembic_version", "users", "refresh_tokens"}
