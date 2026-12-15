@@ -1158,9 +1158,9 @@ Os 26 usuários do seed têm senhas públicas: nunca rode `uv run seed` num depl
 
 ## QA
 
-![Relatório de QA da versão 2.0.0](docs/qa-v2.0.0.png)
+![Relatório de QA da versão 3.0.0](docs/qa-v3.0.0.png)
 
-O relatório da v2.0.0 vem da suíte do Playwright em `qa/` (veja [Qualidade de código](#qa)), rodada contra uma instância no ar, cobrindo cenários de sucesso e de falha:
+O relatório da v3.0.0 vem da suíte do Playwright em `qa/` (veja [Qualidade de código](#qa)), rodada contra uma instância no ar, cobrindo cenários de sucesso e de falha:
 
 - **Login**: formulário do OAuth2, senha errada e e-mail desconhecido com a mesma resposta, corpo JSON recusado e o `/login` da v1 removido
 - **Tokens**: rotação no refresh, reuso de um refresh token já trocado revogando todas as sessões, logout, e bearer tokens ausentes, malformados, adulterados ou do tipo errado
@@ -1170,7 +1170,7 @@ O relatório da v2.0.0 vem da suíte do Playwright em `qa/` (veja [Qualidade de 
 - **Último admin**: não pode ser inativado, excluído nem rebaixado
 - **Swagger UI**: o botão **Authorize** faz o login e as rotas protegidas passam a funcionar no navegador
 
-O [relatório da v1.0.0](docs/qa-v1.0.0.png) continua no repo como referência.
+Os relatórios da [v1.0.0](docs/qa-v1.0.0.png) e da [v2.0.0](docs/qa-v2.0.0.png) continuam no repo como referência.
 
 ---
 
