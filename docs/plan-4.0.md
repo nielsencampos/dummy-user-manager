@@ -578,6 +578,12 @@ last admin, with the same proof as in Python (they fail without the lock).
     account, which many clusters forbid, and nobody can attach a role to them. The default keeps what 3.x
     does, and the token stays unmounted. A pod that gets a role through EKS Pod Identity also needs an
     egress rule: its agent is in `169.254.0.0/16`, which the NetworkPolicy blocks on purpose.
+  - IPv6: the HTTPS egress allows only `0.0.0.0/0`, so in an IPv6 cluster the breach check never gets out, and
+    since it fails open, a breached password is accepted with only a warning in the log. Add `::/0` with
+    its own exceptions (`fc00::/7`, `fe80::/10`; the metadata and Pod Identity addresses are inside the first),
+    kept apart from `httpsExcept`, whose values 3.x installs may have changed. Check the rest of the chart
+    too (the address the API listens on, `HOST`, the probes, `externalDatabase.cidrs`), and try it on a kind
+    cluster with `ipFamily: ipv6` or `dual`.
 - Compose: `include` with variables, for example `db.${DB_ENGINE:-postgresql}.yml`. Tried on
   2026-12-15: with no variable set it gives Python and PostgreSQL, so a 3.x `.env` still works. The
   3.x commands and the `pgdata` volume keep their names. One example `.env` per combination.
