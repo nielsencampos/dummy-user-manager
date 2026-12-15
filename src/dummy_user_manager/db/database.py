@@ -122,6 +122,24 @@ class Database:
             return work()
 
     @contextmanager
+    def snapshot(self) -> Iterator[None]:
+        """
+        Run the block in a read-only transaction that sees the database as it is now: the server
+        refuses any write, and nothing that others commit meanwhile shows up.
+
+        Yields:
+            None: Control, inside the transaction.
+        """
+        with self.connection() as connection:
+            for statement in self.engine.begin_snapshot:
+                connection.execute(statement)
+
+            try:
+                yield
+            finally:
+                connection.execute("ROLLBACK")
+
+    @contextmanager
     def _cursor(self) -> Iterator[Cursor]:
         """
         Borrow a connection for the block, with a cursor whose rows are dicts.

@@ -8,8 +8,10 @@ from .connection import (
     script_database,
     wait_for_database,
 )
+from .copy import CopyResult, copy_database
 from .database import Database
 from .engines import (
+    DRIVER_ERRORS,
     UNAVAILABLE_ERRORS,
     Connection,
     Engine,
@@ -24,12 +26,15 @@ from .migrate import (
 )
 
 __all__ = [
+    "DRIVER_ERRORS",
     "UNAVAILABLE_ERRORS",
     "Connection",
+    "CopyResult",
     "Database",
     "Engine",
     "Pool",
     "alembic_config",
+    "copy_database",
     "downgrade",
     "engine_for",
     "explain_error",

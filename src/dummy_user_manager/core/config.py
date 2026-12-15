@@ -104,12 +104,13 @@ def _positive_int(name: str, default: str) -> int:
     return int(raw)
 
 
-def parse_mysql_url(url: str) -> MySQLAddress:
+def parse_mysql_url(url: str, variable: str = "DATABASE_URL") -> MySQLAddress:
     """
     Read a MySQL URL.
 
     Args:
         url (str): The URL, as `mysql://user:password@host:port/database`.
+        variable (str): The environment variable it came from, for the errors.
 
     Returns:
         MySQLAddress: Its parts.
@@ -120,7 +121,7 @@ def parse_mysql_url(url: str) -> MySQLAddress:
     """
     # Nothing of the URL is quoted in the error: a part read wrong may be the password.
     invalid: ConfigurationError = ConfigurationError(
-        "DATABASE_URL is not a valid MySQL URL: it must be "
+        f"{variable} is not a valid MySQL URL: it must be "
         "mysql://user:password@host:3306/database, with the special characters of the password "
         "URL-encoded."
     )
@@ -147,7 +148,7 @@ def parse_mysql_url(url: str) -> MySQLAddress:
 
     if parts.query:
         raise ConfigurationError(
-            "DATABASE_URL takes no options for MySQL: for TLS with the server checked, set "
+            f"{variable} takes no options for MySQL: for TLS with the server checked, set "
             "MYSQL_SSL_CA."
         )
 
@@ -176,32 +177,35 @@ def load_mysql_ca() -> str | None:
     return path
 
 
-def load_database_url() -> str:
+def load_database_url(variable: str = "DATABASE_URL") -> str:
     """
     Read DATABASE_URL, the connection URL, whose scheme also chooses PostgreSQL or MySQL. It
     carries the password, so it is never logged nor put in an error message.
+
+    Args:
+        variable (str): Another environment variable to read it from, as migrate-db does.
 
     Returns:
         str: The URL, as `postgresql://user:password@host:port/database` or with `mysql://`.
 
     Raises:
-        ConfigurationError: If DATABASE_URL is missing or is not a valid URL for its engine.
+        ConfigurationError: If the variable is missing or is not a valid URL for its engine.
     """
-    url: str = getenv("DATABASE_URL", "").strip()
+    url: str = getenv(variable, "").strip()
 
     if not url:
         raise ConfigurationError(
-            "DATABASE_URL is not set. Set it to postgresql://user:password@host:5432/database "
+            f"{variable} is not set. Set it to postgresql://user:password@host:5432/database "
             "or mysql://user:password@host:3306/database."
         )
 
     if not url.startswith(DATABASE_URL_SCHEMES):
         raise ConfigurationError(
-            "DATABASE_URL must start with postgresql://, postgres:// or mysql://."
+            f"{variable} must start with postgresql://, postgres:// or mysql://."
         )
 
     if url.startswith(MYSQL_SCHEME):
-        parse_mysql_url(url)
+        parse_mysql_url(url, variable)
         load_mysql_ca()
 
         return url
@@ -211,7 +215,7 @@ def load_database_url() -> str:
     except ProgrammingError:
         # The driver's message quotes the part it could not read, which may be the password.
         raise ConfigurationError(
-            "DATABASE_URL is not a valid PostgreSQL URL: check its options, and URL-encode the "
+            f"{variable} is not a valid PostgreSQL URL: check its options, and URL-encode the "
             "special characters of the password."
         ) from None
 

@@ -8,7 +8,11 @@ from __future__ import annotations
 
 from typing import Final
 
+from psycopg import Error as PostgreSQLError
+from psycopg import IntegrityError as PostgreSQLIntegrityError
 from psycopg import OperationalError as PostgreSQLOperationalError
+from pymysql.err import Error as MySQLError
+from pymysql.err import IntegrityError as MySQLIntegrityError
 from pymysql.err import OperationalError as MySQLOperationalError
 
 from dummy_user_manager.core import MYSQL_SCHEME
@@ -24,6 +28,15 @@ UNAVAILABLE_ERRORS: Final[tuple[type[Exception], ...]] = (
     PostgreSQLOperationalError,
     MySQLOperationalError,
 )
+
+# A row breaks a constraint, such as a unique index.
+INTEGRITY_ERRORS: Final[tuple[type[Exception], ...]] = (
+    PostgreSQLIntegrityError,
+    MySQLIntegrityError,
+)
+
+# Anything the drivers raise. The message may carry the host, the user or a value.
+DRIVER_ERRORS: Final[tuple[type[Exception], ...]] = (PostgreSQLError, MySQLError)
 
 
 def engine_for(url: str) -> Engine:
@@ -60,6 +73,8 @@ def explain_error(exception: Exception) -> str | None:
 
 
 __all__ = [
+    "DRIVER_ERRORS",
+    "INTEGRITY_ERRORS",
     "UNAVAILABLE_ERRORS",
     "Connection",
     "Cursor",

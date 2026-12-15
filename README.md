@@ -75,7 +75,7 @@ a repository made from it.
 - **CI/CD** — GitHub Actions pipeline on Python 3.13 and the image's Python, with lint, format, spelling, type-check, tests, Helm lint and schema validation, Terraform checks, a grammar check of the docs, and image push to GHCR (the commit SHA from `main`; the version from `v*` tags; never `latest`)
 - **Pre-commit hooks** — codespell, ruff, pyright, and standard file hygiene checks
 - **Trilingual docs** — English, Brazilian Portuguese and Latin American Spanish, checked with LanguageTool and a script that compares their structure and links
-- **CLI scripts** — `uv run serve`, `uv run migrate`, `uv run seed`, `uv run create-admin`, `uv run clean` and `uv run migrate-from-duckdb` registered as project entry points
+- **CLI scripts** — `uv run serve`, `uv run migrate`, `uv run seed`, `uv run create-admin`, `uv run clean`, `uv run migrate-db` and `uv run migrate-from-duckdb` registered as project entry points
 - **MCP server** — an optional [MCP server](#mcp-server) that lets Claude look up users through the API and, with a token that allows it, change them once you confirm
 
 ---
@@ -137,6 +137,7 @@ src/
       invite_repository.py   # SQL on user_invites
     db/
       connection.py          # connection pool, script connections, wait for the database
+      copy.py                # copies every row to a database of the other engine
       database.py            # lends a connection per unit of work, and repeats it after a deadlock
       engines/               # what PostgreSQL and MySQL do differently, one module each
       mysql_ddl.py           # helpers for the MySQL side of the migrations
@@ -153,6 +154,7 @@ src/
       seed.py                # Seed 26 dummy users (A-Z)
       create_admin.py        # Create an admin (uv run create-admin)
       clean.py               # Clean caches and logs
+      migrate_db.py          # PostgreSQL to MySQL and back (uv run migrate-db)
       migrate_from_duckdb.py # one-off copy of a 2.x DuckDB file (uv run migrate-from-duckdb)
       mcp_server.py          # MCP server entry point (uv run --extra mcp mcp-server)
       mcp_server_http.py     # the same as a service (uv run --extra mcp mcp-server-http)
@@ -187,6 +189,7 @@ tests/
   test_database.py           # DATABASE_URL and the lifespan on a real pool
   test_engines.py            # what each database needs its own code for, and deadlocks
   test_migrations.py         # Alembic round trip and the schema
+  test_migrate_db.py         # the copy between the two databases, both ways
   test_migrate_from_duckdb.py
   test_pins.py               # database images and uv pinned the same everywhere, and the chart's version
 qa/
@@ -303,7 +306,45 @@ uv run serve
   trusted. A server without TLS is refused (MySQL has it on by default). The URL takes no options.
 - **Migrations:** MySQL cannot undo a schema change. If `migrate` stops halfway, run it again: it
   finishes what is missing.
-- **From DuckDB:** `migrate-from-duckdb` copies into PostgreSQL only.
+- **From DuckDB:** `migrate-from-duckdb` copies into PostgreSQL only. To go on to MySQL, see the next
+  section.
+
+### Move to the other database
+
+`migrate-db` copies all the data from PostgreSQL to MySQL, or from MySQL to PostgreSQL: users, refresh
+tokens, personal tokens and invites, with the same IDs, password hashes, states and times. Nobody
+has to log in again or ask for a new token, as long as `JWT_SECRET_KEY` stays the same.
+
+1. Stop the API, every replica of it. What it writes after the copy starts is left behind.
+2. In `.env`, rename the `DATABASE_URL` line to `SOURCE_DATABASE_URL` and write a new `DATABASE_URL` for the
+   new, empty database. If the old line was never changed, it uses `POSTGRES_PASSWORD`: keep that one too.
+3. Create the schema, check and copy:
+
+   ```bash
+   uv run --env-file .env migrate              # the schema, on the new database
+   uv run --env-file .env migrate-db --check   # every check, and nothing written
+   uv run --env-file .env migrate-db           # the copy
+   ```
+
+4. Start the API, see that it works, and remove `SOURCE_DATABASE_URL` from `.env`: it still has the old
+   database's password.
+
+- **All or nothing:** the copy is one transaction, and before it commits every row is read back and
+  compared. The old database is only read, so going back is a matter of the old URL, without what was
+  written to the new one since.
+- **Running it again:** if the new database already has exactly the same rows, there is nothing to do and the
+  exit code is 0. If it has anything else, the copy is refused: rows are never merged. One login on the
+  new database is enough for that, since it stores a token.
+- **Started the API too early?** With the `ADMIN_*` variables set, it creates an admin, and the new database is
+  no longer empty. Drop it, create it again and go back to step 3.
+- **Same version:** both databases need the schema of the version you are running. If the old one is
+  behind, run `migrate` on it first.
+- **What does not fit:** PostgreSQL has no limit for a text and MySQL does. A value that is too long is
+  refused before anything is written, and the error has the column and the ID of the row, never the value. Nothing
+  that the API accepts is too long.
+- **Exit codes**, with `--check` too: 0 when the rows were copied, could be, or were already there; 1 when the
+  copy was refused or failed; 2 for an option that does not exist.
+- **Two databases of the same kind:** use `pg_dump` or `mysqldump`.
 
 ### Run with Docker
 
@@ -847,6 +888,7 @@ The MCP server's variables are in [MCP Server](#configuration-1).
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `DATABASE_URL` | **required** | Database URL, whose scheme picks the database: `postgresql://user:password@host:5432/database` or `mysql://user:password@host:3306/database`. Keep the password to letters and digits, or URL-encode it. Never logged |
+| `SOURCE_DATABASE_URL` | — | Only for `migrate-db`: the database to copy from, in the same format. `DATABASE_URL` is the one to copy to |
 | `JWT_SECRET_KEY` | **required** | Key that signs the access tokens, at least 32 characters |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Access token lifetime |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Refresh token lifetime |
@@ -882,7 +924,7 @@ containers). The schema comes from the Alembic migrations and every test starts 
 They cover the schemas, the repositories, the services (lockout, roles, tokens), the HTTP layer
 with `TestClient` (login, refresh, logout, expired and forged tokens, and every route for each
 role), the migrations (an upgrade and downgrade round trip, the schema the repositories expect,
-concurrent runs), the DuckDB copy, the startup (first admin, bad settings), the command-line
+concurrent runs), the copy between the two databases in both directions, the DuckDB copy, the startup (first admin, bad settings), the command-line
 scripts, and the races that row locks close: two refreshes with the same token, a reuse during a
 rotation, a login during a password change, two admins removed or attacked at once. [Hypothesis](https://hypothesis.readthedocs.io/) generates
 names, emails and passwords for property-based tests of the validators (the 72-byte bcrypt limit
@@ -1015,6 +1057,9 @@ uv run --env-file .env create-admin
 
 # Clean the project's Python caches, tool caches and logs (not .venv, nor uv's and pre-commit's caches)
 uv run clean
+
+# Copy everything from SOURCE_DATABASE_URL to DATABASE_URL (see Move to the other database)
+uv run --env-file .env migrate-db
 
 # Copy a 2.x DuckDB file into PostgreSQL, once (see Upgrading from 2.x)
 uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb

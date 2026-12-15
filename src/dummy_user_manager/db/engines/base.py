@@ -172,12 +172,25 @@ class Engine(ABC):
 
     Attributes:
         name (str): The engine's name, the same as in the DATABASE_URL scheme.
+        title (str): The name as a person writes it.
         lock_row (LiteralString): What ends a SELECT that locks the rows it reads for an update that
             keeps their primary key.
+        current_schema (LiteralString): The function that names the schema the tables are in.
+        begin_snapshot (tuple[LiteralString, ...]): What opens a read-only transaction that sees the
+            database as it was when it began, whatever others commit meanwhile.
+        lock_copy (LiteralString): The query that waits for the lock of `migrate-db` on this
+            database. The lock lasts at least until the transaction ends, and at most until the
+            connection closes.
+        refused_character (str | None): The one character that no text can have, if any.
     """
 
     name: str
+    title: str
     lock_row: LiteralString
+    current_schema: LiteralString
+    begin_snapshot: tuple[LiteralString, ...]
+    lock_copy: LiteralString
+    refused_character: str | None
 
     @abstractmethod
     def connect(self, url: str, timeout: int | None = None) -> Connection:
