@@ -699,8 +699,8 @@ the frozen contract at `/openapi.json` with Swagger UI at `/docs`, which the QA 
 
 Decided while building 2a, for 2b and the phases that deploy it:
 
-- **The contract holds as it was.** 307 of the 1,412 cases run, on both databases, over a real socket, and none
-  was changed. The other 1,105 wait for 2b, listed by route in `go/internal/api/pending_test.go`. They already run
+- **The contract holds as it was.** 307 of the 1,415 cases run, on both databases, over a real socket, and none
+  was changed. The other 1,108 wait for 2b, listed by route in `go/internal/api/pending_test.go`. They already run
   against stand-ins: whatever is decided before a handler (404, 405, 307, 401, 403, every 422 of the validation) is
   the whole recorded answer, and the rest reaches the handler with the right values.
 - **For 2b:** take each route out of `pendingRoutes()`, which has its access, body and query as they must be, and put
@@ -709,6 +709,12 @@ Decided while building 2a, for 2b and the phases that deploy it:
   until `POST /users` exists. `Authenticate` refuses every `dum_pat_` token until it looks for them.
 - **Already there for 2b:** the breach check and its client (the first admin needs them), `Scope`, `ParseID`, every
   list of fields, `lockUser` with the last admin rule, savepoints.
+- **For 2b, compare every write with Python's, column by column,** `updated_at` included, and give each one its line in
+  `TestColumnsThatEachWriteChanges`. In the first version of 2a a wrong password moved `updated_at`, which Python leaves
+  alone, and no case saw it: the review did. Three new cases in `routes.json` read the user after a login, after a
+  wrong password and after the one that blocks. For that, a request in `before` may now say the `status` it must fail with.
+- **Days are counted in UTC** (`s.now().UTC().AddDate`), as Python does: in a local time zone, 7 days across a change of
+  the clock are 167 or 169 hours. 2b has the same with personal tokens.
 - **The seam:** `Database.Run(ctx, func(tx *Database) error)`. The transaction is a value that the repositories are made
   from, not something hidden in the context, so the code shows what takes part in it.
 - **A client that leaves:** net/http cancels its request. Sending a wrong password and closing that side of the
