@@ -57,7 +57,7 @@ que cambiar en un repositorio creado a partir de ella.
 
 - **Ciclo CRUD completo**: crear, consultar, actualizar, inactivar, reactivar, desbloquear y eliminar usuarios
 - **OAuth2 + JWT**: flujo de contraseña en `/auth/token` (funciona con el botón **Authorize** de Swagger), access tokens de corta duración, refresh tokens rotativos con detección de reutilización, y logout
-- **Roles**: `admin` gestiona a todos los usuarios; `user` solo consulta y edita su propio perfil y cambia su propia contraseña; el último admin activo no se puede quitar
+- **Roles**: `admin` gestiona a todos los usuarios; `user` solo consulta y edita su propio perfil y cambia su propia contraseña; el último admin que puede iniciar sesión no se puede quitar ni bloquear
 - **Bloqueo por intentos**: cuenta los intentos fallidos y bloquea al usuario después de N fallas seguidas, con el mismo `401` para un email desconocido, así que no se puede averiguar qué cuentas existen
 - **Verificación de contraseñas filtradas**: cada contraseña nueva se consulta en Pwned Passwords, de Have I Been Pwned, con k-anonimato (solo salen 5 caracteres de su SHA-1) y se rechaza cuando aparece en una filtración
 - **Reactivación y desbloqueo**: endpoints dedicados para recuperar usuarios inactivados por un administrador o bloqueados en el login
@@ -109,13 +109,15 @@ src/
   dummy_user_manager/
     main.py                  # app FastAPI, lifespan (revisa la configuración, abre el pool, crea el primer admin)
     api/
-      dependencies.py        # conexión del pool, servicios, usuario actual y control de admin
+      dependencies.py        # base de datos, servicios, usuario actual y control de admin
       middleware.py          # encabezados de seguridad en las respuestas
+      responses.py           # las respuestas de error que cada ruta declara en OpenAPI
       routes/
         users.py             # handlers HTTP de /users
         auth.py              # handlers HTTP de /auth
     schemas/
       user.py                # modelos Pydantic de solicitud y respuesta
+      common.py              # respuestas de estado y de error
     services/
       user_service.py        # reglas de usuario: hash, bloqueo, roles, último admin
       token_service.py       # access tokens JWT, rotación y revocación de los refresh tokens
@@ -127,6 +129,7 @@ src/
       token_repository.py    # SQL sobre la tabla refresh_tokens (rotación con bloqueo de fila)
     db/
       connection.py          # pool de conexiones, conexiones de los scripts, espera a la base de datos
+      database.py            # presta una conexión por unidad de trabajo
       migrate.py             # ejecuta las migraciones de Alembic
       migrations/            # env.py y versions/ de Alembic (el esquema)
     core/
@@ -154,6 +157,8 @@ tests/
   test_service_roles.py
   test_tokens.py
   test_api.py
+  test_errors.py             # cuerpo del 422 y del 500, readiness, respuestas en OpenAPI
+  test_concurrency.py        # solicitudes que compiten, y ninguna conexión retenida durante el hash
   test_middleware.py
   test_breached_passwords.py
   test_mcp_server.py
@@ -488,7 +493,8 @@ nombran a quien mantiene este proyecto. En tu repositorio nuevo:
 
 | Método | Endpoint | Acceso | Descripción |
 |--------|----------|--------|-------------|
-| `GET` | `/health` | público | Verificación de estado |
+| `GET` | `/health` | público | Liveness: el proceso está activo (sin consultar la base de datos) |
+| `GET` | `/health/ready` | público | Readiness: la base de datos responde a una consulta en 2 segundos como máximo; si no, `503` |
 | `POST` | `/auth/token` | público | Iniciar sesión (formulario de contraseña OAuth2) y obtener un par de tokens |
 | `POST` | `/auth/refresh` | refresh token | Cambiar un refresh token por un par nuevo |
 | `POST` | `/auth/logout` | refresh token | Revocar un refresh token |
@@ -546,6 +552,7 @@ access token sigue siendo válido hasta que vence, así que dale una duración c
 - Reutilizar un refresh token que ya se cambió revoca todos los refresh tokens de ese usuario:
   significa que el token se filtró.
 - Cambiar una contraseña, inactivar y eliminar un usuario revocan sus refresh tokens.
+- El login elimina de la base de datos los refresh tokens vencidos del usuario.
 - Cada solicitud vuelve a leer el usuario, así que un usuario bloqueado, inactivo o eliminado pierde
   el acceso de inmediato, incluso con un access token válido.
 - Una contraseña incorrecta recibe el mismo `401` tanto si el email es desconocido como si el usuario
@@ -637,8 +644,25 @@ directamente en la base de datos, así que nunca hace la verificación.
 | `401 Unauthorized` | Email o contraseña inválidos; token ausente, inválido o vencido |
 | `403 Forbidden` | El usuario está bloqueado o inactivo (en el login, solo con la contraseña correcta); la ruta es solo para admins |
 | `404 Not Found` | El usuario no existe |
-| `409 Conflict` | El email ya está registrado; la acción dejaría el sistema sin ningún admin activo |
-| `422 Unprocessable Entity` | El cuerpo de la solicitud es inválido; la contraseña nueva aparece en una filtración de datos |
+| `409 Conflict` | El email ya está registrado; la acción dejaría el sistema sin ningún admin que pueda iniciar sesión |
+| `422 Unprocessable Entity` | La solicitud es inválida; la contraseña nueva aparece en una filtración de datos |
+| `503 Service Unavailable` | Solo en `/health/ready`: la base de datos no responde |
+
+`detail` es un mensaje, salvo en el `422` de una solicitud inválida, donde es una lista. Cada error de
+la lista tiene solo `type`, `loc` y `msg`, y nunca repite lo que se envió, así que una contraseña
+rechazada no vuelve en la respuesta:
+
+```json
+{
+  "detail": [
+    {
+      "type": "string_too_short",
+      "loc": ["body", "password"],
+      "msg": "String should have at least 8 characters"
+    }
+  ]
+}
+```
 
 ---
 
@@ -697,7 +721,7 @@ Las variables del servidor MCP están en [Servidor MCP](#configuración-1).
 | `HOST` | `127.0.0.1` | Host del servidor. `uv run serve` escucha solo en esta máquina; la imagen de Docker, Compose y el chart de Helm definen `0.0.0.0` |
 | `PORT` | `8000` | Puerto del servidor, de 1 a 65535 |
 | `RELOAD` | `false` | Activa el hot reload (solo para desarrollo) |
-| `MAX_LOGIN_ATTEMPTS` | `5` | Intentos fallidos antes de bloquear a un usuario |
+| `MAX_LOGIN_ATTEMPTS` | `5` | Intentos fallidos antes de bloquear a un usuario (nunca al último admin que puede iniciar sesión) |
 | `BREACHED_PASSWORD_CHECK` | `enforce` | Verificación de contraseñas filtradas al definir una contraseña: `off`, `warn` (solo registra en el log) o `enforce` (rechaza con 422). Necesita salida por HTTPS hacia `api.pwnedpasswords.com` |
 | `POSTGRES_PASSWORD` | — | Solo para Docker Compose y `.env`: la contraseña del servicio `postgres` de Compose, escrita una sola vez; Compose y `.env` arman `DATABASE_URL` a partir de ella |
 
@@ -724,7 +748,8 @@ falsificados, y cada ruta para cada rol), las migraciones (ida y vuelta con upgr
 esquema que esperan los repositorios, ejecuciones simultáneas), la copia desde DuckDB, el arranque
 (primer admin, configuración inválida), los scripts de línea de comandos y las condiciones de carrera
 que cierran los bloqueos de fila: dos refresh con el mismo token, una reutilización durante una
-rotación, dos admins que se quitan al mismo tiempo. [Hypothesis](https://hypothesis.readthedocs.io/)
+rotación, un login durante un cambio de contraseña, dos admins que se quitan o reciben ataques al
+mismo tiempo. [Hypothesis](https://hypothesis.readthedocs.io/)
 genera nombres, emails y contraseñas para pruebas basadas en propiedades de los validadores (incluido
 el límite de 72 bytes de bcrypt). El CI ejecuta las pruebas con cobertura de ramas y falla por debajo
 del 97%.
@@ -800,10 +825,10 @@ loguru tiene una API mucho más simple que el módulo estándar `logging`, permi
 uv resuelve e instala dependencias en milisegundos, genera lockfiles reproducibles y también ejecuta scripts: reemplaza a pip, virtualenv y los targets de Make con una sola herramienta.
 
 **¿Por qué un pool de conexiones, en autocommit?**
-Abrir una conexión a PostgreSQL cuesta un viaje de ida y vuelta por la red y un proceso en el servidor, así que el lifespan abre un pool (`psycopg_pool.ConnectionPool`, de 1 a 10 conexiones por réplica) y `get_db()` toma prestada una por solicitud. Las conexiones están en autocommit: un login fallido debe contar aunque la solicitud termine en un 401. Las pocas operaciones que deben ser atómicas abren una transacción de forma explícita.
+Abrir una conexión a PostgreSQL cuesta un viaje de ida y vuelta por la red y un proceso en el servidor, así que el lifespan abre un pool (`psycopg_pool.ConnectionPool`, de 1 a 10 conexiones por réplica) y los repositorios toman prestada una por unidad de trabajo: una sentencia o una transacción. Ninguna solicitud retiene una conexión mientras corre bcrypt o responde Pwned Passwords, así que un login lento no frena a los demás. Las conexiones están en autocommit: un login fallido debe contar aunque la solicitud termine en un 401. Las pocas operaciones que deben ser atómicas abren una transacción de forma explícita.
 
 **¿Por qué los bloqueos de fila?**
-Un refresh consume el token viejo y guarda el siguiente en una sola transacción, mientras mantiene un bloqueo sobre la fila del usuario; una revocación total (un token reutilizado, un cambio de contraseña) toma el mismo bloqueo. Así, un token robado que se usa en el mismo momento que el verdadero nunca puede dejar vivo un sucesor. Quitar un admin bloquea primero las filas de los admins activos, así que quitar dos a la vez no puede dejar el sistema sin ninguno.
+Un refresh consume el token viejo y guarda el siguiente en una sola transacción, mientras mantiene un bloqueo sobre la fila del usuario; una revocación total (un token reutilizado, un cambio de contraseña) toma el mismo bloqueo. Así, un token robado que se usa en el mismo momento que el verdadero nunca puede dejar vivo un sucesor. El login y el cambio de contraseña verifican la contraseña sin conexión; luego bloquean esa misma fila y la comparan con lo que verificaron, antes de escribir. Quitar o bloquear a un admin bloquea primero las filas de los admins que pueden iniciar sesión, así que hacerlo con dos a la vez no puede dejar el sistema sin ninguno.
 
 **¿Por qué las migraciones en un paso aparte?**
 `uv run migrate` (un init container en Kubernetes, un servicio de una sola ejecución en Compose) ejecuta `alembic upgrade head` con un advisory lock, así que las réplicas que arrancan juntas se turnan. La API nunca cambia el esquema y, con una actualización gradual, una migración debe funcionar con la versión anterior todavía en ejecución.
@@ -812,7 +837,7 @@ Un refresh consume el token viejo y guarda el siguiente en una sola transacción
 Ambas operaciones devuelven al usuario a un estado totalmente operativo: `is_active = true`, `is_blocked = false` y `failed_login_attempts = 0`. La diferencia es semántica: `reactivate` es para usuarios inactivados por un administrador, `unblock` es para usuarios bloqueados por intentos de login fallidos. Como el estado final es idéntico, `unblock` delega en `reactivate` internamente en lugar de duplicar el SQL.
 
 **¿Por qué no hay un endpoint `POST /users/{id}/block`?**
-Bloquear no es una acción administrativa: solo ocurre de forma automática después de `MAX_LOGIN_ATTEMPTS` logins fallidos seguidos. El endpoint `/unblock` existe como vía de recuperación manual. Esto mantiene la API asimétrica a propósito: el bloqueo es automático y el desbloqueo es manual.
+Bloquear no es una acción administrativa: solo ocurre de forma automática después de `MAX_LOGIN_ATTEMPTS` logins fallidos seguidos, y nunca con el último admin que puede iniciar sesión. El endpoint `/unblock` existe como vía de recuperación manual. Esto mantiene la API asimétrica a propósito: el bloqueo es automático y el desbloqueo es manual.
 
 **¿Por qué access tokens JWT más refresh tokens guardados?**
 Los access tokens duran poco y se verifican por su firma, así que la mayoría de las solicitudes no necesita buscar ningún token. Los refresh tokens se guardan (como hashes) para poder revocarlos: en el logout, en un cambio de contraseña, cuando se inactiva o elimina un usuario y cuando se reutiliza un token filtrado.
@@ -820,8 +845,11 @@ Los access tokens duran poco y se verifican por su firma, así que la mayoría d
 **¿Por qué no hay registro público?**
 Esta es una API de gestión de usuarios operada por admins. `POST /users` es solo para admins, y el primer admin viene de `uv run create-admin` o de las variables `ADMIN_*`, nunca de una contraseña en el código.
 
-**¿Por qué no se puede quitar al último admin?**
-Inactivar, eliminar o degradar al único admin activo dejaría el sistema sin nadie que pueda gestionar usuarios, así que se rechaza con `409`.
+**¿Por qué no se puede quitar ni bloquear al último admin?**
+Inactivar, eliminar o degradar al único admin que puede iniciar sesión (activo y no bloqueado) dejaría el sistema sin nadie que pueda gestionar usuarios, así que se rechaza con `409`. Bloquearlo tendría el mismo efecto, y cualquiera que conozca su email podría lograrlo con unas pocas contraseñas incorrectas. Por eso un login fallido nunca lo bloquea: recibe el `401` de siempre y deja una advertencia en el log.
+
+**¿Por qué dos verificaciones de estado?**
+`/health` solo dice que el proceso está activo, y Kubernetes reinicia el pod que falla en ella: un reinicio no arregla una base de datos caída. `/health/ready` consulta la base de datos, y el pod que falla en ella solo deja de recibir tráfico hasta que vuelve a pasar.
 
 **¿Por qué la verificación de contraseñas filtradas deja pasar la contraseña si falla?**
 Protege contra una elección débil, no contra un atacante en la solicitud, y depende de un servicio
@@ -850,7 +878,7 @@ uv run --env-file .env seed
 # Crea un admin (lee las variables ADMIN_* del entorno y pide lo que falte)
 uv run --env-file .env create-admin
 
-# Limpia los cachés de Python y de las herramientas, y los logs
+# Limpia los cachés de Python y de las herramientas, y los logs del proyecto (no .venv ni los cachés de uv y pre-commit)
 uv run clean
 
 # Copia un archivo DuckDB de 2.x a PostgreSQL, una sola vez (consulta Actualizar desde 2.x)
@@ -1031,8 +1059,8 @@ de kind: la base de datos "externa" y otra a la que nada debe llegar), luego ins
 modo de base de datos, uno a la vez, y prueba las NetworkPolicies desde adentro del clúster, con PASS
 o FAIL para cada verificación:
 
-- **Entrada:** desde un pod en otro namespace, `/health` responde en el puerto 8000, y otro puerto
-  del pod de la API no.
+- **Entrada:** desde un pod en otro namespace, `/health` y `/health/ready` responden en el
+  puerto 8000, y otro puerto del pod de la API no.
 - **Salida** desde el pod de la API: el DNS resuelve, la base de datos responde en el 5432 y el HTTPS
   llega a `api.pwnedpasswords.com`; están bloqueados el TCP 80 hacia internet, `169.254.169.254`
   (metadatos de la nube), otro pod, la API de Kubernetes y el otro PostgreSQL fuera del clúster.
@@ -1086,7 +1114,7 @@ necesite.
 
 Lo que el repo ya hace:
 
-- **API:** cada respuesta (salvo un `500` inesperado) lleva `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y
+- **API:** cada respuesta lleva `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` y
   `Referrer-Policy: no-referrer`. Las respuestas JSON también reciben `Content-Security-Policy:
   default-src 'none'`; las páginas de Swagger UI y ReDoc no, porque cargan su JS y su CSS desde una
   CDN. Las respuestas bajo `/auth` y `/users` reciben `Cache-Control: no-store`.
@@ -1159,8 +1187,9 @@ Lo que corresponde al borde (ingress, gateway o proxy inverso), no a la app:
 - **Limitación de solicitudes** (rate limiting), sobre todo en `/auth/token` y `/auth/refresh`.
   Después de `MAX_LOGIN_ATTEMPTS` contraseñas incorrectas, un usuario queda bloqueado hasta que un
   admin llame a `/unblock`, así que un límite por IP ahí también evita que un atacante bloquee
-  cuentas en masa. Esto incluye a los admins: si el único que existe queda bloqueado, ejecuta
-  `create-admin` con otro email y desbloquea al primero con la cuenta nueva.
+  cuentas en masa. El último admin que puede iniciar sesión nunca queda bloqueado, así que en esa
+  cuenta el límite también es lo que frena a quien intenta adivinar la contraseña: revisa si aparece
+  `Last usable admin not blocked` en el log.
 - **Límite de tamaño del cuerpo de la solicitud.** La app no limita el tamaño del cuerpo; un límite
   pequeño (unos pocos KB sobran para esta API) en el proxy rechaza las solicitudes demasiado grandes
   antes de que lleguen a ella.

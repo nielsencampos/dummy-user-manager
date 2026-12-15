@@ -82,6 +82,8 @@ pt-BR = [
     # GitHub settings as code (infra/github): the repository features and rulesets as the GitHub
     # UI names them, Terraform's apply and drift, and the git command.
     "ruleset", "rulesets", "topics", "projects", "discussions", "apply", "drift", "git",
+    # The two kinds of Kubernetes health check, kept in English.
+    "Liveness", "Readiness",
 ]
 es-419 = [
     # Git and GitHub.
@@ -112,6 +114,8 @@ es-419 = [
     "Have", "Pwned", "k",
     # Versions ("2.x", "v1"), a time zone and a unit of size.
     "x", "v1", "v2", "UTC", "KB",
+    # The two kinds of Kubernetes health check, kept in English.
+    "Liveness", "Readiness",
 ]
 
 [ignore]
