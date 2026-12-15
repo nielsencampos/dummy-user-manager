@@ -19,7 +19,7 @@ all = [
     # The property-based testing library.
     "Hypothesis",
     # Security terms: Swagger UI's sibling docs page, the Linux syscall filter, HTTP headers.
-    "ReDoc", "seccomp", "HSTS", "UID",
+    "ReDoc", "seccomp", "HSTS", "UID", "CSP",
     # The MCP server: the protocol, its transport and SDK, and the terms around it.
     "MCP", "stdio", "SDK", "REST", "UUID", "localhost",
     # Kubernetes resource kinds and local clusters.
@@ -49,7 +49,7 @@ en-US = [
 pt-BR = [
     # Git and GitHub.
     "Git", "commit", "Commit", "commits", "Commits", "branch", "branches", "merge", "push", "fork",
-    "main", "repo", "release", "issue", "issues", "PRs", "requests", "pull", "Sponsors",
+    "main", "repo", "release", "releases", "issue", "issues", "PRs", "requests", "pull", "Sponsors",
     "Actions",
     # Dev jargon that Brazilian developers write in English.
     "deploy", "deployment", "lint", "Lint", "hook", "hooks", "Hooks", "skill", "skills", "seed",
@@ -90,6 +90,10 @@ pt-BR = [
     # The version number in the release notes title.
     { text = "v2.0", rule = "MORFOLOGIK_RULE_PT_BR" },
     { text = "v1.0", rule = "MORFOLOGIK_RULE_PT_BR" },
+    # "o CI publica": the verb, not the adjective "pública".
+    { text = "o CI publica", rule = "PARONYM_PUBLICA_535" },
+    # GitHub Sponsors is a product name.
+    { text = "Sponsors", rule = "PT_BARBARISMS_REPLACE_SPONSORS" },
 ]
 
 [disabled]
@@ -107,6 +111,8 @@ pt-BR = [
     "PT_BARBARISMS_REPLACE_STATUS",
     "PT_BARBARISMS_REPLACE_SCRIPT",
     "PT_BARBARISMS_REPLACE_SCRIPTS",
+    # The CI badge: "distintivo" is not what Brazilian developers call it.
+    "PT_BARBARISMS_REPLACE_BADGE",
     "PT_BARBARISMS_REPLACE_TEMPLATE",
     "PT_BARBARISMS_REPLACE_TEMPLATES",
 ]

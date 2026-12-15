@@ -1,17 +1,20 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="Dummy User Manager logo: a yellow duck wearing a tie, surrounded by user avatars, next to the project name and its tech stack" width="640">
+  <img src="assets/logo.svg" alt="Dummy User Manager logo: a duck wearing a tie, with the project name and its tech stack" width="640">
 </p>
 
 # Dummy User Manager
 
 **English** · [Português (Brasil)](README.pt-BR.md)
 
-> A clean, production-ready CRUD backend for managing users — built with FastAPI, PostgreSQL, and Python 3.13.
+> A small user management API, built way overkill on purpose: FastAPI, PostgreSQL, Helm and Terraform, on Python 3.13+.
 
 [![CI](https://github.com/nielsencampos/dummy-user-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/nielsencampos/dummy-user-manager/actions/workflows/ci.yml)
-[![Python 3.13](https://img.shields.io/badge/python-3.13-blue.svg)](https://www.python.org/downloads/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.115+-green.svg)](https://fastapi.tiangolo.com/)
+[![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
+[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![PostgreSQL 19](https://img.shields.io/badge/PostgreSQL-19-336791.svg)](https://www.postgresql.org/)
+[![Helm chart](https://img.shields.io/badge/Helm-chart-0F1689?logo=helm&logoColor=white)](#run-on-kubernetes)
+[![Terraform](https://img.shields.io/badge/Terraform-kind-844FBA?logo=terraform&logoColor=white)](#infrastructure-as-code)
+[![MCP read-only](https://img.shields.io/badge/MCP-read--only-555555)](#mcp-server)
 [![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
 [![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
 ![Claude](https://img.shields.io/badge/Claude-claude--code-D97757?logo=anthropic&logoColor=white)
@@ -20,11 +23,31 @@
 
 ## What is this?
 
-Dummy User Manager is a fully-featured user management API that covers the essentials of a real backend service: structured layering, input validation, error handling, structured logging, containerization, and a Kubernetes-ready Helm chart — without the noise of a bloated framework or over-engineered architecture.
+Dummy User Manager is a user management API with two tables and fifteen endpoints, wrapped in
+everything a production service is expected to have: JWT access tokens and rotating refresh
+tokens, admin and user roles, a login lockout that does not reveal which accounts exist, a breached
+password check, PostgreSQL with Alembic migrations, a hardened Helm chart, Terraform for a local
+cluster, NetworkPolicies that are tested instead of assumed, and a read-only MCP server. That is far
+more than a few dozen users need: it is [overkill on purpose](#why-this-is-overkill-on-purpose).
 
-It is intentionally small and easy to read. Every layer is explicit: routes delegate to services, services delegate to repositories, repositories talk to PostgreSQL. There are no magic ORMs, no hidden abstractions.
+The code itself stays small and easy to read. Routes call services, services call repositories,
+and repositories run parameterized SQL on PostgreSQL. No ORM, no hidden abstractions.
+
+It is also a GitHub template: [Using this template](#using-this-template) lists what to change in
+a repository made from it.
 
 > I intentionally chose a simple domain so that the engineering decisions would be easier to inspect. The point of the project is not business complexity, but to demonstrate clean implementation, modern Python API design, containerization, testing, and deployment readiness.
+
+### Contents
+
+- [Features](#features) · [Tech Stack](#tech-stack) · [Project Structure](#project-structure)
+- [Quick Start](#quick-start): locally, with Docker, on Kubernetes, upgrading from 2.x
+- [Using this template](#using-this-template)
+- [API Reference](#api-reference) · [Data Model](#data-model) · [Configuration](#configuration)
+- [Code Quality](#code-quality) · [Architecture](#architecture) · [CLI Scripts](#cli-scripts)
+- [MCP Server](#mcp-server) · [Infrastructure as Code](#infrastructure-as-code)
+- [Why this is overkill (on purpose)](#why-this-is-overkill-on-purpose) · [Security](#security) ·
+  [QA](#qa-1)
 
 ---
 
@@ -32,18 +55,21 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 
 - **Full CRUD lifecycle** — create, read, update, inactivate, reactivate, unblock, and delete users
 - **OAuth2 + JWT** — password flow at `/auth/token` (works with Swagger's **Authorize** button), short-lived access tokens, rotating refresh tokens with reuse detection, and logout
-- **Roles** — `admin` manages every user; `user` reads and edits only their own profile and changes their own password
-- **Lockout** — failed attempt tracking and automatic lockout after N consecutive failures
+- **Roles** — `admin` manages every user; `user` reads and edits only their own profile and changes their own password; the last active admin cannot be removed
+- **Lockout** — failed attempt tracking and automatic lockout after N consecutive failures, with the same `401` for an unknown email, so accounts cannot be enumerated
 - **Breached password check** — a new password is checked against Have I Been Pwned's Pwned Passwords with k-anonymity (only 5 characters of its SHA-1 leave) and refused when it appears in a breach
 - **Reactivation and unblock flows** — dedicated endpoints to restore users from either administrative inactivation or login lockout
 - **Pagination + filtering** — list users with limit/offset and optional filters on name, email, and status
 - **Input validation and error handling** — 400, 401, 403, 404, 409 and 422, all covered
+- **Security headers** — `nosniff`, `X-Frame-Options`, `Referrer-Policy`, a strict CSP on JSON and `no-store` on `/auth` and `/users`
 - **Structured logging** — loguru with timestamped file rotation, configurable level via env var
 - **Swagger UI** — interactive API docs out of the box at `/docs`
-- **Docker support** — `Dockerfile` and `docker-compose.yml` ready to go
+- **Docker support** — `Dockerfile` (non-root, base images pinned by digest) and `docker-compose.yml` with PostgreSQL and the migrations
 - **PostgreSQL with migrations** — a connection pool, raw parameterized SQL, a foreign key with cascade, row locks where two requests race, and Alembic migrations (`uv run migrate`)
 - **Helm chart** — a hardened two-replica deployment (Pod Security `restricted`) that migrates in an init container, a PodDisruptionBudget, NetworkPolicies, and either an in-cluster PostgreSQL StatefulSet or an external database (URL and CA from Secrets, `sslmode=verify-full`); published to GHCR as an OCI chart on each release
-- **CI/CD** — GitHub Actions pipeline with lint, format, spelling, type-check, tests, Helm lint and schema validation, a grammar check of the docs, and image push to GHCR (the commit SHA from `main`; the version from `v*` tags; never `latest`)
+- **Terraform and a tested network** — a throwaway kind cluster in `infra/local/`, and a script that proves the NetworkPolicies block what they should, in both database modes
+- **Tests** — pytest against a real PostgreSQL (testcontainers), Hypothesis properties, races checked with real row locks, a 95% branch coverage gate, and a Playwright QA suite for releases
+- **CI/CD** — GitHub Actions pipeline on Python 3.13 and the image's Python, with lint, format, spelling, type-check, tests, Helm lint and schema validation, Terraform checks, a grammar check of the docs, and image push to GHCR (the commit SHA from `main`; the version from `v*` tags; never `latest`)
 - **Pre-commit hooks** — codespell, ruff, pyright, and standard file hygiene checks
 - **Bilingual docs** — English and Brazilian Portuguese, checked with LanguageTool
 - **CLI scripts** — `uv run serve`, `uv run migrate`, `uv run seed`, `uv run create-admin`, `uv run clean` and `uv run migrate-from-duckdb` registered as project entry points
@@ -55,7 +81,7 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 
 | Layer | Technology |
 |---|---|
-| Language | Python 3.13 |
+| Language | Python 3.13+ |
 | Package manager | [uv](https://github.com/astral-sh/uv) |
 | Web framework | FastAPI |
 | Database | PostgreSQL 19 (psycopg 3 and its connection pool) |
@@ -64,11 +90,12 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 | Password hashing | bcrypt |
 | Tokens | PyJWT (HS256) |
 | Logging | loguru |
-| Testing | pytest + testcontainers |
+| Testing | pytest + testcontainers, Hypothesis, Playwright (QA) |
 | Linting | ruff |
 | Type checking | pyright |
 | Container | Docker + Kubernetes (Helm) |
 | Infrastructure as code | Terraform + kind |
+| AI integration | MCP server (the `mcp` SDK, optional) |
 
 ---
 
@@ -127,6 +154,9 @@ tests/
   test_middleware.py
   test_breached_passwords.py
   test_mcp_server.py
+  test_config.py             # settings and the logger
+  test_scripts.py            # the CLI entry points
+  test_properties.py         # Hypothesis properties of the validators
   test_database.py           # DATABASE_URL and the lifespan on a real pool
   test_migrations.py         # Alembic round trip and the schema
   test_migrate_from_duckdb.py
@@ -158,6 +188,13 @@ alembic.ini                  # for `uv run alembic revision` during development
 docs/
   SESSION_PROMPT.md          # prompt to start a session with an AI assistant
   releases/                  # release notes
+  qa-v*.png                  # QA reports of past releases
+.github/
+  workflows/
+    ci.yml                   # lint, tests, Helm, Terraform, docs; publishes image and chart
+    netpol.yml               # the network policy check, on demand
+  dependabot.yml             # weekly dependency updates
+  FUNDING.yml                # the maintainer's GitHub Sponsors
 ```
 
 ---
@@ -375,6 +412,53 @@ The API is down between the delete and the rollout. The namespace keeps its Pod 
 
 ---
 
+## Using this template
+
+This repository is a GitHub template: **Use this template** creates a new repository with its files
+and none of its history. The code names no owner: CI publishes the image to
+`ghcr.io/<owner>/<repo>` and the chart to `oci://ghcr.io/<owner>/charts`, both taken from the
+repository it runs in, and the Helm chart has no default image. A few files do name the
+maintainer, though. In your new repository:
+
+- [ ] **Funding:** `.github/FUNDING.yml` points to the maintainer's GitHub Sponsors. Put your own
+  account there or delete the file, and do the same with the [Support](#support) section.
+- [ ] **Links:** the CI badge and the `git clone` URL in `README.md` and `README.pt-BR.md` point to
+  this repository; change them to yours.
+- [ ] **License and security contact:** replace the copyright line in `LICENSE`. `SECURITY.md` and
+  `SECURITY.pt-BR.md` ask for a private report to the repository owner: turn on private
+  vulnerability reporting in the repository's security settings, or write a contact there.
+- [ ] **Secrets:** generate your own `JWT_SECRET_KEY` for each environment (at least 32
+  characters), never one from an example:
+
+  ```bash
+  python -c "import secrets; print(secrets.token_urlsafe(48))"
+  ```
+
+- [ ] **Pwned Passwords User-Agent:** there is nothing to set. The breached password check sends
+  the installed package's name and version (`dummy-user-manager/<version>`). To have it name your
+  project, rename the distribution (`name` in `pyproject.toml`) and the
+  `src/dummy_user_manager` package too, since the name is looked up through the package, then run
+  `uv lock`; or change `default_user_agent()` in `clients/pwned_passwords.py`.
+- [ ] **GHCR publishing:** keep GitHub Actions enabled. The jobs that publish ask for
+  `packages: write` themselves, so the default read-only token permission is enough; in an
+  organization, its policy must allow Actions to publish packages. The first push creates the image
+  and the chart as private packages: make them public in each package's settings, or give the
+  cluster a pull secret (`imagePullSecrets` in the chart's values).
+- [ ] **Image repository:** when you install the chart from your copy, set `image.repository` to
+  your image (`ghcr.io/<owner>/<repo>`); the chart refuses to render without it. The chart that CI
+  publishes already has it set. Docker Compose builds and tags a local image, so it needs no change.
+- [ ] **Versions:** the version lives in `pyproject.toml`, the FastAPI app in `main.py`, and the
+  chart's `version` and `appVersion` in `charts/dummy-user-manager/Chart.yaml`. Reset them
+  together if you want to start your own numbering (and run `uv lock`): the release tag (`vX.Y.Z`) must
+  match the chart, or CI refuses to publish it.
+- [ ] **Dependabot:** `.github/dependabot.yml` opens weekly grouped updates for uv, GitHub Actions,
+  the Docker images, the Helm chart and the Terraform providers; keep it, change the schedule, or
+  remove what you do not use. No `CODEOWNERS` file ships; add one if you want required reviewers.
+- [ ] **History:** `docs/releases/` and the `docs/qa-v*.png` reports belong to this project's
+  releases. Keep them as examples, or remove them and the [QA](#qa-1) section.
+
+---
+
 ## API Reference
 
 | Method | Endpoint | Access | Description |
@@ -584,7 +668,7 @@ The MCP server's variables are in [MCP Server](#configuration-1).
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | — | Optional: create this admin on startup when no admin exists |
 | `LOGS_PATH` | resolved via `__file__` to `<project-root>/logs` | Directory for log files |
 | `LOG_LEVEL` | `INFO` | Logging level: `DEBUG`, `INFO`, or `WARNING` |
-| `HOST` | `127.0.0.1` | Server host. `uv run serve` listens only on this machine; the Docker image, Compose and the configmap set `0.0.0.0` |
+| `HOST` | `127.0.0.1` | Server host. `uv run serve` listens only on this machine; the Docker image, Compose and the Helm chart set `0.0.0.0` |
 | `PORT` | `8000` | Server port |
 | `RELOAD` | `false` | Enable hot reload (development only) |
 | `MAX_LOGIN_ATTEMPTS` | `5` | Failed attempts before a user is blocked |
@@ -634,7 +718,7 @@ writes a report. It is not part of `uv run pytest`, which runs only `tests/`.
 ```bash
 uv run playwright install chromium   # once; without it, the suite uses an installed Google Chrome
 uv run pytest qa                                     # report in qa/output/
-uv run pytest qa --qa-report docs/qa-v2.0.0.png      # the release screenshot
+uv run pytest qa --qa-report docs/qa-vX.Y.Z.png      # the release screenshot
 ```
 
 Swagger UI loads its scripts from a CDN, so the browser check needs internet access.
@@ -685,7 +769,7 @@ loguru has a far simpler API than the standard `logging` module, supports struct
 uv resolves and installs dependencies in milliseconds, produces reproducible lockfiles, and doubles as a script runner — replacing pip, virtualenv, and Make targets in one tool.
 
 **Why a connection pool, in autocommit?**
-Opening a PostgreSQL connection costs a network round trip and a process on the server, so the lifespan opens one pool (`psycopg_pool.ConnectionPool`, 1 to 10 connections per replica) and `get_db()` borrows one per request. Connections are in autocommit, like DuckDB's were: a failed login must still count after the request ends with a 401. The few operations that must be atomic open a transaction explicitly.
+Opening a PostgreSQL connection costs a network round trip and a process on the server, so the lifespan opens one pool (`psycopg_pool.ConnectionPool`, 1 to 10 connections per replica) and `get_db()` borrows one per request. Connections are in autocommit: a failed login must still count after the request ends with a 401. The few operations that must be atomic open a transaction explicitly.
 
 **Why the row locks?**
 A refresh consumes the old token and stores the next one in one transaction, holding a lock on the user's row; a revoke-all (a reused token, a password change) takes the same lock. So a stolen token used at the same moment as the real one can never leave a live successor behind. Removing an admin locks the active admins first, so two admins removed at once cannot leave none.
