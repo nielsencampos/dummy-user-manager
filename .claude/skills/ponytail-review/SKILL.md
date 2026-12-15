@@ -1,9 +1,10 @@
 ---
 name: ponytail-review
 description: >
-  Quality review of a change to this FastAPI and DuckDB service: is the logic
-  right, does auth or validation leak, is data lost, does it hold under real
-  load, is risky code tested, is it fast enough, and is every line needed.
+  Quality review of a change to this FastAPI and PostgreSQL service, its Helm
+  chart, Terraform, MCP server and docs: is the logic right, does auth or
+  validation leak, is data lost, does it hold under real load, is risky code
+  tested, is it fast enough, and is every line needed.
   Reads the connected code, not only the diff. Each finding is explained in
   plain English. Use for "review this", "code review", "review the last
   commit", "review my PR", "is this over-engineered", /ponytail-review.
@@ -22,17 +23,19 @@ fixed later. This is a report the user asked for, so give it in full.
 - Read CLAUDE.md for the layer rules, the business rules and the coding
   conventions.
 - Read the diff, then the code it touches: callers of every changed function,
-  the functions it calls, the schemas, the tests in `tests/`, the README.
+  the functions it calls, the schemas, the migrations, the tests in `tests/`
+  and `qa/`, the README.
 - Trace the real flow: request → Pydantic schema → route
-  (`api/routes/`) → `UserService` → `UserRepository` → DuckDB, and back
-  through `_to_response()`. Check which exception each layer raises and which
+  (`api/routes/`) → service → repository → PostgreSQL, and back through
+  `_to_response()`. Check which exception each layer raises and which
   status code the route maps it to.
 - A change can break code it does not touch. When a signature, a return
-  value, a column, an exception or a status code changes, grep every caller,
-  test and doc that uses it.
-- The load is a demo service: one replica (DuckDB allows a single writer), a
-  new DuckDB connection per request, a few users at once. Judge scale against
-  that, and say which load you assumed.
+  value, a column, an exception, a status code, an environment variable or a
+  chart value changes, grep every caller, test and doc that uses it.
+- The load is a demo service: two API replicas in front of one PostgreSQL, a
+  pool of at most 10 autocommit connections per replica, a few users at once,
+  and rolling updates (the old version runs while the new one migrates). Judge
+  scale against that, and say which load you assumed.
 
 ## 2. Look for
 
@@ -44,26 +47,39 @@ fixed later. This is a report the user asked for, so give it in full.
    routes, business logic in a route, a domain exception that reaches the
    client as a 500, a rule from CLAUDE.md applied differently in two places
    (lockout, blocked before inactive, unblock = reactivate).
-3. **Risk:** SQL built from request data instead of `?` parameters, a
-   password or hash returned or logged, login that reveals whether an email
-   exists (different status, message or timing path), missing validation on
-   input, a route without its token or role check, a token accepted after it
-   expired or was revoked, a refresh token stored in plain text, secrets in
-   code, errors swallowed, a connection that is never
-   closed, writes in the wrong order.
-4. **Scale:** fine for one user, wrong for many: check-then-write races
-   (unique email checked in Python but not enforced), a query per item, a
-   list endpoint without a bound, per-process state that must be shared.
-5. **Missing test:** risky new logic (a validator, a branch in the service,
-   a new query, lockout, a bug fix) with no test in `tests/` that fails when
-   it breaks. One good test, not coverage.
-6. **Speed:** big slowdowns are problems (bcrypt where it is not needed, a
+3. **Risk:** SQL built from request data instead of `%s` parameters, a
+   password, hash or token returned or logged, login that reveals whether an
+   email exists (different status, message or timing path), missing validation
+   on input, a route without its token or role check, a token accepted after
+   it expired or was revoked, a refresh token stored in plain text, secrets in
+   code, errors swallowed, a connection never given back to the pool, writes
+   that must be atomic outside a `transaction()`, an MCP tool that writes, or
+   that returns a password, hash or token.
+4. **Infrastructure:** a container that needs root or a writable root, a new
+   outbound call or port without its NetworkPolicy rule (and its check in
+   `scripts/k8s_netpol_check.sh`), a value missing from `values.schema.json`, a
+   secret in a value, a ConfigMap or the Terraform state in git, one database
+   mode (`local`, `external`) broken by a change made for the other, a
+   Terraform plan that would destroy or recreate something, a CI check job
+   that is not in the `needs` of `ci-ok`, anything `latest` or unpinned
+   (images need tag and digest, actions a full commit SHA, tools an exact
+   version).
+5. **Scale:** fine for one user, wrong for many: a race between two replicas
+   closed in Python instead of in the database (a unique index, one atomic
+   statement, a row lock), a query per item, a list endpoint without a bound,
+   per-process state that must be shared, a migration that breaks the version
+   still running (a dropped or renamed column) or has no working
+   `downgrade()`.
+6. **Missing test:** risky new logic (a validator, a branch in the service, a
+   new query, a lock, lockout, a migration, a bug fix) with no test in
+   `tests/` that fails when it breaks. One good test, not coverage.
+7. **Speed:** big slowdowns are problems (bcrypt where it is not needed, a
    full table scan per request). Small wins are suggestions.
-7. **Lean:** code that should not exist or should be smaller.
+8. **Lean:** code that should not exist or should be smaller.
    - delete: dead code, unused options, speculative features
    - reuse: the repo already has this helper (name the path)
-   - stdlib / native: FastAPI, Pydantic, DuckDB or the standard library
-     already does it; a new dependency for a few lines
+   - stdlib / native: FastAPI, Pydantic, PostgreSQL, psycopg or the
+     standard library already does it; a new dependency for a few lines
    - yagni: abstraction with one implementation, config nobody sets
    - merge: near-copies that must change together
    - split: one function doing several unrelated jobs, so it is hard to read
@@ -77,9 +93,10 @@ fixed later. This is a report the user asked for, so give it in full.
   request against `uv run serve`.
 - Re-read the lines and confirm: the caller exists, the value can really be
   `None`, the code really is unused.
-- The non-goals in CLAUDE.md (per-request connections, no public sign-up,
-  no block endpoint, module-level `_to_response()`, no foreign key on
-  `refresh_tokens`) are decisions, not findings.
+- The non-goals in CLAUDE.md (no ORM, no public sign-up, no block endpoint, no
+  access token denylist, module-level `_to_response()`, one PostgreSQL pod, no
+  PostgreSQL subchart) are decisions, not findings. So is `unblock` doing the
+  same as `reactivate`.
 - A shortcut marked with a `shortcut:` comment that names its limit is a
   decision, not a finding, unless the expected load already crosses it.
 - Propose the smallest fix that works. Prefer fixes that delete code. Never
