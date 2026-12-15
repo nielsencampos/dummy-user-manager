@@ -25,7 +25,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 0 | Frozen OpenAPI contract, unwritten behavior, Go stack proposal | B3 |
 | [x] | 0b | Two fixes before the freeze: the email at login, a line break in a password | 0 (same PR, 46) |
 | [x] | 1a | MySQL in the Python version | 0 |
-| [ ] | 1b | `migrate-db`, both directions | 1a |
+| [x] | 1b | `migrate-db`, both directions | 1a |
 | [ ] | 2a | Go: foundation, auth and health | 1a |
 | [ ] | 2b | Go: users, tokens and invites | 2a |
 | [ ] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
@@ -73,6 +73,8 @@ Made by the maintainer:
   (2026-12-15, phase B4). The stdio server stays.
 - PyMySQL with SQLAlchemy's pool; filters in lowercase in the app, on both engines; an index on `role` on
   MySQL only; one CI job for both engines (2026-12-15, phase 1a).
+- `migrate-db` reads `SOURCE_DATABASE_URL` and writes to `DATABASE_URL`, refuses two databases of the same
+  engine, and has `--check` (2026-12-15, phase 1b).
 
 Waiting for the maintainer:
 
@@ -587,6 +589,36 @@ Decided while building it, for 1b, the Go API and the phases that deploy it:
   the docs say so.
 - CI tests both directions, and a round trip that gives back identical rows.
 - `migrate-from-duckdb` still targets PostgreSQL only. From 2.x to MySQL, go through PostgreSQL.
+
+Decided while building it, for the phases that deploy or document it:
+
+- **The URLs:** `DATABASE_URL` is the destination, as in every other script, so `migrate` creates its schema with no
+  trick. The old URL goes to `SOURCE_DATABASE_URL`. So `DATABASE_URL` changes before the copy, not after it: stop
+  the API, change `.env`, `migrate`, `migrate-db`, start. Never an argument: it would show in `ps`.
+- **Two databases of one engine** are refused, with `pg_dump` and `mysqldump` named. It also means that the source
+  and the destination are never the same database.
+- **`--check`** makes every check in two read-only transactions and writes nothing. It cannot see two emails that
+  only the destination takes for the same, which no email stored by the API is.
+- **What it prints:** one line per table with a count, and what was done. A refusal is one line on stderr, exit code 1,
+  with the column and the row's id (the owner's, for a refresh token or an invite). Another error of a
+  driver shows only its class.
+- **The revision** must be this version's, not only the same on both: the copy names the columns it knows, and a
+  test fails when a migration adds one that it does not.
+- **Compared before the commit:** every row is read back from the destination. It also catches something else
+  writing there during the copy. An API that writes after that is an API started on the new database.
+- **Two runs at once:** a lock on the destination (`pg_advisory_xact_lock` or `GET_LOCK`), not the migrations'
+  one. The second waits, and then it is a no-op or a refusal. Without it, two sources with no row in common
+  would both commit.
+- **How long:** 100,000 users, 300,000 refresh tokens, 50,000 personal tokens and 10,000 invites, with both
+  databases in containers on one machine: 22 seconds to MySQL and 30 to 40 to PostgreSQL, a third of it comparing. The
+  time grows with the rows (25, 50 and 100 thousand users were measured), and the memory does not: 83 MB with 28 users and 90
+  with 100,000.
+- **Tests:** each protection was removed in turn, on both engines, and a test failed. One needs both servers, so
+  `--engine` still starts the two for `test_migrate_db.py`.
+- **For phase 4:** the image has the command already. Compose and the chart need a way to give it
+  `SOURCE_DATABASE_URL`, and in the chart a NetworkPolicy that lets it reach both databases. An API started on
+  the empty database with `ADMIN_*` set creates an admin, and the copy is then refused: scale it to zero first.
+- **For phase 5:** the upgrade guide can point to the README's "Move to the other database".
 
 ## Phase 2: the Go API
 
