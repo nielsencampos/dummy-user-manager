@@ -13,6 +13,13 @@ permissions:
 env:
   REGISTRY: ghcr.io
   IMAGE_NAME: ${{ github.repository }}
+  # Pinned tools for the Helm chart; bump each with its checksum (from the release's checksum file).
+  HELM_VERSION: "v4.3.3"
+  HELM_SHA256: "6cdf79e68da335e67f615c89c9ff090ff4733dbfef5ee8fd5f93ffbdd7460656"
+  KUBECONFORM_VERSION: "v0.8.0"
+  KUBECONFORM_SHA256: "9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883"
+  # The Kubernetes version whose API schemas kubeconform validates the rendered chart against.
+  KUBERNETES_SCHEMA_VERSION: "1.37.0"
 
 jobs:
   # The Python minors to test on: the floor from requires-python and the one in the Docker image,
@@ -85,6 +92,61 @@ jobs:
             terraform -chdir="$dir" validate
           done
 
+  # The Helm chart: lint, render both database modes, validate the output against the Kubernetes
+  # API schemas. No cluster. The external mode names a Secret that does not exist: only rendering.
+  helm:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Helm and kubeconform
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cd "$RUNNER_TEMP"
+          curl -fsSLo helm.tar.gz "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  helm.tar.gz" | sha256sum --check
+          tar -xzf helm.tar.gz --strip-components=1 -C bin linux-amd64/helm
+          curl -fsSLo kubeconform.tar.gz "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  kubeconform.tar.gz" | sha256sum --check
+          tar -xzf kubeconform.tar.gz -C bin kubeconform
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Lint the chart
+        run: |
+          helm lint --strict charts/dummy-user-manager \
+            --set image.repository=ghcr.io/example/dummy-user-manager
+          helm lint --strict charts/dummy-user-manager \
+            --set image.repository=ghcr.io/example/dummy-user-manager \
+            --set database.mode=external \
+            --set externalDatabase.existingSecret=dummy-database-url \
+            --set externalDatabase.tls.existingSecret=dummy-database-ca \
+            --set 'externalDatabase.cidrs={10.0.0.5/32}'
+
+      - name: Render both database modes and validate them
+        run: |
+          mkdir -p rendered
+          helm template dummy-user-manager charts/dummy-user-manager \
+            --namespace dummy-user-manager \
+            --set image.repository=ghcr.io/example/dummy-user-manager \
+            > rendered/local.yaml
+          helm template dummy-user-manager charts/dummy-user-manager \
+            --namespace dummy-user-manager \
+            --set image.repository=ghcr.io/example/dummy-user-manager \
+            --set database.mode=external \
+            --set externalDatabase.existingSecret=dummy-database-url \
+            --set externalDatabase.tls.existingSecret=dummy-database-ca \
+            --set 'externalDatabase.cidrs={10.0.0.5/32}' \
+            > rendered/external.yaml
+          # External mode renders no PostgreSQL object.
+          if grep -q 'kind: StatefulSet' rendered/external.yaml; then
+            echo "::error::external mode rendered a StatefulSet"
+            exit 1
+          fi
+          kubeconform -strict -summary -kubernetes-version "$KUBERNETES_SCHEMA_VERSION" \
+            rendered/local.yaml rendered/external.yaml
+
   test:
     needs: python-versions
     runs-on: ubuntu-24.04
@@ -93,8 +155,9 @@ jobs:
       matrix:
         python: ${{ fromJSON(needs.python-versions.outputs.versions) }}
     name: test (Python ${{ matrix.python }})
-    # The tests' PostgreSQL, from the same pinned image as compose, k8s and testcontainers. With
-    # TEST_DATABASE_URL set, tests/conftest.py uses it instead of starting a container.
+    # The tests' PostgreSQL, from the same pinned image as compose, the Helm chart and
+    # testcontainers. With TEST_DATABASE_URL set, tests/conftest.py uses it instead of starting a
+    # container.
     services:
       postgres:
         image: postgres:19.0-alpine3.25@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
@@ -168,7 +231,7 @@ jobs:
   # SHA). Never a `latest` tag: deployments pin an exact version (flavor latest=false turns off
   # metadata-action's latest=auto on tags).
   build-and-push:
-    needs: [lint, test]
+    needs: [lint, helm, test]
     runs-on: ubuntu-24.04
     if: >-
       github.event_name == 'push' &&
@@ -210,3 +273,57 @@ jobs:
           tags: ${{ steps.meta.outputs.tags }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
+
+  # On a v* tag only, after the image is published: packages the chart and pushes it to GHCR as an
+  # OCI artifact, oci://ghcr.io/<owner>/charts/dummy-user-manager:<version>. The owner comes from
+  # the repository running this (a project made from the template publishes under its own name),
+  # and so does the default image.repository baked into the packaged chart.
+  chart-release:
+    needs: [build-and-push]
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install Helm
+        run: |
+          mkdir -p "$RUNNER_TEMP/bin"
+          cd "$RUNNER_TEMP"
+          curl -fsSLo helm.tar.gz "https://get.helm.sh/helm-${HELM_VERSION}-linux-amd64.tar.gz"
+          echo "${HELM_SHA256}  helm.tar.gz" | sha256sum --check
+          tar -xzf helm.tar.gz --strip-components=1 -C bin linux-amd64/helm
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
+
+      - name: Check the chart's version against the tag
+        run: |
+          version=$(sed -nE 's/^version: *"?([^"]+)"?$/\1/p' charts/dummy-user-manager/Chart.yaml)
+          app_version=$(sed -nE 's/^appVersion: *"?([^"]+)"?$/\1/p' charts/dummy-user-manager/Chart.yaml)
+          if [ "v$version" != "$GITHUB_REF_NAME" ] || [ "v$app_version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Chart version $version / appVersion $app_version do not match the tag $GITHUB_REF_NAME"
+            exit 1
+          fi
+
+      - name: Point the packaged chart at this repository's image
+        env:
+          OWNER: ${{ github.repository_owner }}
+          REPOSITORY: ${{ github.event.repository.name }}
+        run: |
+          image="${REGISTRY}/${OWNER,,}/${REPOSITORY,,}"
+          values=charts/dummy-user-manager/values.yaml
+          test "$(grep -c '^  repository: ""$' "$values")" -eq 1
+          sed -i "s|^  repository: \"\"$|  repository: \"${image}\"|" "$values"
+          grep -n "^  repository: \"${image}\"$" "$values"
+
+      - name: Package and push the chart
+        env:
+          OWNER: ${{ github.repository_owner }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          helm package charts/dummy-user-manager --destination dist
+          printf '%s' "$GITHUB_TOKEN" |
+            helm registry login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin
+          helm push dist/dummy-user-manager-*.tgz "oci://${REGISTRY}/${OWNER,,}/charts"
