@@ -326,6 +326,50 @@ phase is the server. It can run at the same time as 1b and the Go phases. Start 
   no new way out.
 - The same image as the stdio one, with another command.
 
+Decided while building it, for phase 4:
+
+- **Transport:** the SDK's Streamable HTTP at `/mcp`, with no session in either protocol, and plain JSON
+  answers. A stream said 200 before the answer existed: the time limit could only cut it, and a stop of the
+  process ended it empty, even after a change.
+- **The two protocols**, tried with two processes behind a balancer that always switches:
+
+  | | 2026-07-28 | Up to 2025-11-25 |
+  |---|---|---|
+  | Reading, and changes that do not ask | Work | Work |
+  | Changes that ask | Work: the question travels sealed, and any replica takes the answer | Refused, with the reason, and nothing changes |
+
+  The older one asks in the middle of the call, so it needs a session in the memory of one process. With
+  sessions, even reading failed behind that balancer ("Session not found"), and a confirmation hung.
+  Claude Code 2.1.347 speaks 2026-07-28 over HTTP.
+- **The sealed question** is bound to the token, the tool and the arguments, for 10 minutes, by the SDK with
+  our key. The same caller may send the same yes again within that time, which only repeats what they
+  confirmed. A new key refuses the questions open at that moment; they are asked again on another try.
+- **The token** is only checked for its format. A tool error, not a 401, says that the API refused it, with a
+  text of its own: the stdio one talks about `DUM_API_TOKEN`.
+- **`DUM_API_ALLOW_PRIVATE_HTTP`** judges the host as it is written: one label, `*.svc`,
+  `*.svc.cluster.local`, `*.internal`, or an address in 10/8, 172.16/12, 192.168/16 or fc00::/7. A cluster
+  with another domain uses the `.svc` form. It would also solve `host.docker.internal` for the stdio image,
+  but today only the service reads it.
+- **Claude Desktop** stays on stdio: its remote connectors come from Anthropic's cloud.
+
+What phase 4 needs:
+
+- **Command:** `mcp-server-http`, from the image with the `mcp` extra. It writes to stderr only, so a
+  read-only root works. Port 8001, path `/mcp`.
+- **Settings:** `DUM_MCP_HOST=0.0.0.0`, `DUM_API_URL` (`http://<the API's Service>`) with
+  `DUM_API_ALLOW_PRIVATE_HTTP=true`, `DUM_MCP_ALLOWED_HOSTS` (the ingress's name, and the Service's own name
+  for clients inside the cluster; an ingress must keep the original `Host`), and optionally `DUM_MCP_PORT`
+  and `LOG_LEVEL`. Never `DUM_API_TOKEN`: the process does not start with it.
+- **Secret:** `DUM_MCP_STATE_KEY`, the same in every replica, generated once like the chart's other keys or
+  from an existing Secret. It is not `JWT_SECRET_KEY`.
+- **Probes:** `GET /health` for both. It needs no token, accepts any `Host` and does not ask the API.
+- **Network:** out to the API's port and DNS, nothing else; in on 8001. The API must accept the service. No
+  database, and no internet.
+- **Stopping:** on SIGTERM it waits up to 20 seconds for the requests in progress, under the 30 that
+  Kubernetes gives. No sticky sessions.
+- **Ingress:** TLS, the rate limit, and a read timeout over 60 seconds, the limit of a request.
+- Try in kind: a confirmation with two replicas, from a client that answers.
+
 ## Phase 0: contract and Go proposal
 
 It comes after B because B adds routes. No behavior changes.

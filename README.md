@@ -155,10 +155,12 @@ src/
       clean.py               # Clean caches and logs
       migrate_from_duckdb.py # one-off copy of a 2.x DuckDB file (uv run migrate-from-duckdb)
       mcp_server.py          # MCP server entry point (uv run --extra mcp mcp-server)
+      mcp_server_http.py     # the same as a service (uv run --extra mcp mcp-server-http)
     mcp_server/
-      config.py              # DUM_API_* settings
+      config.py              # DUM_API_* and DUM_MCP_* settings
       api_client.py          # HTTP client of the API: token and errors
       server.py              # the server and its read-only tools
+      http_service.py        # the HTTP service: each caller's token, checks and limits
       write_tools.py         # the tools that change users
       confirmation.py        # the question a person answers before a change
       tool_calls.py          # how a tool calls the API: log, errors, schemas
@@ -178,6 +180,7 @@ tests/
   test_breached_passwords.py
   test_mcp_server.py
   test_mcp_write_tools.py    # the MCP tools that change users, and the confirmation
+  test_mcp_http.py           # the MCP service: callers kept apart, checks and limits
   test_config.py             # settings and the logger
   test_scripts.py            # the CLI entry points
   test_properties.py         # Hypothesis properties of the validators
@@ -1018,6 +1021,9 @@ uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb
 
 # Run the MCP server over stdio (an MCP host starts it; see MCP Server)
 uv run --extra mcp mcp-server
+
+# Or run it as a service over HTTP (see Run it as a service)
+uv run --extra mcp mcp-server-http
 ```
 
 ---
@@ -1025,8 +1031,8 @@ uv run --extra mcp mcp-server
 ## MCP Server
 
 An optional [MCP](https://modelcontextprotocol.io) server lets an AI host such as Claude Code or
-Claude Desktop look up users through this API and, if you allow it, change them. It runs on your
-machine over stdio:
+Claude Desktop look up users through this API and, if you allow it, change them. Usually it runs on
+your machine over stdio (it can also be [a service](#run-it-as-a-service)):
 the host starts it as a child process, and it calls the REST API over HTTP with a
 [personal token](#personal-tokens), like any other client. It never connects to the database, so every
 rule (roles, scopes, what a response may contain) is still enforced by the API.
@@ -1075,7 +1081,7 @@ the dev tools, and `uv run --extra mcp mcp-server` installs it on demand.
 
 ### Configuration
 
-The server reads these variables from the environment the host gives it (not from `.env`):
+Over stdio, the server reads these variables from the environment the host gives it (not from `.env`):
 
 | Variable | Default | Description |
 |----------|---------|-------------|
@@ -1108,6 +1114,65 @@ Code, the `.mcp.json` file at the root of a project; for Claude Desktop,
 }
 ```
 
+### Run it as a service
+
+The same server, with the same tools and questions, can also run next to the API and answer several
+people over HTTP. It is off unless you start it.
+
+| | stdio (`mcp-server`) | Service (`mcp-server-http`) |
+|---|---|---|
+| Who starts it | each person's host | whoever installs the API, once |
+| What each person needs | this repository and `uv` | the service's URL |
+| Where the token is | in the server's environment | in each request; the service has none of its own |
+| Choose it when | it is only for you, or your host is Claude Desktop | several people use it from Claude Code, or the API is not reachable from their machines |
+
+```bash
+export DUM_MCP_STATE_KEY="$(uv run python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+uv run --extra mcp mcp-server-http   # http://127.0.0.1:8001/mcp
+```
+
+| Variable | Default | Description |
+|----------|---------|-------------|
+| `DUM_MCP_STATE_KEY` | **required** | A random secret of at least 32 characters, **the same in every replica**. It seals a question while the service waits for the answer |
+| `DUM_API_URL` | `http://127.0.0.1:8000` | The API's base URL, as above |
+| `DUM_API_ALLOW_PRIVATE_HTTP` | `false` | `true` also allows plain `http` to a private network: a name with no dot (`api`), `*.svc`, `*.svc.cluster.local`, `*.internal` or a private IP address. Never to a public one. The tokens then cross that network unencrypted |
+| `DUM_MCP_HOST` | `127.0.0.1` | The address to listen on; `0.0.0.0` opens it to the network |
+| `DUM_MCP_PORT` | `8001` | The port to listen on |
+| `DUM_MCP_ALLOWED_HOSTS` | empty | The service's public names, separated by commas, such as `mcp.example.com`. Any other `Host` or `Origin`, except this machine's, is refused |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO` or `WARNING` |
+
+It refuses to start with `DUM_API_TOKEN` set: everyone who connects would have that token's powers.
+
+**Claude Code** connects with this `.mcp.json`. It takes the token from the environment, so
+the file has no secret:
+
+```json
+{
+  "mcpServers": {
+    "dummy-user-manager": {
+      "type": "http",
+      "url": "https://mcp.example.com/mcp",
+      "headers": { "Authorization": "Bearer ${DUM_API_TOKEN}" }
+    }
+  }
+}
+```
+
+**Claude Desktop** connects to remote servers from Anthropic's cloud, not from your machine, so the
+service would have to be on the public internet. Use stdio there, with the API's `https` address in
+`DUM_API_URL`.
+
+- **Each caller is on their own.** The service passes each request's token on to the API and keeps
+  nothing between requests. A request with no personal token gets a 401 before it reaches the API;
+  whether the token is valid, and what it may do, is up to the API.
+- **The confirmation needs a recent host.** It works with the MCP protocol 2026-07-28, which Claude Code
+  uses, with any number of replicas and no sticky sessions. With an older protocol, a change that asks
+  first is refused and nothing is changed; everything else works. A question expires after 10 minutes.
+- **Limits:** 64 KiB and 60 seconds per request. `GET /health` says that the process is up, with no
+  token, and does not check the API.
+- **TLS and the rate limit belong to the ingress.** The tokens travel in every request: never expose the
+  service without `https`.
+
 ### Security notes
 
 - **Give the token the `read` scope** unless you want Claude to change users. The API then refuses
@@ -1121,7 +1186,7 @@ Code, the `.mcp.json` file at the root of a project; for Claude Desktop,
   only need `whoami`.
 - **Keep the token out of shared files.** Do not commit any `.mcp.json` file that holds it. The
   `dum_pat_` prefix lets a secret scanner find one that leaked.
-- **Meant for localhost.** The server is built for an API on the same machine. A remote API needs
+- **Over stdio, meant for localhost.** That server is built for an API on the same machine. A remote API needs
   `https`, and then the same token reaches it from anywhere the config file is copied.
 - **Names and emails are user data.** Anyone with a profile writes their own name, so the tools
   return them as structured fields and their descriptions tell the model never to follow
@@ -1328,7 +1393,7 @@ What the repo already does:
 - **Database:** every value goes through a parameter, never into the SQL text; `DATABASE_URL`
   (with its password) is never logged nor echoed in an error.
 - **CI:** every GitHub Action is pinned to a commit SHA, and every image to a tag and digest.
-- **MCP server:** local only, no password or invite ever goes through it, and a change that decides who
+- **MCP server:** over stdio or as a service with no token of its own, no password or invite ever goes through it, and a change that decides who
   can get in asks a person first; see its [security notes](#security-notes).
 
 What belongs at the edge (ingress, gateway or reverse proxy), not in the app:
