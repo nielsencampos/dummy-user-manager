@@ -495,10 +495,13 @@ def load_exporter() -> ModuleType:
 
 def test_openapi_is_the_contract() -> None:
     """
-    api/openapi.yaml says what the app's schema says, whatever the app's version.
+    api/openapi.yaml, and the JSON that the Go API serves, say what the app's schema says, whatever
+    the app's version.
     """
     exporter: ModuleType = load_exporter()
     committed: str = exporter.CONTRACT.read_text(encoding="utf-8")
+    committed_json: str = exporter.GO_CONTRACT.read_text(encoding="utf-8")
 
     assert safe_load(committed) == exporter.contract(), HOW_TO_EXPORT
     assert committed == exporter.render(exporter.contract()), HOW_TO_EXPORT
+    assert committed_json == exporter.render_json(exporter.contract()), HOW_TO_EXPORT
