@@ -29,6 +29,7 @@ pytest_out.txt
 .coverage
 coverage.xml
 htmlcov/
+.hypothesis/
 
 # ─── Environment variables ────────────────────────────────────────────────────
 .env
