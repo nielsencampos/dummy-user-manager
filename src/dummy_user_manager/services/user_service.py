@@ -42,6 +42,7 @@ from dummy_user_manager.schemas import (
     UserListResponse,
     UserResponse,
     UserUpdate,
+    stored_email,
 )
 
 from .token_service import utc_now
@@ -663,6 +664,36 @@ class UserService:
 
         return _to_response(data)
 
+    def _find_by_email(self, email: str) -> dict[str, Any]:
+        """
+        Find the user an email typed at login belongs to: as it was typed, in lowercase, or else in
+        the form a creation would have stored, so that a user can log in with the email they were
+        registered with (`xn--` domains, an accent typed as two characters).
+
+        As typed comes first because storing a stored email again can change it: a few Greek
+        letters compose only once they are in lowercase.
+
+        Args:
+            email (str): The email, as typed.
+
+        Returns:
+            dict[str, Any]: The user record.
+
+        Raises:
+            UserEmailNotFoundError: If no user has it.
+        """
+        typed: str = email.strip().lower()
+
+        try:
+            return self.repository.get_by_email(typed)
+        except UserEmailNotFoundError:
+            stored: str | None = stored_email(email)
+
+            if stored is None or stored == typed:
+                raise
+
+            return self.repository.get_by_email(stored)
+
     def login[Session](
         self, email: str, password: str, start_session: Callable[[UserResponse], Session]
     ) -> Session:
@@ -701,7 +732,7 @@ class UserService:
             UserInactiveError: If the password is right and the user is inactive.
         """
         try:
-            data: dict[str, Any] = self.repository.get_by_email(email.strip().lower())
+            data: dict[str, Any] = self._find_by_email(email)
         except UserEmailNotFoundError:
             # Same bcrypt cost as a real user, so the time taken does not reveal the email.
             _verify_password(password, _dummy_hash())

@@ -30,6 +30,7 @@ from .user import (
     UserListResponse,
     UserResponse,
     UserUpdate,
+    stored_email,
 )
 
 __all__ = [
@@ -56,6 +57,7 @@ __all__ = [
     "UserListResponse",
     "UserResponse",
     "UserUpdate",
+    "stored_email",
     "ValidationErrorItem",
     "ValidationErrorResponse",
 ]

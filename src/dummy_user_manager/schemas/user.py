@@ -16,6 +16,7 @@ from pydantic import (
     ConfigDict,
     EmailStr,
     Field,
+    TypeAdapter,
     ValidationError,
     ValidatorFunctionWrapHandler,
     WrapValidator,
@@ -29,7 +30,8 @@ from .personal_token import TokenScope
 NAME_LETTER: Final[str] = "[A-Za-zÀ-ÖØ-öø-ÿ]"
 NAME_PATTERN: Final[Pattern[str]] = compile(rf"^{NAME_LETTER}+( {NAME_LETTER}+)+$")
 PASSWORD_PATTERN: Final[Pattern[str]] = compile(
-    r"^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,32}$"
+    # \Z, since `$` also matches before a final line break.
+    r"^(?=.*[A-Z])(?=.*[a-z])(?=.*\d)(?=.*[^A-Za-z0-9]).{8,32}\Z"
 )
 # bcrypt only reads 72 bytes and bcrypt 5 refuses longer input, so 32 characters must also fit
 # in 72 bytes once encoded (an accented letter takes 2 bytes, an emoji 4).
@@ -82,6 +84,23 @@ def check_email(value: Any, handler: ValidatorFunctionWrapHandler) -> str:
 
 
 Email = Annotated[EmailStr, WrapValidator(check_email)]
+EMAIL_ADAPTER: Final[TypeAdapter[str]] = TypeAdapter(Email)
+
+
+def stored_email(value: str) -> str | None:
+    """
+    Give the form in which an email is stored when a user is created with it.
+
+    Args:
+        value (str): The email, as someone typed it.
+
+    Returns:
+        str | None: The normalized lowercase email, or None when it is not a valid one.
+    """
+    try:
+        return EMAIL_ADAPTER.validate_python(value).strip().lower()
+    except ValidationError:
+        return None
 
 
 def check_name(value: str) -> str:

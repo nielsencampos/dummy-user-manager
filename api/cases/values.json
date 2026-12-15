@@ -1,0 +1,507 @@
+[
+  {
+    "name": "expires_in_days is 0",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 0}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "greater_than_equal", "loc": ["body", "expires_in_days"], "msg": "Input should be greater than or equal to 1"}]}}
+  },
+  {
+    "name": "expires_in_days is 1",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 1}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is 365",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 365}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is 366",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 366}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "less_than_equal", "loc": ["body", "expires_in_days"], "msg": "Input should be less than or equal to 365"}]}}
+  },
+  {
+    "name": "expires_in_days is -1",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": -1}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "greater_than_equal", "loc": ["body", "expires_in_days"], "msg": "Input should be greater than or equal to 1"}]}}
+  },
+  {
+    "name": "expires_in_days is -0",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": -0}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "greater_than_equal", "loc": ["body", "expires_in_days"], "msg": "Input should be greater than or equal to 1"}]}}
+  },
+  {
+    "name": "expires_in_days is 30.0",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 30.0}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is 30.5",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 30.5}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_from_float", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, got a number with a fractional part"}]}}
+  },
+  {
+    "name": "expires_in_days is 1e1",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 1e1}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is 1E+1",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 1E+1}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is 3e-1",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 3e-1}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_from_float", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, got a number with a fractional part"}]}}
+  },
+  {
+    "name": "expires_in_days is 0.0",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 0.0}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "greater_than_equal", "loc": ["body", "expires_in_days"], "msg": "Input should be greater than or equal to 1"}]}}
+  },
+  {
+    "name": "expires_in_days is 365.0",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 365.0}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is 9007199254740993",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 9007199254740993}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "less_than_equal", "loc": ["body", "expires_in_days"], "msg": "Input should be less than or equal to 365"}]}}
+  },
+  {
+    "name": "expires_in_days is 9223372036854775807",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 9223372036854775807}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "less_than_equal", "loc": ["body", "expires_in_days"], "msg": "Input should be less than or equal to 365"}]}}
+  },
+  {
+    "name": "expires_in_days is 9223372036854775808",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 9223372036854775808}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "less_than_equal", "loc": ["body", "expires_in_days"], "msg": "Input should be less than or equal to 365"}]}}
+  },
+  {
+    "name": "expires_in_days is -9223372036854775809",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": -9223372036854775809}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "greater_than_equal", "loc": ["body", "expires_in_days"], "msg": "Input should be greater than or equal to 1"}]}}
+  },
+  {
+    "name": "expires_in_days is 1e19",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 1e19}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing_size", "loc": ["body", "expires_in_days"], "msg": "Unable to parse input string as an integer, exceeded maximum size"}]}}
+  },
+  {
+    "name": "expires_in_days is 1e400",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": 1e400}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "finite_number", "loc": ["body", "expires_in_days"], "msg": "Input should be a finite number"}]}}
+  },
+  {
+    "name": "expires_in_days is -1e400",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": -1e400}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "finite_number", "loc": ["body", "expires_in_days"], "msg": "Input should be a finite number"}]}}
+  },
+  {
+    "name": "expires_in_days is NaN",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": NaN}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "finite_number", "loc": ["body", "expires_in_days"], "msg": "Input should be a finite number"}]}}
+  },
+  {
+    "name": "expires_in_days is Infinity",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": Infinity}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "finite_number", "loc": ["body", "expires_in_days"], "msg": "Input should be a finite number"}]}}
+  },
+  {
+    "name": "expires_in_days is -Infinity",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": -Infinity}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "finite_number", "loc": ["body", "expires_in_days"], "msg": "Input should be a finite number"}]}}
+  },
+  {
+    "name": "expires_in_days is true",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": true}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is false",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": false}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "greater_than_equal", "loc": ["body", "expires_in_days"], "msg": "Input should be greater than or equal to 1"}]}}
+  },
+  {
+    "name": "expires_in_days is \"30\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"30\"}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is \" 30 \"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \" 30 \"}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is \"\\t30\\n\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"\\t30\\n\"}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is \"+30\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"+30\"}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is \"-30\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"-30\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "greater_than_equal", "loc": ["body", "expires_in_days"], "msg": "Input should be greater than or equal to 1"}]}}
+  },
+  {
+    "name": "expires_in_days is \"030\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"030\"}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is \"00\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"00\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "greater_than_equal", "loc": ["body", "expires_in_days"], "msg": "Input should be greater than or equal to 1"}]}}
+  },
+  {
+    "name": "expires_in_days is \"3_0\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"3_0\"}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is \"_30\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"_30\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"30_\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"30_\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"3__0\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"3__0\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"30.0\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"30.0\"}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is \"30.00\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"30.00\"}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is \"30.\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"30.\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"30.5\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"30.5\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \".0\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \".0\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"1e1\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"1e1\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"0x1e\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"0x1e\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"\u0663\u0660\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"\u0663\u0660\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"\uff13\uff10\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"\uff13\uff10\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"  \"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"  \"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"abc\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"abc\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"30 days\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"30 days\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"1,000\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"1,000\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"true\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"true\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"\u00a030\u00a0\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"\u00a030\u00a0\"}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is \"9223372036854775808\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"9223372036854775808\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "less_than_equal", "loc": ["body", "expires_in_days"], "msg": "Input should be less than or equal to 365"}]}}
+  },
+  {
+    "name": "expires_in_days is \"1000000000000000000000000000000\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"1000000000000000000000000000000\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "less_than_equal", "loc": ["body", "expires_in_days"], "msg": "Input should be less than or equal to 365"}]}}
+  },
+  {
+    "name": "expires_in_days is \"99999999999... (4302 characters)",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"9999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "less_than_equal", "loc": ["body", "expires_in_days"], "msg": "Input should be less than or equal to 365"}]}}
+  },
+  {
+    "name": "expires_in_days is \"99999999999... (4303 characters)",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing_size", "loc": ["body", "expires_in_days"], "msg": "Unable to parse input string as an integer, exceeded maximum size"}]}}
+  },
+  {
+    "name": "expires_in_days is \"--1\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"--1\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"- 1\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"- 1\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"0000000000000000000000000000000000000000000000000030\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"0000000000000000000000000000000000000000000000000030\"}"},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "expires_in_days is \"NaN\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"NaN\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "expires_in_days is \"inf\"",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"expires_in_days\": \"inf\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "scope is 'read:write'",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "read:write"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read:write", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "scope is 'READ'",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "READ"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "scope is 'Read'",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "Read"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "scope is ' read'",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": " read"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "scope is 'read '",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "read "}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "scope is 'write'",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "write"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "scope is 'admin'",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "admin"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "scope is 'read:write '",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "read:write "}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "scope is ''",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": ""}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "scope is ['read']",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": ["read"]}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "role is 'admin'",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "role": "admin"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "Eva Dias", "email": "eva@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "<time>", "updated_at": "<time>"}}
+  },
+  {
+    "name": "role is 'ADMIN'",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "role": "ADMIN"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "role is 'Admin'",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "role": "Admin"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "role is ' admin'",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "role": " admin"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "role is 'user '",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "role": "user "}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "role is 'root'",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "role": "root"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "role is None",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "role": null}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "role is ['admin']",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "role": ["admin"]}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "token name: 1 character",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "x"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "x", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "token name: 100 characters",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "token name: 101 characters",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_long", "loc": ["body", "name"], "msg": "String should have at most 100 characters"}]}}
+  },
+  {
+    "name": "token name: 100 characters and spaces around",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "     xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx     "}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "token name: 100 emoji",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86\ud83e\udd86", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "token name: only spaces",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "   "}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "name"], "msg": "String should have at least 1 character"}]}}
+  },
+  {
+    "name": "token name: only a no-break space",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "\u00a0"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "name"], "msg": "String should have at least 1 character"}]}}
+  },
+  {
+    "name": "token name: a NUL",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "a\u0000b"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "name"], "msg": "Value error, Name must not contain control characters."}]}}
+  },
+  {
+    "name": "token name: a tab",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "a\tb"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "name"], "msg": "Value error, Name must not contain control characters."}]}}
+  },
+  {
+    "name": "token name: a line break at the end",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "abc\n"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "abc", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "token name: U+001F at the end",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "abc\u001f"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "name"], "msg": "Value error, Name must not contain control characters."}]}}
+  },
+  {
+    "name": "token name: U+007F",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "a\u007fb"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "name"], "msg": "Value error, Name must not contain control characters."}]}}
+  },
+  {
+    "name": "token name: U+0085 at the end",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "abc\u0085"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "abc", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "token name: U+0085 in the middle",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "a\u0085b"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "name"], "msg": "Value error, Name must not contain control characters."}]}}
+  },
+  {
+    "name": "token name: U+009F",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "a\u009fb"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "name"], "msg": "Value error, Name must not contain control characters."}]}}
+  },
+  {
+    "name": "token name: U+00A0 in the middle",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "a\u00a0b"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "a\u00a0b", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "token name: a zero-width space around",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "\u200babc\u200b"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "\u200babc\u200b", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "token name: a byte order mark around",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "\ufeffabc"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "\ufeffabc", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "token name: U+2028 around",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "\u2028abc\u2029"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "abc", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "token name: U+180E around",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "\u180eabc"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "\u180eabc", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "token name: HTML",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "<a href=\"x\">&amp;</a>"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "<a href=\"x\">&amp;</a>", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "token name: U+2028 in the middle",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "a\u2028b"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "a\u2028b", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  }
+]

@@ -51,6 +51,7 @@ dev = [
     "testcontainers>=4.15.0",
     "dummy-user-manager[mcp,duckdb]",
     "hypothesis>=6.173.3",
+    "pyyaml>=6.0.4",
 ]
 
 [build-system]
@@ -66,8 +67,8 @@ packages = ["src/dummy_user_manager"]
 [tool.codespell]
 # codespell only knows English, so the Brazilian Portuguese (*.pt-BR.*) and Latin American
 # Spanish (*.es-419.*) docs are skipped instead of flooding it with false positives; LanguageTool
-# checks them.
-skip = "./.git,./.venv,./.cache,./data,./logs,*.lock,*.svg,*.png,*.pt-BR.*,*.es-419.*"
+# checks them. api/cases holds requests that are wrong on purpose.
+skip = "./.git,./.venv,./.cache,./api/cases,./data,./logs,*.lock,*.svg,*.png,*.pt-BR.*,*.es-419.*"
 # "inactivate" is the domain's verb (PATCH /users/{id}/inactivate); "hel" is part of a seed
 # password ("Hel@12345"); "dum" (Dummy User Manager) is the PostgreSQL user and the DUM_API_* prefix.
 ignore-words-list = "inactivate,hel,dum"

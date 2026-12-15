@@ -170,6 +170,13 @@ class TestUserCreatePasswordValidation:
         with raises(ValidationError, match="special"):
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret1234")
 
+    def test_password_ending_in_a_line_break_raises(self) -> None:
+        """
+        A line break at the end is refused like one anywhere else, though the rest is valid.
+        """
+        with raises(ValidationError, match="Password must be"):
+            UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123\n")
+
     def test_password_over_72_bytes_raises(self) -> None:
         """
         A 32-character password that takes more than 72 bytes in UTF-8 raises a validation error,

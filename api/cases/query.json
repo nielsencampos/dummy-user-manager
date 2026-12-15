@@ -1,0 +1,437 @@
+[
+  {
+    "name": "query: none",
+    "request": {"method": "GET", "path": "/users", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: limit=0",
+    "request": {"method": "GET", "path": "/users?limit=0", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "greater_than_equal", "loc": ["query", "limit"], "msg": "Input should be greater than or equal to 1"}]}}
+  },
+  {
+    "name": "query: limit=1",
+    "request": {"method": "GET", "path": "/users?limit=1", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 1, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}]}}
+  },
+  {
+    "name": "query: limit=100",
+    "request": {"method": "GET", "path": "/users?limit=100", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 100, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: limit=101",
+    "request": {"method": "GET", "path": "/users?limit=101", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "less_than_equal", "loc": ["query", "limit"], "msg": "Input should be less than or equal to 100"}]}}
+  },
+  {
+    "name": "query: limit=-1",
+    "request": {"method": "GET", "path": "/users?limit=-1", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "greater_than_equal", "loc": ["query", "limit"], "msg": "Input should be greater than or equal to 1"}]}}
+  },
+  {
+    "name": "query: limit=",
+    "request": {"method": "GET", "path": "/users?limit=", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["query", "limit"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "query: limit=abc",
+    "request": {"method": "GET", "path": "/users?limit=abc", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["query", "limit"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "query: limit=1.0",
+    "request": {"method": "GET", "path": "/users?limit=1.0", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 1, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}]}}
+  },
+  {
+    "name": "query: limit=1.5",
+    "request": {"method": "GET", "path": "/users?limit=1.5", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["query", "limit"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "query: limit=+5",
+    "request": {"method": "GET", "path": "/users?limit=+5", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 5, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}]}}
+  },
+  {
+    "name": "query: limit=%2B5",
+    "request": {"method": "GET", "path": "/users?limit=%2B5", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 5, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}]}}
+  },
+  {
+    "name": "query: limit=%205%20",
+    "request": {"method": "GET", "path": "/users?limit=%205%20", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 5, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}]}}
+  },
+  {
+    "name": "query: limit=1_0",
+    "request": {"method": "GET", "path": "/users?limit=1_0", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 10, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: limit=05",
+    "request": {"method": "GET", "path": "/users?limit=05", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 5, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}]}}
+  },
+  {
+    "name": "query: limit=1e1",
+    "request": {"method": "GET", "path": "/users?limit=1e1", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["query", "limit"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "query: limit=true",
+    "request": {"method": "GET", "path": "/users?limit=true", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["query", "limit"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "query: limit=%D9%A3",
+    "request": {"method": "GET", "path": "/users?limit=%D9%A3", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["query", "limit"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "query: limit=9223372036854775808",
+    "request": {"method": "GET", "path": "/users?limit=9223372036854775808", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "less_than_equal", "loc": ["query", "limit"], "msg": "Input should be less than or equal to 100"}]}}
+  },
+  {
+    "name": "query: limit=10000000000000000000000000000000000000000",
+    "request": {"method": "GET", "path": "/users?limit=10000000000000000000000000000000000000000", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "less_than_equal", "loc": ["query", "limit"], "msg": "Input should be less than or equal to 100"}]}}
+  },
+  {
+    "name": "query: limit=%00",
+    "request": {"method": "GET", "path": "/users?limit=%00", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["query", "limit"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "query: limit=1%0A",
+    "request": {"method": "GET", "path": "/users?limit=1%0A", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 1, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}]}}
+  },
+  {
+    "name": "query: offset=1",
+    "request": {"method": "GET", "path": "/users?offset=1", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 20, "offset": 1, "users": [{"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: offset=2",
+    "request": {"method": "GET", "path": "/users?offset=2", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 20, "offset": 2, "users": [{"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: offset=5",
+    "request": {"method": "GET", "path": "/users?offset=5", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 20, "offset": 5, "users": [{"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: offset=2147483647",
+    "request": {"method": "GET", "path": "/users?offset=2147483647", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 20, "offset": 2147483647, "users": []}}
+  },
+  {
+    "name": "query: offset=2147483648",
+    "request": {"method": "GET", "path": "/users?offset=2147483648", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "less_than_equal", "loc": ["query", "offset"], "msg": "Input should be less than or equal to 2147483647"}]}}
+  },
+  {
+    "name": "query: offset=-1",
+    "request": {"method": "GET", "path": "/users?offset=-1", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "greater_than_equal", "loc": ["query", "offset"], "msg": "Input should be greater than or equal to 0"}]}}
+  },
+  {
+    "name": "query: offset=",
+    "request": {"method": "GET", "path": "/users?offset=", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["query", "offset"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "query: offset=x",
+    "request": {"method": "GET", "path": "/users?offset=x", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["query", "offset"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "query: is_active=true",
+    "request": {"method": "GET", "path": "/users?is_active=true", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 5, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: is_active=false",
+    "request": {"method": "GET", "path": "/users?is_active=false", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 1, "limit": 20, "offset": 0, "users": [{"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}]}}
+  },
+  {
+    "name": "query: is_active=True",
+    "request": {"method": "GET", "path": "/users?is_active=True", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 5, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: is_active=FALSE",
+    "request": {"method": "GET", "path": "/users?is_active=FALSE", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 1, "limit": 20, "offset": 0, "users": [{"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}]}}
+  },
+  {
+    "name": "query: is_active=1",
+    "request": {"method": "GET", "path": "/users?is_active=1", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 5, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: is_active=0",
+    "request": {"method": "GET", "path": "/users?is_active=0", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 1, "limit": 20, "offset": 0, "users": [{"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}]}}
+  },
+  {
+    "name": "query: is_active=t",
+    "request": {"method": "GET", "path": "/users?is_active=t", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 5, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: is_active=f",
+    "request": {"method": "GET", "path": "/users?is_active=f", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 1, "limit": 20, "offset": 0, "users": [{"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}]}}
+  },
+  {
+    "name": "query: is_active=T",
+    "request": {"method": "GET", "path": "/users?is_active=T", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 5, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: is_active=F",
+    "request": {"method": "GET", "path": "/users?is_active=F", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 1, "limit": 20, "offset": 0, "users": [{"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}]}}
+  },
+  {
+    "name": "query: is_active=y",
+    "request": {"method": "GET", "path": "/users?is_active=y", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 5, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: is_active=n",
+    "request": {"method": "GET", "path": "/users?is_active=n", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 1, "limit": 20, "offset": 0, "users": [{"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}]}}
+  },
+  {
+    "name": "query: is_active=Y",
+    "request": {"method": "GET", "path": "/users?is_active=Y", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 5, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: is_active=N",
+    "request": {"method": "GET", "path": "/users?is_active=N", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 1, "limit": 20, "offset": 0, "users": [{"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}]}}
+  },
+  {
+    "name": "query: is_active=yes",
+    "request": {"method": "GET", "path": "/users?is_active=yes", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 5, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: is_active=no",
+    "request": {"method": "GET", "path": "/users?is_active=no", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 1, "limit": 20, "offset": 0, "users": [{"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}]}}
+  },
+  {
+    "name": "query: is_active=YES",
+    "request": {"method": "GET", "path": "/users?is_active=YES", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 5, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: is_active=on",
+    "request": {"method": "GET", "path": "/users?is_active=on", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 5, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: is_active=off",
+    "request": {"method": "GET", "path": "/users?is_active=off", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 1, "limit": 20, "offset": 0, "users": [{"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}]}}
+  },
+  {
+    "name": "query: is_active=On",
+    "request": {"method": "GET", "path": "/users?is_active=On", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 5, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: is_active=2",
+    "request": {"method": "GET", "path": "/users?is_active=2", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "bool_parsing", "loc": ["query", "is_active"], "msg": "Input should be a valid boolean, unable to interpret input"}]}}
+  },
+  {
+    "name": "query: is_active=-1",
+    "request": {"method": "GET", "path": "/users?is_active=-1", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "bool_parsing", "loc": ["query", "is_active"], "msg": "Input should be a valid boolean, unable to interpret input"}]}}
+  },
+  {
+    "name": "query: is_active=",
+    "request": {"method": "GET", "path": "/users?is_active=", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "bool_parsing", "loc": ["query", "is_active"], "msg": "Input should be a valid boolean, unable to interpret input"}]}}
+  },
+  {
+    "name": "query: is_active=tru",
+    "request": {"method": "GET", "path": "/users?is_active=tru", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "bool_parsing", "loc": ["query", "is_active"], "msg": "Input should be a valid boolean, unable to interpret input"}]}}
+  },
+  {
+    "name": "query: is_active=%20true",
+    "request": {"method": "GET", "path": "/users?is_active=%20true", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "bool_parsing", "loc": ["query", "is_active"], "msg": "Input should be a valid boolean, unable to interpret input"}]}}
+  },
+  {
+    "name": "query: is_active=true%20",
+    "request": {"method": "GET", "path": "/users?is_active=true%20", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "bool_parsing", "loc": ["query", "is_active"], "msg": "Input should be a valid boolean, unable to interpret input"}]}}
+  },
+  {
+    "name": "query: is_active=null",
+    "request": {"method": "GET", "path": "/users?is_active=null", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "bool_parsing", "loc": ["query", "is_active"], "msg": "Input should be a valid boolean, unable to interpret input"}]}}
+  },
+  {
+    "name": "query: is_active=none",
+    "request": {"method": "GET", "path": "/users?is_active=none", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "bool_parsing", "loc": ["query", "is_active"], "msg": "Input should be a valid boolean, unable to interpret input"}]}}
+  },
+  {
+    "name": "query: is_active=1.0",
+    "request": {"method": "GET", "path": "/users?is_active=1.0", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "bool_parsing", "loc": ["query", "is_active"], "msg": "Input should be a valid boolean, unable to interpret input"}]}}
+  },
+  {
+    "name": "query: is_active=enabled",
+    "request": {"method": "GET", "path": "/users?is_active=enabled", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "bool_parsing", "loc": ["query", "is_active"], "msg": "Input should be a valid boolean, unable to interpret input"}]}}
+  },
+  {
+    "name": "query: every parameter wrong",
+    "request": {"method": "GET", "path": "/users?is_active=x&offset=-1&limit=0", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "greater_than_equal", "loc": ["query", "limit"], "msg": "Input should be greater than or equal to 1"}, {"type": "greater_than_equal", "loc": ["query", "offset"], "msg": "Input should be greater than or equal to 0"}, {"type": "bool_parsing", "loc": ["query", "is_active"], "msg": "Input should be a valid boolean, unable to interpret input"}]}}
+  },
+  {
+    "name": "query: a repeated parameter, the last one wins",
+    "request": {"method": "GET", "path": "/users?limit=0&limit=1", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 1, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}]}}
+  },
+  {
+    "name": "query: a repeated parameter, the last one wrong",
+    "request": {"method": "GET", "path": "/users?limit=1&limit=0", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "greater_than_equal", "loc": ["query", "limit"], "msg": "Input should be greater than or equal to 1"}]}}
+  },
+  {
+    "name": "query: unknown parameter",
+    "request": {"method": "GET", "path": "/users?surprise=1", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: a name without a value",
+    "request": {"method": "GET", "path": "/users?limit", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["query", "limit"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "query: names are exact",
+    "request": {"method": "GET", "path": "/users?Limit=0", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: a semicolon",
+    "request": {"method": "GET", "path": "/users?limit=1;offset=1", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["query", "limit"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "query: an ampersand too many",
+    "request": {"method": "GET", "path": "/users?&limit=1&&", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 1, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}]}}
+  },
+  {
+    "name": "query: a plus sign in a name",
+    "request": {"method": "GET", "path": "/users?name=ana+admin", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 1, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}]}}
+  },
+  {
+    "name": "query: a name",
+    "request": {"method": "GET", "path": "/users?name=AN", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 1, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}]}}
+  },
+  {
+    "name": "query: an accented name",
+    "request": {"method": "GET", "path": "/users?name=%C3%A1na", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 0, "limit": 20, "offset": 0, "users": []}}
+  },
+  {
+    "name": "query: a percent sign in a name",
+    "request": {"method": "GET", "path": "/users?name=%25", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 0, "limit": 20, "offset": 0, "users": []}}
+  },
+  {
+    "name": "query: an underscore in a name",
+    "request": {"method": "GET", "path": "/users?name=_", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 0, "limit": 20, "offset": 0, "users": []}}
+  },
+  {
+    "name": "query: a backslash in a name",
+    "request": {"method": "GET", "path": "/users?name=%5C", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 0, "limit": 20, "offset": 0, "users": []}}
+  },
+  {
+    "name": "query: a NUL in a name",
+    "request": {"method": "GET", "path": "/users?name=%00", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 0, "limit": 20, "offset": 0, "users": []}}
+  },
+  {
+    "name": "query: a byte that is not UTF-8",
+    "request": {"method": "GET", "path": "/users?name=%FF", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 0, "limit": 20, "offset": 0, "users": []}}
+  },
+  {
+    "name": "query: a broken percent escape",
+    "request": {"method": "GET", "path": "/users?name=%zz", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 0, "limit": 20, "offset": 0, "users": []}}
+  },
+  {
+    "name": "query: an empty name",
+    "request": {"method": "GET", "path": "/users?name=", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: spaces around a name",
+    "request": {"method": "GET", "path": "/users?name=%20ana", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 0, "limit": 20, "offset": 0, "users": []}}
+  },
+  {
+    "name": "query: an email",
+    "request": {"method": "GET", "path": "/users?email=EXAMPLE", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: an empty email",
+    "request": {"method": "GET", "path": "/users?email=", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}, {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}, {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"}, {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"}, {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"}, {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}]}}
+  },
+  {
+    "name": "query: filters combined",
+    "request": {"method": "GET", "path": "/users?name=a&email=example&is_active=true&limit=1&offset=1", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 4, "limit": 1, "offset": 1, "users": [{"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}]}}
+  },
+  {
+    "name": "query: a page past the end",
+    "request": {"method": "GET", "path": "/users?offset=50", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 20, "offset": 50, "users": []}}
+  },
+  {
+    "name": "query: an encoded parameter name",
+    "request": {"method": "GET", "path": "/users?%6Cimit=1", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 6, "limit": 1, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}]}}
+  },
+  {
+    "name": "query: a name repeated",
+    "request": {"method": "GET", "path": "/users?name=zzz&name=ana", "as": "admin"},
+    "response": {"status": 200, "body": {"total": 1, "limit": 20, "offset": 0, "users": [{"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"}]}}
+  },
+  {
+    "name": "query: wrong, from a user who is not an admin",
+    "request": {"method": "GET", "path": "/users?limit=0", "as": "user"},
+    "response": {"status": 403, "body": {"detail": "Admin role required."}}
+  },
+  {
+    "name": "query: wrong, with no token",
+    "request": {"method": "GET", "path": "/users?limit=0"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  }
+]

@@ -1,0 +1,427 @@
+[
+  {
+    "name": "json: only whitespace",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "  \n"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 3], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: an unclosed object",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: an object without its value",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\""},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 16], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a missing colon",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\" \"x\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 17], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a missing value",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": }"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 18], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a missing comma",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"a\": 1 \"b\": 2}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 8], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a trailing comma in an object",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"x\",}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 21], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a trailing comma and space",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"x\" , }"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 22], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a trailing comma in a list",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "[1, ]"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 2], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a leading comma in an object",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{,\"a\": 1}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: two commas in a list",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "[1,,2]"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 3], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: an unclosed list",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "[1"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 2], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: an unclosed list after a comma",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "[1,"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 3], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: an unclosed object after a comma",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"a\": 1,"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 8], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: an unclosed object after a value",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"a\": 1"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 7], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: single quotes",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{'refresh_token': 'x'}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a key without quotes",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{refresh_token: \"x\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a number as a key",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{1: 2}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: an unclosed string",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"x"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 18], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: an unclosed key",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a line break in a string",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"a\nb\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 20], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a tab in a string",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"a\tb\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 20], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a NUL in a string",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"a\u0000b\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 20], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: U+007F in a string",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"a\u007fb\"}"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "json: an unknown escape",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"a\\x\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 20], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: an escape at the end",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"a\\"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 18], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a short \\u escape",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"\\u12\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 20], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a \\u escape that is not hexadecimal",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"\\u12g4\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 20], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a \\u escape at the end",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"\\u12"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 20], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: text after the object",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"x\"} x"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 23], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a second object",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"x\"}{\"refresh_token\": \"x\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 22], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a closing brace too many",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"x\"}}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 22], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a misspelled true",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "tru"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 0], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a capitalized true",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": True}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 18], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a word",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "hello"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 0], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a comment",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "// c\n{\"refresh_token\": \"x\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 0], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a leading zero",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": 01}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 19], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a plus sign",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": +1}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 18], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a fraction without its integer",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": .5}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 18], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a fraction without its digits",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": 1.}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 19], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: an exponent without its digits",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": 1e}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 19], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a lone minus",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": -}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 18], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: hexadecimal",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": 0x10}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 19], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: NaN",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": NaN}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "json: Infinity",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": Infinity}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "json: -Infinity",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": -Infinity}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "json: NaN as the body",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "NaN"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "json: an error after accents counts characters",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"a\": \"\u00e9\u00e9\u00e9\", }"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 11], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: an error after emoji counts characters",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"a\": \"\ud83e\udd86\ud83e\udd86\", }"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 10], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: an error after a line break",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\n  \"a\": 1,\n}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 10], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a no-break space is not whitespace",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "\u00a0{}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 0], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: a form feed is not whitespace",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "\f{}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 0], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: the last of two equal keys wins",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": 5, \"refresh_token\": \"x\"}"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "json: the last of two equal keys wins, wrong",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"x\", \"refresh_token\": 5}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "json: keys match exactly",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"Refresh_Token\": \"x\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "refresh_token"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "json: an escaped key",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"x\"}"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "json: a lone surrogate",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"\\ud800\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_unicode", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string, unable to parse raw data as a unicode string"}]}}
+  },
+  {
+    "name": "json: a lone low surrogate",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"x\\udc00y\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_unicode", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string, unable to parse raw data as a unicode string"}]}}
+  },
+  {
+    "name": "json: surrogates in the wrong order",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"\\udc00\\ud800\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_unicode", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string, unable to parse raw data as a unicode string"}]}}
+  },
+  {
+    "name": "json: a surrogate pair",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"\ud83e\udd86\"}"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "json: an escaped NUL",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": \"\\u0000\"}"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "json: an integer of 4300 digits",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": 1111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "json: an integer of 4301 digits",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{\"refresh_token\": 11111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111111}"},
+    "response": {"status": 400, "body": {"detail": "There was an error parsing the body"}}
+  },
+  {
+    "name": "json: a list 100 levels deep",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "json: a byte order mark",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "base64": "77u/eyJyZWZyZXNoX3Rva2VuIjogIngifQ=="},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "json: a byte order mark before an error",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "base64": "77u/ew=="},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "json: UTF-16",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "base64": "//57ACIAcgBlAGYAcgBlAHMAaABfAHQAbwBrAGUAbgAiADoAIAAiAHgAIgB9AA=="},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "json: UTF-16 without a mark",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "base64": "ewAiAHIAZQBmAHIAZQBzAGgAXwB0AG8AawBlAG4AIgA6ACAAIgB4ACIAfQA="},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "json: UTF-32",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "base64": "//4AAHsAAAAiAAAAcgAAAGUAAABmAAAAcgAAAGUAAABzAAAAaAAAAF8AAAB0AAAAbwAAAGsAAABlAAAAbgAAACIAAAA6AAAAIAAAACIAAAB4AAAAIgAAAH0AAAA="},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "json: a byte that is not UTF-8",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "base64": "eyJyZWZyZXNoX3Rva2VuIjogIv8ifQ=="},
+    "response": {"status": 400, "body": {"detail": "There was an error parsing the body"}}
+  },
+  {
+    "name": "json: Latin-1",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "base64": "eyJyZWZyZXNoX3Rva2VuIjogIukifQ=="},
+    "response": {"status": 400, "body": {"detail": "There was an error parsing the body"}}
+  },
+  {
+    "name": "json: a surrogate in UTF-8",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "base64": "eyJyZWZyZXNoX3Rva2VuIjogIu2ggCJ9"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_unicode", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string, unable to parse raw data as a unicode string"}]}}
+  },
+  {
+    "name": "json: content type 'application/json; charset=utf-8'",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json; charset=utf-8"}, "body": "{\"refresh_token\": \"x\"}"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "json: content type 'application/json;charset=latin-1'",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json;charset=latin-1"}, "body": "{\"refresh_token\": \"x\"}"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "json: content type 'APPLICATION/JSON'",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "APPLICATION/JSON"}, "body": "{\"refresh_token\": \"x\"}"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "json: content type 'application/problem+json'",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/problem+json"}, "body": "{\"refresh_token\": \"x\"}"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "json: content type 'application/merge-patch+json; x=y'",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/merge-patch+json; x=y"}, "body": "{\"refresh_token\": \"x\"}"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "json: content type 'application/jsonp'",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/jsonp"}, "body": "{\"refresh_token\": \"x\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "json: content type 'application/*'",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/*"}, "body": "{\"refresh_token\": \"x\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "json: content type 'text/json'",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "text/json"}, "body": "{\"refresh_token\": \"x\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "json: content type 'application/xml'",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/xml"}, "body": "{\"refresh_token\": \"x\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "json: content type 'json'",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "json"}, "body": "{\"refresh_token\": \"x\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "json: content type 'application/json, text/plain'",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json, text/plain"}, "body": "{\"refresh_token\": \"x\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "json: content type ';'",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": ";"}, "body": "{\"refresh_token\": \"x\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "json: content type ' application/json '",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": " application/json "}, "body": "{\"refresh_token\": \"x\"}"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  }
+]

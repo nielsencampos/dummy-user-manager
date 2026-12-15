@@ -26,7 +26,7 @@ from urllib.parse import unquote
 
 ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 TRANSLATIONS: Final[tuple[str, ...]] = ("pt-BR", "es-419")
-ENGLISH_ONLY: Final[frozenset[str]] = frozenset({"CLAUDE.md", "plan-4.0.md"})
+ENGLISH_ONLY: Final[frozenset[str]] = frozenset({"CLAUDE.md", "contract.md", "plan-4.0.md"})
 OPTIONAL_TRANSLATIONS: Final[Path] = ROOT / "docs" / "releases"
 
 FENCE: Final[re.Pattern[str]] = re.compile(r"^[ \t]*```[ \t]*(\w*)[ \t]*$")
