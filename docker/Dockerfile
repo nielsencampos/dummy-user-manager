@@ -21,8 +21,8 @@ COPY src/ ./src/
 # Install the local project
 RUN uv sync --frozen --no-dev
 
-# Create required directories
-RUN mkdir -p data logs
+# The log directory (LOGS_PATH); the data lives in PostgreSQL
+RUN mkdir -p logs
 
 # Run as a non-root user with a fixed UID/GID, the ones k8s/deployment.yaml runs as
 RUN groupadd --gid 1000 appuser \
