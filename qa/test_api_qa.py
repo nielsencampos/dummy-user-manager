@@ -524,6 +524,21 @@ def test_personal_tokens(api: APIRequestContext, server: Server, report: QaRepor
     write: dict[str, str] = bearer(created["read:write"]["token"])
     bob: str = f"/users/{STATE['bob']}"
 
+    for label, sent, scope in (
+        ("a login", headers, None),
+        ("a read token", read, "read"),
+        ("a read:write token", write, "read:write"),
+    ):
+        profile: APIResponse = api.get("/users/me", headers=sent)
+        shown: bool = profile.json().get("token_scope", "missing") == scope
+        report.check(
+            "GET",
+            f"/users/me with {label} — token_scope",
+            profile.status,
+            200 if shown else 0,
+            str(scope),
+        )
+
     used: APIResponse = api.get("/users", headers=read)
     report.check("GET", "/users with a read token", used.status, 200)
 

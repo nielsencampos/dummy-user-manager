@@ -21,6 +21,7 @@ from .personal_token import (
 from .user import (
     MAX_PASSWORD_BYTES,
     PasswordChange,
+    ProfileResponse,
     ProfileUpdate,
     RefreshTokenRequest,
     Role,
@@ -45,6 +46,7 @@ __all__ = [
     "PersonalTokenCreated",
     "PersonalTokenListResponse",
     "PersonalTokenResponse",
+    "ProfileResponse",
     "ProfileUpdate",
     "RefreshTokenRequest",
     "Role",

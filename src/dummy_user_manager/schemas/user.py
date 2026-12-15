@@ -22,6 +22,8 @@ from pydantic import (
     field_validator,
 )
 
+from .personal_token import TokenScope
+
 # ASCII and Latin-1 letters (accents): À-Ö, Ø-ö and ø-ÿ, so × (U+00D7) and ÷ (U+00F7), which sit
 # between them, are not taken for letters.
 NAME_LETTER: Final[str] = "[A-Za-zÀ-ÖØ-öø-ÿ]"
@@ -330,6 +332,17 @@ class UserResponse(BaseModel):
     )
 
     model_config: ClassVar[ConfigDict] = ConfigDict(from_attributes=True)
+
+
+class ProfileResponse(UserResponse):
+    """
+    The current user, and what the request's token may do.
+    """
+
+    token_scope: TokenScope | None = Field(
+        description="Scope of the personal token this request carries; null after a login",
+        examples=["read"],
+    )
 
 
 class UserListResponse(BaseModel):
