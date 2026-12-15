@@ -112,9 +112,15 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
 - An email that is not valid has only the first lookup. Whatever the email, there is one bcrypt check.
 - A filter of `GET /users` is plain text inside the name or email, in any case, accents included: `%`, `_`
   and `\` are themselves.
-- The application puts the filter in lowercase, one character at a time and always into one character
-  (`İ` becomes `i`, `Σ` becomes `σ`): the two databases know different letters, and MySQL's `LOWER()` turns
-  `Ⱥ` into nothing. A stored name or email can go through either database's.
+- The application puts the filter in lowercase, not the database: the two know different letters, and MySQL's
+  `LOWER()` turns `Ⱥ` into nothing. A stored name or email can go through either database's.
+- **Two rules of lowercase**, and no library has both as its default. The cases in `query.json` and
+  `emails.json` prove them.
+
+  | | Rule | `ΟΔΟΣ` | `İ` | Python | Go |
+  |---|---|---|---|---|---|
+  | An email, stored or typed at login | Unicode's full mapping, on the whole text | `οδος` | `i̇` (two characters) | `str.lower()` | not `strings.ToLower` |
+  | A filter | One character into one, wherever it is | `οδοσ` | `i` | `_lower()` in `user_repository.py` | `unicode.ToLower` on each rune |
 
 ## Breach check
 
@@ -166,8 +172,10 @@ See `TokenService`, `PersonalTokenService` and `InviteService`, with `tests/test
   follow is another transaction, which reads the state and the count again.
 - The unique index decides who gets an email, not a query before the insert.
 - Every connection is in `READ COMMITTED`: what is read after waiting for a lock is what is there now.
-- A deadlock runs the whole transaction again, up to 3 attempts. Nothing in it reaches outside the
-  database, and the slow work before it is not repeated.
+- A deadlock runs the whole transaction again, up to 3 attempts, and only the outermost one: a nested one is
+  already gone. Nothing in it reaches outside the database, the slow work before it is not repeated, and
+  what it logs at `INFO` or above comes after the commit. So a login that ran twice leaves one refresh
+  token and one line, and a failed one counts once. `TestDeadlocks` in `tests/test_engines.py` forces it.
 - While an admin's invite is being accepted, PostgreSQL answers a removal of the other admin at once (409,
   still the last one), and MySQL waits to see whether the password is committed, then answers by that. Both are
   right, and neither leaves the system without an admin.
@@ -210,7 +218,7 @@ Read from the environment on startup. A wrong one stops the API, with a message 
 | Variable | Default | Valid |
 |---|---|---|
 | `DATABASE_URL` | required | `postgresql://`, `postgres://` or `mysql://`, which picks the database; never quoted in an error. A MySQL one takes no options |
-| `MYSQL_SSL_CA` | none | MySQL only: an existing file. With it, the server's certificate and name are checked |
+| `MYSQL_SSL_CA` | none | MySQL only: an existing file. With it, the server's certificate and name are checked. Without it, the connection still uses TLS, and a server that has none stops the startup |
 | `JWT_SECRET_KEY` | required | at least 32 characters |
 | `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `MAX_LOGIN_ATTEMPTS` | 15, 7, 5 | ASCII digits, more than 0 |
 | `BREACHED_PASSWORD_CHECK` | `enforce` | `off`, `warn`, `enforce`; any case, spaces around ignored |
@@ -232,7 +240,7 @@ The levels and what each event carries are part of the contract; the layout of a
 
 | Level | Events |
 |---|---|
-| `DEBUG` | Users listed (total, limit, offset); a user read (`id`) |
+| `DEBUG` | Users listed (total, limit, offset); a user read (`id`); a transaction run again after a deadlock (attempt) |
 | `INFO` | Start, stop and pool open. A user created (`id`, email, role, pending), updated (`id`, names of the fields), inactivated, reactivated, unblocked or deleted. Login, refresh and password changed (`id`). An invite created or accepted (`id`). A personal token created (`id`, token `id`, scope) or revoked (`id`, token `id`). The first admin created |
 | `WARNING` | Anything refused: a token, an invite or a refresh token (the reason), a login (the email), the state, the role or the scope (`id`), not found, conflicts, a breached password. A block after failed logins, and the last admin not blocked (count, `id`). A reused refresh token (`id`). A breach check with no answer, or a breached password allowed. Not ready (the kind of error) |
 
