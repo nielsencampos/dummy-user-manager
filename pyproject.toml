@@ -79,6 +79,18 @@ testpaths = ["tests"]
 addopts = "-v --tb=short -W error"
 
 # ---------------------------------------------------------------------------
+# Coverage (pytest --cov; CI fails under fail_under)
+# ---------------------------------------------------------------------------
+[tool.coverage.run]
+source = ["dummy_user_manager"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 95
+show_missing = true
+exclude_also = ['if __name__ == "__main__":']
+
+# ---------------------------------------------------------------------------
 # Ruff
 # ---------------------------------------------------------------------------
 [tool.ruff]
