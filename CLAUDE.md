@@ -26,6 +26,8 @@ uv run pre-commit run --all-files   # codespell, ruff check, ruff format, pyrigh
 uv run pytest                       # tests (PostgreSQL via testcontainers; Docker must run)
 uv run pytest --cov                 # the same, with branch coverage per file (fails under 97%)
 uv run pytest qa                    # QA: Playwright against a live API, report in qa/output/
+uv run python scripts/export_openapi.py   # write api/openapi.yaml again, after a route changes
+uv run pytest tests/test_contract.py --record-cases   # write the answers in api/cases/ again
 scripts/k8s_netpol_check.sh         # NetworkPolicy check on a throwaway kind cluster, both DB modes
 helm lint charts/dummy-user-manager --set image.repository=ghcr.io/example/dummy-user-manager
 
@@ -201,6 +203,25 @@ Each layer talks only to its direct neighbor:
 
   The `mcp` SDK is the optional extra `mcp` (also pulled into the dev group), so `uv sync
   --no-dev` in the image never installs it. Logs go to stderr: stdout is the protocol.
+
+### The contract
+
+`api/openapi.yaml` and `api/cases/` freeze what the API answers, for the Go API of 4.0 to copy, and
+[docs/contract.md](docs/contract.md) says what they cannot (order of the checks, tokens, locks, log
+events, settings). `tests/test_contract.py` fails when the app differs from the files, whether our
+code or a dependency changed. When a route, a schema, a message or a header changes on purpose:
+
+1. `uv run python scripts/export_openapi.py`.
+2. Add cases to the file in `api/cases/` that fits: only `name` and `request`. Every declared status
+   and a 422 for every field need one, or a test fails.
+3. `uv run pytest tests/test_contract.py --record-cases` writes the answers. Never write one by hand.
+4. Read the whole diff of `api/`: the recorder accepts whatever the app answers. A line you did not
+   mean to change is a bug.
+5. Update `docs/contract.md` when what changed is something it describes.
+
+A dependency bump that changes an answer is a change of the contract: decide it with the maintainer,
+never just record it. CI runs the cases on both Python versions, so an answer that depends on the
+version cannot be a case.
 
 ### Concurrency
 
@@ -646,7 +667,8 @@ constants in `db/connection.py`, not settings.
   processes, the schema and the `migrate` command, `test_migrate_from_duckdb.py` the 2.x copy,
   `test_scripts.py` the other `_scripts/` entry points (called as functions: uvicorn and the MCP
   stdio loop replaced, `seed` and `create-admin` on the test database, prompts through monkeypatched
-  `input`/`getpass`), `test_config.py` the settings and `setup_logger()`, `test_properties.py` the
+  `input`/`getpass`), `test_config.py` the settings and `setup_logger()`, `test_contract.py` the frozen contract (every case runs on the rows of `api/cases/setup.json`, in a
+  transaction that is rolled back), `test_properties.py` the
   Hypothesis properties of the validators and `_to_response()`, and `test_pins.py` the PostgreSQL
   and uv pins, the chart's version and the jobs the image waits for.
 - Hypothesis profiles live in `tests/conftest.py`: `dev` (50 examples) locally, `ci` (200) when
@@ -707,7 +729,7 @@ constants in `db/connection.py`, not settings.
   masculine ("el branch", "el release", "el deploy"), but "la API", "la URL", "la tool".
 - In code blocks, both translations translate the comments, the placeholders and the session
   prompt's `text` block; commands, names and output stay as in English.
-- This file (`CLAUDE.md`) and `docs/plan-4.0.md` are English only. The plan is temporary: read it
+- This file (`CLAUDE.md`), `docs/contract.md` and `docs/plan-4.0.md` are English only. The plan is temporary: read it
   before working on 4.0.0, and the release PR deletes it.
 - After changing any doc, run `scripts/check_docs.py` (links, anchors, and the same headings, code
   blocks and tables in every language) and the LanguageTool check. When LanguageTool flags
