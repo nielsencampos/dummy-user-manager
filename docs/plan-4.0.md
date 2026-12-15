@@ -318,23 +318,129 @@ It comes after B because B adds routes. No behavior changes.
   with a mirrored registry pulls nothing new. With the Go API it uses the migration image. The Go image
   has no scripts, so that image also carries `seed`, `create-admin` and `migrate-db`.
 - MCP server: keep the Python one for both APIs. It is an HTTP client, so the contract is all it needs.
-- Go stack, all mainstream. Versions below are current on 2026-12-15; confirm them in the phase.
 
-| Need | Proposal |
-|---|---|
-| Language | Go 1.27 (1.27.5) |
-| HTTP | `net/http` from the standard library; 20 or so routes need no router |
-| PostgreSQL | `jackc/pgx` v5.13.0 |
-| MySQL | `go-sql-driver/mysql` v1.11.0 |
-| JWT | `golang-jwt/jwt` v5.4.0 |
-| Password | `golang.org/x/crypto/bcrypt` v0.61.0 |
-| Config | `caarlos0/env` v11.4.2 |
-| Logs | `log/slog` |
-| Tests | `testing`, `stretchr/testify` v1.12.1, `testcontainers-go` v0.45.0 |
-| Checks | `golangci-lint`, `govulncheck` |
+Decided while building it, for the phases that use the contract:
 
-Folders: a `go/` module with the same layers as Python (`cmd/`, `internal/api`, `service`,
-`repository`, `client`, `config`). Dependabot gets the `gomod` ecosystem. Wait for approval.
+- **`api/openapi.yaml`** has `0.0.0` as its version, always. Each API puts its own version there when it
+  serves the schema, so a release bump changes nothing in the file.
+- **`api/cases/`** is plain JSON: one starting state (`setup.json`) and 1,390 requests with their exact
+  answers, recorded from the app by `pytest --record-cases`, never written by hand. Every status a route
+  declares and a 422 for every field need a case, or a test fails.
+- **[docs/contract.md](contract.md)** is the reference for what the cases cannot say. Phase 5 turns it into
+  part of the architecture doc.
+- **Checked against a real server:** 1,115 of the requests also went to uvicorn over a plain socket, with the
+  same answers. Python 3.13 and 3.15 give the same answers too, except for characters newer than Unicode
+  15.1, which stay out of the contract.
+- **A dependency change fails the test:** with Pydantic 2.11.0 and `email-validator` 2.1.0, 5 cases fail.
+  One of them is an email with a line break at the end, which that Pydantic accepts.
+- **No `msg` quotes the input**, and no case ends in a 500.
+
+### Go proposal (waiting for the maintainer)
+
+Versions checked on 2026-12-15 on the [Go downloads page](https://go.dev/dl/), the
+[module proxy](https://proxy.golang.org/) and each repository. All of them had a release or a commit in the
+last two months, unless noted.
+
+| Need | Proposal | Why |
+|---|---|---|
+| Language | Go 1.27.5 | Current release |
+| HTTP | `net/http` | The most used router ([JetBrains, 2025](https://blog.jetbrains.com/go/2025/11/10/go-language-trends-ecosystem-2025/)). 21 operations need no framework |
+| Database | `database/sql`, for both engines | One `*sql.Tx` and one pool, so the services are written once |
+| PostgreSQL | `jackc/pgx` v5.13.0, through its `stdlib` package | The most complete driver, released in November |
+| MySQL | `go-sql-driver/mysql` v1.11.0 | The standard one |
+| JWT | `golang-jwt/jwt` v5.4.0 | The standard one |
+| Password | `golang.org/x/crypto/bcrypt` v0.62.0 | The Go team's |
+| Email | `golang.org/x/net/idna` v0.65.0 and `golang.org/x/text` v0.45.0 | The Go team's; see below |
+| UUID | `uuid`, from the standard library | [New in Go 1.27](https://go.dev/doc/go1.27), so `google/uuid` is not needed |
+| Logs | `log/slog` | Standard library |
+| Tests | `testing`, `stretchr/testify` v1.12.1, `testcontainers-go` v0.45.0 | As planned |
+| Checks | `golangci-lint` v2.16.0, `govulncheck` v1.11.0 | As planned |
+
+**Left out of the first list:** `caarlos0/env`. There are 13 variables, and their rules and error messages are
+already in the contract (ASCII digits only, an empty value is an error, a secret is never quoted). The
+library's own errors can quote the value, so each would be replaced. About 100 lines of `os.LookupEnv`, as
+`core/config.py` does, are simpler. The binary does not read `.env`: Compose does, and a shell can.
+
+**Folders**, as the [Go team advises for a server](https://go.dev/doc/modules/layout):
+
+```text
+go/
+  go.mod
+  cmd/api/            main: settings, pool, first admin, server
+  internal/api/       routes, middleware, validation, the embedded contract and /docs
+  internal/service/   business rules
+  internal/repository/  SQL: shared, then one file per engine where they differ
+  internal/client/    Pwned Passwords
+  internal/config/    settings
+```
+
+**Routes** are one table: method, path, handler, and who may call. It feeds `ServeMux` and the test that goes
+through every route with each scope; a route that says nothing refuses personal tokens. A wrapper of about 40
+lines gives Starlette's 404, 405, `Allow` and 307, since `ServeMux` answers those its own way.
+
+**The contract in Go:** `go:embed` cannot read above its module, so the export script will also write
+`go/internal/api/openapi.json`, from the same data, and the same test compares it. The binary needs no YAML
+library. It puts its version in the file and serves it at `/openapi.json`. `/docs` and `/redoc` are small HTML
+pages that load Swagger UI 5.36.0 and ReDoc from the CDN, pinned and with an integrity hash, as FastAPI
+does (but FastAPI asks for `@5`, whatever that is on the day).
+
+**The hard parts**, tried in a throwaway program against every case that needs no database or token, and
+then against Python with random input. In the end 786 whole answers (every 422 of validation, 404, 405 and 307)
+and 295 accepted inputs matched, as did the 24 about JWTs and the 38 about ids. What needs the database was
+not tried: that is phase 2. The first version missed the 8 cases
+with a body of `null`.
+
+| Part | Answer | Lines | Compared with Python |
+|---|---|---|---|
+| Malformed JSON | A scanner of our own, which counts characters like Python's | 344 | 1,200,000 random texts, no difference |
+| Email | `x/net/idna`, then the IDNA 2008 rules it does not check, on Go's Unicode tables | 148 | Every character of Unicode 17, in the name and in the domain, and 400,000 random addresses: no difference |
+| Types, order and texts of a 422 | A list of fields per body, checked in order | 227 | The cases |
+| Password | One loop that looks for each kind of character; no regular expression | 20 | The cases |
+| Ids | Python's `UUID()`, odd spellings included | 15 | The cases |
+
+`encoding/json` could not do the first: in 30 of the 72 cases about JSON it gives another position (19), or
+accepts or refuses something else (11). `go-playground/validator` would not help with the third: its
+messages, its order and its strict types are all different.
+
+Two traps for the security review of phase 3, both already in the cases or in `docs/contract.md`:
+
+- Go's bcrypt compares only the first 72 bytes, so a longer password would log in. Check the length first.
+- `golang-jwt` ignores an `aud` nobody asked for, and PyJWT refuses it.
+
+**Logs in Go:** the same events, levels and fields as `docs/contract.md`, as `slog` text on stdout. No file:
+`LOGS_PATH` stays in the Python API. The library for rotating files, `lumberjack`, had its last release in
+2023, and containers log to stdout anyway.
+
+**Migration image:** use the Python image as it is, at the same version, instead of building
+`<repo>-migrate`. It already has Alembic and every script (`migrate`, `seed`, `create-admin`, and `migrate-db`
+from 1b). A separate one would save little: FastAPI, uvicorn and what they bring are about 20 of the 69 MB
+of packages.
+
+- Helm: with `api.implementation: python` the init container uses `image`, as today, so a 3.x install pulls
+  nothing new. With `go` it uses `migration.image`, whose default is the Python image.
+- Compose: the `migrate` service always runs the Python image; only `api` changes.
+
+**MCP server:** the Python one, for both APIs, unchanged. Phase 3 runs its tests against the Go API.
+
+**CI**, next to the Python jobs and in the `needs` of `ci-ok` and `build-and-push`:
+
+- `go-lint`: `actions/setup-go` v7.1.0 and `golangci-lint-action` v9.3.0, pinned by SHA, with the
+  exact `golangci-lint` version; then `go vet`, `go mod tidy -diff` and `govulncheck` by exact version.
+- `go-test`: `go test -race` on both databases as service containers, with the shared cases and coverage.
+- The Go version lives in `go.mod`, which `setup-go` reads, and in the `golang` image of the Dockerfile, pinned by
+  digest. `test_pins.py` compares the two.
+- Dependabot: `gomod` on `/go`, grouped and weekly like the others.
+
+### Found on the way, not changed
+
+1. **A login can refuse the email as it was registered.** An address is normalized when stored, but the login
+   only lowers it. Created as `a@xn--bcher-kva.com`, a user is stored as `a@bücher.com`, and the first
+   spelling gets a 401. The same goes for an accent typed as two characters.
+2. **`Allow` in a 405 is incomplete:** `GET` for `/users`, which also takes `POST`. Starlette stops at the first
+   route with that path.
+3. **Ids have spellings nobody means**, from Python's `UUID()`: `0x`, a plus sign or Arabic digits in place
+   of leading zeros.
+4. **A password may end in a line break**, since `$` matches before it.
 
 ## Phase 1: MySQL in the Python version
 
