@@ -632,6 +632,9 @@ last admin, with the same proof as in Python (they fail without the lock).
      `172.17.0.0/16` and the ranges after it by default, kind and others take from `10.0.0.0/8`. Show how to
      see the ranges in use, and how to choose others: `default-address-pools` in Docker, `networks` in
      Compose, the pod and service ranges when the cluster is created, since later is too late.
+     As the example, a true story from the maintainer, with no name of a company or a system: a Compose stack
+     (Airflow) came up, its new network took the range that the machine was reached through, and the server
+     dropped off the network. It was up and healthy, and nobody could get in to fix it.
   3. The NetworkPolicy lets the pods out: `externalDatabase.cidrs` and `externalDatabase.port` (5432 or 3306).
   4. The firewall or security group of the database lets them in, from the address it really sees (the pod's, the
      node's or a NAT's).
