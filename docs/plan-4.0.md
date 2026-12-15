@@ -26,7 +26,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 0b | Two fixes before the freeze: the email at login, a line break in a password | 0 (same PR, 46) |
 | [x] | 1a | MySQL in the Python version | 0 |
 | [x] | 1b | `migrate-db`, both directions | 1a |
-| [ ] | 2a | Go: foundation, auth and health | 1a |
+| [x] | 2a | Go: foundation, auth and health | 1a |
 | [ ] | 2b | Go: users, tokens and invites | 2a |
 | [ ] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
 | [x] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
@@ -696,6 +696,53 @@ the frozen contract at `/openapi.json` with Swagger UI at `/docs`, which the QA 
 
 - **2a:** module, config, logs, both repositories, middleware, health, login, refresh, logout, CI jobs.
 - **2b:** users, roles, personal tokens, invites, breach check.
+
+Decided while building 2a, for 2b and the phases that deploy it:
+
+- **The contract holds as it was.** 307 of the 1,412 cases run, on both databases, over a real socket, and none
+  was changed. The other 1,105 wait for 2b, listed by route in `go/internal/api/pending_test.go`. They already run
+  against stand-ins: whatever is decided before a handler (404, 405, 307, 401, 403, every 422 of the validation) is
+  the whole recorded answer, and the rest reaches the handler with the right values.
+- **For 2b:** take each route out of `pendingRoutes()`, which has its access, body and query as they must be, and put
+  it in `routes.go` with a real handler. Then delete its line in `pendingCases`, its test in `GO_TESTS`
+  (`qa/conftest.py`), and in the end all three. `before()` in `contract_test.go` creates a user through the service
+  until `POST /users` exists. `Authenticate` refuses every `dum_pat_` token until it looks for them.
+- **Already there for 2b:** the breach check and its client (the first admin needs them), `Scope`, `ParseID`, every
+  list of fields, `lockUser` with the last admin rule, savepoints.
+- **The seam:** `Database.Run(ctx, func(tx *Database) error)`. The transaction is a value that the repositories are made
+  from, not something hidden in the context, so the code shows what takes part in it.
+- **A client that leaves:** net/http cancels its request. Sending a wrong password and closing that side of the
+  connection would stop the count of failed logins, with the answer still readable: unlimited guesses. So no request
+  is canceled by its client, as in Python. `docs/contract.md` says it now, and a test does the attack.
+- **The schema check:** none or older is refused, newer is accepted with a warning. In a rolling update the new pods
+  migrate first, and an old one may restart meanwhile. This needs revisions with four digits in order, and
+  migrations that only add.
+- **PostgreSQL URLs:** pgx does not know every option of libpq, and would send the others to the server, which
+  refuses the connection. The ones that change nothing here (`keepalives*`, `tcp_user_timeout` and others) are
+  dropped, and the ones that matter (`sslcrl`, `requirepeer` and others) stop the startup by name. The upgrade guide
+  has to say it.
+- **Errors:** the driver's text never gets out. The log says `SQLSTATE 28P01`, `connection refused` or that the
+  certificate is for another name.
+- **TLS is tested on both databases** with a test CA: right, wrong CA, wrong name. Phase 3 still owes PostgreSQL
+  with the Python API.
+- **Ids:** random input found one more spelling that `UUID()` takes, an underscore between digits. Go follows it.
+- **A sentence of the contract was wrong:** a 204 has a `Content-Type`; only the 307 has none.
+- **Coverage:** 95.5% of statements, and the minimum is 95. Go's tool does not count branches, and most of what is
+  left is `if err != nil { return err }`.
+- **Locks:** each one was taken away on purpose, and so were the isolation level, the index hint, the second look at
+  the state, the retry and the limit of 72 bytes: 22 changes, and a test fails for each, on the databases it is about.
+- **For phase 3:** Starlette builds the `Location` of a 307 with `https` when a proxy on the same machine sends
+  `X-Forwarded-Proto`, and Go always writes `http`. In both, behind an ingress, it is `http`.
+- **For phase 4:** the binary is static with `CGO_ENABLED=0`, takes its version from `-ldflags "-X main.version=..."`,
+  and the probes need no shell. `tests/test_pins.py` already checks a `golang` image in any Dockerfile of `docker/`
+  against `go/go.mod`.
+
+Found on the way, in the Python API, and left as it is, since 2a does not touch `src/`:
+
+- **`READ COMMITTED` is not set on PostgreSQL.** The contract says every connection has it, but there the Python API
+  takes the server's default. It is the same unless somebody changed `default_transaction_isolation`. Then a
+  request that waited for a lock fails with a 500 instead of reading the new row. One line in
+  `db/engines/postgresql.py` fixes it. The Go API sets it.
 
 Tests for the critical rules: breach check with a fake transport, roles, racing refresh tokens and the
 last admin, with the same proof as in Python (they fail without the lock).
