@@ -598,6 +598,13 @@ last admin, with the same proof as in Python (they fail without the lock).
 - CI builds the site on every PR and fails on a broken link or diagram. It publishes only on a `v*`
   tag, so the public site never describes an unreleased version. The `github-pages` environment must
   allow those tags.
+- The home page opens with the maintainer's line, big, next to the duck, and right below it one plain sentence
+  that says what the project is:
+  - pt-BR: "Ninguém precisa de mais um gerenciador de usuários. Até ver este."
+  - en: "Nobody needs another user manager. Until they see this one."
+  - es-419: "Nadie necesita otro gestor de usuarios. Hasta que ve este."
+
+  Only on the site: the README opens with what the project is.
 - Besides the docs, the site has a page about the overkill, in the three languages: what XGH is, why XOK is
   its answer, the badge and the manifesto, then the serious half. For each excess: what it costs,
   what it paid back here (the contract found two login bugs, a try by hand found two in the MCP
