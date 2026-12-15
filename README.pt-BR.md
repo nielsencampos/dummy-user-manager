@@ -83,7 +83,7 @@ mudar num repositório criado a partir dele.
 
 | Camada | Tecnologia |
 |---|---|
-| Linguagem | Python 3.13 |
+| Linguagem | Python 3.13+ |
 | Gerenciador de pacotes | [uv](https://github.com/astral-sh/uv) |
 | Framework web | FastAPI |
 | Banco de dados | PostgreSQL 19 (psycopg 3 e o pool de conexões dele) |
@@ -92,11 +92,12 @@ mudar num repositório criado a partir dele.
 | Hash de senhas | bcrypt |
 | Tokens | PyJWT (HS256) |
 | Logs | loguru |
-| Testes | pytest + testcontainers |
+| Testes | pytest + testcontainers, Hypothesis, Playwright (QA) |
 | Lint | ruff |
 | Checagem de tipos | pyright |
 | Contêineres | Docker + Kubernetes (Helm) |
 | Infraestrutura como código | Terraform + kind |
+| Integração com IA | Servidor MCP (o SDK `mcp`, opcional) |
 
 ---
 
@@ -155,6 +156,9 @@ tests/
   test_middleware.py
   test_breached_passwords.py
   test_mcp_server.py
+  test_config.py             # configurações e o logger
+  test_scripts.py            # os entry points de linha de comando
+  test_properties.py         # propriedades dos validadores com Hypothesis
   test_database.py           # DATABASE_URL e o lifespan num pool de verdade
   test_migrations.py         # ida e volta do Alembic e o schema
   test_migrate_from_duckdb.py
@@ -186,6 +190,13 @@ alembic.ini                  # para o `uv run alembic revision` durante o desenv
 docs/
   SESSION_PROMPT.md          # prompt para começar uma sessão com um assistente de IA
   releases/                  # notas de versão
+  qa-v*.png                  # relatórios de QA das releases anteriores
+.github/
+  workflows/
+    ci.yml                   # lint, testes, Helm, Terraform, docs; publica a imagem e o chart
+    netpol.yml               # a checagem da network policy, sob demanda
+  dependabot.yml             # atualizações semanais das dependências
+  FUNDING.yml                # o GitHub Sponsors do mantenedor
 ```
 
 ---
@@ -615,7 +626,7 @@ As variáveis do servidor MCP estão em [Servidor MCP](#configuração-1).
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | — | Opcionais: criam esse admin na subida da API quando não existe nenhum |
 | `LOGS_PATH` | resolvido via `__file__` para `<raiz-do-projeto>/logs` | Pasta dos arquivos de log |
 | `LOG_LEVEL` | `INFO` | Nível de log: `DEBUG`, `INFO` ou `WARNING` |
-| `HOST` | `127.0.0.1` | Host do servidor. O `uv run serve` só escuta nesta máquina; a imagem Docker, o Compose e o configmap usam `0.0.0.0` |
+| `HOST` | `127.0.0.1` | Host do servidor. O `uv run serve` só escuta nesta máquina; a imagem Docker, o Compose e o chart Helm usam `0.0.0.0` |
 | `PORT` | `8000` | Porta do servidor |
 | `RELOAD` | `false` | Ativa o hot reload (só em desenvolvimento) |
 | `MAX_LOGIN_ATTEMPTS` | `5` | Tentativas com falha antes de o usuário ser bloqueado |
@@ -665,7 +676,7 @@ headless e grava um relatório. Ela não faz parte do `uv run pytest`, que roda 
 ```bash
 uv run playwright install chromium   # uma vez; sem ele, a suíte usa o Google Chrome instalado
 uv run pytest qa                                     # relatório em qa/output/
-uv run pytest qa --qa-report docs/qa-v2.0.0.png      # o print da release
+uv run pytest qa --qa-report docs/qa-vX.Y.Z.png      # o print da release
 ```
 
 O Swagger UI carrega os scripts de uma CDN, então a checagem no navegador precisa de internet.
@@ -717,7 +728,7 @@ O loguru tem uma API bem mais simples que o módulo `logging` padrão, aceita sa
 O uv resolve e instala dependências em milissegundos, gera lockfiles reproduzíveis e ainda roda scripts, substituindo pip, virtualenv e alvos de Make com uma só ferramenta.
 
 **Por que um pool de conexões, em autocommit?**
-Abrir uma conexão com o PostgreSQL custa uma ida e volta na rede e um processo no servidor, então o lifespan abre um `psycopg_pool.ConnectionPool` (de 1 a 10 conexões por réplica) e o `get_db()` pega uma emprestada a cada requisição. As conexões ficam em autocommit, como as do DuckDB ficavam: um login que falhou precisa continuar contado depois que a requisição termina com 401. As poucas operações que precisam ser atômicas abrem uma transação explicitamente.
+Abrir uma conexão com o PostgreSQL custa uma ida e volta na rede e um processo no servidor, então o lifespan abre um `psycopg_pool.ConnectionPool` (de 1 a 10 conexões por réplica) e o `get_db()` pega uma emprestada a cada requisição. As conexões ficam em autocommit: um login que falhou precisa continuar contado depois que a requisição termina com 401. As poucas operações que precisam ser atômicas abrem uma transação explicitamente.
 
 **Por que os row locks?**
 Um refresh consome o token antigo e grava o próximo numa só transação, segurando um lock na linha do usuário; uma revogação geral (um token reusado, uma troca de senha) pega o mesmo lock. Assim, um token roubado usado no mesmo instante que o verdadeiro nunca deixa um sucessor válido para trás. Remover um admin trava antes os admins ativos, então dois admins removidos juntos não deixam o sistema sem nenhum.

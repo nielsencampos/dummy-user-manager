@@ -81,7 +81,7 @@ a repository made from it.
 
 | Layer | Technology |
 |---|---|
-| Language | Python 3.13 |
+| Language | Python 3.13+ |
 | Package manager | [uv](https://github.com/astral-sh/uv) |
 | Web framework | FastAPI |
 | Database | PostgreSQL 19 (psycopg 3 and its connection pool) |
@@ -90,11 +90,12 @@ a repository made from it.
 | Password hashing | bcrypt |
 | Tokens | PyJWT (HS256) |
 | Logging | loguru |
-| Testing | pytest + testcontainers |
+| Testing | pytest + testcontainers, Hypothesis, Playwright (QA) |
 | Linting | ruff |
 | Type checking | pyright |
 | Container | Docker + Kubernetes (Helm) |
 | Infrastructure as code | Terraform + kind |
+| AI integration | MCP server (the `mcp` SDK, optional) |
 
 ---
 
@@ -153,6 +154,9 @@ tests/
   test_middleware.py
   test_breached_passwords.py
   test_mcp_server.py
+  test_config.py             # settings and the logger
+  test_scripts.py            # the CLI entry points
+  test_properties.py         # Hypothesis properties of the validators
   test_database.py           # DATABASE_URL and the lifespan on a real pool
   test_migrations.py         # Alembic round trip and the schema
   test_migrate_from_duckdb.py
@@ -184,6 +188,13 @@ alembic.ini                  # for `uv run alembic revision` during development
 docs/
   SESSION_PROMPT.md          # prompt to start a session with an AI assistant
   releases/                  # release notes
+  qa-v*.png                  # QA reports of past releases
+.github/
+  workflows/
+    ci.yml                   # lint, tests, Helm, Terraform, docs; publishes image and chart
+    netpol.yml               # the network policy check, on demand
+  dependabot.yml             # weekly dependency updates
+  FUNDING.yml                # the maintainer's GitHub Sponsors
 ```
 
 ---
@@ -610,7 +621,7 @@ The MCP server's variables are in [MCP Server](#configuration-1).
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | — | Optional: create this admin on startup when no admin exists |
 | `LOGS_PATH` | resolved via `__file__` to `<project-root>/logs` | Directory for log files |
 | `LOG_LEVEL` | `INFO` | Logging level: `DEBUG`, `INFO`, or `WARNING` |
-| `HOST` | `127.0.0.1` | Server host. `uv run serve` listens only on this machine; the Docker image, Compose and the configmap set `0.0.0.0` |
+| `HOST` | `127.0.0.1` | Server host. `uv run serve` listens only on this machine; the Docker image, Compose and the Helm chart set `0.0.0.0` |
 | `PORT` | `8000` | Server port |
 | `RELOAD` | `false` | Enable hot reload (development only) |
 | `MAX_LOGIN_ATTEMPTS` | `5` | Failed attempts before a user is blocked |
@@ -660,7 +671,7 @@ writes a report. It is not part of `uv run pytest`, which runs only `tests/`.
 ```bash
 uv run playwright install chromium   # once; without it, the suite uses an installed Google Chrome
 uv run pytest qa                                     # report in qa/output/
-uv run pytest qa --qa-report docs/qa-v2.0.0.png      # the release screenshot
+uv run pytest qa --qa-report docs/qa-vX.Y.Z.png      # the release screenshot
 ```
 
 Swagger UI loads its scripts from a CDN, so the browser check needs internet access.
@@ -711,7 +722,7 @@ loguru has a far simpler API than the standard `logging` module, supports struct
 uv resolves and installs dependencies in milliseconds, produces reproducible lockfiles, and doubles as a script runner — replacing pip, virtualenv, and Make targets in one tool.
 
 **Why a connection pool, in autocommit?**
-Opening a PostgreSQL connection costs a network round trip and a process on the server, so the lifespan opens one pool (`psycopg_pool.ConnectionPool`, 1 to 10 connections per replica) and `get_db()` borrows one per request. Connections are in autocommit, like DuckDB's were: a failed login must still count after the request ends with a 401. The few operations that must be atomic open a transaction explicitly.
+Opening a PostgreSQL connection costs a network round trip and a process on the server, so the lifespan opens one pool (`psycopg_pool.ConnectionPool`, 1 to 10 connections per replica) and `get_db()` borrows one per request. Connections are in autocommit: a failed login must still count after the request ends with a 401. The few operations that must be atomic open a transaction explicitly.
 
 **Why the row locks?**
 A refresh consumes the old token and stores the next one in one transaction, holding a lock on the user's row; a revoke-all (a reused token, a password change) takes the same lock. So a stolen token used at the same moment as the real one can never leave a live successor behind. Removing an admin locks the active admins first, so two admins removed at once cannot leave none.
