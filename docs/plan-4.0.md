@@ -62,6 +62,7 @@ Made by the maintainer:
 - The admin fetches an invite outside the MCP server (2026-12-15, phase B2).
 - A 422 is identical in both APIs, `msg` included (2026-12-15, phase 0).
 - MySQL 9.7 LTS, the only MySQL line tested (2026-12-15, phase 1a).
+- The admin bypass of the `main` ruleset goes away (2026-12-15, phase 5).
 
 Waiting for the maintainer:
 
@@ -305,6 +306,13 @@ last admin, with the same proof as in Python (they fail without the lock).
   tag, so the public site never describes an unreleased version. The `github-pages` environment must
   allow those tags.
 - Pages, `homepage` and the description are Terraform in `infra/github`. The maintainer applies it.
+- The same apply removes the admin bypass: delete the `bypass_actors` block in `infra/github/main.tf`
+  and update its comment, the README in three languages and CLAUDE.md. The last 30 pushes to `main`
+  passed without it. In an emergency the owner can still disable the ruleset in the settings. The ADR
+  explains why the bypass was there and why it left.
+- Before that, check `require_extra_approval_for_unattributed_changes`, which GitHub turned on by
+  itself and provider 6.13.0 does not manage. Without the bypass, a commit GitHub cannot link to an
+  account could block a merge, since nobody can approve their own PR.
 
 ## Phase 6: the README
 
