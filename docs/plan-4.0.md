@@ -630,7 +630,7 @@ last admin, with the same proof as in Python (they fail without the lock).
 
   Steps 2 to 4 all look the same from the API, a connection that hangs, so it gives a command for each.
   It says which are the chart's job (3, and the CA of 5) and which belong to whoever runs the network, and
-  never suggests a public database or `0.0.0.0/0` as a shortcut.
+  never suggests a public database, `0.0.0.0/0` or its IPv6 twin, `::/0`, as a shortcut.
 - Site generator: the PyPI page of MkDocs Material 9.8.2 announces its end of life for 2027-05-05, and
   MkDocs itself has had no release since 2024. Its successor, Zensical, is at 0.1.6. Compare them when
   the phase starts, i18n and Mermaid first, and choose with the maintainer.
