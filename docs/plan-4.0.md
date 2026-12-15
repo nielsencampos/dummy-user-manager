@@ -24,7 +24,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | B3 | Write tools in the MCP server | B1, B2 |
 | [x] | 0 | Frozen OpenAPI contract, unwritten behavior, Go stack proposal | B3 |
 | [x] | 0b | Two fixes before the freeze: the email at login, a line break in a password | 0 (same PR, 46) |
-| [ ] | 1a | MySQL in the Python version | 0 |
+| [x] | 1a | MySQL in the Python version | 0 |
 | [ ] | 1b | `migrate-db`, both directions | 1a |
 | [ ] | 2a | Go: foundation, auth and health | 1a |
 | [ ] | 2b | Go: users, tokens and invites | 2a |
@@ -71,6 +71,8 @@ Made by the maintainer:
 - The admin bypass of the `main` ruleset goes away (2026-12-15, phase 5).
 - The MCP server can also run as a service next to the API, chosen at install time and off by default
   (2026-12-15, phase B4). The stdio server stays.
+- PyMySQL with SQLAlchemy's pool; filters in lowercase in the app, on both engines; an index on `role` on
+  MySQL only; one CI job for both engines (2026-12-15, phase 1a).
 
 Waiting for the maintainer:
 
@@ -518,6 +520,62 @@ Where MySQL differs, and what keeps it equal:
 | `PGSSLMODE`, `PGSSLROOTCERT` | libpq only. MySQL needs its own CA setting, with the server name checked. |
 
 CI runs the tests on both engines.
+
+Decided while building it, for 1b, the Go API and the phases that deploy it:
+
+- **The contract holds as it was:** the 1,404 cases pass on MySQL with none changed, skipped or marked. Eight
+  new ones fix the lowercase of the filters.
+- **Driver:** PyMySQL 1.2.4, the most used one, with a release in November and an MIT license, as the project's.
+  Oracle's and mysqlclient are GPL. It opens on a socket of ours, which Oracle's does not allow by default:
+  that is how a dead server is found in about 10 seconds without cutting a slow query. In Go,
+  `go-sql-driver/mysql` takes the same options through `RegisterDialContext`.
+- **The seam:** repositories have one SQL for both engines, and `db/engines/` has the rest, about 500 lines for
+  MySQL, docstrings included. Go can copy that SQL as it is, except for the placeholders of pgx.
+  - No `RETURNING`: ids are made in the app (`uuid4`), and a write is read back in the same transaction.
+  - The only clauses that differ: the row lock (`FOR NO KEY UPDATE` or `FOR UPDATE`) and the filter.
+- **Each connection sets** `READ COMMITTED`, `time_zone='+00:00'`, a strict `sql_mode` with no
+  `NO_BACKSLASH_ESCAPES` nor `ANSI_QUOTES`, the collation `utf8mb4_0900_bin` and `FOUND_ROWS`
+  (`clientFoundRows=true` in Go). A test puts hostile values on the server and checks that none gets in.
+- **Letters:** `LOWER()` of MySQL differs from PostgreSQL's in 114 characters, and turns `Ⱥ` and `Ⱦ` into
+  nothing. Every letter a name or an email may be stored with is safe in both. A filter is put in lowercase
+  by the app, one character into one (`unicode.ToLower` on each rune in Go), so both engines find the same users.
+  PostgreSQL now also finds 69 rare capitals its locale does not know, such as `Ⓐ`. There the condition is
+  `ILIKE` with the text as typed or in lowercase, so a database whose locale is `C` loses nothing.
+- **Sizes:** `name` 255, `email` 320 (a local part of `İ` doubles when put in lowercase), hashes 64, `scope` and
+  `role` 16, a token's `name` 100. The largest values the schemas accept are tested on both.
+- **Deadlocks:** a whole transaction runs again, up to 3 attempts, on both engines; a deadlock on PostgreSQL was
+  a 500 before. Every transaction is a function given to `run()`. Go needs the same shape. A
+  test undoes the first attempt of every write of the API and checks that the answer is the same and that no
+  password is hashed twice. Two more force a real deadlock, in a login and in a block, and count the refresh
+  tokens, the failed logins and the log lines. With 16 threads on 8 users for 25 seconds, MySQL had 20 deadlocks and no error;
+  PostgreSQL had 37, and 2 requests gave up after the third.
+- **InnoDB's own locks** made four race tests pass without our lock. They were staged again, and now each lock,
+  the isolation level and the index have a test that fails without them, on MySQL. Go needs
+  `test_tokens_wait_for_the_users_row` and `test_rotation_that_waited_sees_the_block` above all.
+- **One difference that stays:** while an invite of an admin is being accepted, a removal of the other admin gets
+  its 409 at once on PostgreSQL and waits for the commit on MySQL. `docs/contract.md` says so.
+- **Index on `users.role`, MySQL only:** a locking read there locks every row it reads. Without the index, locking
+  the admins would wait for any login. The query names it in a hint, which PostgreSQL takes for a comment.
+- **Migrations:** each revision has a MySQL branch that can run again after it stopped halfway, so the rule is
+  not "one change per revision". Tables carry the comment `dummy-user-manager`: one without it is never taken
+  for a leftover. The lock is `GET_LOCK`, whose names are shared by the whole server, so it has the database's
+  name in it, hashed with `SHA2` (9.7 has no `SHA1()`).
+- **TLS:** always required on MySQL. With `MYSQL_SSL_CA` the certificate and the name are checked; without it,
+  whoever answers is trusted. The URL takes no options, so none is ignored in silence. The tests have a
+  server with a test CA: right, wrong CA, wrong name. Phase 3 still owes the same for PostgreSQL and for Go.
+  - A server with no TLS at all is refused on startup, with a clear error. Tried on one: PyMySQL logs in to it
+    only while the server remembers the user, so the API worked and then failed after the server's next
+    restart. `PyMySQL[rsa]` would fix that with 15 MB more in the image and everything else in the
+    open, and no server with default settings needs it. In Go, use `tls=skip-verify` or a config with the
+    CA, never `preferred`.
+- **Tests:** one run covers both engines, with bcrypt at its lowest cost except where the cost is the subject.
+  It takes less time than one engine did.
+- **For 1b:** `migrate-db` gets two `Database` objects at once, one per engine, and both give and take the same
+  Python values. `created_at` and `updated_at` have to be copied, not left to the defaults.
+- **For phase 4:** `MYSQL_SSL_CA` goes into Compose and into the chart, which know PostgreSQL only until then. The
+  MySQL image is pinned in CI, in the tests, in the QA and in the READMEs, and Dependabot sees none of them:
+  once it is in Compose or in the chart, it will. The description of the API (`main.py`, in the contract) still
+  says only PostgreSQL: the release changes it.
 
 ### 1b: `migrate-db`
 

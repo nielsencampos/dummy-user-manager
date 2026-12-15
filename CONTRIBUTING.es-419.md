@@ -45,7 +45,7 @@ el asistente. Para una revisión, las skills `ponytail-review` y `ponytail-audit
   lógico.
 - Mantén separadas las capas: las rutas se ocupan de HTTP y convierten las excepciones de dominio en
   códigos de estado, los servicios contienen las reglas de negocio y los repositorios ejecutan las
-  consultas a PostgreSQL. [CLAUDE.md](CLAUDE.md) enumera las convenciones de código.
+  consultas SQL. [CLAUDE.md](CLAUDE.md) enumera las convenciones de código.
 - Ejecuta las verificaciones antes de abrir un pull request:
   ```bash
   uv run pre-commit run --all-files
@@ -53,8 +53,8 @@ el asistente. Para una revisión, las skills `ponytail-review` y `ponytail-audit
   ```
   Los hooks de pre-commit ejecutan codespell (ortografía en inglés), Ruff (lint y formato), Pyright
   y verificaciones básicas de los archivos en cada commit. El CI ejecuta las mismas verificaciones.
-- Las pruebas corren sobre un PostgreSQL desechable que levanta testcontainers (Docker debe estar en
-  ejecución). Agrega o actualiza pruebas en `tests/` para cualquier cambio en los esquemas, el
+- Las pruebas corren sobre un PostgreSQL y un MySQL desechables que levanta testcontainers (Docker debe
+  estar en ejecución; `--engine postgresql` basta mientras trabajas). Agrega o actualiza pruebas en `tests/` para cualquier cambio en los esquemas, el
   servicio o el repositorio. Un cambio en el esquema de la base de datos es una migración nueva de
   Alembic (`uv run --env-file .env alembic revision -m "..."`), nunca la edición de una ya publicada.
 - Antes de un release, ejecuta la suite de QA de Playwright contra la API en vivo

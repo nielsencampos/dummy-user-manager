@@ -72,7 +72,13 @@ class InviteService:
         """
         invite: str = INVITE_PREFIX + token_urlsafe(32)
 
-        with self.users.repository.transaction():
+        def store() -> datetime:
+            """
+            Store the invite, if the user may get one.
+
+            Returns:
+                datetime: When it expires.
+            """
             data: dict[str, Any] = self.users.repository.lock(user_id)
 
             if not data["is_pending"]:
@@ -80,9 +86,13 @@ class InviteService:
 
             ensure_can_log_in(data)
 
-            expires_at: datetime = self.now() + INVITE_LIFETIME
+            expiration: datetime = self.now() + INVITE_LIFETIME
 
-            self.repository.replace(data["id"], hash_token(invite), expires_at)
+            self.repository.replace(data["id"], hash_token(invite), expiration)
+
+            return expiration
+
+        expires_at: datetime = self.users.repository.run(store)
 
         logger.info("Invite created — id='{}'.", user_id)
 
@@ -117,14 +127,19 @@ class InviteService:
         user_id: str = stored["user_id"]
         hashed: str = self.users.hash_new_password(payload.password)
 
+        def spend() -> None:
+            """
+            Spend the invite and store the password, if both are still as they were checked.
+            """
+            ensure_can_log_in(self.users.repository.lock(user_id))
+
+            if not self.repository.consume(invite_hash, self.now()):
+                raise InvalidInviteError("invite spent during the request")
+
+            self.users.store_password(user_id, hashed)
+
         try:
-            with self.users.repository.transaction():
-                ensure_can_log_in(self.users.repository.lock(user_id))
-
-                if not self.repository.consume(invite_hash, self.now()):
-                    raise InvalidInviteError("invite spent during the request")
-
-                self.users.store_password(user_id, hashed)
+            self.users.repository.run(spend)
         except (UserNotFoundError, UserBlockedError, UserInactiveError) as exception:
             raise InvalidInviteError(type(exception).__name__) from exception
 

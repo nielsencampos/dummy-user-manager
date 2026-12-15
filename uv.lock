@@ -540,6 +540,7 @@ dependencies = [
     { name = "psycopg", extra = ["binary", "pool"] },
     { name = "pydantic", extra = ["email"] },
     { name = "pyjwt" },
+    { name = "pymysql" },
     { name = "python-dotenv" },
     { name = "python-multipart" },
     { name = "uvicorn", extra = ["standard"] },
@@ -556,6 +557,7 @@ mcp = [
 [package.dev-dependencies]
 dev = [
     { name = "codespell" },
+    { name = "cryptography" },
     { name = "dummy-user-manager", extra = ["duckdb", "mcp"] },
     { name = "hypothesis" },
     { name = "playwright" },
@@ -580,6 +582,7 @@ requires-dist = [
     { name = "psycopg", extras = ["binary", "pool"], specifier = ">=3.3.10" },
     { name = "pydantic", extras = ["email"], specifier = ">=2.0.0" },
     { name = "pyjwt", specifier = ">=2.10.0" },
+    { name = "pymysql", specifier = ">=1.2.4" },
     { name = "python-dotenv", specifier = ">=1.2.2" },
     { name = "python-multipart", specifier = ">=0.0.20" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.30.0" },
@@ -589,6 +592,7 @@ provides-extras = ["mcp", "duckdb"]
 [package.metadata.requires-dev]
 dev = [
     { name = "codespell", specifier = ">=2.4.3" },
+    { name = "cryptography", specifier = ">=51.0.1" },
     { name = "dummy-user-manager", extras = ["mcp", "duckdb"] },
     { name = "hypothesis", specifier = ">=6.173.3" },
     { name = "playwright", specifier = ">=1.50.0" },
@@ -1397,6 +1401,15 @@ wheels = [
 [package.optional-dependencies]
 crypto = [
     { name = "cryptography" },
+]
+
+[[package]]
+name = "pymysql"
+version = "1.2.4"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/c8/69/808dc3d9bcc7d2841cdc2909b978c64eb1c450b7cd7b42d5907f7de7567d/pymysql-1.2.4.tar.gz", hash = "sha256:491558165b8e11f3644c5f9cfb30cc9c9111ffd54e53d3aa91b9a0a20be2294f", size = 51598, upload-time = "2026-11-09T09:37:09.356Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a3/60/acffa1e7261fdc68fadf6f196b66058e03dcb3df239f2c0acbfd11165845/pymysql-1.2.4-py3-none-any.whl", hash = "sha256:e169bed906168fffd0088925f45b3df024c2775c6fd128da0df773d47c458840", size = 46892, upload-time = "2026-11-09T09:37:07.987Z" },
 ]
 
 [[package]]

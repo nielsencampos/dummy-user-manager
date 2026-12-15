@@ -231,7 +231,7 @@ class UserService:
         Give a user a new password: they are no longer pending, their invite is cancelled and their
         refresh tokens are revoked.
 
-        Call it inside `self.repository.transaction()`.
+        Call it inside `self.repository.run()`.
 
         Args:
             user_id (str): The UUID of the user.
@@ -260,7 +260,7 @@ class UserService:
         admin. An admin is usable when active, not blocked and with a password set: one who can log
         in.
 
-        Call it inside `self.repository.transaction()`, before the write it guards: the rows stay
+        Call it inside `self.repository.run()`, before the write it guards: the rows stay
         locked until that write commits. The user is read after the locks, so a role or state
         that changed while waiting for them counts.
 
@@ -308,7 +308,7 @@ class UserService:
         """
         Revoke every refresh token of a user, so their sessions cannot be refreshed.
 
-        Call it inside `self.repository.transaction()` (both repositories share the Database),
+        Call it inside `self.repository.run()` (both repositories share the Database),
         together with the write that calls for it: both happen or neither does.
 
         Args:
@@ -336,17 +336,33 @@ class UserService:
         if self.repository.increment_failed_attempts(user_id) < max_attempts:
             return
 
-        with self.repository.transaction():
+        def block_unless_last_admin() -> tuple[int, bool] | None:
+            """
+            Block the user, if the state read under the locks still calls for it.
+
+            Returns:
+                tuple[int, bool] | None: The failed attempts and whether the user is the last
+                    usable admin, who is not blocked; None when there is nothing to do.
+            """
             data: dict[str, Any]
             is_last_admin: bool
             data, is_last_admin = self._lock_user(user_id)
             attempts: int = data["failed_login_attempts"]
 
             if data["is_blocked"] or not data["is_active"] or attempts < max_attempts:
-                return
+                return None
 
             if not is_last_admin:
                 self.repository.block(user_id)
+
+            return attempts, is_last_admin
+
+        outcome: tuple[int, bool] | None = self.repository.run(block_unless_last_admin)
+
+        if outcome is None:
+            return
+
+        attempts, is_last_admin = outcome
 
         if is_last_admin:
             logger.warning(
@@ -520,7 +536,15 @@ class UserService:
             None if payload.password is None else self.hash_new_password(payload.password)
         )
 
-        with self.repository.transaction():
+        def write() -> tuple[dict[str, Any], list[str]]:
+            """
+            Check the role against the last usable admin and write the fields.
+
+            Returns:
+                tuple[dict[str, Any], list[str]]: The updated user and the columns written.
+            """
+            changes: dict[str, Any] = dict(fields)
+
             if payload.role is not None:
                 current: dict[str, Any]
                 is_last_admin: bool
@@ -530,19 +554,23 @@ class UserService:
                     if is_last_admin:
                         raise LastAdminError(user_id)
 
-                    fields["role"] = payload.role.value
+                    changes["role"] = payload.role.value
 
             data: dict[str, Any] = (
-                self.repository.update(user_id, fields)
+                self.repository.update(user_id, changes)
                 if hashed is None
-                else self.store_password(user_id, hashed, fields)
+                else self.store_password(user_id, hashed, changes)
             )
 
-        changed: list[str] = [*fields, *([] if hashed is None else ["password"])]
+            return data, [*changes, *([] if hashed is None else ["password"])]
+
+        updated: dict[str, Any]
+        changed: list[str]
+        updated, changed = self.repository.run(write)
 
         logger.info("User updated — id='{}', fields={}.", user_id, changed)
 
-        return _to_response(data)
+        return _to_response(updated)
 
     def update_profile(self, user_id: str, payload: ProfileUpdate) -> UserResponse:
         """
@@ -588,7 +616,10 @@ class UserService:
 
         hashed: str = self.hash_new_password(payload.new_password)
 
-        with self.repository.transaction():
+        def write() -> None:
+            """
+            Store the password, if the user is still as they were checked.
+            """
             current: dict[str, Any] = self.repository.lock(user_id)
 
             if current["password"] != data["password"]:
@@ -597,6 +628,8 @@ class UserService:
             ensure_can_log_in(current)
 
             self.store_password(user_id, hashed)
+
+        self.repository.run(write)
 
         logger.info("Password changed — id='{}'.", user_id)
 
@@ -614,7 +647,14 @@ class UserService:
             UserNotFoundError: If no user with the given ID exists.
             LastAdminError: If the user is the last usable admin.
         """
-        with self.repository.transaction():
+
+        def write() -> dict[str, Any]:
+            """
+            Inactivate the user and end their sessions.
+
+            Returns:
+                dict[str, Any]: The updated user.
+            """
             self._ensure_not_last_admin(user_id)
 
             data: dict[str, Any] = self.repository.inactivate(user_id)
@@ -622,9 +662,13 @@ class UserService:
             self.invites.delete(data["id"])
             self._revoke_tokens(data["id"])
 
+            return data
+
+        updated: dict[str, Any] = self.repository.run(write)
+
         logger.info("User inactivated — id='{}'.", user_id)
 
-        return _to_response(data)
+        return _to_response(updated)
 
     def reactivate_user(self, user_id: str) -> UserResponse:
         """
@@ -721,7 +765,8 @@ class UserService:
             email (str): The email address of the user attempting to log in.
             password (str): The plain-text password to verify.
             start_session (Callable[[UserResponse], Session]): Stores the user's new session and
-                returns it. It must use the same Database, and do nothing slow.
+                returns it. It must use the same Database, and do nothing slow nor anything outside
+                it: a deadlock makes it run again.
 
         Returns:
             Session: What start_session returned.
@@ -746,7 +791,13 @@ class UserService:
 
                 raise InvalidCredentialsError()
 
-            with self.repository.transaction():
+            def open_session() -> Session:
+                """
+                Start the session, if the user is still as they were checked.
+
+                Returns:
+                    Session: What start_session returned.
+                """
                 current: dict[str, Any] = self.repository.lock(data["id"])
 
                 if current["password"] != data["password"]:
@@ -756,7 +807,9 @@ class UserService:
 
                 self.repository.reset_failed_attempts(current["id"])
 
-                session: Session = start_session(_to_response(current))
+                return start_session(_to_response(current))
+
+            session: Session = self.repository.run(open_session)
         except UserNotFoundError:
             # Deleted since the first read: the same answer as an email that never existed.
             raise InvalidCredentialsError() from None
@@ -776,8 +829,14 @@ class UserService:
             UserNotFoundError: If no user with the given ID exists.
             LastAdminError: If the user is the last usable admin.
         """
-        with self.repository.transaction():
+
+        def write() -> None:
+            """
+            Delete the user, unless nobody else could log in as an admin.
+            """
             self._ensure_not_last_admin(user_id)
             self.repository.delete(user_id)
+
+        self.repository.run(write)
 
         logger.info("User deleted — id='{}'.", user_id)

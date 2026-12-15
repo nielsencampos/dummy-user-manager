@@ -41,6 +41,8 @@ all = [
     # the transaction mode, the init containers and the Kubernetes kinds that hold the database.
     "PostgreSQL", "psycopg", "Alembic", "SQLAlchemy", "testcontainers", "autocommit", "init",
     "StatefulSet", "PersistentVolumeClaim",
+    # MySQL: the driver, and its long-term support line.
+    "PyMySQL", "LTS",
     # File names in prose and the language links.
     "README", "LICENSE", "CONTRIBUTING", "SECURITY", "English", "Português", "Brasil",
     "Español", "Latinoamérica",

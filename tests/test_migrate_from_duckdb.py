@@ -16,8 +16,8 @@ from typing import Any, Final
 from bcrypt import gensalt, hashpw
 from duckdb import DuckDBPyConnection
 from duckdb import connect as duckdb_connect
-from psycopg import Connection
-from pytest import CaptureFixture, MonkeyPatch, raises
+from psycopg import Connection, connect
+from pytest import CaptureFixture, MonkeyPatch, mark, raises
 
 from dummy_user_manager._scripts import migrate_from_duckdb
 from dummy_user_manager._scripts.migrate_from_duckdb import CopyResult, copy_from_duckdb
@@ -25,7 +25,7 @@ from dummy_user_manager.core import ConfigurationError, InvalidTokenError
 from dummy_user_manager.schemas import UserResponse
 from dummy_user_manager.services import AuthService, TokenService, UserService
 
-from .conftest import ADMIN_PASSWORD, TEST_SETTINGS, USER_PASSWORD, open_connection
+from .conftest import ADMIN_PASSWORD, TEST_SETTINGS, USER_PASSWORD
 
 # The 2.x schema, as dummy_user_manager.db created it on DuckDB.
 DUCKDB_V2_SCHEMA: Final[tuple[str, ...]] = (
@@ -142,6 +142,7 @@ def copy(path: Path, target: Connection[Any]) -> CopyResult:
         source.close()
 
 
+@mark.only_on("postgresql")
 class TestCopy:
     """
     Tests for copy_from_duckdb.
@@ -285,7 +286,7 @@ class TestCopy:
         """
         make_v2_file(tmp_path / "users.duckdb")
 
-        with open_connection(empty_database_url) as target:
+        with connect(empty_database_url, autocommit=True) as target:
             with raises(ConfigurationError, match="uv run migrate"):
                 copy(tmp_path / "users.duckdb", target)
 
@@ -295,6 +296,33 @@ class TestCommandLine:
     Tests for the migrate-from-duckdb entry point.
     """
 
+    def test_refuses_mysql(
+        self, tmp_path: Path, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    ) -> None:
+        """
+        On a MySQL DATABASE_URL it says that it only copies into PostgreSQL, and does not connect.
+
+        Args:
+            tmp_path (Path): Pytest's per-test temporary directory.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            capsys (CaptureFixture[str]): Pytest's output capture.
+        """
+        path: Path = tmp_path / "users.duckdb"
+
+        make_v2_file(path)
+        monkeypatch.setenv("DATABASE_URL", "mysql://nobody:s3cret@127.0.0.1:1/none")
+        monkeypatch.setattr("sys.argv", ["migrate-from-duckdb", str(path)])
+
+        with raises(SystemExit) as exit_info:
+            migrate_from_duckdb.main()
+
+        err: str = capsys.readouterr().err
+
+        assert exit_info.value.code == 1
+        assert "PostgreSQL only" in err
+        assert "s3cret" not in err
+
+    @mark.only_on("postgresql")
     def test_copies_the_file_given(
         self,
         tmp_path: Path,

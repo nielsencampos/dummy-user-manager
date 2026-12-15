@@ -19,10 +19,9 @@ from httpx2 import ConnectError, MockTransport, ReadTimeout, Request, Response
 from loguru import logger
 from mcp import Client
 from mcp.types import CallToolResult, ElicitResult
-from psycopg import Connection
 from pytest import LogCaptureFixture, fixture, mark
 
-from dummy_user_manager.db import Database
+from dummy_user_manager.db import Connection, Database
 from dummy_user_manager.mcp_server import ApiClient, build_server
 from dummy_user_manager.schemas import Role, TokenScope, UserResponse, UserUpdate
 from dummy_user_manager.services import UserService
@@ -179,12 +178,12 @@ def tool_names(api: ApiClient) -> set[str]:
     return {tool.name for tool in drive(api, lambda mcp: mcp.list_tools()).tools}
 
 
-def rows(db: Connection[Any]) -> list[Any]:
+def rows(db: Connection) -> list[Any]:
     """
     Read what the tools can change, to prove that something did or did not.
 
     Args:
-        db (Connection[Any]): The test connection.
+        db (Connection): The test connection.
 
     Returns:
         list[Any]: A row per user.
@@ -394,7 +393,7 @@ class TestAccess:
     def test_refused_by_the_api(
         self,
         database: Database,
-        db: Connection[Any],
+        db: Connection,
         admin: UserResponse,
         user: UserResponse,
         transport: RecordingTransport,
@@ -426,7 +425,7 @@ class TestCreate:
     Tests for create_user.
     """
 
-    def test_creates_a_pending_user(self, api: ApiClient, db: Connection[Any]) -> None:
+    def test_creates_a_pending_user(self, api: ApiClient, db: Connection) -> None:
         """
         The user is pending, with the `user` role. The answer says that an admin must log in for
         the invite, which does not exist yet. Nobody is asked: the host here could not.
@@ -444,7 +443,7 @@ class TestCreate:
         assert "An admin must log in" in result.structured_content["next_step"]
         assert db.execute("SELECT count(*) AS n FROM user_invites").fetchone() == (0,)
 
-    def test_ignores_a_password_and_a_role(self, api: ApiClient, db: Connection[Any]) -> None:
+    def test_ignores_a_password_and_a_role(self, api: ApiClient, db: Connection) -> None:
         """
         A password or a role the model adds on its own changes nothing and is not echoed.
         """
@@ -458,7 +457,7 @@ class TestCreate:
         assert "Hack@1234" not in dumps(result.model_dump(mode="json"))
 
     def test_duplicated_email(
-        self, api: ApiClient, user: UserResponse, db: Connection[Any], transport: RecordingTransport
+        self, api: ApiClient, user: UserResponse, db: Connection, transport: RecordingTransport
     ) -> None:
         """
         A taken email is the API's 409, after one request.
@@ -528,7 +527,7 @@ class TestConfirmed:
         assert result.structured_content[field] == value
 
     def test_reactivate_lifts_a_block(
-        self, api: ApiClient, user: UserResponse, service: UserService, db: Connection[Any]
+        self, api: ApiClient, user: UserResponse, service: UserService, db: Connection
     ) -> None:
         """
         The question shows the block and says it will be lifted, and it is.
@@ -590,7 +589,7 @@ class TestConfirmed:
         self,
         api: ApiClient,
         admin: UserResponse,
-        db: Connection[Any],
+        db: Connection,
         tool: str,
         arguments: dict[str, Any],
     ) -> None:
@@ -627,7 +626,7 @@ class TestNotConfirmed:
         self,
         api: ApiClient,
         user: UserResponse,
-        db: Connection[Any],
+        db: Connection,
         transport: RecordingTransport,
         tool: str,
         mode: Mode,
@@ -713,7 +712,7 @@ class TestQuestion:
         ]
 
     def test_data_cannot_fake_the_layout(
-        self, api: ApiClient, user: UserResponse, db: Connection[Any]
+        self, api: ApiClient, user: UserResponse, db: Connection
     ) -> None:
         """
         A name or an email with line breaks, quotes, invisible or look-alike characters stays inside

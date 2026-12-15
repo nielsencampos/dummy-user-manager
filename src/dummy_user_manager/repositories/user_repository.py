@@ -6,14 +6,10 @@ Data access layer responsible for all direct interactions with the users table.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator, Sequence
 from contextlib import contextmanager
 from typing import Any, Final, LiteralString
-from uuid import UUID
-
-from psycopg import Cursor, sql
-from psycopg.errors import UniqueViolation
-from psycopg.rows import dict_row
+from uuid import UUID, uuid4
 
 from dummy_user_manager.core import (
     EmailAlreadyExistsError,
@@ -22,27 +18,32 @@ from dummy_user_manager.core import (
 )
 from dummy_user_manager.db import Database
 
-# id is a UUID column; it leaves the repository as text, the form the rest of the app uses.
 USER_COLUMNS: Final[LiteralString] = (
-    "id::text AS id, name, email, password, role, is_active, is_blocked, "
+    "id, name, email, password, role, is_active, is_blocked, "
     "is_pending, failed_login_attempts, created_at, updated_at"
 )
 
-# The columns update() may set. They come from the service, never from the request, and are
-# checked here too, since they are spliced into the SQL as identifiers.
-UPDATABLE_COLUMNS: Final[frozenset[str]] = frozenset(
-    {"name", "email", "password", "role", "is_pending"}
-)
+# The columns update() may set, each with its SQL: no other text reaches the statement.
+UPDATABLE_COLUMNS: Final[dict[str, LiteralString]] = {
+    "name": "name = %s",
+    "email": "email = %s",
+    "password": "password = %s",
+    "role": "role = %s",
+    "is_pending": "is_pending = %s",
+}
+EMAIL_INDEX: Final[str] = "users_email_key"
+# The same in every engine: the start of the transaction in PostgreSQL, of the statement in MySQL.
+TOUCH: Final[LiteralString] = "updated_at = CURRENT_TIMESTAMP(6)"
 NUL: Final[str] = "\x00"
 
 
 def parse_uuid(value: str) -> UUID | None:
     """
-    Parse an ID. A string that is not a UUID cannot match a row, and PostgreSQL would refuse
-    it as a uuid parameter instead of finding nothing.
+    Parse an ID. A string that is not a UUID cannot match a row, and the database would refuse it
+    as a parameter instead of finding nothing.
 
-    Queries take the parsed UUID, never the string: Python accepts spellings that PostgreSQL does
-    not, such as `urn:uuid:...`.
+    Queries take the parsed UUID, never the string: Python accepts spellings that no database does,
+    such as `urn:uuid:...`, and each engine stores an ID its own way.
 
     Args:
         value (str): The candidate ID.
@@ -56,9 +57,26 @@ def parse_uuid(value: str) -> UUID | None:
         return None
 
 
+def _lower(value: str) -> str:
+    """
+    Put a filter in lowercase, one letter at a time.
+
+    The database does not do it because each engine knows its own letters, and the same filter would
+    find different users. And not `str.lower()` on the whole text, which writes a capital sigma in
+    two ways, by its place in the word, and a Turkish dotted I as two characters.
+
+    Args:
+        value (str): The text.
+
+    Returns:
+        str: The text in lowercase, with the same length.
+    """
+    return "".join(letter.lower()[0] for letter in value)
+
+
 def _contains(value: str) -> str:
     """
-    Build the ILIKE pattern for "contains this text", with the text's own `%`, `_` and `\\`
+    Build the LIKE pattern for "contains this text", with the text's own `%`, `_` and `\\`
     escaped, so they match themselves.
 
     Args:
@@ -100,33 +118,18 @@ class UserRepository:
         with self.database.transaction():
             yield
 
-    @contextmanager
-    def _cursor(self) -> Iterator[Cursor[dict[str, Any]]]:
+    def run[Result](self, work: Callable[[], Result]) -> Result:
         """
-        Borrow a connection for the block, with a cursor whose rows are dicts keyed by column name.
-
-        Yields:
-            Cursor[dict[str, Any]]: A new cursor on the borrowed connection.
-        """
-        with (
-            self.database.connection() as connection,
-            connection.cursor(row_factory=dict_row) as cursor,
-        ):
-            yield cursor
-
-    def _fetch_user(self, query: LiteralString, parameters: list[Any]) -> dict[str, Any] | None:
-        """
-        Run a query that returns at most one user row.
+        Run a whole unit of work in one transaction, again if a deadlock ends it: see
+        `Database.run()`. Every repository on the same Database takes part in it.
 
         Args:
-            query (LiteralString): The SQL, with `%s` placeholders.
-            parameters (list[Any]): The values for the placeholders.
+            work (Callable[[], Result]): The unit of work.
 
         Returns:
-            dict[str, Any] | None: The user, or None when no row matched.
+            Result: What the work returned.
         """
-        with self._cursor() as cursor:
-            return cursor.execute(query, parameters).fetchone()
+        return self.database.run(work)
 
     def _fetch_by_id(self, query: LiteralString, user_id: str) -> dict[str, Any]:
         """
@@ -143,7 +146,9 @@ class UserRepository:
             UserNotFoundError: If the ID is not a UUID or no user has it.
         """
         parsed: UUID | None = parse_uuid(user_id)
-        row: dict[str, Any] | None = None if parsed is None else self._fetch_user(query, [parsed])
+        row: dict[str, Any] | None = (
+            None if parsed is None else self.database.fetch_one(query, [parsed])
+        )
 
         if row is None:
             raise UserNotFoundError(user_id)
@@ -171,39 +176,40 @@ class UserRepository:
         Returns:
             tuple[list[dict[str, Any]], int]: A list of user dicts and the total matching count.
         """
-        # A PostgreSQL text never holds a NUL character, and refuses one as a parameter.
+        # No name or email holds a NUL character, and PostgreSQL refuses one as a parameter.
         if NUL in (name or "") or NUL in (email or ""):
             return [], 0
 
-        conditions: list[sql.Composable] = []
+        conditions: list[LiteralString] = []
         parameters: list[Any] = []
+        texts: list[tuple[LiteralString, str | None]] = [("name", name), ("email", email)]
 
-        if name is not None:
-            conditions.append(sql.SQL("name ILIKE %s"))
-            parameters.append(_contains(name))
-        if email is not None:
-            conditions.append(sql.SQL("email ILIKE %s"))
-            parameters.append(_contains(email))
+        for column, text in texts:
+            if text is None:
+                continue
+
+            condition, values = self.database.engine.contains(
+                column, _contains(text), _contains(_lower(text))
+            )
+
+            conditions.append(condition)
+            parameters.extend(values)
+
         if is_active is not None:
-            conditions.append(sql.SQL("is_active = %s"))
+            conditions.append("is_active = %s")
             parameters.append(is_active)
 
-        where_clause: sql.Composable = (
-            sql.SQL("WHERE ") + sql.SQL(" AND ").join(conditions) if conditions else sql.SQL("")
-        )
+        where: LiteralString = "WHERE " + " AND ".join(conditions) if conditions else ""
 
-        with self._cursor() as cursor:
-            total_row: dict[str, Any] | None = cursor.execute(
-                sql.SQL("SELECT COUNT(1) AS quantity FROM users {}").format(where_clause),
-                parameters,
-            ).fetchone()
-            rows: list[dict[str, Any]] = cursor.execute(
-                sql.SQL(
-                    f"SELECT {USER_COLUMNS} FROM users {{}} "
-                    "ORDER BY created_at ASC, id ASC LIMIT %s OFFSET %s"
-                ).format(where_clause),
+        with self.database.connection():
+            total_row: dict[str, Any] | None = self.database.fetch_one(
+                f"SELECT COUNT(1) AS quantity FROM users {where}", parameters
+            )
+            rows: list[dict[str, Any]] = self.database.fetch_all(
+                f"SELECT {USER_COLUMNS} FROM users {where} "
+                "ORDER BY created_at ASC, id ASC LIMIT %s OFFSET %s",
                 [*parameters, limit, offset],
-            ).fetchall()
+            )
 
         total: int = total_row["quantity"] if total_row is not None else 0
 
@@ -242,7 +248,8 @@ class UserRepository:
             UserNotFoundError: If no user with the given ID exists.
         """
         return self._fetch_by_id(
-            f"SELECT {USER_COLUMNS} FROM users WHERE id = %s FOR NO KEY UPDATE", user_id
+            f"SELECT {USER_COLUMNS} FROM users WHERE id = %s {self.database.engine.lock_row}",
+            user_id,
         )
 
     def create(
@@ -273,22 +280,47 @@ class UserRepository:
         Raises:
             EmailAlreadyExistsError: If the email is already registered.
         """
+        user_id: UUID = uuid4()
+
+        def insert() -> dict[str, Any]:
+            """
+            Insert the user and read it back, with the values the database gave it.
+
+            Returns:
+                dict[str, Any]: The newly created user record.
+            """
+            self.database.execute(
+                "INSERT INTO users (id, name, email, password, role, is_pending) "
+                "VALUES (%s, %s, %s, %s, %s, %s)",
+                [user_id, name, email, hashed_password, role, is_pending],
+            )
+
+            return self.get_by_id(str(user_id))
+
+        return self._write_email(insert, email)
+
+    def _write_email(self, work: Callable[[], dict[str, Any]], email: str) -> dict[str, Any]:
+        """
+        Run a write that may break the unique email. Inside a transaction it runs in a savepoint, so
+        the error does not abort the rest.
+
+        Args:
+            work (Callable[[], dict[str, Any]]): The write, which returns the user.
+            email (str): The email it writes, for the error.
+
+        Returns:
+            dict[str, Any]: The user record.
+
+        Raises:
+            EmailAlreadyExistsError: If another user has the email.
+        """
         try:
-            # A savepoint when the caller is inside a transaction, so the violation does not
-            # abort it.
-            with self.database.transaction():
-                row: dict[str, Any] | None = self._fetch_user(
-                    "INSERT INTO users (name, email, password, role, is_pending) "
-                    f"VALUES (%s, %s, %s, %s, %s) RETURNING {USER_COLUMNS}",
-                    [name, email, hashed_password, role, is_pending],
-                )
-        except UniqueViolation as exception:
-            raise EmailAlreadyExistsError(email) from exception
+            return self.database.run(work)
+        except Exception as exception:
+            if self.database.engine.violates(exception, EMAIL_INDEX):
+                raise EmailAlreadyExistsError(email) from exception
 
-        if row is None:
-            raise RuntimeError(f"INSERT ... RETURNING gave no row (email={email})")
-
-        return row
+            raise
 
     def update(self, user_id: str, fields: dict[str, Any]) -> dict[str, Any]:
         """
@@ -315,25 +347,51 @@ class UserRepository:
         if not allowed:
             return current
 
-        set_clauses: sql.Composable = sql.SQL(", ").join(
-            sql.SQL("{} = %s").format(sql.Identifier(key)) for key in allowed
+        assignments: LiteralString = ", ".join(
+            [*(UPDATABLE_COLUMNS[key] for key in allowed), TOUCH]
         )
-        query: sql.Composed = sql.SQL(
-            f"UPDATE users SET {{}}, updated_at = now() WHERE id = %s RETURNING {USER_COLUMNS}"
-        ).format(set_clauses)
 
-        try:
-            with self.database.transaction(), self._cursor() as cursor:
-                row: dict[str, Any] | None = cursor.execute(
-                    query, [*allowed.values(), current["id"]]
-                ).fetchone()
-        except UniqueViolation as exception:
-            raise EmailAlreadyExistsError(allowed.get("email", "")) from exception
+        return self._write_email(
+            lambda: self._update_row(current["id"], assignments, [*allowed.values()]),
+            allowed.get("email", ""),
+        )
 
-        if row is None:
+    def _update_row(
+        self, user_id: str, assignments: LiteralString, values: Sequence[Any] = ()
+    ) -> dict[str, Any]:
+        """
+        Run an UPDATE of one user and return the updated record.
+
+        Args:
+            user_id (str): The UUID of the user.
+            assignments (LiteralString): The SET list, fixed SQL from this class.
+            values (Sequence[Any]): The values for its placeholders.
+
+        Returns:
+            dict[str, Any]: The updated user record.
+
+        Raises:
+            UserNotFoundError: If no user with the given ID exists.
+        """
+        parsed: UUID | None = parse_uuid(user_id)
+
+        def update() -> dict[str, Any]:
+            """
+            Update the row, which locks it, and read it back.
+
+            Returns:
+                dict[str, Any]: The updated user record.
+            """
+            self.database.execute(
+                f"UPDATE users SET {assignments} WHERE id = %s", [*values, parsed]
+            )
+
+            return self.get_by_id(user_id)
+
+        if parsed is None:
             raise UserNotFoundError(user_id)
 
-        return row
+        return self.database.run(update)
 
     def _set_state(self, user_id: str, assignments: LiteralString) -> dict[str, Any]:
         """
@@ -349,11 +407,7 @@ class UserRepository:
         Raises:
             UserNotFoundError: If no user with the given ID exists.
         """
-        return self._fetch_by_id(
-            f"UPDATE users SET {assignments}, updated_at = now() WHERE id = %s "
-            f"RETURNING {USER_COLUMNS}",
-            user_id,
-        )
+        return self._update_row(user_id, f"{assignments}, {TOUCH}")
 
     def inactivate(self, user_id: str) -> dict[str, Any]:
         """
@@ -420,7 +474,7 @@ class UserRepository:
 
         # No email holds a NUL character, and PostgreSQL refuses one as a parameter.
         if NUL not in email:
-            row = self._fetch_user(
+            row = self.database.fetch_one(
                 f"SELECT {USER_COLUMNS} FROM users WHERE lower(email) = lower(%s)", [email]
             )
 
@@ -437,10 +491,9 @@ class UserRepository:
         Returns:
             int: The number of admins.
         """
-        with self._cursor() as cursor:
-            row: dict[str, Any] | None = cursor.execute(
-                "SELECT COUNT(1) AS quantity FROM users WHERE role = 'admin' AND NOT is_pending"
-            ).fetchone()
+        row: dict[str, Any] | None = self.database.fetch_one(
+            "SELECT COUNT(1) AS quantity FROM users WHERE role = 'admin' AND NOT is_pending"
+        )
 
         return row["quantity"] if row is not None else 0
 
@@ -456,18 +509,21 @@ class UserRepository:
         Returns:
             set[str]: The UUIDs of the usable admins.
         """
-        with self._cursor() as cursor:
-            rows: list[dict[str, Any]] = cursor.execute(
-                "SELECT id::text AS id FROM users WHERE role = 'admin' AND is_active "
-                "AND NOT is_blocked AND NOT is_pending ORDER BY users.id FOR UPDATE"
-            ).fetchall()
+        # MySQL locks every row it reads, the ones it then leaves out too. The hint makes it read
+        # only the admins, so this does not wait for a plain user's login. PostgreSQL sees a
+        # comment.
+        rows: list[dict[str, Any]] = self.database.fetch_all(
+            "SELECT /*+ INDEX(users users_role_idx) */ id FROM users WHERE role = 'admin' "
+            "AND is_active AND NOT is_blocked AND NOT is_pending ORDER BY id FOR UPDATE"
+        )
 
         return {row["id"] for row in rows}
 
     def increment_failed_attempts(self, user_id: str) -> int:
         """
-        Increment failed_login_attempts by 1 and return the new value, in one statement, so two
-        wrong passwords at the same moment both count.
+        Increment failed_login_attempts by 1 and return the new value. The UPDATE locks the row
+        until the value is read, so two wrong passwords at the same moment both count, and each
+        gets its own value.
 
         Args:
             user_id (str): The UUID of the user whose counter should be incremented.
@@ -478,10 +534,8 @@ class UserRepository:
         Raises:
             UserNotFoundError: If no user with the given ID exists.
         """
-        row: dict[str, Any] = self._fetch_by_id(
-            "UPDATE users SET failed_login_attempts = failed_login_attempts + 1 "
-            "WHERE id = %s RETURNING failed_login_attempts",
-            user_id,
+        row: dict[str, Any] = self._update_row(
+            user_id, "failed_login_attempts = failed_login_attempts + 1"
         )
 
         return row["failed_login_attempts"]
@@ -520,4 +574,10 @@ class UserRepository:
         Raises:
             UserNotFoundError: If no user with the given ID exists.
         """
-        self._fetch_by_id("DELETE FROM users WHERE id = %s RETURNING id", user_id)
+        parsed: UUID | None = parse_uuid(user_id)
+
+        if (
+            parsed is None
+            or self.database.execute("DELETE FROM users WHERE id = %s", [parsed]) == 0
+        ):
+            raise UserNotFoundError(user_id)

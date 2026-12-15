@@ -7,10 +7,13 @@ and lifetimes, the login lockout, the breached password check mode, and the opti
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from enum import StrEnum
 from os import getenv
+from pathlib import Path
+from re import search
 from typing import Final
+from urllib.parse import SplitResult, unquote, urlsplit
 
 from psycopg import ProgrammingError
 from psycopg.conninfo import conninfo_to_dict
@@ -18,7 +21,9 @@ from psycopg.conninfo import conninfo_to_dict
 from .exceptions import ConfigurationError
 
 MIN_SECRET_KEY_LENGTH: Final[int] = 32
-DATABASE_URL_SCHEMES: Final[tuple[str, ...]] = ("postgresql://", "postgres://")
+MYSQL_SCHEME: Final[str] = "mysql://"
+DATABASE_URL_SCHEMES: Final[tuple[str, ...]] = ("postgresql://", "postgres://", MYSQL_SCHEME)
+MYSQL_PORT: Final[int] = 3306
 ADMIN_VARIABLES: Final[tuple[str, ...]] = ("ADMIN_NAME", "ADMIN_EMAIL", "ADMIN_PASSWORD")
 LOG_LEVELS: Final[tuple[str, ...]] = ("DEBUG", "INFO", "WARNING")
 DEFAULT_LOG_LEVEL: Final[str] = "INFO"
@@ -56,6 +61,26 @@ class AuthSettings:
     refresh_token_days: int
 
 
+@dataclass(frozen=True)
+class MySQLAddress:
+    """
+    The parts of a MySQL URL. The password is left out of the repr.
+
+    Attributes:
+        host (str): The server's name or address.
+        port (int): The server's port.
+        user (str): The user.
+        password (str): The password.
+        database (str): The database.
+    """
+
+    host: str
+    port: int
+    user: str
+    password: str = field(repr=False)
+    database: str
+
+
 def _positive_int(name: str, default: str) -> int:
     """
     Read a positive integer from the environment.
@@ -79,26 +104,107 @@ def _positive_int(name: str, default: str) -> int:
     return int(raw)
 
 
-def load_database_url() -> str:
+def parse_mysql_url(url: str) -> MySQLAddress:
     """
-    Read DATABASE_URL, the PostgreSQL connection URL. It carries the password, so it is never
-    logged nor put in an error message.
+    Read a MySQL URL.
+
+    Args:
+        url (str): The URL, as `mysql://user:password@host:port/database`.
 
     Returns:
-        str: The URL, as `postgresql://user:password@host:port/database`.
+        MySQLAddress: Its parts.
 
     Raises:
-        ConfigurationError: If DATABASE_URL is missing or is not a valid PostgreSQL URL.
+        ConfigurationError: If the URL is not valid, or has options. No option is taken, so that
+            none is ignored in silence: `?ssl-mode=VERIFY_IDENTITY` would look like it works.
+    """
+    # Nothing of the URL is quoted in the error: a part read wrong may be the password.
+    invalid: ConfigurationError = ConfigurationError(
+        "DATABASE_URL is not a valid MySQL URL: it must be "
+        "mysql://user:password@host:3306/database, with the special characters of the password "
+        "URL-encoded."
+    )
+
+    try:
+        parts: SplitResult = urlsplit(url)
+        address: MySQLAddress = MySQLAddress(
+            host=parts.hostname or "",
+            port=MYSQL_PORT if parts.port is None else parts.port,
+            user=unquote(parts.username or "", errors="strict"),
+            password=unquote(parts.password or "", errors="strict"),
+            database=unquote(parts.path.removeprefix("/"), errors="strict"),
+        )
+    except ValueError:
+        raise invalid from None
+
+    if (
+        not all((address.host, address.port, address.user, address.database))
+        or "/" in address.database
+        or parts.fragment
+        or search(r"%(?![0-9A-Fa-f]{2})", url)
+    ):
+        raise invalid
+
+    if parts.query:
+        raise ConfigurationError(
+            "DATABASE_URL takes no options for MySQL: for TLS with the server checked, set "
+            "MYSQL_SSL_CA."
+        )
+
+    return address
+
+
+def load_mysql_ca() -> str | None:
+    """
+    Read MYSQL_SSL_CA, the file with the CA certificate that signed the MySQL server's. PostgreSQL
+    has libpq's own variables for this, PGSSLMODE and PGSSLROOTCERT.
+
+    Returns:
+        str | None: The path, or None when the variable is not set.
+
+    Raises:
+        ConfigurationError: If there is no such file.
+    """
+    path: str = getenv("MYSQL_SSL_CA", "").strip()
+
+    if not path:
+        return None
+
+    if not Path(path).is_file():
+        raise ConfigurationError(f"MYSQL_SSL_CA must be a file with a CA certificate: '{path}'.")
+
+    return path
+
+
+def load_database_url() -> str:
+    """
+    Read DATABASE_URL, the connection URL, whose scheme also chooses PostgreSQL or MySQL. It
+    carries the password, so it is never logged nor put in an error message.
+
+    Returns:
+        str: The URL, as `postgresql://user:password@host:port/database` or with `mysql://`.
+
+    Raises:
+        ConfigurationError: If DATABASE_URL is missing or is not a valid URL for its engine.
     """
     url: str = getenv("DATABASE_URL", "").strip()
 
     if not url:
         raise ConfigurationError(
-            "DATABASE_URL is not set. Set it to postgresql://user:password@host:5432/database."
+            "DATABASE_URL is not set. Set it to postgresql://user:password@host:5432/database "
+            "or mysql://user:password@host:3306/database."
         )
 
     if not url.startswith(DATABASE_URL_SCHEMES):
-        raise ConfigurationError("DATABASE_URL must start with postgresql:// or postgres://.")
+        raise ConfigurationError(
+            "DATABASE_URL must start with postgresql://, postgres:// or mysql://."
+        )
+
+    if url.startswith(MYSQL_SCHEME):
+        parse_mysql_url(url)
+        load_mysql_ca()
+
+        return url
 
     try:
         conninfo_to_dict(url)

@@ -44,7 +44,7 @@ ajustadas para este serviço.
 - Crie uma branch a partir da `main` para a sua mudança e mantenha cada commit focado numa
   única mudança lógica.
 - Respeite as camadas: as rotas cuidam do HTTP e convertem exceções de domínio em status codes,
-  os serviços guardam as regras de negócio e os repositórios rodam as consultas no PostgreSQL. O
+  os serviços guardam as regras de negócio e os repositórios rodam o SQL. O
   [CLAUDE.md](CLAUDE.md) lista as convenções de código.
 - Rode as checagens antes de abrir um pull request:
   ```bash
@@ -53,8 +53,8 @@ ajustadas para este serviço.
   ```
   Os hooks de pre-commit rodam o codespell (ortografia em inglês), o Ruff (lint e formatação), o
   Pyright e checagens básicas dos arquivos a cada commit. O CI roda as mesmas checagens.
-- Os testes rodam num PostgreSQL descartável que o testcontainers sobe (o Docker precisa estar
-  rodando). Crie ou atualize testes em `tests/` para qualquer mudança nos schemas, no serviço ou
+- Os testes rodam num PostgreSQL e num MySQL descartáveis que o testcontainers sobe (o Docker precisa
+  estar rodando; `--engine postgresql` basta durante o trabalho). Crie ou atualize testes em `tests/` para qualquer mudança nos schemas, no serviço ou
   no repositório. Uma mudança no schema do banco é uma migration nova do Alembic
   (`uv run --env-file .env alembic revision -m "..."`), nunca a edição de uma já lançada.
 - Antes de uma release, rode a suíte de QA do Playwright contra a API no ar (`uv run pytest qa`;

@@ -1,0 +1,181 @@
+"""
+PostgreSQL Engine
+
+Connections through psycopg 3 and its pool.
+"""
+
+from __future__ import annotations
+
+from contextlib import AbstractContextManager
+from typing import Any, Final, LiteralString
+
+from psycopg import Connection, connect
+from psycopg.errors import DeadlockDetected, UndefinedTable, UniqueViolation
+from psycopg.rows import dict_row
+from psycopg.types.string import TextLoader
+from psycopg_pool import ConnectionPool
+
+from .base import (
+    KEEPALIVE_IDLE_SECONDS,
+    KEEPALIVE_INTERVAL_SECONDS,
+    KEEPALIVE_PROBES,
+    POOL_MAX_SIZE,
+    POOL_MIN_SIZE,
+    POOL_TIMEOUT_SECONDS,
+    UNACKNOWLEDGED_TIMEOUT_MS,
+    Cursor,
+    Engine,
+)
+
+# Every connection is in autocommit: each statement commits on its own, so a failed login still
+# counts after the request ends with a 401. Code that needs several statements to be atomic opens a
+# transaction explicitly. TimeZone=UTC makes the TIMESTAMPTZ columns come back in UTC whatever the
+# server's default is.
+CONNECTION_KWARGS: Final[dict[str, Any]] = {"autocommit": True, "options": "-c TimeZone=UTC"}
+
+DEAD_PEER_KWARGS: Final[dict[str, int]] = {
+    "keepalives_idle": KEEPALIVE_IDLE_SECONDS,
+    "keepalives_interval": KEEPALIVE_INTERVAL_SECONDS,
+    "keepalives_count": KEEPALIVE_PROBES,
+    "tcp_user_timeout": UNACKNOWLEDGED_TIMEOUT_MS,
+}
+
+
+def _ids_as_text(connection: Connection[Any]) -> None:
+    """
+    Make a connection return UUID columns as text, the form the rest of the app uses.
+
+    Args:
+        connection (Connection[Any]): The connection.
+    """
+    connection.adapters.register_loader("uuid", TextLoader)
+
+
+class PostgreSQL(Engine):
+    """
+    PostgreSQL.
+    """
+
+    name = "postgresql"
+    # Not FOR UPDATE: it would also hold back the insert of a token or an invite of that user.
+    lock_row = "FOR NO KEY UPDATE"
+
+    def connect(self, url: str, timeout: int | None = None) -> Connection[Any]:
+        """
+        Open one connection, in autocommit.
+
+        Args:
+            url (str): The database's URL.
+            timeout (int | None): How many seconds to wait for the server; None for libpq's default.
+
+        Returns:
+            Connection[Any]: The connection. Close it when done.
+
+        Raises:
+            psycopg.OperationalError: If the database cannot be reached.
+        """
+        connection: Connection[Any] = connect(url, connect_timeout=timeout, **CONNECTION_KWARGS)
+
+        _ids_as_text(connection)
+
+        return connection
+
+    def open_pool(self, url: str) -> ConnectionPool:
+        """
+        Open the application's pool and wait until its first connection works.
+
+        Args:
+            url (str): The database's URL.
+
+        Returns:
+            ConnectionPool: The open pool. Close it on shutdown.
+
+        Raises:
+            psycopg_pool.PoolTimeout: If no connection could be made in time.
+        """
+        pool: ConnectionPool = ConnectionPool(
+            url,
+            min_size=POOL_MIN_SIZE,
+            max_size=POOL_MAX_SIZE,
+            timeout=POOL_TIMEOUT_SECONDS,
+            kwargs={**CONNECTION_KWARGS, **DEAD_PEER_KWARGS},
+            configure=_ids_as_text,
+            check=ConnectionPool.check_connection,
+            open=False,
+            name="dummy-user-manager",
+        )
+
+        pool.open(wait=True, timeout=POOL_TIMEOUT_SECONDS)
+
+        return pool
+
+    def cursor(self, connection: Connection[Any]) -> AbstractContextManager[Cursor]:
+        """
+        Open a cursor whose rows are dicts.
+
+        Args:
+            connection (Connection[Any]): The connection.
+
+        Returns:
+            AbstractContextManager[Cursor]: The cursor, closed at the end of the block.
+        """
+        return connection.cursor(row_factory=dict_row)
+
+    def contains(
+        self, column: LiteralString, pattern: str, lowered: str
+    ) -> tuple[LiteralString, list[str]]:
+        """
+        Build the condition "this column matches this LIKE pattern, in any case".
+
+        ILIKE follows the locale of the database, which may know fewer letters than Python: hence
+        the pattern in lowercase. As typed stays for a database whose locale is C, where ILIKE only
+        matches an accented letter in the same case.
+
+        Args:
+            column (LiteralString): The column.
+            pattern (str): The pattern, as typed.
+            lowered (str): The same pattern in lowercase.
+
+        Returns:
+            tuple[LiteralString, list[str]]: The condition and its parameters.
+        """
+        return f"({column} ILIKE %s OR {column} ILIKE %s)", [pattern, lowered]
+
+    def violates(self, exception: BaseException, constraint: str) -> bool:
+        """
+        Tell whether an error is a duplicate that a unique index refused.
+
+        Args:
+            exception (BaseException): The error.
+            constraint (str): The name of the index.
+
+        Returns:
+            bool: True when it is.
+        """
+        return (
+            isinstance(exception, UniqueViolation) and exception.diag.constraint_name == constraint
+        )
+
+    def is_deadlock(self, exception: BaseException) -> bool:
+        """
+        Tell whether the server ended a transaction because of a deadlock.
+
+        Args:
+            exception (BaseException): The error.
+
+        Returns:
+            bool: True when it did.
+        """
+        return isinstance(exception, DeadlockDetected)
+
+    def is_missing_table(self, exception: BaseException) -> bool:
+        """
+        Tell whether an error means that the migrations have not run.
+
+        Args:
+            exception (BaseException): The error.
+
+        Returns:
+            bool: True when a table does not exist.
+        """
+        return isinstance(exception, UndefinedTable)

@@ -1,7 +1,7 @@
 """
 Migrate Script
 
-Brings the PostgreSQL schema up to date: waits for the database to accept connections, then runs
+Brings the database schema up to date: waits for the database to accept connections, then runs
 the Alembic migrations up to the latest revision. Safe to run on every deploy: an up-to-date
 database is left as it is. The API does not create the schema itself.
 
@@ -15,10 +15,8 @@ import sys
 from sys import exit as sys_exit
 from typing import Final
 
-from psycopg import OperationalError
-
 from dummy_user_manager.core import ConfigurationError
-from dummy_user_manager.db import upgrade, wait_for_database
+from dummy_user_manager.db import UNAVAILABLE_ERRORS, upgrade, wait_for_database
 
 WAIT_SECONDS: Final[float] = 60.0
 
@@ -32,7 +30,7 @@ def main() -> None:
     except ConfigurationError as exception:
         print(f"  ✗ {exception}", file=sys.stderr)
         sys_exit(1)
-    except OperationalError:
+    except UNAVAILABLE_ERRORS:
         # The driver's message may carry the host and user; the URL's password never reaches it.
         print(
             f"  ✗ The database did not accept connections within {WAIT_SECONDS:.0f}s.",

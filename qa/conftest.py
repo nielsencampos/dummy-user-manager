@@ -1,12 +1,12 @@
 """
 QA Fixtures
 
-Start a throwaway PostgreSQL (testcontainers, the pinned image), migrate it with `migrate`, start
-the API in a subprocess on it, give the tests Playwright's request context and a browser, and
+Start a throwaway PostgreSQL or MySQL (testcontainers, the pinned image), migrate it with `migrate`,
+start the API in a subprocess on it, give the tests Playwright's request context and a browser, and
 write the report (HTML and PNG) when the run ends.
 
-Run with `uv run pytest qa`. The report goes to `qa/output/report.png` unless `--qa-report`
-says otherwise.
+Run with `uv run pytest qa`, or `uv run pytest qa --engine mysql`. The report goes to
+`qa/output/report.png` unless `--qa-report` says otherwise.
 """
 
 from __future__ import annotations
@@ -25,7 +25,8 @@ from urllib.error import URLError
 from urllib.request import urlopen
 
 from playwright.sync_api import APIRequestContext, Browser, Error, Playwright, sync_playwright
-from pytest import Config, Parser, Session, TempPathFactory, TestReport, fixture
+from pytest import Config, FixtureRequest, Parser, Session, TempPathFactory, TestReport, fixture
+from testcontainers.community.mysql import MySqlContainer
 from testcontainers.community.postgres import PostgresContainer
 
 from .report import QaReport
@@ -36,6 +37,10 @@ STARTUP_TIMEOUT_SECONDS: Final[float] = 30.0
 POSTGRES_IMAGE: Final[str] = (
     "postgres:19.0-alpine3.25"
     "@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89"
+)
+# The image of CI and tests/conftest.py.
+MYSQL_IMAGE: Final[str] = (
+    "mysql:9.7.4@sha256:2649e23cc0ddb47550b1d4159662390e43a2326a190ae40365479ef94bded9c0"
 )
 
 
@@ -52,7 +57,7 @@ class Server:
 
 def pytest_addoption(parser: Parser) -> None:
     """
-    Add the --qa-report option.
+    Add the --qa-report and --engine options.
 
     Args:
         parser (Parser): pytest's option parser.
@@ -61,6 +66,12 @@ def pytest_addoption(parser: Parser) -> None:
         "--qa-report",
         default="qa/output/report.png",
         help="Where to write the QA report screenshot (the HTML goes next to it).",
+    )
+    parser.addoption(
+        "--engine",
+        choices=("postgresql", "mysql"),
+        default="postgresql",
+        help="The database the API runs on.",
     )
 
 
@@ -161,14 +172,26 @@ def wait_until_up(base_url: str, process: subprocess.Popen[bytes], log: Path) ->
 
 
 @fixture(scope="session")
-def database_url() -> Iterator[str]:
+def database_url(request: FixtureRequest) -> Iterator[str]:
     """
-    A throwaway PostgreSQL for the run, migrated by the `migrate` command, as a deploy does.
+    A throwaway database for the run, migrated by the `migrate` command, as a deploy does.
+
+    Args:
+        request (FixtureRequest): pytest's request fixture, for the --engine option.
 
     Yields:
         str: Its URL.
     """
-    with PostgresContainer(POSTGRES_IMAGE, driver=None) as container:
+    engine: str = str(request.config.getoption("--engine"))
+    container: MySqlContainer | PostgresContainer = (
+        MySqlContainer(MYSQL_IMAGE)
+        if engine == "mysql"
+        else PostgresContainer(POSTGRES_IMAGE, driver=None)
+    )
+
+    QA_REPORT.database = "MySQL" if engine == "mysql" else "PostgreSQL"
+
+    with container:
         url: str = container.get_connection_url()
 
         subprocess.run(

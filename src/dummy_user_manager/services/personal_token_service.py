@@ -77,7 +77,13 @@ class PersonalTokenService:
         """
         token: str = PERSONAL_TOKEN_PREFIX + token_urlsafe(32)
 
-        with self.users.transaction():
+        def store() -> dict[str, Any]:
+            """
+            Store the token, if the owner is under the limit.
+
+            Returns:
+                dict[str, Any]: The stored token.
+            """
             self.users.lock(user_id)
 
             now: datetime = self.now()
@@ -87,13 +93,15 @@ class PersonalTokenService:
             if self.repository.count(user_id) >= MAX_PERSONAL_TOKENS:
                 raise PersonalTokenLimitError(MAX_PERSONAL_TOKENS)
 
-            row: dict[str, Any] = self.repository.create(
+            return self.repository.create(
                 user_id,
                 payload.name,
                 hash_token(token),
                 payload.scope.value,
                 now + timedelta(days=payload.expires_in_days),
             )
+
+        row: dict[str, Any] = self.users.run(store)
 
         logger.info(
             "Personal token created — id='{}', token_id='{}', scope='{}'.",

@@ -16,10 +16,10 @@ from datetime import UTC, datetime, timedelta
 from hashlib import sha256
 from typing import Any, Final
 
+from bcrypt import gensalt
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from loguru import logger
-from psycopg import Connection
 from pytest import MonkeyPatch, fixture, mark, raises
 
 from dummy_user_manager.core import (
@@ -31,6 +31,7 @@ from dummy_user_manager.core import (
     UserNotFoundError,
     UserNotPendingError,
 )
+from dummy_user_manager.db import Connection
 from dummy_user_manager.repositories import InviteRepository
 from dummy_user_manager.schemas import InviteAccept, Role, UserCreate, UserResponse, UserUpdate
 from dummy_user_manager.services import AuthService, InviteService, UserService, user_service
@@ -176,15 +177,19 @@ class TestPendingUser:
         assert (stored["is_blocked"], stored["failed_login_attempts"]) == (False, 0)
 
     def test_each_one_has_a_secret_of_its_own(
-        self, service: UserService, pending: UserResponse, pending_admin: UserResponse
+        self, service: UserService, monkeypatch: MonkeyPatch
     ) -> None:
         """
-        The stored hashes are real bcrypt hashes, which 3.x pods can check too, and not the same
-        one twice.
+        The stored hashes are real bcrypt hashes, at the real cost, which 3.x pods can check too,
+        and not the same one twice.
         """
-        hashes: set[str] = {
-            service.repository.get_by_id(user.id)["password"] for user in (pending, pending_admin)
-        }
+        monkeypatch.setattr(user_service, "gensalt", gensalt)
+
+        created: list[UserResponse] = [
+            service.create_user(UserCreate(name="Pia Nunes", email=email))
+            for email in ("pia@example.com", "otto@example.com")
+        ]
+        hashes: set[str] = {service.repository.get_by_id(user.id)["password"] for user in created}
 
         assert len(hashes) == 2
         assert all(hashed.startswith("$2b$12$") for hashed in hashes)
@@ -235,7 +240,7 @@ class TestPendingUser:
         service: UserService,
         invite_service: InviteService,
         pending: UserResponse,
-        db: Connection[Any],
+        db: Connection,
     ) -> None:
         """
         No invite outlives its user.
@@ -256,7 +261,7 @@ class TestInvites:
         service: UserService,
         invite_service: InviteService,
         pending: UserResponse,
-        db: Connection[Any],
+        db: Connection,
         clock: Clock,
     ) -> None:
         """
@@ -380,7 +385,7 @@ class TestInvites:
         auth_service: AuthService,
         invite_service: InviteService,
         pending: UserResponse,
-        db: Connection[Any],
+        db: Connection,
     ) -> None:
         """
         Like any new password. A pending user only has a session if a 3.x pod, which does not end
@@ -489,7 +494,7 @@ class TestRaces:
         invite_service: InviteService,
         other_invites: InviteService,
         pending: UserResponse,
-        db: Connection[Any],
+        db: Connection,
     ) -> None:
         """
         An invite asked for while the previous one is being accepted is refused: the user has a
@@ -514,7 +519,7 @@ class TestRaces:
         invite_service: InviteService,
         other: AuthService,  # noqa: F811
         pending: UserResponse,
-        db: Connection[Any],
+        db: Connection,
         monkeypatch: MonkeyPatch,
         step: str,
     ) -> None:
@@ -623,6 +628,7 @@ class TestLastUsableAdmin:
     @mark.parametrize("action", ["inactivate", "delete", "demote"])
     def test_removed_while_the_other_accepts(
         self,
+        engine: str,
         service: UserService,
         invite_service: InviteService,
         other: AuthService,  # noqa: F811
@@ -633,19 +639,52 @@ class TestLastUsableAdmin:
         """
         Until the pending admin's password is committed, the other one is still the last and cannot
         be removed: that password could be undone. After it, they can.
+
+        PostgreSQL does not see the new password yet and refuses at once. MySQL waits to know
+        whether it is committed, and then answers.
         """
         invite: str = invite_service.create(pending_admin.id).invite
 
         with service.repository.transaction():
             invite_service.accept(accepting(invite))
 
-            with raises(LastAdminError):
-                self.removal(other.users, action)(admin.id)
+            removal: Attempt = Attempt(lambda: self.removal(other.users, action)(admin.id))
 
-        self.removal(other.users, action)(admin.id)
+            assert removal.is_waiting() is (engine == "mysql")
+
+        assert removal.finish() == ("ok" if engine == "mysql" else "LastAdminError")
+
+        if engine == "postgresql":
+            self.removal(other.users, action)(admin.id)
 
         with raises(LastAdminError):
             self.removal(other.users, action)(pending_admin.id)
+
+    @mark.parametrize("action", ["inactivate", "delete", "demote"])
+    def test_removed_while_an_accept_is_undone(
+        self,
+        service: UserService,
+        invite_service: InviteService,
+        other: AuthService,  # noqa: F811
+        admin: UserResponse,
+        pending_admin: UserResponse,
+        action: str,
+    ) -> None:
+        """
+        When the pending admin's password ends up undone, the other one is the last, however long
+        the removal waited to know.
+        """
+        invite: str = invite_service.create(pending_admin.id).invite
+        removals: list[Attempt] = []
+
+        with raises(RuntimeError), service.repository.transaction():
+            invite_service.accept(accepting(invite))
+            removals.append(Attempt(lambda: self.removal(other.users, action)(admin.id)))
+            removals[0].is_waiting()
+
+            raise RuntimeError("undo")
+
+        assert removals[0].finish() == "LastAdminError"
 
     @mark.parametrize("action", ["inactivate", "delete", "demote"])
     def test_the_one_accepting_is_removed(

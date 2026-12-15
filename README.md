@@ -87,7 +87,7 @@ a repository made from it.
 | Language | Python 3.13+ |
 | Package manager | [uv](https://github.com/astral-sh/uv) |
 | Web framework | FastAPI |
-| Database | PostgreSQL 19 (psycopg 3 and its connection pool) |
+| Database | PostgreSQL 19 (psycopg 3 and its connection pool) or MySQL 9.7 LTS (PyMySQL, with SQLAlchemy's pool) |
 | Migrations | Alembic |
 | Validation | Pydantic v2 |
 | Password hashing | bcrypt |
@@ -137,7 +137,9 @@ src/
       invite_repository.py   # SQL on user_invites
     db/
       connection.py          # connection pool, script connections, wait for the database
-      database.py            # lends a connection per unit of work
+      database.py            # lends a connection per unit of work, and repeats it after a deadlock
+      engines/               # what PostgreSQL and MySQL do differently, one module each
+      mysql_ddl.py           # helpers for the MySQL side of the migrations
       migrate.py             # runs the Alembic migrations
       migrations/            # Alembic env.py and versions/ (the schema)
     core/
@@ -180,11 +182,12 @@ tests/
   test_scripts.py            # the CLI entry points
   test_properties.py         # Hypothesis properties of the validators
   test_database.py           # DATABASE_URL and the lifespan on a real pool
+  test_engines.py            # what each database needs its own code for, and deadlocks
   test_migrations.py         # Alembic round trip and the schema
   test_migrate_from_duckdb.py
-  test_pins.py               # PostgreSQL and uv pinned the same everywhere, and the chart's version
+  test_pins.py               # database images and uv pinned the same everywhere, and the chart's version
 qa/
-  conftest.py                # throwaway PostgreSQL, migrate, then the API; writes the report
+  conftest.py                # throwaway database, migrate, then the API; writes the report
   report.py                  # renders the QA report (HTML and PNG)
   test_api_qa.py             # end-to-end checks over HTTP
   test_swagger_qa.py         # Swagger UI's Authorize flow in a browser
@@ -269,6 +272,35 @@ The API refuses to start unless `DATABASE_URL` is set and `JWT_SECRET_KEY` has a
 characters. It does not create the schema: `uv run migrate` does. Instead of
 `uv run create-admin`, you can set `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`: the admin is
 created on startup when no admin exists yet.
+
+### Run on MySQL
+
+The API also runs on MySQL 9.7 LTS, with the same behavior: the scheme of `DATABASE_URL` picks the
+database, and nothing else changes. For now this is for running from source: Docker Compose and the
+Helm chart still bring PostgreSQL only. MariaDB is not supported.
+
+```bash
+# Start MySQL (the first boot takes a few seconds; migrate waits for it)
+docker run -d --name dum-mysql -p 127.0.0.1:3306:3306 \
+  -e MYSQL_RANDOM_ROOT_PASSWORD=yes -e MYSQL_DATABASE=dummy_user_manager \
+  -e MYSQL_USER=dum -e MYSQL_PASSWORD='<password>' -v dum-mysql:/var/lib/mysql \
+  mysql:9.7.4@sha256:2649e23cc0ddb47550b1d4159662390e43a2326a190ae40365479ef94bded9c0
+
+# In .env, replace the DATABASE_URL line with this one, uncommented
+# DATABASE_URL=mysql://dum:<password>@127.0.0.1:3306/dummy_user_manager
+
+# Then the same as with PostgreSQL
+uv run --env-file .env migrate
+uv run --env-file .env create-admin
+uv run serve
+```
+
+- **TLS:** set `MYSQL_SSL_CA` to the file with the server's CA certificate, and the certificate and the
+  server's name are checked. Without it, the connection is still encrypted, but whoever answers is
+  trusted. A server without TLS is refused (MySQL has it on by default). The URL takes no options.
+- **Migrations:** MySQL cannot undo a schema change. If `migrate` stops halfway, run it again: it
+  finishes what is missing.
+- **From DuckDB:** `migrate-from-duckdb` copies into PostgreSQL only.
 
 ### Run with Docker
 
@@ -796,6 +828,9 @@ CREATE TABLE user_invites (
 Deleting a user deletes all their tokens and their invite through the foreign keys. Times are stored with their
 time zone and come back in UTC.
 
+This is the PostgreSQL schema. MySQL has the same tables and columns, in its own types: `BINARY(16)` for
+the IDs, a sized `VARCHAR` for text and `DATETIME(6)`, always in UTC, for the times.
+
 ---
 
 ## Configuration
@@ -808,7 +843,7 @@ The MCP server's variables are in [MCP Server](#configuration-1).
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `DATABASE_URL` | **required** | PostgreSQL URL, `postgresql://user:password@host:5432/database`. Keep the password to letters and digits, or URL-encode it. Never logged |
+| `DATABASE_URL` | **required** | Database URL, whose scheme picks the database: `postgresql://user:password@host:5432/database` or `mysql://user:password@host:3306/database`. Keep the password to letters and digits, or URL-encode it. Never logged |
 | `JWT_SECRET_KEY` | **required** | Key that signs the access tokens, at least 32 characters |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Access token lifetime |
 | `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Refresh token lifetime |
@@ -820,6 +855,7 @@ The MCP server's variables are in [MCP Server](#configuration-1).
 | `RELOAD` | `false` | Enable hot reload (development only) |
 | `MAX_LOGIN_ATTEMPTS` | `5` | Failed attempts before a user is blocked (never the last admin who can log in) |
 | `BREACHED_PASSWORD_CHECK` | `enforce` | Breached password check when a password is set: `off`, `warn` (log only) or `enforce` (refuse with 422). Needs outbound HTTPS to `api.pwnedpasswords.com` |
+| `MYSQL_SSL_CA` | — | MySQL only: file with the CA certificate of the server, whose certificate and name are then checked. PostgreSQL has `PGSSLMODE` and `PGSSLROOTCERT` |
 | `POSTGRES_PASSWORD` | — | Docker Compose and `.env` only: the password of the compose `postgres` service, written once; compose and `.env` build `DATABASE_URL` from it |
 
 ---
@@ -835,10 +871,11 @@ uv run codespell              # English spelling
 uv run pyright                # type check
 ```
 
-Tests run against a real PostgreSQL 19: a throwaway container started once per run through
-[testcontainers](https://testcontainers.com/) (Docker must be running), from the same pinned image
-as compose and the Helm chart, or the database in `TEST_DATABASE_URL` when it is set (CI's service
-container). The schema comes from the Alembic migrations and every test starts from empty tables.
+Every test that uses a database runs twice, on a real PostgreSQL 19 and on a real MySQL 9.7
+(`--engine postgresql` or `--engine mysql` runs only one): throwaway containers started once per run
+through [testcontainers](https://testcontainers.com/) (Docker must be running), from pinned images, or
+the databases in `TEST_DATABASE_URL` and `TEST_MYSQL_DATABASE_URL` when they are set (CI's service
+containers). The schema comes from the Alembic migrations and every test starts from empty tables.
 They cover the schemas, the repositories, the services (lockout, roles, tokens), the HTTP layer
 with `TestClient` (login, refresh, logout, expired and forged tokens, and every route for each
 role), the migrations (an upgrade and downgrade round trip, the schema the repositories expect,
@@ -858,14 +895,15 @@ uv run python scripts/check_docs.py
 ### QA
 
 Before a release, a [Playwright](https://playwright.dev/python/) suite in `qa/` tests the live API
-end to end: it starts a throwaway PostgreSQL, runs `migrate`, starts the API on it with a random
+end to end: it starts a throwaway database, runs `migrate`, starts the API on it with a random
 key and admin, walks every
 flow over HTTP, logs in through Swagger UI's **Authorize** button in a headless browser, and
 writes a report. It is not part of `uv run pytest`, which runs only `tests/`.
 
 ```bash
 uv run playwright install chromium   # once; without it, the suite uses an installed Google Chrome
-uv run pytest qa                                     # report in qa/output/
+uv run pytest qa                                     # on PostgreSQL, report in qa/output/
+uv run pytest qa --engine mysql                      # the same on MySQL
 uv run pytest qa --qa-report docs/qa-vX.Y.Z.png      # the release screenshot
 ```
 
