@@ -71,6 +71,8 @@ func (d *Database) waitForFirstConnection(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, poolTimeout)
 	defer cancel()
 
+	var problem error
+
 	for {
 		err := d.Ping(ctx)
 
@@ -81,11 +83,14 @@ func (d *Database) waitForFirstConnection(ctx context.Context) error {
 			return &config.Error{
 				Message: "The MySQL server does not offer TLS, which the API needs: enable it on the server.",
 			}
+		// The attempt that the deadline cut says only "timeout". The one before it says why.
+		case problem == nil || ctx.Err() == nil:
+			problem = err
 		}
 
 		select {
 		case <-ctx.Done():
-			return fmt.Errorf("no connection in %s: %w", poolTimeout, err)
+			return fmt.Errorf("no connection in %s: %w", poolTimeout, problem)
 		case <-time.After(retryInterval):
 		}
 	}

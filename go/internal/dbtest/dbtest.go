@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/stretchr/testify/require"
+	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/modules/mysql"
 	"github.com/testcontainers/testcontainers-go/modules/postgres"
 
@@ -49,7 +50,7 @@ var Quiet = slog.New(slog.DiscardHandler)
 type server struct {
 	name   string
 	envURL string
-	start  func(ctx context.Context) (string, error)
+	start  starter
 
 	once     sync.Once
 	adminURL string
@@ -62,18 +63,25 @@ var servers = []*server{
 	{name: MySQL, envURL: "TEST_MYSQL_DATABASE_URL", start: startMySQL},
 }
 
-func startPostgreSQL(ctx context.Context) (string, error) {
-	container, err := postgres.Run(ctx, postgresImage, postgres.BasicWaitStrategies())
+func startPostgreSQL(ctx context.Context, options ...testcontainers.ContainerCustomizer) (string, error) {
+	options = append(options, postgres.BasicWaitStrategies(), postgres.WithUsername("test"),
+		postgres.WithPassword("test"), postgres.WithDatabase("test"))
+
+	container, err := postgres.Run(ctx, postgresImage, options...)
 	if err != nil {
 		return "", err
 	}
 
-	return container.ConnectionString(ctx)
+	address, err := container.PortEndpoint(ctx, "5432/tcp", "")
+
+	return "postgresql://test:test@" + address + "/test", err
 }
 
-func startMySQL(ctx context.Context) (string, error) {
+func startMySQL(ctx context.Context, options ...testcontainers.ContainerCustomizer) (string, error) {
 	// root, since the tests create databases.
-	container, err := mysql.Run(ctx, mysqlImage, mysql.WithUsername("root"), mysql.WithPassword("test"))
+	options = append(options, mysql.WithUsername("root"), mysql.WithPassword("test"), mysql.WithDatabase("test"))
+
+	container, err := mysql.Run(ctx, mysqlImage, options...)
 	if err != nil {
 		return "", err
 	}
@@ -81,6 +89,37 @@ func startMySQL(ctx context.Context) (string, error) {
 	address, err := container.PortEndpoint(ctx, "3306/tcp", "")
 
 	return "mysql://root:test@" + address + "/test", err
+}
+
+// starter starts a server and returns the URL of a database that it has.
+type starter func(ctx context.Context, options ...testcontainers.ContainerCustomizer) (string, error)
+
+// port starts a server of its own for a test, and returns its port on this machine.
+func (s starter) port(t *testing.T, options []testcontainers.ContainerCustomizer) string {
+	t.Helper()
+
+	address, err := s(t.Context(), options...)
+	require.NoError(t, err)
+
+	target, err := url.Parse(address)
+	require.NoError(t, err)
+
+	return target.Port()
+}
+
+// StartPostgreSQL starts a server set up in a certain way. The user, the password and the database are `test`.
+// It stops when the tests end.
+func StartPostgreSQL(t *testing.T, options ...testcontainers.ContainerCustomizer) (port string) {
+	t.Helper()
+
+	return starter(startPostgreSQL).port(t, options)
+}
+
+// StartMySQL is the same for MySQL, whose user is root.
+func StartMySQL(t *testing.T, options ...testcontainers.ContainerCustomizer) (port string) {
+	t.Helper()
+
+	return starter(startMySQL).port(t, options)
 }
 
 // prepare starts the server, if it must, and makes the database of this package.

@@ -51,11 +51,15 @@ func dial(ctx context.Context, network, address string) (net.Conn, error) {
 // limitedConnector limits how long a connection may take to open, login included, so a server that
 // accepts connections and never answers does not hold anybody. The limit ends there: after the login,
 // a slow query is not an error.
-type limitedConnector struct{ driver.Connector }
+type limitedConnector struct {
+	driver.Connector
 
-// Connect opens a connection, or gives up after connectTimeout.
+	limit time.Duration
+}
+
+// Connect opens a connection, or gives up at the limit.
 func (c limitedConnector) Connect(ctx context.Context) (driver.Conn, error) {
-	ctx, cancel := context.WithTimeout(ctx, connectTimeout)
+	ctx, cancel := context.WithTimeout(ctx, c.limit)
 	defer cancel()
 
 	return c.Connector.Connect(ctx)

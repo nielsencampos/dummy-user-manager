@@ -389,12 +389,16 @@ func TestTwoAdminsUnderManyAttacks(t *testing.T) {
 }
 
 // Locking the admins does not wait for the login of somebody who is not one. MySQL locks every row it reads,
-// so there it must read only the admins.
+// so there it must read only the admins, even in a table where nearly everybody is one and reading it whole
+// would be cheaper.
 func TestAdminsAreLockedWithoutThePlainUsers(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
 		w := newWorld(t, server)
-		w.create(t, adminEmail, RoleAdmin)
 		user := w.create(t, userEmail, RoleUser)
+
+		for i := range 30 {
+			w.create(t, fmt.Sprintf("admin%d@example.com", i), RoleAdmin)
+		}
 
 		w.inTransaction(t, func(ctx context.Context, tx *repository.Database) {
 			_, err := tx.Users().Lock(ctx, user.ID)

@@ -34,6 +34,13 @@ linters:
       - path: internal/repository/
         linters: [gosec]
         text: "G202"
+      # The tests run many requests from inside another one, each with a context of its own, and their
+      # passwords are made up.
+      - path: _test\.go
+        linters: [contextcheck]
+      - path: _test\.go
+        linters: [gosec]
+        text: "G101|G117"
 
 formatters:
   enable:

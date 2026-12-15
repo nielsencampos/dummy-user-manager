@@ -71,7 +71,7 @@ func (e mySQL) connector() (driver.Connector, error) {
 		return nil, err
 	}
 
-	return limitedConnector{connector}, nil
+	return limitedConnector{connector, connectTimeout}, nil
 }
 
 // tls is always on. With MYSQL_SSL_CA, the server's certificate and name are checked. Without it,

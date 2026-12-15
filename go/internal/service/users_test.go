@@ -235,3 +235,62 @@ func TestParseID(t *testing.T) {
 		assert.False(t, ok, text)
 	}
 }
+
+// A wrong password of a user who is deleted meanwhile is the same 401, not an unexpected error.
+func TestDeletedDuringAWrongPassword(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		w.create(t, userEmail, RoleUser)
+		w.afterCheck(func() {
+			_, err := w.database.Execute(t.Context(), "DELETE FROM users")
+			assert.NoError(t, err)
+		})
+
+		_, err := w.Login(t.Context(), userEmail, badPassword)
+		assert.ErrorIs(t, err, ErrInvalidCredentials)
+	})
+}
+
+// When the database fails, the answer is never about the user: no "wrong password", no "invalid token".
+func TestDatabaseFailureIsNoRefusal(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		w.create(t, userEmail, RoleUser)
+		pair := w.login(t, userEmail)
+
+		ctx, cancel := context.WithCancel(t.Context())
+		cancel()
+
+		_, loginErr := w.Login(ctx, userEmail, goodPassword)
+		_, refreshErr := w.Refresh(ctx, pair.RefreshToken)
+		_, accessErr := w.Authenticate(ctx, pair.AccessToken)
+		_, adminErr := w.users.HasAdmin(ctx)
+		_, createErr := w.users.CreateUser(ctx, UserCreate{
+			Name: "A B", Email: "a@example.com", Password: goodPassword, Role: RoleUser,
+		})
+
+		for _, err := range []error{
+			loginErr, refreshErr, accessErr, adminErr, createErr, w.Logout(ctx, pair.RefreshToken),
+		} {
+			var failure *repository.Error
+
+			require.ErrorAs(t, err, &failure)
+			assert.Equal(t, "canceled", failure.Reason)
+			assert.False(t, isRefusal(err) || errors.Is(err, ErrInvalidCredentials))
+		}
+
+		assert.Equal(t, 1, w.liveTokens(t), "nothing changed")
+
+		// The same in the middle: the connection is lost between the check of the password and what follows.
+		for _, password := range []string{goodPassword, badPassword} {
+			ctx, cancel := context.WithCancel(t.Context())
+			w.afterCheck(cancel)
+
+			_, err := w.Login(ctx, userEmail, password)
+
+			var failure *repository.Error
+
+			require.ErrorAs(t, err, &failure)
+		}
+	})
+}

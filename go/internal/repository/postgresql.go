@@ -38,7 +38,7 @@ func (e postgreSQL) connector() (driver.Connector, error) {
 	address.RuntimeParams["timezone"] = "UTC"
 	address.RuntimeParams["default_transaction_isolation"] = "read committed"
 
-	return limitedConnector{stdlib.GetConnector(*address)}, nil
+	return limitedConnector{stdlib.GetConnector(*address), connectTimeout}, nil
 }
 
 // rebind turns each `?` into $1, $2 and so on. No query of the API has a `?` of its own.
