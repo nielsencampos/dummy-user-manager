@@ -1,9 +1,10 @@
 # What scripts/check_text.py allows in the docs. Add here only what LanguageTool gets wrong,
-# never a real error. Each table has an `all` list for every language, then one per language.
+# never a real error. Each table has an `all` list for every language, then one per language, named
+# as in the docs' file names (es-419 is checked as LanguageTool's plain `es`).
 
 [allow]
 # Never misspellings: the project, its tools, file names and technical terms that stay in
-# English in both languages.
+# English in every language.
 all = [
     # The project and its stack.
     "Anthropic", "Claude", "Code", "DuckDB", "FastAPI", "Pydantic", "Uvicorn", "uvicorn",
@@ -40,6 +41,7 @@ all = [
     "StatefulSet", "PersistentVolumeClaim",
     # File names in prose and the language links.
     "README", "LICENSE", "CONTRIBUTING", "SECURITY", "English", "Português", "Brasil",
+    "Español", "Latinoamérica",
 ]
 en-US = [
     # The API's verbs and terms.
@@ -81,6 +83,36 @@ pt-BR = [
     # UI names them, Terraform's apply and drift, and the git command.
     "ruleset", "rulesets", "topics", "projects", "discussions", "apply", "drift", "git",
 ]
+es-419 = [
+    # Git and GitHub.
+    "commit", "commits", "Commits", "branch", "branches", "merge", "fork", "main", "issue",
+    "issues", "PR", "pull", "requests", "release", "releases", "tag", "tags", "Tags", "Actions",
+    "action", "git", "force",
+    # GitHub settings as code (infra/github): the repository features and rulesets as the GitHub
+    # UI names them, and the private vulnerability reporting setting.
+    "ruleset", "rulesets", "topics", "projects", "discussions", "vulnerability", "reporting",
+    # Dev jargon that Latin American developers write in English.
+    "deploy", "deployment", "backend", "framework", "Framework", "endpoint", "endpoints",
+    "Endpoint", "token", "tokens", "Tokens", "access", "logout", "log", "logs", "Logs", "hash",
+    "hashes", "Hash", "lint", "Lint", "hooks", "Hooks", "skill", "lifespan", "dicts", "lockfiles",
+    "docstrings", "imports", "job", "workflows", "tool", "tools", "Tool", "timeout", "padding",
+    "downgrade", "socket", "runners", "plugin", "Make",
+    # Container, Kubernetes and Helm jargon kept in English: the pods and what surrounds them,
+    # the limits table's fields, the chart and its values, and the states around a release.
+    "pod", "pods", "container", "claim", "labels", "kind", "Secrets", "root", "digest",
+    "hardening", "capabilities", "ingress", "gateway", "proxy", "failover", "rollout", "drain",
+    "Request", "Limit", "chart", "Chart", "value", "values", "Argo",
+    # Kubernetes quantities, in the limits table and the volume's size.
+    "1Gi", "128Mi", "256Mi",
+    # Terraform jargon kept in English.
+    "provider", "providers", "stacks", "state", "apply",
+    # PostgreSQL's advisory lock.
+    "advisory", "lock",
+    # Have I Been Pwned's Pwned Passwords, and the "k" of k-anonymity.
+    "Have", "Pwned", "k",
+    # Versions ("2.x", "v1"), a time zone and a unit of size.
+    "x", "v1", "v2", "UTC", "KB",
+]
 
 [ignore]
 # Single findings LanguageTool gets wrong: the flagged text and, optionally, its rule.
@@ -97,6 +129,23 @@ pt-BR = [
     { text = "o CI publica", rule = "PARONYM_PUBLICA_535" },
     # GitHub Sponsors is a product name.
     { text = "Sponsors", rule = "PT_BARBARISMS_REPLACE_SPONSORS" },
+]
+es-419 = [
+    # The version number in the QA section.
+    { text = "v2.0", rule = "MORFOLOGIK_RULE_ES" },
+    { text = "v1.0", rule = "MORFOLOGIK_RULE_ES" },
+    # "private vulnerability reporting" is a GitHub setting, not a form of "privar".
+    { text = "private", rule = "VOSEO" },
+    # CPU quantities in Kubernetes are written with no space: 100m is 100 millicores, not metres.
+    { text = "100m", rule = "SPACE_UNITIES" },
+    { text = "500m", rule = "SPACE_UNITIES" },
+    # Two list items read as one sentence: "estado" ends the first, "Validación" starts the next.
+    { text = "estado\n- **Validación", rule = "AGREEMENT_PARTICIPLE_NOUN" },
+    # loguru and uv are product names written in lowercase, here after a question used as a title.
+    { text = "?**\nloguru", rule = "CAPITALIZATION_AFTER_QUESTION_MARK" },
+    { text = "?**\nuv", rule = "CAPITALIZATION_AFTER_QUESTION_MARK" },
+    # A quoted question inside a sentence: the sentence goes on in lowercase after it.
+    { text = " no", rule = "CAPITALIZATION_AFTER_QUESTION_MARK" },
 ]
 
 [disabled]
