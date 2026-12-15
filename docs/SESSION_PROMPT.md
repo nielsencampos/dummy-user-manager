@@ -60,10 +60,10 @@ Rules that are easy to break:
 - Every `/users` route needs a token: `/users/me` for any user, the rest for admins only
   (`CurrentUser` / `AdminUser` in `api/dependencies.py`). The last usable admin (active and
   not blocked) cannot be inactivated, deleted, demoted or locked out. Secrets come from the environment, never from the code.
-- Two tables (`users`, `refresh_tokens`), owned by Alembic: a schema change is a new migration,
-  never an edit of a released one, and the API never creates tables. Several replicas share one
-  PostgreSQL, so a race is closed in the database (a unique index, one atomic statement or a row
-  lock), never with a check before writing.
+- Three tables (`users`, `refresh_tokens`, `personal_access_tokens`), owned by Alembic: a schema
+  change is a new migration, never an edit of a released one, and the API never creates tables.
+  Several replicas share one PostgreSQL, so a race is closed in the database (a unique index, one
+  atomic statement or a row lock), never with a check before writing.
 - The coding conventions in CLAUDE.md (type annotations on locals, docstring format, `Final`
   constants, imports through the package `__init__.py`).
 - A new environment variable goes into the README (all three languages), `.env.example`,

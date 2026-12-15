@@ -65,9 +65,9 @@ Reglas que es fácil romper:
 - Toda ruta de `/users` necesita un token: `/users/me` para cualquier usuario, el resto solo para
   admins (`CurrentUser` / `AdminUser` en `api/dependencies.py`). El último admin utilizable (activo
   y no bloqueado) no se puede inactivar, eliminar, degradar ni bloquear. Los secretos vienen del entorno, nunca del código.
-- Dos tablas (`users` y `refresh_tokens`), a cargo de Alembic: un cambio de esquema es una migración
-  nueva, nunca la edición de una ya publicada, y la API nunca crea tablas. Varias réplicas comparten
-  un solo PostgreSQL, así que una condición de carrera se resuelve en la base de datos (un índice
+- Tres tablas (`users`, `refresh_tokens` y `personal_access_tokens`), a cargo de Alembic: un cambio de
+  esquema es una migración nueva, nunca la edición de una ya publicada, y la API nunca crea tablas.
+  Varias réplicas comparten un solo PostgreSQL, así que una condición de carrera se resuelve en la base de datos (un índice
   único, una sola sentencia atómica o un bloqueo de fila), nunca con una verificación antes de
   escribir.
 - Las convenciones de código de CLAUDE.md (anotaciones de tipo en las variables locales, formato de

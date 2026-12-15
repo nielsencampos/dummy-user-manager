@@ -97,8 +97,8 @@ LOGIN_ONLY: Final[set[str]] = {
 }
 # A valid body for each route that takes one, so only the token decides the answer.
 BODIES: Final[dict[str, dict[str, Any]]] = {
-    "PUT /users/me": {"name": "Novo Nome"},
-    "PUT /users/{user_id}": {"name": "Novo Nome"},
+    "PUT /users/me": {"name": "Nova Lima"},
+    "PUT /users/{user_id}": {"name": "Nova Lima"},
     "PUT /users/me/password": {"current_password": ADMIN_PASSWORD, "new_password": "Novo@12345"},
     "POST /users": NEW_USER,
     "POST /users/me/tokens": {"name": "Another"},
@@ -422,10 +422,11 @@ class TestService:
         personal_token_service: PersonalTokenService,
         user: UserResponse,
         db: Connection[Any],
+        monkeypatch: MonkeyPatch,
     ) -> None:
         """
-        Within the interval the row is not even rewritten (its xmin stays the same), and the
-        repository alone refuses a late write of a request that read the old value.
+        Within the interval a request sends no write at all. One that read the value before another
+        stored it does send one, and the row is not rewritten (its xmin stays the same).
         """
         created: PersonalTokenCreated = make(personal_token_service, user)
 
@@ -434,7 +435,10 @@ class TestService:
         query: LiteralString = "SELECT xmin::text, last_used_at FROM personal_access_tokens"
         before: tuple[Any, ...] | None = db.execute(query).fetchone()
 
-        auth_service.authenticate(created.token)
+        with monkeypatch.context() as patch:
+            patch.delattr(PersonalTokenRepository, "record_use")
+            auth_service.authenticate(created.token)
+
         personal_token_service.record_use({"id": created.id, "last_used_at": None})
 
         assert db.execute(query).fetchone() == before
@@ -767,7 +771,7 @@ class TestScopes:
         for target in (admin, user):
             response: Response = client.put(
                 f"/users/{target.id}",
-                json={"name": "Outro Nome", "password": "Novo@12345"},
+                json={"name": "Outra Lima", "password": "Novo@12345"},
                 headers=bearer(token),
             )
 

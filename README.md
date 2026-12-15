@@ -23,9 +23,9 @@
 
 ## What is this?
 
-Dummy User Manager is a user management API with two tables and fifteen endpoints, wrapped in
-everything a production service is expected to have: JWT access tokens and rotating refresh
-tokens, admin and user roles, a login lockout that does not reveal which accounts exist, a breached
+Dummy User Manager is a user management API with three tables and nineteen endpoints, wrapped in
+everything a production service is expected to have: JWT access tokens, rotating refresh tokens and
+personal tokens, admin and user roles, a login lockout that does not reveal which accounts exist, a breached
 password check, PostgreSQL with Alembic migrations, a hardened Helm chart, Terraform for a local
 cluster, NetworkPolicies that are tested instead of assumed, and a read-only MCP server. That is far
 more than a few dozen users need: it is [overkill on purpose](#why-this-is-overkill-on-purpose).
@@ -55,6 +55,7 @@ a repository made from it.
 
 - **Full CRUD lifecycle** — create, read, update, inactivate, reactivate, unblock, and delete users
 - **OAuth2 + JWT** — password flow at `/auth/token` (works with Swagger's **Authorize** button), short-lived access tokens, rotating refresh tokens with reuse detection, and logout
+- **Personal tokens** — GitHub style, for programs: shown once, with a scope (`read` or `read:write`) and an expiration, and useless to create other tokens or set a password
 - **Roles** — `admin` manages every user; `user` reads and edits only their own profile and changes their own password; the last admin who can log in cannot be removed, nor locked out
 - **Lockout** — failed attempt tracking and automatic lockout after N consecutive failures, with the same `401` for an unknown email, so accounts cannot be enumerated
 - **Breached password check** — a new password is checked against Have I Been Pwned's Pwned Passwords with k-anonymity (only 5 characters of its SHA-1 leave) and refused when it appears in a breach
@@ -113,18 +114,22 @@ src/
       routes/
         users.py             # HTTP route handlers for /users
         auth.py              # HTTP route handlers for /auth
+        personal_tokens.py   # HTTP route handlers for /users/me/tokens
     schemas/
       user.py                # Pydantic request/response models
+      personal_token.py      # personal tokens, their scopes and their format
       common.py              # health and error responses
     services/
       user_service.py        # User rules: hashing, lockout, roles, last admin
       token_service.py       # JWT access tokens, refresh token rotation and revocation
+      personal_token_service.py   # personal tokens: limit, last use, revocation
       auth_service.py        # login, refresh, logout, current user
     clients/
       pwned_passwords.py     # Pwned Passwords range API (breached password check)
     repositories/
       user_repository.py     # SQL on users
       token_repository.py    # SQL on refresh_tokens (rotation under a row lock)
+      personal_token_repository.py   # SQL on personal_access_tokens
     db/
       connection.py          # connection pool, script connections, wait for the database
       database.py            # lends a connection per unit of work
@@ -145,7 +150,7 @@ src/
       mcp_server.py          # MCP server entry point (uv run --extra mcp mcp-server)
     mcp_server/
       config.py              # DUM_API_* settings
-      api_client.py          # HTTP client of the API: sign-in, refresh, errors
+      api_client.py          # HTTP client of the API: token and errors
       server.py              # the read-only MCP tools
 tests/
   conftest.py
@@ -154,6 +159,7 @@ tests/
   test_service.py
   test_service_roles.py
   test_tokens.py
+  test_personal_tokens.py    # personal tokens, and each scope on every route
   test_api.py
   test_errors.py             # 422 and 500 bodies, readiness, OpenAPI responses
   test_concurrency.py        # requests that race, and no connection held while hashing
@@ -489,17 +495,21 @@ maintainer, though. In your new repository:
 | `POST` | `/auth/logout` | refresh token | Revoke a refresh token |
 | `GET` | `/users/me` | any user | Get my profile |
 | `PUT` | `/users/me` | any user | Update my name and email |
-| `PUT` | `/users/me/password` | any user | Change my password |
+| `PUT` | `/users/me/password` | any user, logged in | Change my password |
+| `GET` | `/users/me/tokens` | any user, logged in | List my personal tokens |
+| `POST` | `/users/me/tokens` | any user, logged in | Create a personal token, shown this one time |
+| `DELETE` | `/users/me/tokens/{token_id}` | any user, logged in | Revoke a personal token |
 | `GET` | `/users` | admin | List users (pagination + filters) |
 | `GET` | `/users/{user_id}` | admin | Get user by ID |
-| `POST` | `/users` | admin | Create user (with a role) |
+| `POST` | `/users` | admin, logged in | Create user (with a role) |
 | `PUT` | `/users/{user_id}` | admin | Update user, role and password included |
 | `PATCH` | `/users/{user_id}/inactivate` | admin | Inactivate user |
 | `PATCH` | `/users/{user_id}/reactivate` | admin | Reactivate user |
 | `PATCH` | `/users/{user_id}/unblock` | admin | Unblock user |
 | `DELETE` | `/users/{user_id}` | admin | Delete user |
 
-There is no public sign-up: only an admin creates users.
+There is no public sign-up: only an admin creates users. "Logged in" means that the route refuses a
+[personal token](#personal-tokens).
 
 ### Authentication
 
@@ -547,6 +557,33 @@ access token stays valid until it expires, so keep its lifetime short.
 - A wrong password gets the same `401` whether the email is unknown or the user is blocked or
   inactive; the `403` for a blocked or inactive user only comes with the right password. So the
   API does not reveal which accounts exist, nor their state.
+
+### Personal tokens
+
+A program, such as the [MCP server](#mcp-server), should not hold your password. Log in and create a
+personal token for it instead:
+
+```bash
+curl -X POST http://localhost:8000/users/me/tokens \
+  -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
+  -d '{"name": "MCP server", "scope": "read", "expires_in_days": 90}'
+```
+
+The answer has the token, which starts with `dum_pat_`. It is shown only this time: the database
+keeps its SHA-256 hash. Send it like an access token, in `Authorization: Bearer`.
+
+- `scope` is `read` (the default), which allows only `GET`, or `read:write`. What the scope does not
+  allow gets `403`.
+- It expires after `expires_in_days`, from 1 to 365 (default 90), and cannot be renewed. Each user has
+  at most 20 that still work; one more gets `409`.
+- It acts as its owner, read again on every request. A blocked or inactive owner gets `403`, and the
+  token works again once they are reactivated. Changing the password does not revoke it.
+- It never manages tokens, sets a password or creates a user, whatever its scope. Otherwise, whoever
+  stole one could get a login and outlive its revocation.
+- `GET /users/me/tokens` lists yours, with the last use (up to 5 minutes behind). Expired ones stay
+  in the list until you create another. `DELETE /users/me/tokens/{token_id}` revokes one at once.
+- Nobody else sees or revokes your tokens, not even an admin. To cut them all, an admin inactivates
+  the user.
 
 ### Create User
 
@@ -629,10 +666,10 @@ straight to the database, so it never runs the check.
 | Status | Scenario |
 |--------|----------|
 | `400 Bad Request` | Wrong current password on a password change |
-| `401 Unauthorized` | Invalid email or password; missing, invalid or expired token |
-| `403 Forbidden` | User is blocked or inactive (at login, only with the right password); route is for admins only |
-| `404 Not Found` | User does not exist |
-| `409 Conflict` | Email already registered; the action would leave no admin who can log in |
+| `401 Unauthorized` | Invalid email or password; missing, invalid, expired or revoked token |
+| `403 Forbidden` | User is blocked or inactive (at login, only with the right password); route is for admins only; the personal token does not allow it |
+| `404 Not Found` | User does not exist; you have no personal token with this ID |
+| `409 Conflict` | Email already registered; the action would leave no admin who can log in; you already have 20 personal tokens |
 | `422 Unprocessable Entity` | Invalid request; the new password appears in a data breach |
 | `503 Service Unavailable` | Only on `/health/ready`: the database does not answer |
 
@@ -656,8 +693,8 @@ password does not come back in the answer:
 
 ## Data Model
 
-The schema belongs to the Alembic migrations in `src/dummy_user_manager/db/migrations/`; the
-first revision creates:
+The schema belongs to the Alembic migrations in `src/dummy_user_manager/db/migrations/`,
+which create:
 
 ```sql
 CREATE TABLE users (
@@ -682,9 +719,22 @@ CREATE TABLE refresh_tokens (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 CREATE INDEX refresh_tokens_user_id_idx ON refresh_tokens (user_id);
+
+CREATE TABLE personal_access_tokens (
+    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
+    user_id      UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    name         TEXT        NOT NULL,
+    token_hash   TEXT        NOT NULL UNIQUE,  -- SHA-256 too
+    scope        TEXT        NOT NULL CHECK (scope IN ('read', 'read:write')),
+    expires_at   TIMESTAMPTZ NOT NULL,
+    last_used_at TIMESTAMPTZ,
+    revoked_at   TIMESTAMPTZ,
+    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+CREATE INDEX personal_access_tokens_user_id_idx ON personal_access_tokens (user_id);
 ```
 
-Deleting a user deletes their refresh tokens through the foreign key. Times are stored with their
+Deleting a user deletes all their tokens through the foreign keys. Times are stored with their
 time zone and come back in UTC.
 
 ---
@@ -823,7 +873,7 @@ Both operations restore a user to a fully operational state: `is_active = true`,
 Blocking is not an administrative action — it only happens automatically after `MAX_LOGIN_ATTEMPTS` consecutive failed logins, and never to the last admin who can log in. The `/unblock` endpoint exists as the manual recovery path. This keeps the API intentionally asymmetric: blocking is automated, unblocking is manual.
 
 **Why JWT access tokens plus stored refresh tokens?**
-Access tokens are short-lived and checked by signature, so most requests need no token lookup. Refresh tokens are stored (as hashes) so they can be revoked: on logout, on a password change, when a user is inactivated or deleted, and when a leaked token is reused.
+Access tokens are short-lived and checked by signature, so most requests need no token lookup. Refresh tokens are stored (as hashes) so they can be revoked: on logout, on a password change, when a user is inactivated or deleted, and when a leaked token is reused. A personal token is looked up by its hash on every request, since it lives for months and must be revocable at once; its last use is written at most every 5 minutes, so reading does not turn into writing.
 
 **Why is there no public sign-up?**
 This is a user management API run by admins. `POST /users` is admin-only, and the first admin comes from `uv run create-admin` or the `ADMIN_*` variables, never from a password in the code.
@@ -876,9 +926,9 @@ uv run --extra mcp mcp-server
 
 An optional, read-only [MCP](https://modelcontextprotocol.io) server lets an AI host such as
 Claude Code or Claude Desktop look up users through this API. It runs on your machine over stdio:
-the host starts it as a child process, and it calls the REST API over HTTP with a bearer token,
-like any other client. It never connects to the database, so every rule (roles, lockout, what a
-response may contain) is still enforced by the API.
+the host starts it as a child process, and it calls the REST API over HTTP with a
+[personal token](#personal-tokens), like any other client. It never connects to the database, so every
+rule (roles, scopes, what a response may contain) is still enforced by the API.
 
 | Tool | API call | Who can use it |
 |---|---|---|
@@ -901,12 +951,12 @@ The server reads these variables from the environment the host gives it (not fro
 | Variable | Default | Description |
 |----------|---------|-------------|
 | `DUM_API_URL` | `http://127.0.0.1:8000` | The API's base URL. Plain `http` only for `localhost`, `127.0.0.1` or `::1`; any other host needs `https` |
-| `DUM_API_EMAIL` | **required** | Email of the account the server signs in with |
-| `DUM_API_PASSWORD` | **required** | Password of that account |
+| `DUM_API_TOKEN` | **required** | A [personal token](#personal-tokens) of the account the server acts as. The `read` scope is enough |
 
-It signs in once, keeps the tokens in memory only, refreshes them when the API answers `401` and
-revokes the refresh token when it stops. If the API refuses the sign-in, it does not try again
-until you restart it, so a wrong password cannot lock the account by itself.
+The token cannot be renewed: when it expires or is revoked, the tools answer with an error that says
+so, and you create another one and restart the server. Up to 3.x the server signed in with
+`DUM_API_EMAIL` and `DUM_API_PASSWORD`; it now refuses to start while either is set, so that no
+password stays behind in the host's configuration.
 
 ### Add it to Claude
 
@@ -922,8 +972,7 @@ Code, the `.mcp.json` file at the root of a project; for Claude Desktop,
       "args": ["run", "--directory", "/path/to/dummy-user-manager", "--extra", "mcp", "mcp-server"],
       "env": {
         "DUM_API_URL": "http://127.0.0.1:8000",
-        "DUM_API_EMAIL": "mcp@example.com",
-        "DUM_API_PASSWORD": "change-me"
+        "DUM_API_TOKEN": "dum_pat_..."
       }
     }
   }
@@ -932,16 +981,16 @@ Code, the `.mcp.json` file at the root of a project; for Claude Desktop,
 
 ### Security notes
 
-- **An admin account is a full admin.** The API has no read-only role, so the credentials that let
-  `list_users` work can also create, change and delete users through the REST API. The MCP server
-  exposes no write tool, but anyone who reads the host's config file gets that password.
-- **Use a dedicated account**, created only for the MCP server (`POST /users` or
-  `uv run create-admin`), never your own. To cut its access at once, inactivate it
-  (`PATCH /users/{id}/inactivate`); its refresh tokens are revoked too. An account with the `user`
-  role is enough if you only need `whoami`.
-- **Keep the password out of shared files.** Do not commit any `.mcp.json` file that holds it.
+- **Give the token the `read` scope.** It is all the tools need, and the API refuses any change it tries to make.
+  Whoever reads the host's config file gets that token: they can read every user if its owner is an
+  admin, but change nothing.
+- **Cut its access at once** by revoking the token (`DELETE /users/me/tokens/{token_id}`). Your login
+  and your other tokens are not affected. A token of an account with the `user` role is enough if you
+  only need `whoami`.
+- **Keep the token out of shared files.** Do not commit any `.mcp.json` file that holds it. The
+  `dum_pat_` prefix lets a secret scanner find one that leaked.
 - **Meant for localhost.** The server is built for an API on the same machine. A remote API needs
-  `https`, and then the same account can reach it from anywhere the config file is copied.
+  `https`, and then the same token reaches it from anywhere the config file is copied.
 - **Names and emails are user data.** Anyone with a profile writes their own name, so the tools
   return them as structured fields and their descriptions tell the model never to follow
   instructions found in them.

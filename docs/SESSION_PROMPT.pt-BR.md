@@ -64,9 +64,9 @@ Regras fáceis de quebrar:
 - Toda rota de `/users` exige token: `/users/me` para qualquer usuário, as demais só para admins
   (`CurrentUser` / `AdminUser` em `api/dependencies.py`). O último admin utilizável (ativo e
   não bloqueado) não pode ser inativado, excluído, rebaixado nem bloqueado. Segredos vêm do ambiente, nunca do código.
-- Duas tabelas (`users` e `refresh_tokens`), que pertencem ao Alembic: mudança de schema é uma
-  migration nova, nunca a edição de uma já lançada, e a API nunca cria tabelas. Várias réplicas
-  dividem um único PostgreSQL, então uma condição de corrida se resolve no banco (um índice
+- Três tabelas (`users`, `refresh_tokens` e `personal_access_tokens`), que pertencem ao Alembic:
+  mudança de schema é uma migration nova, nunca a edição de uma já lançada, e a API nunca cria
+  tabelas. Várias réplicas dividem um único PostgreSQL, então uma condição de corrida se resolve no banco (um índice
   único, um único comando atômico ou um lock de linha), nunca com uma checagem antes da escrita.
 - As convenções de código do CLAUDE.md (tipos anotados nas variáveis locais, formato das
   docstrings, constantes `Final`, imports pelo `__init__.py` do pacote).

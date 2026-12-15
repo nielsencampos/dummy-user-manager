@@ -79,8 +79,11 @@ Each layer talks only to its direct neighbor:
 
 - **`api/dependencies.py`**: the FastAPI dependencies. `get_db()` returns the app's `Database`
   (`app.state.database`), not a connection; `UserServiceDep` and `AuthServiceDep` wire the services to
-  it; `CurrentUser` resolves the bearer token (401, or 403 for a blocked or inactive user) and
-  `AdminUser` also requires the admin role (403).
+  it; `get_identity()` resolves the bearer token, an access or a personal one (401, or 403 for a
+  blocked or inactive user), and holds a `read` token to `GET` (403). `CurrentUser` and `AdminUser`
+  (which also requires the admin role) refuse every personal token (403): they are the default for
+  a new route. A route that a personal token may call takes `CurrentUserOrToken` or
+  `AdminUserOrToken`. Never use those two on a route that shows or sets a credential.
 - **`api/middleware.py`**: `SecurityHeadersMiddleware`, a pure ASGI middleware that adds
   `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` to every response (Starlette
   writes the 500 of an unhandled exception outside it, so `internal_server_error()`, its handler, adds
@@ -91,10 +94,10 @@ Each layer talks only to its direct neighbor:
 - **`api/responses.py`**: the error responses for OpenAPI. Every route has an explicit `description`
   (never its docstring) and `responses=error_responses({...})` with each error status it may answer;
   `tests/test_errors.py` lists them per route.
-- **`api/routes/`** (`users.py`, `auth.py`): HTTP only. Declare the route, require `CurrentUser`
-  or `AdminUser`, inject the service, call one service method, and map domain exceptions to
-  `HTTPException` with the right status code. No business logic, no SQL. `/users/me` routes are
-  declared before `/users/{user_id}`.
+- **`api/routes/`** (`users.py`, `auth.py`, `personal_tokens.py`): HTTP only. Declare the route,
+  require `CurrentUser`, `AdminUser` or their `OrToken` version, inject the service, call one
+  service method, and map domain exceptions to `HTTPException` with the right status code. No
+  business logic, no SQL. `/users/me` routes are declared before `/users/{user_id}`.
 - **`services/`**: business rules.
   - `UserService`: password hashing (bcrypt), the breached password check, login and lockout,
     roles, the last admin protection, refresh token revocation when a user changes password or is
@@ -104,8 +107,11 @@ Each layer talks only to its direct neighbor:
     revokes refresh tokens. `rotate_refresh_token()` consumes the old token and stores the next
     one in one transaction (see Concurrency). Its clock is injectable (aware UTC), so tests move
     time instead of waiting.
+  - `PersonalTokenService`: creates, lists, revokes and checks personal tokens. `check()` finds one
+    by its hash; `record_use()` stores the last use at most every 5 minutes (`LAST_USE_INTERVAL`).
   - `AuthService`: login, refresh, logout, and `authenticate()`, which reads the user again on
-    every request.
+    every request and returns an `Identity`: the user, and the scope of a personal token (`None`
+    for an access token). The `dum_pat_` prefix tells the two kinds apart.
 - **`clients/`** (`PwnedPasswordsClient`): the API's one outbound call. It SHA-1s a password, sends
   only the first 5 hex characters to the HIBP range API (`Add-Padding: true`, a User-Agent
   derived from the installed distribution's name and version by `default_user_agent()`, with no
@@ -115,16 +121,16 @@ Each layer talks only to its direct neighbor:
   Its transport is injectable, so tests pass a mocked one. `api/dependencies.py` builds one shared
   instance (`get_pwned_passwords_client()`) and hands it, with `get_breach_check_mode()`, to
   `UserService`; the lifespan closes it on shutdown. No business rule lives there.
-- **`repositories/`** (`UserRepository`, `RefreshTokenRepository`): raw parameterized SQL
-  through psycopg 3; rows come back as plain `dict[str, Any]` (`dict_row`), ids as text
-  (`id::text`). No HTTP, no hashing, no ORM. Never build SQL from user input: values always go
+- **`repositories/`** (`UserRepository`, `RefreshTokenRepository`, `PersonalTokenRepository`): raw
+  parameterized SQL through psycopg 3; rows come back as plain `dict[str, Any]` (`dict_row`), ids as
+  text (`id::text`). No HTTP, no hashing, no ORM. Never build SQL from user input: values always go
   through `%s` parameters, and the column names `update()` sets are checked against
   `UPDATABLE_COLUMNS` and quoted with `sql.Identifier`. A `UniqueViolation` on the email becomes
   `EmailAlreadyExistsError` (the unique index is the check, inside a savepoint); a user id is parsed
   as a `UUID` and sent as one, and a malformed one is "not found", never sent to PostgreSQL. The
-  list filters are literal: `%`, `_` and `\` are escaped before `ILIKE`. PostgreSQL text cannot
-  hold a NUL character, so an email or filter with one matches nobody, without a query. Each repository has `transaction()` for the
-  writes that must be atomic.
+  list filters are literal: `%`, `_` and `\` are escaped before `ILIKE`. PostgreSQL text cannot hold
+  a NUL character, so an email or filter with one matches nobody, without a query. Each repository
+  has `transaction()` for the writes that must be atomic.
 - **`db/`**: `database.py` has `Database`, the seam between the repositories and the pool: it lends a
   connection per unit of work (`connection()` for a statement, `transaction()` for an atomic block)
   and takes it back right after. Inside a block, every repository on the same `Database` uses the
@@ -160,17 +166,17 @@ Each layer talks only to its direct neighbor:
   a migrated database: one transaction, `ON CONFLICT DO NOTHING` (idempotent), ids and hashes kept,
   naive DuckDB timestamps read as UTC, orphan tokens skipped, 1.x files (no `role`, no tokens)
   accepted.
-- **`mcp_server/`**: the optional, read-only MCP server (stdio), outside the request path above.
-  It is an HTTP client of the REST API (`ApiClient`, httpx2), never a layer of it: it must not
-  import `api`, `services`, `repositories` or `db`, nor connect to the database. `config.py` reads `DUM_API_*`, `api_client.py` signs in, keeps
-  the tokens in memory, refreshes once on a 401 and never retries a refused sign-in, and
-  `server.py` registers the tools (`whoami`, `list_users`, `get_user`, `user_counts`), all with
-  read-only annotations, validated arguments and outputs built from `UserResponse` and
-  `UserListResponse`, so no password, hash or token can reach the model. An API error becomes a
-  `ToolError` with the API's public `detail` only (a generic message for 5xx and network
-  errors). No write tools: the credential is a full admin, so the server is what stays
-  read-only. The `mcp` SDK is the optional extra `mcp` (also pulled into the dev group), so
-  `uv sync --no-dev` in the image never installs it. Logs go to stderr: stdout is the protocol.
+- **`mcp_server/`**: the optional, read-only MCP server (stdio), outside the request path above. It
+  is an HTTP client of the REST API (`ApiClient`, httpx2), never a layer of it: it must not import
+  `api`, `services`, `repositories` or `db`, nor connect to the database. `config.py` reads
+  `DUM_API_*`, `api_client.py` sends the personal token and turns a 401 into an error that names
+  `DUM_API_TOKEN`, with no retry (it cannot be renewed), and `server.py` registers the tools
+  (`whoami`, `list_users`, `get_user`, `user_counts`), all with read-only annotations, validated
+  arguments and outputs built from `UserResponse` and `UserListResponse`, so no password, hash or
+  token can reach the model. An API error becomes a `ToolError` with the API's public `detail` only
+  (a generic message for 5xx and network errors). No write tools, and a `read` token is enough for
+  the four. The `mcp` SDK is the optional extra `mcp` (also pulled into the dev group), so `uv sync
+  --no-dev` in the image never installs it. Logs go to stderr: stdout is the protocol.
 
 ### Concurrency
 
@@ -195,6 +201,10 @@ whoever writes locks the row and compares first.
   password change) that lands during a rotation waits for it and then revokes the successor too.
   When the user is refused (blocked, inactive, gone) the transaction still commits (the old token
   stays revoked) and the error is raised after it.
+- **Personal token limit:** `PersonalTokenService.create()` locks the owner's row
+  (`UserRepository.lock()`), deletes their expired and revoked tokens, counts and inserts, in one
+  transaction. Using a token takes no lock on that row: the last use is a conditional `UPDATE` of
+  the token's own row, on its own.
 - **Last admin:** `UserService` deletes, inactivates, demotes or blocks a user inside
   `repository.transaction()`, after `_lock_user()`: `lock_active_admins()` (`SELECT ... FOR UPDATE` of
   the usable admins, in id order), then the user's row, read after both locks. So two at once
@@ -208,22 +218,24 @@ calls become savepoints.
 ### Exceptions
 
 - Domain errors are plain `Exception` subclasses in `core/exceptions.py`, one per situation
-  (`UserNotFoundError`, `EmailAlreadyExistsError`, `InvalidCredentialsError`,
-  `UserBlockedError`, `UserInactiveError`, `UserEmailNotFoundError`, `InvalidTokenError`,
-  `IncorrectPasswordError`, `LastAdminError`, `BreachedPasswordError`,
-  `BreachCheckUnavailableError`, `ConfigurationError`). Each takes the identifying value
-  (`user_id`, `email` or, for `InvalidTokenError` and `BreachCheckUnavailableError`, a `reason`
-  for the log), keeps it as an attribute and builds its own message.
+  (`UserNotFoundError`, `EmailAlreadyExistsError`, `InvalidCredentialsError`, `UserBlockedError`,
+  `UserInactiveError`, `UserEmailNotFoundError`, `InvalidTokenError`, `IncorrectPasswordError`,
+  `LastAdminError`, `BreachedPasswordError`, `BreachCheckUnavailableError`,
+  `PersonalTokenLimitError`, `PersonalTokenNotFoundError`, `ConfigurationError`). Each takes the
+  identifying value (`user_id`, `token_id`, `email` or, for `InvalidTokenError` and
+  `BreachCheckUnavailableError`, a `reason` for the log), keeps it as an attribute and builds its
+  own message.
 - `BreachCheckUnavailableError` never reaches HTTP: `UserService` catches it, logs a warning and
   lets the password through (fail-open). Its `reason` is the exception class or the status code,
   never the exception's message, which may carry the URL and so the prefix.
 - Repositories and services raise them; only routes translate them, with
   `raise HTTPException(status_code=..., detail=str(exception)) from exception`.
 - Status codes: 400 wrong current password, 401 invalid credentials or token (with
-  `WWW-Authenticate: Bearer`; also a current user deleted during their own request), 403 blocked, inactive (at login, only after the right password) or
-  not an admin, 404 not found, 409
-  duplicated email or last admin, 422 invalid payload (Pydantic) or a breached password
-  (`BreachedPasswordError`), 503 only on `/health/ready`.
+  `WWW-Authenticate: Bearer`; also a current user deleted during their own request), 403 blocked,
+  inactive (at login, only after the right password), not an admin, or a personal token that does
+  not allow the request, 404 not found, 409 duplicated email, last admin or too many personal
+  tokens, 422 invalid payload (Pydantic) or a breached password (`BreachedPasswordError`), 503 only
+  on `/health/ready`.
 - `InvalidTokenError` always has the same message ("Invalid or expired token."); the reason goes
   only to the log.
 - `UserEmailNotFoundError` never reaches HTTP: login turns it into `InvalidCredentialsError` so
@@ -239,8 +251,9 @@ calls become savepoints.
   expected client errors logged in routes (not found, duplicate email, failed login), for a
   lockout, for the last usable admin not blocked and for a failed readiness check (the exception's
   class only: the driver's message may carry the host).
-- Never log passwords, hashes, tokens, or the SHA-1 prefix sent to Pwned Passwords. Identify users by `id`; log the email only where it is the
-  subject of the error (duplicate email, failed login).
+- Never log passwords, hashes, tokens (personal ones included: log their `id`), or the SHA-1 prefix
+  sent to Pwned Passwords. Identify users by `id`; log the email only where it is the subject of the
+  error (duplicate email, failed login).
 - A value that did not pass validation (the login `username`) is logged through `repr()` and
   truncated, so a line break in it cannot forge a log line.
 - `setup_logger()` is called once, in the app lifespan, with `LOG_LEVEL` (`DEBUG`, `INFO` or
@@ -250,7 +263,7 @@ calls become savepoints.
 ## Data Model
 
 The schema belongs to Alembic (`src/dummy_user_manager/db/migrations/versions/`); the API never
-creates or changes it. Two tables. `users`:
+creates or changes it. Three tables. `users`:
 
 | Column | Type | Notes |
 |---|---|---|
@@ -273,6 +286,20 @@ creates or changes it. Two tables. `users`:
 | `user_id` | UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE | indexed |
 | `expires_at` | TIMESTAMPTZ NOT NULL | |
 | `revoked_at` | TIMESTAMPTZ | `NULL` while the token is usable |
+| `created_at` | TIMESTAMPTZ NOT NULL DEFAULT now() | |
+
+`personal_access_tokens` (revision 0002):
+
+| Column | Type | Notes |
+|---|---|---|
+| `id` | UUID PRIMARY KEY DEFAULT gen_random_uuid() | text outside the repository |
+| `user_id` | UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE | indexed |
+| `name` | TEXT NOT NULL | not unique |
+| `token_hash` | TEXT NOT NULL UNIQUE | SHA-256 hex of the whole token, prefix included |
+| `scope` | TEXT NOT NULL | check: `read` or `read:write` |
+| `expires_at` | TIMESTAMPTZ NOT NULL | |
+| `last_used_at` | TIMESTAMPTZ | `NULL` until the first use |
+| `revoked_at` | TIMESTAMPTZ | `NULL` while not revoked |
 | `created_at` | TIMESTAMPTZ NOT NULL DEFAULT now() | |
 
 Times are aware and come back in UTC (the pool sets `TimeZone=UTC`); the code uses aware UTC
@@ -304,6 +331,8 @@ Any authenticated user:
 
 - `GET /users/me`, `PUT /users/me` (name and email only), `PUT /users/me/password` (needs the
   current password)
+- `GET` and `POST /users/me/tokens`, `DELETE /users/me/tokens/{token_id}`: their own personal
+  tokens
 
 Admin only:
 
@@ -318,6 +347,9 @@ Admin only:
   counter
 - `PATCH /users/{user_id}/unblock`: same behavior as reactivate
 - `DELETE /users/{user_id}`: delete a user
+
+A personal token gets 403 on `PUT /users/me/password`, `POST /users` and every `/users/me/tokens`
+route, and on `PUT /users/{user_id}` with a `password`. A `read` one also on anything but a `GET`.
 
 ## Business Rules
 
@@ -363,6 +395,17 @@ Admin only:
 - Refresh tokens are random (`secrets.token_urlsafe`), stored as SHA-256 hashes, valid for
   `REFRESH_TOKEN_EXPIRE_DAYS` (default 7), and work once: refresh revokes the old one and issues
   a new pair. Reusing a revoked refresh token revokes every refresh token of that user.
+- Personal tokens (GitHub style, for programs): `dum_pat_` and `secrets.token_urlsafe(32)`, shown
+  once and stored as a SHA-256 hash. Scope `read` (default) or `read:write`, `expires_in_days` 1 to
+  365 (default 90), a `name` of 1 to 100 characters without control characters, at most 20 usable
+  ones per user (409). These are constants, not settings.
+- A personal token acts as its owner, whatever the role. It never manages tokens nor sets a password
+  (so it cannot create a user either): a leaked one could otherwise get a login and outlive its
+  revocation. An unknown, expired or revoked one gets the 401 of a bad access token.
+- A password change does not revoke personal tokens, nor does inactivating or blocking: the owner's
+  state gives 403 meanwhile, and they work again after a reactivation. Only the owner lists and
+  revokes them; someone else's token id is a 404 like an unknown one.
+- The list has the expired tokens but not the revoked ones; creating one deletes both kinds.
 - Changing a password (own or by an admin), inactivating and deleting a user revoke their
   refresh tokens, in the same transaction as the change.
 - Breached passwords: every new password (admin create, admin update with a password, own
@@ -406,10 +449,11 @@ constants in `db/connection.py`, not settings.
   file and the chart (`config` in `values.yaml` and `values.schema.json`; a secret goes through a
   Secret, never a value).
 - The MCP server reads its own variables, `DUM_API_URL` (default `http://127.0.0.1:8000`; plain
-  `http` only to a loopback host), `DUM_API_EMAIL` and `DUM_API_PASSWORD`, from the environment
-  its MCP host passes, not from `.env`. It is not deployed, so they stay out of the compose file
-  and the chart; `.env.example` lists them commented out, and the README's MCP section
-  documents them.
+  `http` only to a loopback host) and `DUM_API_TOKEN` (a personal token), from the environment its
+  MCP host passes, not from `.env`. The 3.x `DUM_API_EMAIL` and `DUM_API_PASSWORD` stop it with an
+  error that names the new variable, even when the token is set too. It is not deployed, so they
+  stay out of the compose file and the chart; `.env.example` lists them commented out, and the
+  README's MCP section documents them.
 
 ## Docker and Kubernetes
 
@@ -517,9 +561,9 @@ constants in `db/connection.py`, not settings.
   `PostgresContainer` from `POSTGRES_IMAGE`, the pinned image; migrated with Alembic once),
   `empty_database_url` (a new database with no schema, dropped after the test), `open_connection()`
   (a connection set up like the pool's), `database_on()` (a `Database` on one connection), `same` (a
-  `start_session` that returns the user), `db` (one connection per test; `TRUNCATE refresh_tokens,
-  users` afterwards), the repositories and services on it, a movable `clock` (aware UTC) for the
-  token service, `admin` and `user` fixtures, and `client`: a `TestClient` whose `get_db` and
+  `start_session` that returns the user), `db` (one connection per test; `TRUNCATE` of every table
+  afterwards), the repositories and services on it, a movable `clock` (aware UTC) for the token
+  service, `admin` and `user` fixtures, and `client`: a `TestClient` whose `get_db` and
   `get_auth_settings` are overridden to use the same connection and a test key, and whose breached
   password check is enforced through `pwned`, a `PwnedPasswordsClient` on a `MockTransport` to
   `pwned_range` (a fake range API that records requests, pads its answers and can fail on demand;
@@ -529,22 +573,22 @@ constants in `db/connection.py`, not settings.
   second connection), `test_service.py` the business rules (lockout, precedence, recovery),
   `test_service_roles.py` roles, the last admin (and two removed at once) and token revocation,
   `test_tokens.py` the token and auth services (with threads racing the same refresh token, and a
-  reuse landing mid-rotation), `test_api.py` the HTTP layer: login, refresh, logout, bad tokens,
-  and every route for each role, `test_middleware.py` the security headers,
-  `test_breached_passwords.py` the Pwned Passwords client, the check's modes and the 422 on each
-  route that sets a password, `test_concurrency.py` the races between a password check and a change
-  of the user, the last usable admin under attack, and that no connection is held during slow work (a
-  pool of one), `test_errors.py` the 422 and 500 bodies, readiness and the OpenAPI responses,
-  `test_mcp_server.py` the MCP server through the SDK's in-process
-  client, its HTTP calls sent to the app with an ASGI transport (no network),
-  `test_database.py` `DATABASE_URL` and the lifespan on a real pool, `test_migrations.py` the
-  Alembic round trip, concurrent `migrate` processes, the schema and the `migrate` command,
-  `test_migrate_from_duckdb.py` the 2.x copy, `test_scripts.py` the other `_scripts/` entry points
-  (called as functions: uvicorn and the MCP stdio loop replaced, `seed` and `create-admin` on the
-  test database, prompts through monkeypatched `input`/`getpass`), `test_config.py` the settings
-  and `setup_logger()`, `test_properties.py` the Hypothesis properties of the validators and
-  `_to_response()`, and `test_pins.py` the PostgreSQL and uv pins, the chart's
-  version and the jobs the image waits for.
+  reuse landing mid-rotation), `test_personal_tokens.py` personal tokens and what each scope may do
+  on every route (a new route fails it until it is classified there), `test_api.py` the HTTP layer:
+  login, refresh, logout, bad tokens, and every route for each role, `test_middleware.py` the
+  security headers, `test_breached_passwords.py` the Pwned Passwords client, the check's modes and
+  the 422 on each route that sets a password, `test_concurrency.py` the races between a password
+  check and a change of the user, the last usable admin under attack, and that no connection is held
+  during slow work (a pool of one), `test_errors.py` the 422 and 500 bodies, readiness and the
+  OpenAPI responses, `test_mcp_server.py` the MCP server through the SDK's in-process client, its
+  HTTP calls sent to the app with an ASGI transport (no network), `test_database.py` `DATABASE_URL`
+  and the lifespan on a real pool, `test_migrations.py` the Alembic round trip, concurrent `migrate`
+  processes, the schema and the `migrate` command, `test_migrate_from_duckdb.py` the 2.x copy,
+  `test_scripts.py` the other `_scripts/` entry points (called as functions: uvicorn and the MCP
+  stdio loop replaced, `seed` and `create-admin` on the test database, prompts through monkeypatched
+  `input`/`getpass`), `test_config.py` the settings and `setup_logger()`, `test_properties.py` the
+  Hypothesis properties of the validators and `_to_response()`, and `test_pins.py` the PostgreSQL
+  and uv pins, the chart's version and the jobs the image waits for.
 - Hypothesis profiles live in `tests/conftest.py`: `dev` (50 examples) locally, `ci` (200) when
   `CI` is set, both without a deadline. A strategy that must cross a boundary (the 72-byte cap)
   draws its way there on purpose; check that both sides come up.
@@ -640,7 +684,7 @@ code. When the stack changes, update them too.
 ## Non-Goals
 
 - frontend
-- complex domain modeling: two tables, `users` and `refresh_tokens`, are enough
+- complex domain modeling: `users` and two tables of tokens are enough
 - microservices
 - an ORM for queries: SQLAlchemy is there only because Alembic runs on it
 - database replicas, failover or backups in the chart: one PostgreSQL pod; use a managed service
