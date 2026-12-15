@@ -22,10 +22,11 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | B1 | Personal access tokens in the API; the MCP server uses one | A |
 | [x] | B2 | Users without a password, and invites | B1 |
 | [x] | B3 | Write tools in the MCP server | B1, B2 |
-| [ ] | 0 | Frozen OpenAPI contract, unwritten behavior, Go stack proposal | B3 |
-| [ ] | 1a | MySQL in the Python version | 0 |
+| [x] | 0 | Frozen OpenAPI contract, unwritten behavior, Go stack proposal | B3 |
+| [ ] | 0b | Log in with the email as it was registered | 0 |
+| [ ] | 1a | MySQL in the Python version | 0b |
 | [ ] | 1b | `migrate-db`, both directions | 1a |
-| [ ] | 2a | Go: foundation, auth and health | 0, 1a |
+| [ ] | 2a | Go: foundation, auth and health | 1a |
 | [ ] | 2b | Go: users, tokens and invites | 2a |
 | [ ] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
 | [ ] | 4 | Images, Helm, Compose | 3 |
@@ -53,14 +54,18 @@ freezes or copies.
 Made by the maintainer:
 
 - MySQL only. MariaDB is neither tested nor promised.
-- Alembic (Python) is the only source of the schema. With the Go API it runs from a Python
-  migration image: an init container or Job in Helm, a one-shot service in Compose.
+- Alembic (Python) is the only source of the schema. With the Go API it runs from the
+  Python image, which is not built a second time for it: an init container in Helm, a one-shot service in
+  Compose (2026-12-15, phase 0).
 - `migrate-db` copies PostgreSQL to MySQL and back: ids, password hashes, states, refresh tokens.
 - No password ever passes through the model in the MCP server.
 - The last usable admin is never blocked (2026-12-15, details below).
 - The MCP server is also published as a Docker image (2026-12-15, phase 4).
 - The admin fetches an invite outside the MCP server (2026-12-15, phase B2).
 - A 422 is identical in both APIs, `msg` included (2026-12-15, phase 0).
+- The Go stack, folders and CI (2026-12-15, phase 0).
+- Odd ids, the incomplete `Allow` and a password that ends in a line break are copied to Go as they are
+  (2026-12-15, phase 0).
 - MySQL 9.7 LTS, the only MySQL line tested (2026-12-15, phase 1a).
 - The admin bypass of the `main` ruleset goes away (2026-12-15, phase 5).
 
@@ -68,7 +73,6 @@ Waiting for the maintainer:
 
 | # | Question | Blocks | Recommendation |
 |---|---|---|---|
-| 3 | The Go stack and folders | 2a | See phase 0 |
 | 6 | Site generator | 5 | Decide then; MkDocs Material is near its end of life |
 
 ### Decision 1: the last admin (decided)
@@ -315,8 +319,8 @@ It comes after B because B adds routes. No behavior changes.
   - Refresh rotation and reuse, the breach check's modes, 3-second timeout and fail-open, log fields,
     environment variables, startup errors, security headers.
 - Migration image: with the Python API, the init container keeps using the API image, so a 3.x install
-  with a mirrored registry pulls nothing new. With the Go API it uses the migration image. The Go image
-  has no scripts, so that image also carries `seed`, `create-admin` and `migrate-db`.
+  with a mirrored registry pulls nothing new. With the Go API it uses the Python image, since
+  the Go one has no scripts (details below).
 - MCP server: keep the Python one for both APIs. It is an HTTP client, so the contract is all it needs.
 
 Decided while building it, for the phases that use the contract:
@@ -335,7 +339,7 @@ Decided while building it, for the phases that use the contract:
   One of them is an email with a line break at the end, which that Pydantic accepts.
 - **No `msg` quotes the input**, and no case ends in a 500.
 
-### Go proposal (waiting for the maintainer)
+### The Go API (approved on 2026-12-15)
 
 Versions checked on 2026-12-15 on the [Go downloads page](https://go.dev/dl/), the
 [module proxy](https://proxy.golang.org/) and each repository. All of them had a release or a commit in the
@@ -431,7 +435,9 @@ of packages.
   digest. `test_pins.py` compares the two.
 - Dependabot: `gomod` on `/go`, grouped and weekly like the others.
 
-### Found on the way, not changed
+### Found on the way
+
+The maintainer chose to fix the first, in phase 0b, and to copy the others as they are.
 
 1. **A login can refuse the email as it was registered.** An address is normalized when stored, but the login
    only lowers it. Created as `a@xn--bcher-kva.com`, a user is stored as `a@bücher.com`, and the first
@@ -441,6 +447,13 @@ of packages.
 3. **Ids have spellings nobody means**, from Python's `UUID()`: `0x`, a plus sign or Arabic digits in place
    of leading zeros.
 4. **A password may end in a line break**, since `$` matches before it.
+
+## Phase 0b: log in with the email as registered
+
+A small PR of its own, before MySQL and Go copy the behavior. The login normalizes the email as the
+creation does, and then looks it up. An email that is not valid is looked up as it is today, and gets the
+same 401 after the same bcrypt check. Add cases for each spelling (`xn--`, an accent as two characters, full
+width) to `api/cases/login.json`, and update the Emails section of `docs/contract.md`.
 
 ## Phase 1: MySQL in the Python version
 
@@ -509,7 +522,7 @@ last admin, with the same proof as in Python (they fail without the lock).
 ## Phase 4: delivery
 
 - Images on GHCR: `<repo>` (Python, unchanged), `<repo>-go` (distroless or scratch, non-root),
-  `<repo>-migrate` and `<repo>-mcp`. `ci-ok` and `build-and-push` need every new check job.
+  and `<repo>-mcp`. Migrations run from `<repo>`, with either API. `ci-ok` and `build-and-push` need every new check job.
 - MCP image: Python with the `mcp` extra, non-root, base pinned by digest, same version tags as the
   others. The API images still leave the extra out.
   - It speaks stdio, so the MCP host starts it: `docker run -i --rm -e DUM_API_URL -e DUM_API_TOKEN
