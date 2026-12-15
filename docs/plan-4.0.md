@@ -756,6 +756,8 @@ rest). Everything here happened; check the numbers again before they are publish
   On MySQL (as phase 1a reported it; confirm before publishing): taking each lock away on purpose, race tests
   that passed for the wrong reason, since InnoDB's own locks hid the missing one; a load of 16 threads, 20
   deadlocks, all retried with no error.
+  And one found by a pun: a joke about `0.0.0.0/0` and its IPv6 twin led to the chart's own egress rule, where in
+  an IPv6 cluster the breach check would never get out (tell it once phase 4 has fixed it).
   The lesson: no kind of test is enough alone, each has its blind spot, and somebody has to test the tests.
 - **Where even XOK stops.** No microservices: one service, whose parts can be swapped, and never two APIs at
   once. No Bitnami chart, no ORM, no frontend. Knowing what to refuse is half of the joke's lesson.
