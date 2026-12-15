@@ -1,0 +1,314 @@
+# Plan for 4.0.0
+
+The working plan for 4.0.0, for the maintainer and for every session that works on it. English only,
+and temporary: the release PR deletes it, once its decisions live in `docs/adr/`.
+
+**Every session:** read this file and [CLAUDE.md](../CLAUDE.md) first. Work on one phase only. In the
+phase's last commit, tick its box in [Status](#status) and record what was decided.
+
+## Goal
+
+At install time the user picks the API (`python` or `go`), the database (`postgresql` or `mysql`)
+and where the database runs (`local` or `external`, for both). Every combination behaves the same,
+and the QA suite proves it. Everything ships together in 4.0.0, with no 3.1 or 3.2.
+
+## Status
+
+Each row is one branch and one PR. A row starts when the rows it needs are merged.
+
+| Done | Phase | Content | Needs |
+|---|---|---|---|
+| [ ] | A | Open findings of the PR 39 review | - |
+| [ ] | B1 | Personal access tokens in the API; the MCP server uses one | A |
+| [ ] | B2 | Users without a password, and invites | B1, decision 2 |
+| [ ] | B3 | Write tools in the MCP server | B1, B2 |
+| [ ] | 0 | Frozen OpenAPI contract, unwritten behavior, Go stack proposal | B3 |
+| [ ] | 1a | MySQL in the Python version | 0 |
+| [ ] | 1b | `migrate-db`, both directions | 1a |
+| [ ] | 2a | Go: foundation, auth and health | 0, 1a |
+| [ ] | 2b | Go: users, tokens and invites | 2a |
+| [ ] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
+| [ ] | 4 | Images, Helm, Compose | 3 |
+| [ ] | 5 | Architecture doc, ADRs and site | 4 |
+| [ ] | 6 | New README | 5 |
+| [ ] | R | Version bump, release notes, full QA, then the tag | 6 |
+
+1b and 2a can run at the same time. The rest is a line: each phase changes what the next one
+freezes or copies.
+
+## Rules
+
+- One branch and one PR per row, described with `.github/pull_request_template.md`. Never commit to
+  `main`; never merge or tag without the maintainer's approval.
+- At the end of a phase, run the checks, show the result and wait for the maintainer's OK. Python:
+  those in CLAUDE.md. Go: `go vet`, `golangci-lint`, `go test -race`, `govulncheck`. Docs:
+  codespell, `check_docs.py` and LanguageTool in the three languages.
+- Coverage never drops below 97%.
+- Never `latest`: images by digest, tools and actions by exact version or SHA.
+- Compatibility: a 3.x install on PostgreSQL upgrades to 4.0 with the same Helm values and the same
+  `.env`. During the rolling update 3.x pods run on the 4.0 schema, so a migration only adds.
+
+## Decisions
+
+Made by the maintainer:
+
+- MySQL only. MariaDB is neither tested nor promised.
+- Alembic (Python) is the only source of the schema. With the Go API it runs from a Python
+  migration image: an init container or Job in Helm, a one-shot service in Compose.
+- `migrate-db` copies PostgreSQL to MySQL and back: ids, password hashes, states, refresh tokens.
+- No password ever passes through the model in the MCP server.
+- The last usable admin is never blocked (2026-12-15, details below).
+
+Waiting for the maintainer:
+
+| # | Question | Blocks | Recommendation |
+|---|---|---|---|
+| 2 | How an invite reaches the person | B2 | The admin fetches it outside the MCP server |
+| 3 | The Go stack and folders | 2a | See phase 0 |
+| 4 | What "same behavior" means for 422 messages | 0 | Same status, `loc` and `type`; `msg` only for our own rules |
+| 5 | MySQL version | 1a | 9.7 LTS |
+| 6 | Site generator | 5 | Decide then; MkDocs Material is near its end of life |
+
+### Decision 1: the last admin (decided)
+
+**Never block the last usable admin.** The temporary lockout was rejected; the table says why.
+
+Today 5 wrong passwords block any account until an admin unblocks it, and a blocked admin still
+counts as active. Anyone who knows the only admin's email can leave the system with no admin.
+
+| | Never block the last usable admin | Temporary lockout |
+|---|---|---|
+| Rule | An admin is usable when active and not blocked. A failed login never blocks the last one: it logs a warning. | Every lockout ends by itself after N minutes. |
+| Closes the hole | Yes: one admin can always log in. | Partly: 5 wrong passwords every N minutes keep the admin out. |
+| Cost | No migration, no API change. | A `locked_until` column, a new setting, and a new meaning for `is_blocked`, in both APIs. |
+| Weak side | Unlimited guesses on that one account. bcrypt and the password rules slow them; rate limiting belongs at the ingress. | Guessing continues, slowly, on every account. |
+
+`lock_active_admins()` must count usable admins, and the block itself must take that lock, or two admins attacked at once are both blocked.
+
+## Phase A: findings of the PR 39 review
+
+Python only. A test for each behavior change. The table in
+[PR 39](https://github.com/nielsencampos/dummy-user-manager/pull/39) has the original wording.
+
+1. Never block the last usable admin, and stop counting a blocked admin as active: decision 1.
+2. Login deletes the user's expired `refresh_tokens` rows. An expired token already answers the same
+   401 as an unknown one, so nothing visible changes.
+3. With 5: login checks the hash, then locks the user's row and compares the stored hash and state
+   with what it checked, and only then issues the tokens. `change_password` does the same before it
+   writes.
+4. Read the user again after `lock_active_admins()`.
+5. No database connection is held during bcrypt or the Pwned Passwords call. Today `get_db` holds one
+   for the whole request, and `get_current_user` depends on it, so moving one call is not enough: the
+   repositories must borrow a connection per unit of work. Keep that seam small and free of psycopg
+   types where possible: phase 1a puts MySQL behind it.
+6. Security headers on an unhandled 500, in an exception handler.
+7. The 422 body is only `type`, `loc` and `msg` for each error, with no `input`. Both APIs must
+   produce this shape, so this is the moment to settle it. Check that no `msg` quotes the input.
+8. `uv run clean` touches only the project's own files: not `.venv`, not the global uv and pre-commit
+   caches.
+9. `text` in the `needs` of `build-and-push`.
+10. Explicit `description` and `responses` (401, 403, 404, 409, 422) on every route.
+11. `GET /health/ready` runs a query with a short timeout and answers 503 when it fails. `/health`
+    stays as the liveness check. The chart's readiness probe uses the new route.
+12. Remove `consume_refresh_token`; a malformed IPv6 `DUM_API_URL` is a `ConfigurationError`.
+
+Done: each item has its test, the concurrency tests fail without their lock, and the README (three
+languages), CLAUDE.md, the chart and the QA suite match.
+
+## Phase B: write actions in the MCP server
+
+The server keeps calling the API with the user's credential and never opens the database.
+
+### B1: personal access tokens
+
+- A `personal_access_tokens` table: id, owner, name, SHA-256 hash, scope (`read` or `read:write`),
+  expiration (required), last use, revocation. Deleting the user deletes them.
+- `GET` and `POST /users/me/tokens`, `DELETE /users/me/tokens/{id}`. The token is shown once and
+  starts with a fixed prefix, so secret scanners can find a leaked one.
+- It is accepted where an access token is. The owner is read on every request, so role, block and
+  inactivation apply at once. Scope `read` allows only `GET`; a write answers 403.
+- A personal token cannot create or revoke tokens, change a password or read an invite: those need a
+  real login. Otherwise a leaked token could renew itself.
+- Changing the password does not revoke them.
+- `DUM_API_TOKEN` replaces `DUM_API_EMAIL` and `DUM_API_PASSWORD`. The old pair gets an error that
+  names the new variable. This breaks MCP hosts set up on 3.x: it goes in the upgrade guide.
+
+### B2: users without a password, and invites
+
+`POST /users` without a password creates a pending user and a single-use, short-lived invite, stored
+as a hash. The person sets their password at a public route that takes the invite, with the usual
+password rules and breach check.
+
+An invite is as good as the password, so the model must not see it. Options for decision 2:
+
+1. **Recommended.** The MCP tool answers only "created, invite pending". The admin logs in (Swagger
+   UI, curl or a small CLI) and asks for the invite, which is shown once and replaces any previous
+   one. Personal tokens get a 403 there. No new infrastructure; the admin passes it on.
+2. The API sends it by email. The most convenient, but it brings SMTP settings, a new Secret, an
+   egress rule and an email server in every test, in both APIs.
+3. The tool returns the invite. Rejected: the model would hold a credential.
+
+Open detail for the phase: a pending user can keep `password NOT NULL` by storing the hash of a random,
+discarded secret. Every login path, 3.x pods included, then works with no special case.
+
+### B3: write tools
+
+Create, update, activate, inactivate and change role. They appear only with scope `read:write` and the
+admin role; the API enforces both anyway. Inactivate and change role ask for confirmation in the MCP
+flow and say so in their description. A host that cannot ask gets a refusal, not a silent write.
+Nothing sensitive in logs or answers. Tests for each tool: admin, plain user, no token, read scope,
+and the last admin rule; the read-only tools behave as before.
+
+## Phase 0: contract and Go proposal
+
+It comes after B because B adds routes. No behavior changes.
+
+- Export `api/openapi.yaml`; CI fails when the Python API differs from it.
+- Write down what OpenAPI does not capture, with a shared set of cases both test suites read. Known
+  traps:
+  - bcrypt: Python uses cost 12, Go's default is 10; set it. Go must refuse more than 72 bytes itself.
+  - The password rule uses lookaheads, which Go's `regexp` does not have, and lengths count
+    characters, not bytes.
+  - Email validation (`email-validator`: IDNA, reserved domains) has no standard Go equivalent.
+  - Pydantic converts some JSON types (`"true"` to a boolean). Decide whether that is in the contract.
+  - Refresh rotation and reuse, the breach check's modes, 3-second timeout and fail-open, log fields,
+    environment variables, startup errors, security headers.
+- Migration image: with the Python API, the init container keeps using the API image, so a 3.x install
+  with a mirrored registry pulls nothing new. With the Go API it uses the migration image. The Go image
+  has no scripts, so that image also carries `seed`, `create-admin` and `migrate-db`.
+- MCP server: keep the Python one for both APIs. It is an HTTP client, so the contract is all it needs.
+- Go stack, all mainstream. Versions below are current on 2026-12-15; confirm them in the phase.
+
+| Need | Proposal |
+|---|---|
+| Language | Go 1.27 (1.27.5) |
+| HTTP | `net/http` from the standard library; 20 or so routes need no router |
+| PostgreSQL | `jackc/pgx` v5.13.0 |
+| MySQL | `go-sql-driver/mysql` v1.11.0 |
+| JWT | `golang-jwt/jwt` v5.4.0 |
+| Password | `golang.org/x/crypto/bcrypt` v0.61.0 |
+| Config | `caarlos0/env` v11.4.2 |
+| Logs | `log/slog` |
+| Tests | `testing`, `stretchr/testify` v1.12.1, `testcontainers-go` v0.45.0 |
+| Checks | `golangci-lint`, `govulncheck` |
+
+Folders: a `go/` module with the same layers as Python (`cmd/`, `internal/api`, `service`,
+`repository`, `client`, `config`). Dependabot gets the `gomod` ecosystem. Wait for approval.
+
+## Phase 1: MySQL in the Python version
+
+### 1a: the engine
+
+- The scheme of `DATABASE_URL` (`postgresql://` or `mysql://`) picks the engine. The app has no second
+  setting that could disagree with it; `DB_ENGINE` exists only in Compose.
+- Revision 0001 is released, so its PostgreSQL DDL stays byte for byte. It gains a MySQL branch, which
+  no existing database has ever run. Later revisions have both branches. `test_migrations.py` runs
+  on both engines.
+- Image: 9.7 LTS (9.7.4 today), the current long-term line. The 26.x tags are innovation releases.
+- Driver: PyMySQL, with a pool (it has none). SQLAlchemy's `QueuePool` is already installed for
+  Alembic and would be used only as a pool. Confirm in the phase.
+
+Where MySQL differs, and what keeps it equal:
+
+| PostgreSQL today | MySQL |
+|---|---|
+| `READ COMMITTED` by default | Defaults to `REPEATABLE READ`: a read after waiting for a lock can return the old row, which breaks rotation and the last admin check. Set `READ COMMITTED` on every connection, in both APIs. |
+| `RETURNING` | None. Generate the id in the app; lock, write and read in one transaction. |
+| Row count | Counts changed rows, not matched ones, unless the driver sets `FOUND_ROWS`. |
+| `FOR NO KEY UPDATE` | `FOR UPDATE`. Check for deadlocks and retry on error 1213. |
+| `ILIKE`, unique `lower(email)` | The default collation ignores accents: "jose" would match "José". Use `utf8mb4_0900_bin`, a unique index on `(lower(email))`, and `lower()` in the filters. |
+| `UUID` | `BINARY(16)`, which keeps the same sort order for the list. |
+| `TIMESTAMPTZ` | `DATETIME(6)` in UTC, with the session time zone fixed. `TIMESTAMP` ends in 2038. |
+| `TEXT` | Sized `VARCHAR`; a key or index cannot cover a whole `TEXT`. Check the limits against the schemas. |
+| `BOOLEAN` | Comes back as 0 or 1; convert it in the repository. |
+| Transactional DDL, advisory lock | DDL commits at once, so one change per revision. `GET_LOCK` for concurrent runs. |
+| `PGSSLMODE`, `PGSSLROOTCERT` | libpq only. MySQL needs its own CA setting, with the server name checked. |
+
+CI runs the tests on both engines.
+
+### 1b: `migrate-db`
+
+- Copies users, refresh tokens, personal tokens and invites, in one transaction on the destination.
+- "Idempotent" and "empty destination or refuse" fit together like this: an empty destination gets
+  the copy; one that already holds exactly the source's rows is a no-op with exit code 0; anything else
+  is refused and nothing is written.
+- Both databases must be migrated to the same revision. The API should be stopped during the copy;
+  the docs say so.
+- CI tests both directions, and a round trip that gives back identical rows.
+- `migrate-from-duckdb` still targets PostgreSQL only. From 2.x to MySQL, go through PostgreSQL.
+
+## Phase 2: the Go API
+
+Every route in the contract, on both databases. Go never creates or changes a table; it refuses to
+start when the schema is missing. It creates the first admin from `ADMIN_*` like Python, and serves
+the frozen contract at `/openapi.json` with Swagger UI at `/docs`, which the QA suite uses.
+
+- **2a:** module, config, logs, both repositories, middleware, health, login, refresh, logout, CI jobs.
+- **2b:** users, roles, personal tokens, invites, breach check.
+
+Tests for the critical rules: breach check with a fake transport, roles, racing refresh tokens and the
+last admin, with the same proof as in Python (they fail without the lock).
+
+## Phase 3: parity
+
+- The Playwright QA takes the API and the database as options and runs the 4 combinations in a CI
+  matrix, all passing. It starts the Go binary directly, so it needs no image from phase 4.
+- Tokens cross over: a hash, access token, refresh token or personal token made by one API works in
+  the other, on the same database.
+- TLS, once per database and per API: the QA against a container with a test CA, plus a wrong CA and a
+  wrong host name that must fail. Today no test covers the PostgreSQL TLS path either.
+- Security review by hand: logs, constant-time comparison, hashes, scopes.
+
+## Phase 4: delivery
+
+- Images on GHCR: `<repo>` (Python, unchanged), `<repo>-go` (distroless or scratch, non-root) and
+  `<repo>-migrate`. `ci-ok` and `build-and-push` need every new check job.
+- Helm:
+  - `api.implementation` (default `python`) and `database.engine` (default `postgresql`) join
+    `database.mode`. The existing `postgresql` and `image` values keep their names and meaning; a
+    `mysql` block is added.
+  - `externalDatabase.port` defaults to 5432, which is wrong for MySQL. Make the default empty and
+    derive it from the engine; a value already set still wins.
+  - The MySQL pod needs more than PostgreSQL's 256Mi, UID 999, writable `emptyDir`s, and probes over
+    TCP: the image's first boot answers on the socket before it is ready.
+  - NetworkPolicy per combination: 5432 or 3306, to the database pod or to the external CIDRs.
+- Compose: `include` with variables, for example `db.${DB_ENGINE:-postgresql}.yml`. Tried on
+  2026-12-15: with no variable set it gives Python and PostgreSQL, so a 3.x `.env` still works. The
+  3.x commands and the `pgdata` volume keep their names. One example `.env` per combination.
+- `k8s_netpol_check.sh` covers both engines and both modes, external with a Secret and TLS.
+- Upgrade test from 3.0.0 with the 3.x values and `.env` untouched, on Docker and on kind.
+
+## Phase 5: architecture doc and site
+
+- `docs/architecture.md` in the three languages: goals, C4 diagrams in Mermaid, sequences (login,
+  refresh, password change, MCP tool call), data model, migrations, security, deployment, parity, known
+  limits. One ADR per file in `docs/adr/`, also in three languages, from this plan's decisions.
+- Site generator: the PyPI page of MkDocs Material 9.8.2 announces its end of life for 2027-05-05, and
+  MkDocs itself has had no release since 2024. Its successor, Zensical, is at 0.1.6. Compare them when
+  the phase starts, i18n and Mermaid first, and choose with the maintainer.
+- CI builds the site on every PR and fails on a broken link or diagram. It publishes only on a `v*`
+  tag, so the public site never describes an unreleased version. The `github-pages` environment must
+  allow those tags.
+- Pages, `homepage` and the description are Terraform in `infra/github`. The maintainer applies it.
+
+## Phase 6: the README
+
+Rewritten from zero in the three languages: what it is, "built overkill on purpose", logo, site link,
+"Use this template", a quick start in 3 commands, the table of combinations with the command for each
+(API, database, local or external), then the rest by subject with a table of contents. Long details
+move to the site.
+
+It gets the XOK (eXtreme OverKill) manifesto, the answer to XGH (eXtreme Go Horse), ending with the
+real lesson: take the patterns, skip the excess. The joke must sound natural in Portuguese and Spanish;
+the English version explains XGH in one sentence.
+
+Every command is run and every link checked.
+
+## Release
+
+Version bump in the four places, notes for 4.0.0 in three languages with the upgrade guide from 3.x,
+and the checklist in CLAUDE.md over every combination. Update the two `ponytail-*` skills and the
+non-goals in CLAUDE.md. Delete this file. The maintainer tags.
+
+Still open from 3.0.0: the `terraform plan` on `infra/github`, which the maintainer runs with a
+temporary token.

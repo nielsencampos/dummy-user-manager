@@ -567,7 +567,8 @@ constants in `db/connection.py`, not settings.
   masculine ("el branch", "el release", "el deploy"), but "la API", "la URL", "la tool".
 - In code blocks, both translations translate the comments, the placeholders and the session
   prompt's `text` block; commands, names and output stay as in English.
-- This file (`CLAUDE.md`) is English only.
+- This file (`CLAUDE.md`) and `docs/plan-4.0.md` are English only. The plan is temporary: read it
+  before working on 4.0.0, and the release PR deletes it.
 - After changing any doc, run `scripts/check_docs.py` (links, anchors, and the same headings, code
   blocks and tables in every language) and the LanguageTool check. When LanguageTool flags
   something that is not a real error (a product name, accepted jargon), allow it in

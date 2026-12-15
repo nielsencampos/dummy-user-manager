@@ -8,8 +8,8 @@ Every Markdown doc at the root and under `docs/` goes through LanguageTool's HTT
 language its name gives (`README.pt-BR.md` is pt-BR, `README.es-419.md` is es-419, `README.md` is
 en-US), and any match that `scripts/text_check.toml` does not allow fails the check. Markdown that
 is not prose (code, link targets, HTML, table rules, file and identifier names) is not checked. A
-fenced block marked `text` is prose, such as the session prompt, and is checked. CLAUDE.md holds
-instructions for AI assistants, dense with identifiers, and is not checked.
+fenced block marked `text` is prose, such as the session prompt, and is checked. CLAUDE.md
+and the 4.0 plan are working notes, dense with identifiers, and are not checked.
 
 Start the server first (`scripts/languagetool.sh`, which needs Java 17 or newer), then:
 
@@ -35,7 +35,7 @@ DEFAULT_LANGUAGE: Final[str] = "en-US"
 # The language in a doc's name and in text_check.toml, and LanguageTool's code for it: it has no
 # Latin American Spanish, so those docs are checked as plain Spanish.
 LANGUAGES: Final[dict[str, str]] = {"en-US": "en-US", "pt-BR": "pt-BR", "es-419": "es"}
-NOT_CHECKED: Final[frozenset[str]] = frozenset({"CLAUDE.md"})
+NOT_CHECKED: Final[frozenset[str]] = frozenset({"CLAUDE.md", "plan-4.0.md"})
 
 # Markdown that is not prose, by what it stands for in a sentence: a word (inline code, URLs,
 # a link whose text is a URL, snake_case, file names and paths, HTTP methods with a path), a
