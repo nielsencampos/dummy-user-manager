@@ -222,20 +222,24 @@ def load_database_url(variable: str = "DATABASE_URL") -> str:
     return url
 
 
-def load_port() -> int:
+def load_port(name: str = "PORT", default: str = "8000") -> int:
     """
-    Read PORT, the port `uv run serve` listens on.
+    Read the port a server listens on: PORT for `uv run serve`.
+
+    Args:
+        name (str): The environment variable.
+        default (str): The port when the variable is not set.
 
     Returns:
-        int: The port; 8000 when the variable is not set.
+        int: The port.
 
     Raises:
         ConfigurationError: If the value is not a port number, 1 to 65535.
     """
-    port: int = _positive_int("PORT", "8000")
+    port: int = _positive_int(name, default)
 
     if port > MAX_PORT:
-        raise ConfigurationError(f"PORT must be at most {MAX_PORT}, got '{port}'.")
+        raise ConfigurationError(f"{name} must be at most {MAX_PORT}, got '{port}'.")
 
     return port
 

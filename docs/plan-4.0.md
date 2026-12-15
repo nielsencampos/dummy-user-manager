@@ -29,7 +29,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [ ] | 2a | Go: foundation, auth and health | 1a |
 | [ ] | 2b | Go: users, tokens and invites | 2a |
 | [ ] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
-| [ ] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
+| [x] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
 | [ ] | 4 | Images, Helm, Compose | 3, B4 |
 | [ ] | 5 | Architecture doc, ADRs and site | 4 |
 | [ ] | 6 | New README | 5 |
@@ -327,6 +327,70 @@ phase is the server. It can run at the same time as 1b and the Go phases. Start 
 - **NetworkPolicy, in phase 4:** the service talks only to the API and DNS, and the API accepts it. The API needs
   no new way out.
 - The same image as the stdio one, with another command.
+
+Decided while building it, for phase 4:
+
+- **Transport:** the SDK's Streamable HTTP at `/mcp`, with no session in either protocol, and plain JSON
+  answers. A stream said 200 before the answer existed: the time limit could only cut it, and a stop of the
+  process ended it empty, even after a change.
+- **The two protocols**, tried with two processes behind a balancer that always switches:
+
+  | | 2026-07-28 | Up to 2025-11-25 |
+  |---|---|---|
+  | Reading, and changes that do not ask | Work | Work |
+  | Changes that ask | Work: the question travels sealed, and any replica takes the answer | Refused, with the reason, and nothing changes |
+
+  The older one asks in the middle of the call, so it needs a session in the memory of one process. With
+  sessions, even reading failed behind that balancer ("Session not found"), and a confirmation hung.
+  Claude Code 2.1.347 speaks 2026-07-28 over HTTP.
+- **The sealed question** is bound to the token, the tool and the arguments, for 10 minutes, by the SDK with
+  our key. Another caller, another tool or other arguments: refused. A new key refuses the questions open
+  at that moment; they are asked again on another try.
+- **The same yes sent twice** for the very same call: the server reads the user again each time, and a yes
+  counts only for the question it answered, word for word. After an inactivation the state in the question
+  is another, so the second time it asks again. It counts twice only if the user is exactly as the person
+  saw them: the change left them as they were (inactivating who was already inactive, which repeats
+  nothing new), or someone put them back within the 10 minutes. Accepted: only that caller's host holds the
+  sealed question, and whoever has the token can make the change in the API with no question at all. Stopping
+  it would need a memory of used answers shared by the replicas.
+- **The token** is only checked for its format. A tool error, not a 401, says that the API refused it, with a
+  text of its own: the stdio one talks about `DUM_API_TOKEN`.
+- **`DUM_API_ALLOW_PRIVATE_HTTP`** judges the host as it is written: one label, `*.svc`,
+  `*.svc.cluster.local`, `*.internal`, or an address in 10/8, 172.16/12, 192.168/16 or fc00::/7. A cluster
+  with another domain uses the `.svc` form. Clouds' metadata services are refused: the link-local ranges were
+  never in, and AWS's and Google's IPv6 addresses (`fd00:ec2::/32`, `fd20:ce::/32`) and names (such as
+  `metadata.google.internal`) are taken out.
+- **A name that looks private and resolves to a public address is accepted.** The service does not resolve it: the
+  answer could change right after the check, and DNS may not be up yet when the process starts. Whoever
+  could make `api` or `*.svc` point elsewhere already controls the network or its DNS, and plain `http` is no
+  defense there: use `https`. The NetworkPolicy of phase 4, which lets the service reach only the API, is the
+  real limit.
+- `DUM_API_ALLOW_PRIVATE_HTTP` would also solve `host.docker.internal` for the stdio image,
+  but today only the service reads it.
+- **Claude Desktop** stays on stdio: its remote connectors come from Anthropic's cloud.
+- **Tried in a real host**, Claude Code 2.1.347 over HTTP, by the maintainer, with the planning session reading
+  the database and the logs: two processes behind a balancer that always switches. An inactivation and a
+  reactivation, accepted, sent one `PATCH` each; for the first, one process asked and the other took the answer.
+  A reactivation declined and a change of role closed with Esc sent nothing. The question showed its three
+  lines, uncut. No token in any log. The `read` token was not tried by hand; the tests cover it.
+
+What phase 4 needs:
+
+- **Command:** `mcp-server-http`, from the image with the `mcp` extra. It writes to stderr only, so a
+  read-only root works. Port 8001, path `/mcp`.
+- **Settings:** `DUM_MCP_HOST=0.0.0.0`, `DUM_API_URL` (`http://<the API's Service>`) with
+  `DUM_API_ALLOW_PRIVATE_HTTP=true`, `DUM_MCP_ALLOWED_HOSTS` (the ingress's name, and the Service's own name
+  for clients inside the cluster; an ingress must keep the original `Host`), and optionally `DUM_MCP_PORT`
+  and `LOG_LEVEL`. Never `DUM_API_TOKEN`: the process does not start with it.
+- **Secret:** `DUM_MCP_STATE_KEY`, the same in every replica, generated once like the chart's other keys or
+  from an existing Secret. It is not `JWT_SECRET_KEY`.
+- **Probes:** `GET /health` for both. It needs no token, accepts any `Host` and does not ask the API.
+- **Network:** out to the API's port and DNS, nothing else; in on 8001. The API must accept the service. No
+  database, and no internet.
+- **Stopping:** on SIGTERM it waits up to 20 seconds for the requests in progress, under the 30 that
+  Kubernetes gives. No sticky sessions.
+- **Ingress:** TLS, the rate limit, and a read timeout over 60 seconds, the limit of a request.
+- Try in kind: a confirmation with two replicas, from a client that answers.
 
 ## Phase 0: contract and Go proposal
 

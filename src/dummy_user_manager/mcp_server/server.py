@@ -1,9 +1,10 @@
 """
 MCP Server
 
-An MCP server over stdio. Its tools call the REST API through ApiClient and return structured
-content built from the API's response schemas, so no password, hash or token can reach the model.
-The tools that change users (write_tools.py) are listed only when the token may use them.
+The MCP server, the same over stdio and over HTTP. Its tools call the REST API through ApiClient and
+return structured content built from the API's response schemas, so no password, hash or token can
+reach the model. The tools that change users (write_tools.py) are listed only when the token may use
+them.
 """
 
 from __future__ import annotations
@@ -15,7 +16,7 @@ from typing import Annotated, Any, Final
 from uuid import UUID
 
 from loguru import logger
-from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver import MCPServer, RequestStateSecurity
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import Tool, ToolAnnotations
 from pydantic import BaseModel, Field
@@ -63,12 +64,14 @@ class UserManagerServer(MCPServer[ApiClient]):
     The MCP server, which lists the tools that change users only when its token may use them.
     """
 
-    def __init__(self, api: ApiClient) -> None:
+    def __init__(self, api: ApiClient, state_key: str | None = None) -> None:
         """
         Initialize the server. Nothing is sent to the API yet.
 
         Args:
             api (ApiClient): The client the tools call the REST API with.
+            state_key (str | None): The key that seals a question while its answer is awaited, the
+                same in every replica of the HTTP service. None is a key of this process only.
         """
 
         @asynccontextmanager
@@ -90,6 +93,9 @@ class UserManagerServer(MCPServer[ApiClient]):
             instructions=INSTRUCTIONS,
             version=version("dummy-user-manager"),
             lifespan=lifespan,
+            request_state_security=RequestStateSecurity(keys=[state_key]) if state_key else None,
+            # The service holds no stream open: nothing here ever notifies a client.
+            subscriptions=False if state_key else None,
         )
 
         self._api: ApiClient = api
@@ -133,17 +139,18 @@ class UserManagerServer(MCPServer[ApiClient]):
         )
 
 
-def build_server(api: ApiClient) -> UserManagerServer:
+def build_server(api: ApiClient, state_key: str | None = None) -> UserManagerServer:
     """
     Build the MCP server and register its tools.
 
     Args:
         api (ApiClient): The client the tools call the REST API with.
+        state_key (str | None): The key shared by the replicas of the HTTP service.
 
     Returns:
         UserManagerServer: The server, ready to run.
     """
-    server: UserManagerServer = UserManagerServer(api)
+    server: UserManagerServer = UserManagerServer(api, state_key)
 
     @server.tool(
         title="Who am I",

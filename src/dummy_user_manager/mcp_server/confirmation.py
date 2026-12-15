@@ -105,7 +105,16 @@ def _question(ctx: Context[ApiClient], user: UserResponse, change: str) -> Elici
         ToolError: If the host cannot show a form.
     """
     capabilities: ClientCapabilities | None = ctx.client_capabilities
-    asking = capabilities.elicitation if capabilities is not None else None
+
+    # Only over HTTP, with the older protocol: there is no session, so no way to send a question.
+    if capabilities is None:
+        raise ToolError(
+            "This change needs a person's confirmation, and over HTTP this server can only ask a "
+            "host that speaks the MCP protocol 2026-07-28 or newer. Nothing was changed: update "
+            "the host, run the server over stdio or use the API instead."
+        )
+
+    asking = capabilities.elicitation
 
     # A host that only says `elicitation: {}` supports forms: the modes came later.
     if asking is None or (asking.form is None and asking.url is not None):
