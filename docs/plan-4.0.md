@@ -735,6 +735,12 @@ last admin, with the same proof as in Python (they fail without the lock).
   what it paid back here (the contract found two login bugs, a try by hand found two in the MCP
   question), and when a project does not need it. The home page links to it. The README has the short
   version.
+  Its thread, from the maintainer: the project is a showcase of both ends, carelessness (XGH) and excess (XOK),
+  to help the reader find the right point between them. So each subject has three parts, short: what XGH
+  would do and what it costs later, what this project does, and **what is enough for most projects**. The third
+  is the one people take home, and it must be honest: sometimes it is closer to XGH than to this. Subjects to
+  start from: tests, secrets, migrations, choosing a database, network rules, versions, documentation,
+  deploying on a Friday. It laughs at the habits, the author's own included, never at the reader.
 - Pages, `homepage`, the description and the topics are Terraform in `infra/github`. The maintainer applies
   it.
 - The same apply removes the admin bypass: delete the `bypass_actors` block in `infra/github/main.tf`
