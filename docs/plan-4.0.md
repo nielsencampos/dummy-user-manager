@@ -664,6 +664,10 @@ One more, from the API contract, whose recording found two login bugs before any
 Picked from the planning of 4.0, for the README (one or two, short) and the site's overkill page (the
 rest). Everything here happened; check the numbers again before they are published.
 
+- **Why "dummy".** Two reasons, told by the maintainer: the users are made up, and the name nods to the old "For
+  Dummies" books, which explained hard things in plain words. That is what this project tries to do with
+  Kubernetes, locks and contracts. Say it in words only: the series is a registered trademark, so no
+  look-alike cover, logo or slogan.
 - **Two kitchens, one menu.** The Python and the Go API are two kitchens, the OpenAPI contract is the menu,
   and the 1,404 recorded requests are the tasting, for a restaurant with 26 customers, all made up. The
   best explanation of the contract for someone who has never seen one.
