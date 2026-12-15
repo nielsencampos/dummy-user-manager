@@ -206,6 +206,26 @@ class TestRoundTrip:
         with open_connection(empty_database_url) as connection:
             assert tables(connection) == TABLES
 
+    @mark.only_on("postgresql")
+    def test_concurrent_upgrades_whatever_the_default_isolation(
+        self, empty_database_url: str
+    ) -> None:
+        """
+        The same on a database whose transactions are REPEATABLE READ by default: the processes that
+        waited for the lock must see the schema as it is now, not as it was before the wait.
+
+        Args:
+            empty_database_url (str): A new database with no schema.
+        """
+        with open_connection(empty_database_url) as connection:
+            name: str = connection.execute("SELECT current_database()").fetchone()[0]
+
+            connection.execute(
+                f"ALTER DATABASE {name} SET default_transaction_isolation = 'repeatable read'"
+            )
+
+        self.test_concurrent_upgrades(empty_database_url)
+
     def test_upgrade_is_idempotent(self, empty_database_url: str) -> None:
         """
         Running the migrations on an up-to-date database changes nothing (every deploy runs

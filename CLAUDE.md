@@ -173,7 +173,7 @@ Each layer talks only to its direct neighbor:
   `config.attributes`, never the ini).
   - `engines/` is everything the two databases do differently, behind the `Engine` class of `base.py`:
     connecting, the pool, dict rows, the row lock, the filter's condition and what each error means.
-    `engine_for()` picks one by the scheme of the URL. Both pools: up to 10 connections, autocommit, UTC,
+    `engine_for()` picks one by the scheme of the URL. Both pools: up to 10 connections, autocommit, UTC, `READ COMMITTED`,
     checked on checkout, a vanished server given up in about 10 seconds and a slow query never cut.
   - `postgresql.py`: psycopg 3 and `psycopg_pool`. `mysql.py`: PyMySQL, with SQLAlchemy's `QueuePool` only
     as a pool. A MySQL connection sets by itself what the app counts on: `READ COMMITTED`, a strict
