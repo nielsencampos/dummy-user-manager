@@ -20,7 +20,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 |---|---|---|---|
 | [ ] | A | Open findings of the PR 39 review | - |
 | [ ] | B1 | Personal access tokens in the API; the MCP server uses one | A |
-| [ ] | B2 | Users without a password, and invites | B1, decision 2 |
+| [ ] | B2 | Users without a password, and invites | B1 |
 | [ ] | B3 | Write tools in the MCP server | B1, B2 |
 | [ ] | 0 | Frozen OpenAPI contract, unwritten behavior, Go stack proposal | B3 |
 | [ ] | 1a | MySQL in the Python version | 0 |
@@ -59,15 +59,15 @@ Made by the maintainer:
 - No password ever passes through the model in the MCP server.
 - The last usable admin is never blocked (2026-12-15, details below).
 - The MCP server is also published as a Docker image (2026-12-15, phase 4).
+- The admin fetches an invite outside the MCP server (2026-12-15, phase B2).
+- A 422 is identical in both APIs, `msg` included (2026-12-15, phase 0).
+- MySQL 9.7 LTS, the only MySQL line tested (2026-12-15, phase 1a).
 
 Waiting for the maintainer:
 
 | # | Question | Blocks | Recommendation |
 |---|---|---|---|
-| 2 | How an invite reaches the person | B2 | The admin fetches it outside the MCP server |
 | 3 | The Go stack and folders | 2a | See phase 0 |
-| 4 | What "same behavior" means for 422 messages | 0 | Same status, `loc` and `type`; `msg` only for our own rules |
-| 5 | MySQL version | 1a | 9.7 LTS |
 | 6 | Site generator | 5 | Decide then; MkDocs Material is near its end of life |
 
 ### Decision 1: the last admin (decided)
@@ -141,12 +141,12 @@ The server keeps calling the API with the user's credential and never opens the 
 as a hash. The person sets their password at a public route that takes the invite, with the usual
 password rules and breach check.
 
-An invite is as good as the password, so the model must not see it. Options for decision 2:
+An invite is as good as the password, so the model must not see it. The maintainer chose option 1:
 
-1. **Recommended.** The MCP tool answers only "created, invite pending". The admin logs in (Swagger
+1. **Chosen.** The MCP tool answers only "created, invite pending". The admin logs in (Swagger
    UI, curl or a small CLI) and asks for the invite, which is shown once and replaces any previous
    one. Personal tokens get a 403 there. No new infrastructure; the admin passes it on.
-2. The API sends it by email. The most convenient, but it brings SMTP settings, a new Secret, an
+2. Rejected: the API sends it by email. The most convenient, but it brings SMTP settings, a new Secret, an
    egress rule and an email server in every test, in both APIs.
 3. The tool returns the invite. Rejected: the model would hold a credential.
 
@@ -171,6 +171,10 @@ It comes after B because B adds routes. No behavior changes.
   - bcrypt: Python uses cost 12, Go's default is 10; set it. Go must refuse more than 72 bytes itself.
   - The password rule uses lookaheads, which Go's `regexp` does not have, and lengths count
     characters, not bytes.
+  - A 422 has the same `type`, `loc`, `msg` and order of errors in both APIs, Pydantic's and
+    `email-validator`'s generic texts included. Record every message a route can produce in the shared
+    cases, malformed JSON included. The Python tests read them too, so a dependency bump that rewords
+    one fails CI instead of breaking parity unnoticed.
   - Email validation (`email-validator`: IDNA, reserved domains) has no standard Go equivalent.
   - Pydantic converts some JSON types (`"true"` to a boolean). Decide whether that is in the contract.
   - Refresh rotation and reuse, the breach check's modes, 3-second timeout and fail-open, log fields,
