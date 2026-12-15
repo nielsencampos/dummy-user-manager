@@ -45,7 +45,7 @@ freezes or copies.
 - At the end of a phase, run the checks, show the result and wait for the maintainer's OK. Python:
   those in CLAUDE.md. Go: `go vet`, `golangci-lint`, `go test -race`, `govulncheck`. Docs:
   codespell, `check_docs.py` and LanguageTool in the three languages.
-- Coverage never drops below 97%.
+- Coverage never drops below 97% in Python and 95% in Go.
 - Never `latest`: images by digest, tools and actions by exact version or SHA.
 - Compatibility: a 3.x install on PostgreSQL upgrades to 4.0 with the same Helm values and the same
   `.env`. During the rolling update 3.x pods run on the 4.0 schema, so a migration only adds.
@@ -75,6 +75,10 @@ Made by the maintainer:
   MySQL only; one CI job for both engines (2026-12-15, phase 1a).
 - `migrate-db` reads `SOURCE_DATABASE_URL` and writes to `DATABASE_URL`, refuses two databases of the same
   engine, and has `--check` (2026-12-15, phase 1b).
+- The Go tests cover at least 95% of statements (2026-12-15, phase 2a).
+- The Go API accepts a database with a newer schema than it knows, with a warning in the log (2026-12-15, phase 2a).
+- The Python API sets `READ COMMITTED` on every PostgreSQL connection, whatever the server's default (2026-12-15,
+  phase 2a).
 
 Waiting for the maintainer:
 
@@ -743,12 +747,12 @@ Decided while building 2a, for 2b and the phases that deploy it:
   and the probes need no shell. `tests/test_pins.py` already checks a `golang` image in any Dockerfile of `docker/`
   against `go/go.mod`.
 
-Found on the way, in the Python API, and left as it is, since 2a does not touch `src/`:
+Found on the way, and fixed in the Python API:
 
-- **`READ COMMITTED` is not set on PostgreSQL.** The contract says every connection has it, but there the Python API
-  takes the server's default. It is the same unless somebody changed `default_transaction_isolation`. Then a
-  request that waited for a lock fails with a 500 instead of reading the new row. One line in
-  `db/engines/postgresql.py` fixes it. The Go API sets it.
+- **`READ COMMITTED` was not set on PostgreSQL.** The contract says every connection has it, but there the Python API
+  took the server's default. With another `default_transaction_isolation`, a request that waited for a lock failed with a
+  500 instead of reading the new row, and of several `migrate` at once only one succeeded. Now the pool, the scripts and
+  the migrations set it, as Go does. The snapshot of `migrate-db` asks for its own level, and a test checks that.
 
 Tests for the critical rules: breach check with a fake transport, roles, racing refresh tokens and the
 last admin, with the same proof as in Python (they fail without the lock).
