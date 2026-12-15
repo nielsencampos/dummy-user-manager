@@ -17,6 +17,8 @@ from .exceptions import ConfigurationError
 MIN_SECRET_KEY_LENGTH: Final[int] = 32
 DATABASE_URL_SCHEMES: Final[tuple[str, ...]] = ("postgresql://", "postgres://")
 ADMIN_VARIABLES: Final[tuple[str, ...]] = ("ADMIN_NAME", "ADMIN_EMAIL", "ADMIN_PASSWORD")
+LOG_LEVELS: Final[tuple[str, ...]] = ("DEBUG", "INFO", "WARNING")
+DEFAULT_LOG_LEVEL: Final[str] = "INFO"
 
 
 class BreachCheckMode(StrEnum):
@@ -142,6 +144,42 @@ def load_breach_check_mode() -> BreachCheckMode:
         raise ConfigurationError(
             f"BREACHED_PASSWORD_CHECK must be one of {allowed}, got '{raw}'."
         ) from None
+
+
+def check_log_level(value: str) -> str:
+    """
+    Normalize a logging level: any case, surrounding spaces ignored.
+
+    Args:
+        value (str): The level as given, such as `info` or ` Debug `.
+
+    Returns:
+        str: The level in uppercase: DEBUG, INFO or WARNING.
+
+    Raises:
+        ConfigurationError: If it is not one of those levels.
+    """
+    level: str = value.strip().upper()
+
+    if level not in LOG_LEVELS:
+        raise ConfigurationError(
+            f"LOG_LEVEL must be one of {', '.join(LOG_LEVELS)} (any case), got '{value}'."
+        )
+
+    return level
+
+
+def load_log_level() -> str:
+    """
+    Read LOG_LEVEL from the environment.
+
+    Returns:
+        str: The level in uppercase; INFO when the variable is not set.
+
+    Raises:
+        ConfigurationError: If the value is not DEBUG, INFO or WARNING, in any case.
+    """
+    return check_log_level(getenv("LOG_LEVEL", DEFAULT_LOG_LEVEL))
 
 
 def admin_from_env() -> dict[str, str] | None:

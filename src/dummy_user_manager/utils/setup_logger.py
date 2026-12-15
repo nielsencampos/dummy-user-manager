@@ -11,19 +11,20 @@ from sys import stdout
 
 from loguru import logger
 
+from dummy_user_manager.core import check_log_level
+
 
 def setup_logger(level: str = "DEBUG") -> None:
     """
     Configure the logger for the application.
 
     Args:
-        level (str): The logging level. Must be one of DEBUG, INFO, or WARNING.
+        level (str): The logging level: DEBUG, INFO or WARNING, in any case.
 
     Raises:
-        ValueError: If the provided level is not a valid option.
+        ConfigurationError: If the level is not one of those.
     """
-    if level not in {"DEBUG", "INFO", "WARNING"}:
-        raise ValueError(f"Invalid logging level: {level}. Valid levels are: DEBUG, INFO, WARNING.")
+    level = check_log_level(level)
 
     logger.remove()
 

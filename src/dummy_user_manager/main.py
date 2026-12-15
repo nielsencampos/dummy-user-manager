@@ -8,7 +8,6 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from os import getenv
 
 from fastapi import FastAPI
 from loguru import logger
@@ -22,6 +21,7 @@ from dummy_user_manager.core import (
     admin_from_env,
     load_auth_settings,
     load_breach_check_mode,
+    load_log_level,
 )
 from dummy_user_manager.db import open_pool
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
@@ -93,9 +93,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             invalid.
         psycopg_pool.PoolTimeout: If the database cannot be reached.
     """
-    log_level: str = getenv("LOG_LEVEL", "INFO")
-
-    setup_logger(level=log_level)
+    setup_logger(level=load_log_level())  # LOG_LEVEL in any case; fails fast on another value
 
     logger.info("Starting up Dummy User Manager...")
 

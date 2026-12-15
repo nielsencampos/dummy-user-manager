@@ -21,6 +21,7 @@ from dummy_user_manager.core import (
     ConfigurationError,
     admin_from_env,
     load_auth_settings,
+    load_log_level,
 )
 from dummy_user_manager.utils import setup_logger
 
@@ -115,6 +116,54 @@ class TestAuthSettings:
 
         with raises(ConfigurationError, match=f"{variable} must be a positive integer"):
             load_auth_settings()
+
+
+class TestLogLevel:
+    """
+    Tests for load_log_level, the one place LOG_LEVEL is read and normalized.
+    """
+
+    def test_default(self, monkeypatch: MonkeyPatch) -> None:
+        """
+        Without LOG_LEVEL the level is INFO.
+
+        Args:
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        """
+        monkeypatch.delenv("LOG_LEVEL", raising=False)
+
+        assert load_log_level() == "INFO"
+
+    @mark.parametrize(
+        ("raw", "level"),
+        [("debug", "DEBUG"), ("Info", "INFO"), (" WARNING ", "WARNING"), ("wArNiNg", "WARNING")],
+    )
+    def test_any_case(self, monkeypatch: MonkeyPatch, raw: str, level: str) -> None:
+        """
+        Any case is accepted, surrounding spaces ignored, and comes back in uppercase.
+
+        Args:
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            raw (str): The variable's value.
+            level (str): The normalized level.
+        """
+        monkeypatch.setenv("LOG_LEVEL", raw)
+
+        assert load_log_level() == level
+
+    @mark.parametrize("raw", ["ERROR", "critical", "trace", "", "INFO2"])
+    def test_invalid(self, monkeypatch: MonkeyPatch, raw: str) -> None:
+        """
+        Any other value is a configuration error that names the variable and the value.
+
+        Args:
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            raw (str): The variable's value.
+        """
+        monkeypatch.setenv("LOG_LEVEL", raw)
+
+        with raises(ConfigurationError, match=f"LOG_LEVEL must be one of .* got '{raw}'"):
+            load_log_level()
 
 
 class TestAdminFromEnv:
@@ -222,12 +271,13 @@ class TestSetupLogger:
         logger.remove()
         logger.add(stderr)
 
-    @mark.parametrize("level", ["DEBUG", "INFO", "WARNING"])
+    @mark.parametrize("level", ["DEBUG", "info", " Warning "])
     def test_writes_to_logs_path(
         self, tmp_path: Path, monkeypatch: MonkeyPatch, level: str
     ) -> None:
         """
-        Each valid level writes a timestamped file in LOGS_PATH, filtered by the level.
+        Each valid level, in any case, writes a timestamped file in LOGS_PATH, filtered by the
+        level.
 
         Args:
             tmp_path (Path): Pytest's per-test temporary directory.
@@ -250,19 +300,23 @@ class TestSetupLogger:
         text: str = files[0].read_text()
 
         assert "warning line" in text
-        assert ("info line" in text) == (level in {"DEBUG", "INFO"})
+        assert ("info line" in text) == (level.strip().upper() in {"DEBUG", "INFO"})
         assert ("debug line" in text) == (level == "DEBUG")
 
-    @mark.parametrize("level", ["info", "ERROR", "TRACE", ""])
+    @mark.parametrize("level", ["ERROR", "trace", "verbose", ""])
     def test_invalid_level(self, level: str) -> None:
         """
-        Any other level, lowercase included, is refused before the handlers change.
+        Any other level is a configuration error, raised before the handlers change.
 
         Args:
             level (str): The invalid level.
         """
-        with raises(ValueError, match="Invalid logging level"):
+        handlers: int = len(logger._core.handlers)  # type: ignore[attr-defined]
+
+        with raises(ConfigurationError, match="LOG_LEVEL must be one of DEBUG, INFO, WARNING"):
             setup_logger(level=level)
+
+        assert len(logger._core.handlers) == handlers  # type: ignore[attr-defined]
 
     def test_default_logs_path(self, monkeypatch: MonkeyPatch) -> None:
         """

@@ -370,14 +370,15 @@ class TestLifespan:
             ("JWT_SECRET_KEY", "short", "JWT_SECRET_KEY"),
             ("BREACHED_PASSWORD_CHECK", "maybe", "BREACHED_PASSWORD_CHECK"),
             ("DATABASE_URL", "sqlite:///users.db", "DATABASE_URL"),
+            ("LOG_LEVEL", "verbose", "LOG_LEVEL"),
         ],
     )
     def test_bad_settings_stop_startup(
         self, app_env: None, monkeypatch: MonkeyPatch, variable: str, value: str, message: str
     ) -> None:
         """
-        A weak key, an unknown breach check mode or a non-PostgreSQL URL stops startup before
-        any request is served.
+        A weak key, an unknown breach check mode, a non-PostgreSQL URL or an unknown log level
+        stops startup before any request is served.
 
         Args:
             app_env (None): The lifespan's environment fixture.
@@ -393,7 +394,8 @@ class TestLifespan:
 
     def test_log_level_is_passed_on(self, app_env: None, monkeypatch: MonkeyPatch) -> None:
         """
-        The lifespan sets the logger up with LOG_LEVEL, INFO by default.
+        The lifespan sets the logger up with LOG_LEVEL, in any case, normalized to uppercase;
+        INFO by default.
 
         Args:
             app_env (None): The lifespan's environment fixture.
@@ -407,7 +409,7 @@ class TestLifespan:
         with TestClient(app):
             pass
 
-        monkeypatch.setenv("LOG_LEVEL", "WARNING")
+        monkeypatch.setenv("LOG_LEVEL", "warning")
 
         with TestClient(app):
             pass

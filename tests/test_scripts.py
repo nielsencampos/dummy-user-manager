@@ -108,8 +108,8 @@ class TestServe:
         tmp_path: Path,
     ) -> None:
         """
-        HOST, PORT, LOG_LEVEL (lowercased for uvicorn) and RELOAD are read, and a .env in the
-        current directory is passed on.
+        HOST, PORT, LOG_LEVEL (any case, lowercased for uvicorn) and RELOAD are read, and a .env
+        in the current directory is passed on.
 
         Args:
             uvicorn_calls (list[tuple[tuple[Any, ...], dict[str, Any]]]): The recorded calls.
@@ -120,7 +120,7 @@ class TestServe:
         monkeypatch.chdir(tmp_path)
         monkeypatch.setenv("HOST", "0.0.0.0")
         monkeypatch.setenv("PORT", "9001")
-        monkeypatch.setenv("LOG_LEVEL", "WARNING")
+        monkeypatch.setenv("LOG_LEVEL", " Warning ")
         monkeypatch.setenv("RELOAD", "TRUE")
 
         serve.main()
@@ -132,6 +132,30 @@ class TestServe:
         assert kwargs["log_level"] == "warning"
         assert kwargs["reload"] is True
         assert kwargs["env_file"] == tmp_path / ".env"
+
+    def test_invalid_log_level(
+        self,
+        uvicorn_calls: list[tuple[tuple[Any, ...], dict[str, Any]]],
+        monkeypatch: MonkeyPatch,
+        capsys: CaptureFixture[str],
+    ) -> None:
+        """
+        An unknown LOG_LEVEL is one line on stderr and exit 1, before uvicorn starts: the same
+        rule as the app's.
+
+        Args:
+            uvicorn_calls (list[tuple[tuple[Any, ...], dict[str, Any]]]): The recorded calls.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            capsys (CaptureFixture[str]): Pytest's output capture.
+        """
+        monkeypatch.setenv("LOG_LEVEL", "critical")
+
+        with raises(SystemExit) as exit_info:
+            serve.main()
+
+        assert exit_info.value.code == 1
+        assert "LOG_LEVEL must be one of" in capsys.readouterr().err
+        assert uvicorn_calls == []
 
 
 class TestClean:

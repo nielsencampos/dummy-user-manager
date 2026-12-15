@@ -11,19 +11,28 @@ Usage:
 
 from __future__ import annotations
 
+import sys
 from os import getenv
 from pathlib import Path
+from sys import exit as sys_exit
 
 from uvicorn import run
+
+from dummy_user_manager.core import ConfigurationError, load_log_level
 
 
 def main() -> None:
     """
     Start the Uvicorn server with settings from environment variables.
     """
+    try:
+        log_level: str = load_log_level().lower()  # the app's level, as uvicorn spells it
+    except ConfigurationError as exception:
+        print(f"  ✗ {exception}", file=sys.stderr)
+        sys_exit(1)
+
     host: str = getenv("HOST", "127.0.0.1")
     port: int = int(getenv("PORT", "8000"))
-    log_level: str = getenv("LOG_LEVEL", "info").lower()
     reload: bool = getenv("RELOAD", "false").lower() == "true"
     env_file: Path = Path.cwd() / ".env"
 
