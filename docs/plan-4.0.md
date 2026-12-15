@@ -616,6 +616,21 @@ last admin, with the same proof as in Python (they fail without the lock).
   primary for every write and read, connections per pod, the search by part of a name), and the service's
   place as one piece of a larger system. The steps stay in phase 4's guide, linked from here, with the same
   warning about what was tested.
+- External mode gets a part of its own, "the way to the database": everything that has to say yes before a
+  connection works, as a diagram and as a checklist in the order to check it, with how each one fails:
+  1. The name resolves, to the private address when there is one.
+  2. There is a route: the same network, or a peering, transit gateway, VPN or private endpoint, with the
+     route tables of **both** sides.
+  3. The NetworkPolicy lets the pods out: `externalDatabase.cidrs` and `externalDatabase.port` (5432 or 3306).
+  4. The firewall or security group of the database lets them in, from the address it really sees (the pod's, the
+     node's or a NAT's).
+  5. TLS: the CA, and the name in the certificate matches the name in the URL.
+  6. The user, the password, and the right to connect from there (MySQL ties a user to a host; PostgreSQL has
+     `pg_hba.conf`).
+
+  Steps 2 to 4 all look the same from the API, a connection that hangs, so it gives a command for each.
+  It says which are the chart's job (3, and the CA of 5) and which belong to whoever runs the network, and
+  never suggests a public database or `0.0.0.0/0` as a shortcut.
 - Site generator: the PyPI page of MkDocs Material 9.8.2 announces its end of life for 2027-05-05, and
   MkDocs itself has had no release since 2024. Its successor, Zensical, is at 0.1.6. Compare them when
   the phase starts, i18n and Mermaid first, and choose with the maintainer.
