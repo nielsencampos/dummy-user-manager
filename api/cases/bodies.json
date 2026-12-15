@@ -1,0 +1,1592 @@
+[
+  {
+    "name": "POST /auth/refresh: no body",
+    "request": {"method": "POST", "path": "/auth/refresh"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: no body, JSON content type",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: empty object",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "refresh_token"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: the body is null",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": null},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: the body is a list",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": []},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: the body is a list with the object",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": [{"refresh_token": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"}]},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: the body is a string",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": "text"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: the body is a number",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": 5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: the body is a fraction",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": 1.5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: the body is a boolean",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": true},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: malformed JSON",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "{"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: no content type",
+    "request": {"method": "POST", "path": "/auth/refresh", "body": "{\"refresh_token\": \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: text content type",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "text/plain"}, "body": "{\"refresh_token\": \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: form content type",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "name=x"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: unknown field is ignored",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"surprise": 1}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "refresh_token"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: refresh_token is missing",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "refresh_token"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: refresh_token is null",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": null}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: refresh_token is a number",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": 5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: refresh_token is a fraction",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": 1.5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: refresh_token is a boolean",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": true}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: refresh_token is a list",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": ["x"]}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: refresh_token is an object",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": {"x": 1}}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: refresh_token is empty",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": ""}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "POST /auth/refresh: refresh_token is a space",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": " "}},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid or expired token."}}
+  },
+  {
+    "name": "POST /auth/refresh: refresh_token is 300 characters",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_long", "loc": ["body", "refresh_token"], "msg": "String should have at most 64 characters"}]}}
+  },
+  {
+    "name": "POST /auth/refresh: every field is wrong, in another order",
+    "request": {"method": "POST", "path": "/auth/refresh", "json": {"refresh_token": 5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/logout: no body",
+    "request": {"method": "POST", "path": "/auth/logout"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/logout: no body, JSON content type",
+    "request": {"method": "POST", "path": "/auth/logout", "headers": {"Content-Type": "application/json"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/logout: empty object",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "refresh_token"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/logout: the body is null",
+    "request": {"method": "POST", "path": "/auth/logout", "json": null},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/logout: the body is a list",
+    "request": {"method": "POST", "path": "/auth/logout", "json": []},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/logout: the body is a list with the object",
+    "request": {"method": "POST", "path": "/auth/logout", "json": [{"refresh_token": "zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"}]},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/logout: the body is a string",
+    "request": {"method": "POST", "path": "/auth/logout", "json": "text"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/logout: the body is a number",
+    "request": {"method": "POST", "path": "/auth/logout", "json": 5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/logout: the body is a fraction",
+    "request": {"method": "POST", "path": "/auth/logout", "json": 1.5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/logout: the body is a boolean",
+    "request": {"method": "POST", "path": "/auth/logout", "json": true},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/logout: malformed JSON",
+    "request": {"method": "POST", "path": "/auth/logout", "headers": {"Content-Type": "application/json"}, "body": "{"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "POST /auth/logout: no content type",
+    "request": {"method": "POST", "path": "/auth/logout", "body": "{\"refresh_token\": \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/logout: text content type",
+    "request": {"method": "POST", "path": "/auth/logout", "headers": {"Content-Type": "text/plain"}, "body": "{\"refresh_token\": \"zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/logout: form content type",
+    "request": {"method": "POST", "path": "/auth/logout", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "name=x"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/logout: unknown field is ignored",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"surprise": 1}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "refresh_token"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/logout: refresh_token is missing",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "refresh_token"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/logout: refresh_token is null",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": null}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/logout: refresh_token is a number",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": 5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/logout: refresh_token is a fraction",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": 1.5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/logout: refresh_token is a boolean",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": true}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/logout: refresh_token is a list",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": ["x"]}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/logout: refresh_token is an object",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": {"x": 1}}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/logout: refresh_token is empty",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": ""}},
+    "response": {"status": 204}
+  },
+  {
+    "name": "POST /auth/logout: refresh_token is a space",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": " "}},
+    "response": {"status": 204}
+  },
+  {
+    "name": "POST /auth/logout: refresh_token is 300 characters",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_long", "loc": ["body", "refresh_token"], "msg": "String should have at most 64 characters"}]}}
+  },
+  {
+    "name": "POST /auth/logout: every field is wrong, in another order",
+    "request": {"method": "POST", "path": "/auth/logout", "json": {"refresh_token": 5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "refresh_token"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: no body",
+    "request": {"method": "POST", "path": "/auth/accept-invite"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: no body, JSON content type",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "headers": {"Content-Type": "application/json"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: empty object",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "invite"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: the body is null",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": null},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: the body is a list",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": []},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: the body is a list with the object",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": [{"invite": "dum_inv_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "password": "Secret@123"}]},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: the body is a string",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": "text"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: the body is a number",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": 5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: the body is a fraction",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": 1.5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: the body is a boolean",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": true},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: malformed JSON",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "headers": {"Content-Type": "application/json"}, "body": "{"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: no content type",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "body": "{\"invite\": \"dum_inv_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\", \"password\": \"Secret@123\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: text content type",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "headers": {"Content-Type": "text/plain"}, "body": "{\"invite\": \"dum_inv_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz\", \"password\": \"Secret@123\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: form content type",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "name=x"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: unknown field is ignored",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"surprise": 1}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "invite"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: invite is missing",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "invite"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: invite is null",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": null, "password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "invite"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: invite is a number",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": 5, "password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "invite"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: invite is a fraction",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": 1.5, "password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "invite"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: invite is a boolean",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": true, "password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "invite"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: invite is a list",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": ["x"], "password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "invite"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: invite is an object",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": {"x": 1}, "password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "invite"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: invite is empty",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "", "password": "Secret@123"}},
+    "response": {"status": 400, "body": {"detail": "Invalid or expired invite."}}
+  },
+  {
+    "name": "POST /auth/accept-invite: invite is a space",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": " ", "password": "Secret@123"}},
+    "response": {"status": 400, "body": {"detail": "Invalid or expired invite."}}
+  },
+  {
+    "name": "POST /auth/accept-invite: invite is 300 characters",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_long", "loc": ["body", "invite"], "msg": "String should have at most 51 characters"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: password is missing",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "dum_inv_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: password is null",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "dum_inv_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "password": null}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: password is a number",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "dum_inv_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "password": 5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: password is a fraction",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "dum_inv_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "password": 1.5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: password is a boolean",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "dum_inv_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "password": true}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: password is a list",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "dum_inv_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "password": ["x"]}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: password is an object",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "dum_inv_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "password": {"x": 1}}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: password is empty",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "dum_inv_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "password": ""}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "password"], "msg": "String should have at least 8 characters"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: password is a space",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "dum_inv_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "password": " "}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "password"], "msg": "String should have at least 8 characters"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: password is 300 characters",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"invite": "dum_inv_zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz", "password": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_long", "loc": ["body", "password"], "msg": "String should have at most 32 characters"}]}}
+  },
+  {
+    "name": "POST /auth/accept-invite: every field is wrong, in another order",
+    "request": {"method": "POST", "path": "/auth/accept-invite", "json": {"password": 5, "invite": 5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "invite"], "msg": "Input should be a valid string"}, {"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me: no body",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "PUT /users/me: no body, JSON content type",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "headers": {"Content-Type": "application/json"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "PUT /users/me: empty object",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "PUT /users/me: the body is null",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": null},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me: the body is a list",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": []},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me: the body is a list with the object",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": [{"name": "Bia Lima", "email": "bia.lima@example.com"}]},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me: the body is a string",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": "text"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me: the body is a number",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": 5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me: the body is a fraction",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": 1.5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me: the body is a boolean",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": true},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me: malformed JSON",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "PUT /users/me: no content type",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "body": "{\"name\": \"Bia Lima\", \"email\": \"bia.lima@example.com\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me: text content type",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "headers": {"Content-Type": "text/plain"}, "body": "{\"name\": \"Bia Lima\", \"email\": \"bia.lima@example.com\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me: form content type",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "name=x"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me: unknown field is ignored",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"surprise": 1}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "PUT /users/me: name is missing",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "bia.lima@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia.lima@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "PUT /users/me: name is null",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": null, "email": "bia.lima@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia.lima@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "PUT /users/me: name is a number",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": 5, "email": "bia.lima@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me: name is a fraction",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": 1.5, "email": "bia.lima@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me: name is a boolean",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": true, "email": "bia.lima@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me: name is a list",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": ["x"], "email": "bia.lima@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me: name is an object",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": {"x": 1}, "email": "bia.lima@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me: name is empty",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": "", "email": "bia.lima@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "name"], "msg": "String should have at least 1 character"}]}}
+  },
+  {
+    "name": "PUT /users/me: name is a space",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": " ", "email": "bia.lima@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "name"], "msg": "Value error, Name must contain at least a first and last name, using letters only."}]}}
+  },
+  {
+    "name": "PUT /users/me: name is 300 characters",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "email": "bia.lima@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_long", "loc": ["body", "name"], "msg": "String should have at most 255 characters"}]}}
+  },
+  {
+    "name": "PUT /users/me: email is missing",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": "Bia Lima"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Lima", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "PUT /users/me: email is null",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": "Bia Lima", "email": null}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Lima", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "PUT /users/me: email is a number",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": "Bia Lima", "email": 5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me: email is a fraction",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": "Bia Lima", "email": 1.5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me: email is a boolean",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": "Bia Lima", "email": true}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me: email is a list",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": "Bia Lima", "email": ["x"]}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me: email is an object",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": "Bia Lima", "email": {"x": 1}}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me: email is empty",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": "Bia Lima", "email": ""}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "PUT /users/me: email is a space",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": "Bia Lima", "email": " "}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "PUT /users/me: email is 300 characters",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": "Bia Lima", "email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "PUT /users/me: every field is wrong, in another order",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": 5, "name": 5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}, {"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: no body",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: no body, JSON content type",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "headers": {"Content-Type": "application/json"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: empty object",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "current_password"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "new_password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: the body is null",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": null},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: the body is a list",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": []},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: the body is a list with the object",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": [{"current_password": "User@12345", "new_password": "Secret@123"}]},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: the body is a string",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": "text"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: the body is a number",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": 5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: the body is a fraction",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": 1.5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: the body is a boolean",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": true},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: malformed JSON",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: no content type",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "body": "{\"current_password\": \"User@12345\", \"new_password\": \"Secret@123\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: text content type",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "headers": {"Content-Type": "text/plain"}, "body": "{\"current_password\": \"User@12345\", \"new_password\": \"Secret@123\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: form content type",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "name=x"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: unknown field is ignored",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"surprise": 1}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "current_password"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "new_password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: current_password is missing",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"new_password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "current_password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: current_password is null",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": null, "new_password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "current_password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: current_password is a number",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": 5, "new_password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "current_password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: current_password is a fraction",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": 1.5, "new_password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "current_password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: current_password is a boolean",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": true, "new_password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "current_password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: current_password is a list",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": ["x"], "new_password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "current_password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: current_password is an object",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": {"x": 1}, "new_password": "Secret@123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "current_password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: current_password is empty",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": "", "new_password": "Secret@123"}},
+    "response": {"status": 400, "body": {"detail": "Current password is incorrect."}}
+  },
+  {
+    "name": "PUT /users/me/password: current_password is a space",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": " ", "new_password": "Secret@123"}},
+    "response": {"status": 400, "body": {"detail": "Current password is incorrect."}}
+  },
+  {
+    "name": "PUT /users/me/password: current_password is 300 characters",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "new_password": "Secret@123"}},
+    "response": {"status": 400, "body": {"detail": "Current password is incorrect."}}
+  },
+  {
+    "name": "PUT /users/me/password: new_password is missing",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": "User@12345"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "new_password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: new_password is null",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": "User@12345", "new_password": null}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "new_password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: new_password is a number",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": "User@12345", "new_password": 5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "new_password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: new_password is a fraction",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": "User@12345", "new_password": 1.5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "new_password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: new_password is a boolean",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": "User@12345", "new_password": true}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "new_password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: new_password is a list",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": "User@12345", "new_password": ["x"]}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "new_password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: new_password is an object",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": "User@12345", "new_password": {"x": 1}}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "new_password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: new_password is empty",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": "User@12345", "new_password": ""}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "new_password"], "msg": "String should have at least 8 characters"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: new_password is a space",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": "User@12345", "new_password": " "}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "new_password"], "msg": "String should have at least 8 characters"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: new_password is 300 characters",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"current_password": "User@12345", "new_password": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_long", "loc": ["body", "new_password"], "msg": "String should have at most 32 characters"}]}}
+  },
+  {
+    "name": "PUT /users/me/password: every field is wrong, in another order",
+    "request": {"method": "PUT", "path": "/users/me/password", "as": "user", "json": {"new_password": 5, "current_password": 5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "current_password"], "msg": "Input should be a valid string"}, {"type": "string_type", "loc": ["body", "new_password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: no body",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: no body, JSON content type",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: empty object",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "name"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: the body is null",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": null},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: the body is a list",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": []},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: the body is a list with the object",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": [{"name": "A program", "scope": "read", "expires_in_days": 30}]},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: the body is a string",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": "text"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: the body is a number",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": 5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: the body is a fraction",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": 1.5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: the body is a boolean",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": true},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: malformed JSON",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: no content type",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "body": "{\"name\": \"A program\", \"scope\": \"read\", \"expires_in_days\": 30}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: text content type",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "text/plain"}, "body": "{\"name\": \"A program\", \"scope\": \"read\", \"expires_in_days\": 30}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: form content type",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "name=x"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: unknown field is ignored",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"surprise": 1}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "name"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: name is missing",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"scope": "read", "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "name"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: name is null",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": null, "scope": "read", "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: name is a number",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": 5, "scope": "read", "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: name is a fraction",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": 1.5, "scope": "read", "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: name is a boolean",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": true, "scope": "read", "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: name is a list",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": ["x"], "scope": "read", "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: name is an object",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": {"x": 1}, "scope": "read", "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: name is empty",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "", "scope": "read", "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "name"], "msg": "String should have at least 1 character"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: name is a space",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": " ", "scope": "read", "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "name"], "msg": "String should have at least 1 character"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: name is 300 characters",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "scope": "read", "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_long", "loc": ["body", "name"], "msg": "String should have at most 100 characters"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: scope is missing",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "expires_in_days": 30}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "POST /users/me/tokens: scope is null",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": null, "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: scope is a number",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": 5, "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: scope is a fraction",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": 1.5, "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: scope is a boolean",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": true, "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: scope is a list",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": ["x"], "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: scope is an object",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": {"x": 1}, "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: scope is empty",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "", "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: scope is a space",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": " ", "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: scope is 300 characters",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "expires_in_days": 30}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: expires_in_days is missing",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "read"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "POST /users/me/tokens: expires_in_days is null",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "read", "expires_in_days": null}},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_type", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: expires_in_days is a number",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "read", "expires_in_days": 5}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "POST /users/me/tokens: expires_in_days is a fraction",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "read", "expires_in_days": 1.5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_from_float", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, got a number with a fractional part"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: expires_in_days is a boolean",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "read", "expires_in_days": true}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "A program", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "POST /users/me/tokens: expires_in_days is a list",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "read", "expires_in_days": ["x"]}},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_type", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: expires_in_days is an object",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "read", "expires_in_days": {"x": 1}}},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_type", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: expires_in_days is empty",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "read", "expires_in_days": ""}},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: expires_in_days is a space",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "read", "expires_in_days": " "}},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: expires_in_days is 300 characters",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "A program", "scope": "read", "expires_in_days": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "int_parsing", "loc": ["body", "expires_in_days"], "msg": "Input should be a valid integer, unable to parse string as an integer"}]}}
+  },
+  {
+    "name": "POST /users/me/tokens: every field is wrong, in another order",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"expires_in_days": 5, "scope": 5, "name": 5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}, {"type": "enum", "loc": ["body", "scope"], "msg": "Input should be 'read' or 'read:write'"}]}}
+  },
+  {
+    "name": "POST /users: no body",
+    "request": {"method": "POST", "path": "/users", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /users: no body, JSON content type",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "headers": {"Content-Type": "application/json"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /users: empty object",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "name"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "email"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /users: the body is null",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": null},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users: the body is a list",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": []},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users: the body is a list with the object",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": [{"name": "Eva Dias", "email": "eva@example.com", "password": "Secret@123", "role": "user"}]},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users: the body is a string",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": "text"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users: the body is a number",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": 5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users: the body is a fraction",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": 1.5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users: the body is a boolean",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": true},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users: malformed JSON",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "headers": {"Content-Type": "application/json"}, "body": "{"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "POST /users: no content type",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "body": "{\"name\": \"Eva Dias\", \"email\": \"eva@example.com\", \"password\": \"Secret@123\", \"role\": \"user\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users: text content type",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "headers": {"Content-Type": "text/plain"}, "body": "{\"name\": \"Eva Dias\", \"email\": \"eva@example.com\", \"password\": \"Secret@123\", \"role\": \"user\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users: form content type",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "name=x"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "POST /users: unknown field is ignored",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"surprise": 1}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "name"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "email"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /users: name is missing",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"email": "eva@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "name"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /users: name is null",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": null, "email": "eva@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: name is a number",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": 5, "email": "eva@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: name is a fraction",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": 1.5, "email": "eva@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: name is a boolean",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": true, "email": "eva@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: name is a list",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": ["x"], "email": "eva@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: name is an object",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": {"x": 1}, "email": "eva@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: name is empty",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "", "email": "eva@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "name"], "msg": "String should have at least 1 character"}]}}
+  },
+  {
+    "name": "POST /users: name is a space",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": " ", "email": "eva@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "name"], "msg": "Value error, Name must contain at least a first and last name, using letters only."}]}}
+  },
+  {
+    "name": "POST /users: name is 300 characters",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "email": "eva@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_long", "loc": ["body", "name"], "msg": "String should have at most 255 characters"}]}}
+  },
+  {
+    "name": "POST /users: email is missing",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "email"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "POST /users: email is null",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": null, "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: email is a number",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": 5, "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: email is a fraction",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": 1.5, "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: email is a boolean",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": true, "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: email is a list",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": ["x"], "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: email is an object",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": {"x": 1}, "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: email is empty",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "POST /users: email is a space",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": " ", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "POST /users: email is 300 characters",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "POST /users: password is missing",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "role": "user"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "Eva Dias", "email": "eva@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "<time>", "updated_at": "<time>"}}
+  },
+  {
+    "name": "POST /users: password is null",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": null, "role": "user"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "Eva Dias", "email": "eva@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "<time>", "updated_at": "<time>"}}
+  },
+  {
+    "name": "POST /users: password is a number",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": 5, "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: password is a fraction",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": 1.5, "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: password is a boolean",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": true, "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: password is a list",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": ["x"], "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: password is an object",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": {"x": 1}, "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "POST /users: password is empty",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": "", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "password"], "msg": "String should have at least 8 characters"}]}}
+  },
+  {
+    "name": "POST /users: password is a space",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": " ", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "password"], "msg": "String should have at least 8 characters"}]}}
+  },
+  {
+    "name": "POST /users: password is 300 characters",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_long", "loc": ["body", "password"], "msg": "String should have at most 32 characters"}]}}
+  },
+  {
+    "name": "POST /users: role is missing",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": "Secret@123"}},
+    "response": {"status": 201, "body": {"id": "<uuid>", "name": "Eva Dias", "email": "eva@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "<time>", "updated_at": "<time>"}}
+  },
+  {
+    "name": "POST /users: role is null",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": "Secret@123", "role": null}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "POST /users: role is a number",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": "Secret@123", "role": 5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "POST /users: role is a fraction",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": "Secret@123", "role": 1.5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "POST /users: role is a boolean",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": "Secret@123", "role": true}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "POST /users: role is a list",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": "Secret@123", "role": ["x"]}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "POST /users: role is an object",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": "Secret@123", "role": {"x": 1}}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "POST /users: role is empty",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": "Secret@123", "role": ""}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "POST /users: role is a space",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": "Secret@123", "role": " "}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "POST /users: role is 300 characters",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"name": "Eva Dias", "email": "eva@example.com", "password": "Secret@123", "role": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "POST /users: every field is wrong, in another order",
+    "request": {"method": "POST", "path": "/users", "as": "admin", "json": {"role": 5, "password": 5, "email": 5, "name": 5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}, {"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}, {"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}, {"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: no body",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: no body, JSON content type",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "headers": {"Content-Type": "application/json"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: empty object",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "PUT /users/{user_id}: the body is null",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": null},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: the body is a list",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": []},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: the body is a list with the object",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": [{"name": "Bia Lima", "email": "bia.lima@example.com", "password": "Secret@123", "role": "user"}]},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: the body is a string",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": "text"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: the body is a number",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": 5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: the body is a fraction",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": 1.5},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: the body is a boolean",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": true},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: malformed JSON",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "headers": {"Content-Type": "application/json"}, "body": "{"},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 1], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: no content type",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "body": "{\"name\": \"Bia Lima\", \"email\": \"bia.lima@example.com\", \"password\": \"Secret@123\", \"role\": \"user\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: text content type",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "headers": {"Content-Type": "text/plain"}, "body": "{\"name\": \"Bia Lima\", \"email\": \"bia.lima@example.com\", \"password\": \"Secret@123\", \"role\": \"user\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: form content type",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "name=x"},
+    "response": {"status": 422, "body": {"detail": [{"type": "model_attributes_type", "loc": ["body"], "msg": "Input should be a valid dictionary or object to extract fields from"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: unknown field is ignored",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"surprise": 1}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "PUT /users/{user_id}: name is missing",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"email": "bia.lima@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia.lima@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "PUT /users/{user_id}: name is null",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": null, "email": "bia.lima@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia.lima@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "PUT /users/{user_id}: name is a number",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": 5, "email": "bia.lima@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: name is a fraction",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": 1.5, "email": "bia.lima@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: name is a boolean",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": true, "email": "bia.lima@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: name is a list",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": ["x"], "email": "bia.lima@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: name is an object",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": {"x": 1}, "email": "bia.lima@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: name is empty",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "", "email": "bia.lima@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "name"], "msg": "String should have at least 1 character"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: name is a space",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": " ", "email": "bia.lima@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "name"], "msg": "Value error, Name must contain at least a first and last name, using letters only."}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: name is 300 characters",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "email": "bia.lima@example.com", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_long", "loc": ["body", "name"], "msg": "String should have at most 255 characters"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: email is missing",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Lima", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "PUT /users/{user_id}: email is null",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": null, "password": "Secret@123", "role": "user"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Lima", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "PUT /users/{user_id}: email is a number",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": 5, "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: email is a fraction",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": 1.5, "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: email is a boolean",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": true, "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: email is a list",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": ["x"], "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: email is an object",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": {"x": 1}, "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: email is empty",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: email is a space",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": " ", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: email is 300 characters",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "password": "Secret@123", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: password is missing",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "role": "user"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Lima", "email": "bia.lima@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "PUT /users/{user_id}: password is null",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": null, "role": "user"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Lima", "email": "bia.lima@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "PUT /users/{user_id}: password is a number",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": 5, "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: password is a fraction",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": 1.5, "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: password is a boolean",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": true, "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: password is a list",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": ["x"], "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: password is an object",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": {"x": 1}, "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: password is empty",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": "", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "password"], "msg": "String should have at least 8 characters"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: password is a space",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": " ", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_short", "loc": ["body", "password"], "msg": "String should have at least 8 characters"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: password is 300 characters",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "role": "user"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_too_long", "loc": ["body", "password"], "msg": "String should have at most 32 characters"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: role is missing",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": "Secret@123"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Lima", "email": "bia.lima@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "PUT /users/{user_id}: role is null",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": "Secret@123", "role": null}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Lima", "email": "bia.lima@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "PUT /users/{user_id}: role is a number",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": "Secret@123", "role": 5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: role is a fraction",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": "Secret@123", "role": 1.5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: role is a boolean",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": "Secret@123", "role": true}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: role is a list",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": "Secret@123", "role": ["x"]}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: role is an object",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": "Secret@123", "role": {"x": 1}}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: role is empty",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": "Secret@123", "role": ""}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: role is a space",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": "Secret@123", "role": " "}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: role is 300 characters",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"name": "Bia Lima", "email": "bia.lima@example.com", "password": "Secret@123", "role": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  },
+  {
+    "name": "PUT /users/{user_id}: every field is wrong, in another order",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "json": {"role": 5, "password": 5, "email": 5, "name": 5}},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "name"], "msg": "Input should be a valid string"}, {"type": "string_type", "loc": ["body", "email"], "msg": "Input should be a valid string"}, {"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}, {"type": "enum", "loc": ["body", "role"], "msg": "Input should be 'admin' or 'user'"}]}}
+  }
+]

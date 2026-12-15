@@ -1,0 +1,89 @@
+{
+  "about": "What every case starts from. Insert these rows, run the case, then undo everything it did.",
+  "settings": {
+    "JWT_SECRET_KEY": "test-secret-key-that-is-long-enough-for-hs256-0123456789",
+    "ACCESS_TOKEN_EXPIRE_MINUTES": "15",
+    "REFRESH_TOKEN_EXPIRE_DAYS": "7",
+    "MAX_LOGIN_ATTEMPTS": "5",
+    "BREACHED_PASSWORD_CHECK": "enforce"
+  },
+  "breached_passwords": ["Password1!"],
+  "users": [
+    {"id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Ana Admin", "email": "admin@example.com", "password": "Admin@1234", "password_hash": "$2b$12$fvrrlc63f5Glb5g0KLYcze98Y01Su4kJFm.7OmWFR6yVPN6mrPJOS", "role": "admin", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:00Z", "updated_at": "2026-01-01T12:00:00Z"},
+    {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "password": "User@12345", "password_hash": "$2b$12$iTZ6gT40srTIXFTt/lZ0v.ru/6t.8IaRFQch/ZWC9LljX8k6Xjjka", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"},
+    {"id": "b10cced0-0000-4000-8000-00000000be03", "name": "Caio Lima", "email": "caio@example.com", "password": "Caio@12345", "password_hash": "$2b$12$dxsf.4kECu0dE5JMSqHOM.krP24fsHphX81OJwBSMCuw1KJF7/F.y", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:02Z", "updated_at": "2026-01-01T12:00:02Z"},
+    {"id": "1dead000-0000-4000-8000-00000000be04", "name": "Duda Reis", "email": "duda@example.com", "password": "Duda@12345", "password_hash": "$2b$12$43Cd.xaKeZDVSty1wH5j2.2xSU9G/yjQjVxD.cXZat6Agg0./yqte", "role": "user", "is_active": false, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:03Z", "updated_at": "2026-01-01T12:00:03Z"},
+    {"id": "9e4d1400-0000-4000-8000-00000000be05", "name": "Pia Nunes", "email": "pia@example.com", "password": "a secret that nobody keeps", "password_hash": "$2b$12$UE2Dy9T1BVfP78o1g6pdnODWEUVItKfexlylTdkDovCQY8h68wbGK", "role": "user", "is_active": true, "is_blocked": false, "is_pending": true, "created_at": "2026-01-01T12:00:04Z", "updated_at": "2026-01-01T12:00:04Z"},
+    {"id": "f0110000-0000-4000-8000-00000000be06", "name": "Rui Melo", "email": "rui@example.com", "password": "Rui@123456", "password_hash": "$2b$12$xuICkYh3inhDoE7baXHnJuceGLyoIqv4PLhhCqSwFbbV2ZNwi3Hoa", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:05Z", "updated_at": "2026-01-01T12:00:05Z"}
+  ],
+  "personal_tokens": [
+    {"id": "70c3a000-0000-4000-8000-000000000001", "user_id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Admin read", "token": "dum_pat_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000002", "user_id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Admin write", "token": "dum_pat_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "scope": "read:write", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": "2026-01-02T15:30:00.500000Z", "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000003", "user_id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Admin expired", "token": "dum_pat_ccccccccccccccccccccccccccccccccccccccccccc", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2026-01-03T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000004", "user_id": "a11ce000-0000-4000-8000-00000000ad01", "name": "Admin revoked", "token": "dum_pat_ddddddddddddddddddddddddddddddddddddddddddd", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": "2026-01-02T00:00:00Z"},
+    {"id": "70c3a000-0000-4000-8000-000000000005", "user_id": "00c0ffee-0000-4000-8000-00000000be02", "name": "User read", "token": "dum_pat_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000006", "user_id": "00c0ffee-0000-4000-8000-00000000be02", "name": "User write", "token": "dum_pat_fffffffffffffffffffffffffffffffffffffffffff", "scope": "read:write", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000007", "user_id": "b10cced0-0000-4000-8000-00000000be03", "name": "Blocked read", "token": "dum_pat_ggggggggggggggggggggggggggggggggggggggggggg", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000101", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 1", "token": "dum_pat_0000000000000000000000000000000000000000001", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000102", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 2", "token": "dum_pat_0000000000000000000000000000000000000000002", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000103", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 3", "token": "dum_pat_0000000000000000000000000000000000000000003", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000104", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 4", "token": "dum_pat_0000000000000000000000000000000000000000004", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000105", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 5", "token": "dum_pat_0000000000000000000000000000000000000000005", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000106", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 6", "token": "dum_pat_0000000000000000000000000000000000000000006", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000107", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 7", "token": "dum_pat_0000000000000000000000000000000000000000007", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000108", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 8", "token": "dum_pat_0000000000000000000000000000000000000000008", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000109", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 9", "token": "dum_pat_0000000000000000000000000000000000000000009", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000110", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 10", "token": "dum_pat_0000000000000000000000000000000000000000010", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000111", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 11", "token": "dum_pat_0000000000000000000000000000000000000000011", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000112", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 12", "token": "dum_pat_0000000000000000000000000000000000000000012", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000113", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 13", "token": "dum_pat_0000000000000000000000000000000000000000013", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000114", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 14", "token": "dum_pat_0000000000000000000000000000000000000000014", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000115", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 15", "token": "dum_pat_0000000000000000000000000000000000000000015", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000116", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 16", "token": "dum_pat_0000000000000000000000000000000000000000016", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000117", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 17", "token": "dum_pat_0000000000000000000000000000000000000000017", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000118", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 18", "token": "dum_pat_0000000000000000000000000000000000000000018", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000119", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 19", "token": "dum_pat_0000000000000000000000000000000000000000019", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null},
+    {"id": "70c3a000-0000-4000-8000-000000000120", "user_id": "f0110000-0000-4000-8000-00000000be06", "name": "Token 20", "token": "dum_pat_0000000000000000000000000000000000000000020", "scope": "read", "created_at": "2026-01-01T12:00:00Z", "expires_at": "2099-01-01T00:00:00Z", "last_used_at": null, "revoked_at": null}
+  ],
+  "refresh_tokens": [
+    {"token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "user_id": "a11ce000-0000-4000-8000-00000000ad01", "expires_at": "2099-01-01T00:00:00Z", "revoked_at": null},
+    {"token": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", "user_id": "a11ce000-0000-4000-8000-00000000ad01", "expires_at": "2099-01-01T00:00:00Z", "revoked_at": "2026-01-02T00:00:00Z"},
+    {"token": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc", "user_id": "a11ce000-0000-4000-8000-00000000ad01", "expires_at": "2026-01-03T00:00:00Z", "revoked_at": null},
+    {"token": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd", "user_id": "b10cced0-0000-4000-8000-00000000be03", "expires_at": "2099-01-01T00:00:00Z", "revoked_at": null},
+    {"token": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", "user_id": "1dead000-0000-4000-8000-00000000be04", "expires_at": "2099-01-01T00:00:00Z", "revoked_at": null}
+  ],
+  "invites": [
+    {"invite": "dum_inv_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", "user_id": "9e4d1400-0000-4000-8000-00000000be05", "expires_at": "2099-01-01T00:00:00Z"}
+  ],
+  "authorization": {
+    "admin": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJhMTFjZTAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGFkMDEiLCJyb2xlIjoiYWRtaW4iLCJ0eXBlIjoiYWNjZXNzIiwianRpIjoiN2MxZjNmMGUtMDAwMC00MDAwLTgwMDAtMDAwMDAwMDAwMDAxIiwiaWF0IjoxNzY3MjY4ODAwLCJleHAiOjQwNzA5MDg4MDB9.__7z_fa_q6ZUpO_BJtz5cQIPUzzFlmw8jySDF-aWhFk",
+    "user": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIwMGMwZmZlZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGJlMDIiLCJyb2xlIjoidXNlciIsInR5cGUiOiJhY2Nlc3MiLCJqdGkiOiI3YzFmM2YwZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJpYXQiOjE3NjcyNjg4MDAsImV4cCI6NDA3MDkwODgwMH0.gUn0yFM58WRKVEpokcuBgI5j9jPtsKj2cnTCXsdotNE",
+    "blocked": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJiMTBjY2VkMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGJlMDMiLCJyb2xlIjoidXNlciIsInR5cGUiOiJhY2Nlc3MiLCJqdGkiOiI3YzFmM2YwZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJpYXQiOjE3NjcyNjg4MDAsImV4cCI6NDA3MDkwODgwMH0.lT3nM_uCayU6DtlGD_GFvgAMPCGXe41SaxN1HKOsVMk",
+    "inactive": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiIxZGVhZDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGJlMDQiLCJyb2xlIjoidXNlciIsInR5cGUiOiJhY2Nlc3MiLCJqdGkiOiI3YzFmM2YwZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJpYXQiOjE3NjcyNjg4MDAsImV4cCI6NDA3MDkwODgwMH0.O81-jTTtxclloJ4Nbz-4IH01m_HPk-xYyKj2_aP2CoI",
+    "pending": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiI5ZTRkMTQwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGJlMDUiLCJyb2xlIjoidXNlciIsInR5cGUiOiJhY2Nlc3MiLCJqdGkiOiI3YzFmM2YwZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJpYXQiOjE3NjcyNjg4MDAsImV4cCI6NDA3MDkwODgwMH0.af7uvc7PFxPH9xVliWsreJwnK8Nh5oiXrb9a2m1Vj-8",
+    "full": "Bearer eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJmMDExMDAwMC0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMGJlMDYiLCJyb2xlIjoidXNlciIsInR5cGUiOiJhY2Nlc3MiLCJqdGkiOiI3YzFmM2YwZS0wMDAwLTQwMDAtODAwMC0wMDAwMDAwMDAwMDEiLCJpYXQiOjE3NjcyNjg4MDAsImV4cCI6NDA3MDkwODgwMH0.tRlLtLDUT-wkW_Ejrtc_jXnWOELaHodD4NAfwk9_Z6k",
+    "admin-read": "Bearer dum_pat_aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "admin-write": "Bearer dum_pat_bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "admin-expired": "Bearer dum_pat_ccccccccccccccccccccccccccccccccccccccccccc",
+    "admin-revoked": "Bearer dum_pat_ddddddddddddddddddddddddddddddddddddddddddd",
+    "user-read": "Bearer dum_pat_eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee",
+    "user-write": "Bearer dum_pat_fffffffffffffffffffffffffffffffffffffffffff",
+    "blocked-read": "Bearer dum_pat_ggggggggggggggggggggggggggggggggggggggggggg"
+  },
+  "headers": {
+    "content-type": "application/json",
+    "x-content-type-options": "nosniff",
+    "x-frame-options": "DENY",
+    "referrer-policy": "no-referrer",
+    "content-security-policy": "default-src 'none'; frame-ancestors 'none'",
+    "cache-control": "no-store"
+  },
+  "placeholders": {
+    "<uuid>": "^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$",
+    "<time>": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(\\.\\d{6})?Z$",
+    "<jwt>": "^[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]+\\.[A-Za-z0-9_-]{43}$",
+    "<refresh token>": "^[A-Za-z0-9_-]{64}$",
+    "<personal token>": "^dum_pat_[A-Za-z0-9_-]{43}$",
+    "<invite>": "^dum_inv_[A-Za-z0-9_-]{43}$"
+  }
+}

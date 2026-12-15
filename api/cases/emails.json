@@ -1,0 +1,1032 @@
+[
+  {
+    "name": "email \"simple@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "simple@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "simple@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"UPPER@EXAMPLE.COM\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "UPPER@EXAMPLE.COM"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "upper@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u0130@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u0130@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "i\u0307@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"first.last@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "first.last@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "first.last@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"first+tag@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "first+tag@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "first+tag@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@b.co\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@b.co"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@b.co", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@example.co.uk\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.co.uk"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.co.uk", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"1@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "1@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "1@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"_@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "_@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "_@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"-@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "-@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "-@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"!#$%&'*+-/=?^_`{|}~@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "!#$%&'*+-/=?^_`{|}~@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "!#$%&'*+-/=?^_`{|}~@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@1.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@1.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@1.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@example.c\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.c"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.c", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@example.1\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.1"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.123\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.123"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@ex-ample.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@ex-ample.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@ex-ample.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@xn--bcher-kva.example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@xn--bcher-kva.example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@b\u00fccher.example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@xn--bcher-kva.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@xn--bcher-kva.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@b\u00fccher.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@xn--p1ai.xn--p1ai\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@xn--p1ai.xn--p1ai"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@\u0440\u0444.\u0440\u0444", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@xn--a.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@xn--a.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@xn--zz--zz.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@xn--zz--zz.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@ab--cd.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@ab--cd.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@b\\u00fccher.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@b\u00fccher.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@b\u00fccher.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@B\\u00dcCHER.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@B\u00dcCHER.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@b\u00fccher.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@fa\\u00df.de\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@fa\u00df.de"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@fa\u00df.de", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@FASS.de\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@FASS.de"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@fass.de", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@\\u03c3\\u03c2.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u03c3\u03c2.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@\u03c3\u03c2.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@\\u4f8b\\u3048.jp\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u4f8b\u3048.jp"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@\u4f8b\u3048.jp", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@\\u4f8b\\u3048\\u3002jp\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u4f8b\u3048\u3002jp"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@\u4f8b\u3048.jp", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@example\\uff0ecom\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example\uff0ecom"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@ex\\u00adample.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@ex\u00adample.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@e\\u0301xample.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@e\u0301xample.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@\u00e9xample.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@\\u00e9xample.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u00e9xample.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@\u00e9xample.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@\\uff45\\uff58\\uff41\\uff4d\\uff50\\uff4c\\uff45.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\uff45\uff58\uff41\uff4d\uff50\uff4c\uff45.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@\\ud83e\\udd86.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\ud83e\udd86.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@\\u2603.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u2603.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@\\u2460.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u2460.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@1.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@\\ufb01.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\ufb01.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@fi.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@a\\u200db.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@a\u200db.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@a\\u200cb.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@a\u200cb.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@\\u0928\\u0940\\u200d\\u0915.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u0928\u0940\u200d\u0915.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@\\u0645\\u062b\\u0627\\u0644.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u0645\u062b\u0627\u0644.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@\u0645\u062b\u0627\u0644.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@\\u05d0\\u05d11.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u05d0\u05d11.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@\u05d0\u05d11.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@1\\u05d0\\u05d1.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@1\u05d0\u05d1.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@l\\u00b7l.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@l\u00b7l.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@l\u00b7l.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@a\\u00b7b.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@a\u00b7b.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@\\u0301a.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u0301a.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@\\u0378.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u0378.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@\\u1e9e.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u1e9e.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@\u00df.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@\\u0130.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u0130.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@i\u0307.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@\\u0131i.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u0131i.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@\u0131i.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@KELVIN\\u212a.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@KELVIN\u212a.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@kelvink.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@\\u06271\\u0661.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u06271\u0661.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@\\u06f1\\u0660.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u06f1\u0660.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@\\ud83a\\udd00\\ud83a\\udd22.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\ud83a\udd00\ud83a\udd22.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@\ud83a\udd22\ud83a\udd22.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@\\u1c80.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u1c80.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@\u0432.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"jos\\u00e9@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "jos\u00e9@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "jos\u00e9@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"jose\\u0301@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "jose\u0301@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "jos\u00e9@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"JOS\\u00c9@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "JOS\u00c9@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "jos\u00e9@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u01c5@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u01c5@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u01c6@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u0391\\u03a3@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u0391\u03a3@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u03b1\u03c2@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u00df@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u00df@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u00df@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u7528\\u6237@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u7528\u6237@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u7528\u6237@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u0926\\u0941\\u0928\\u093f\\u092f\\u093e@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u0926\u0941\u0928\u093f\u092f\u093e@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u0926\u0941\u0928\u093f\u092f\u093e@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\ud83e\\udd86@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\ud83e\udd86@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\ud83e\udd86@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u2460@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u2460@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u2460@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\ufb01@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\ufb01@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\ufb01@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a\\u200d@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a\u200d@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a\\u00a0b@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a\u00a0b@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a\\u00adb@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a\u00adb@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"\\u0301a@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u0301a@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a\\u0301\\u0301@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a\u0301\u0301@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u00e1\u0301@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u0663@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u0663@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u0663@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\uff41@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\uff41@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\uff41@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a\\ufe0f@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a\ufe0f@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a\ufe0f@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u00aa@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u00aa@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u00aa@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u00bd@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u00bd@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u00bd@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a\\u2019b@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a\u2019b@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a\u2019b@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a\\ue000@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a\ue000@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"\\u0378@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u0378@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"\\u00c5@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u00c5@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u00e5@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u212b@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u212b@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u00e5@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\ud55c@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\ud55c@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\ud55c@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u1112\\u1161\\u11ab@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u1112\u1161\u11ab@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\ud55c@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": ""}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"@\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "@"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@b@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@b@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a b@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a b@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@exam ple.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@exam ple.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a..b@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a..b@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \".a@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": ".a@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a.@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a.@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@.example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@.example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.com.\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.com."}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example..com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example..com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@-example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@-example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example-.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example-.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.com-\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.com-"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@exa_mple.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@exa_mple.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@exam!ple.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@exam!ple.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@localhost\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@localhost"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a,b@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a,b@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a;b@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a;b@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a:b@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a:b@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"(c)a@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "(c)a@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a(c)@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a(c)@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.com(c)\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.com(c)"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"\\\\a@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\\a@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"[a]@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "[a]@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@[127.0.0.1]\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@[127.0.0.1]"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@[IPv6:::1]\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@[IPv6:::1]"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@127.0.0.1\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@127.0.0.1"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"\\\"a b\\\"@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\"a b\"@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"\\\"a\\\"@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\"a\"@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"\\\"a\\\"@example.com \"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\"a\"@example.com "}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a\\\"b@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a\"b@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"mailto:a@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "mailto:a@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"Ana <a@example.com>\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "Ana <a@example.com>"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"<a@example.com>\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "<a@example.com>"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"Ana Lima <a@example.com>\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "Ana Lima <a@example.com>"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\\"Ana, Lima\\\" <a@example.com>\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\"Ana, Lima\" <a@example.com>"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\\"Ana\\\" \\\"B\\\" <a@example.com>\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\"Ana\" \"B\" <a@example.com>"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"Ana<a@example.com>\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "Ana<a@example.com>"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"Ana < a@example.com >\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "Ana < a@example.com >"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"Ana <a@example.com> x\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "Ana <a@example.com> x"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"Ana <<a@example.com>>\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "Ana <<a@example.com>>"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"Ana <>\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "Ana <>"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"\\u00c1na <a@example.com>\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u00c1na <a@example.com>"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"Ana\\t<a@example.com>\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "Ana\t<a@example.com>"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"Ana <A@Example.com>\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "Ana <A@Example.com>"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"Ana, B <a@example.com>\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "Ana, B <a@example.com>"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"Ana <a@example.com>\\u00a0\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "Ana <a@example.com>\u00a0"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \" <a@example.com>\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": " <a@example.com>"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \" a@example.com \"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": " a@example.com "}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\ta@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\ta@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@example.com\\n\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.com\n"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.com\\r\\n\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.com\r\n"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"\\na@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\na@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@exam\\nple.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@exam\nple.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"\\u00a0a@example.com\\u00a0\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u00a0a@example.com\u00a0"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u001ca@example.com\\u001f\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u001ca@example.com\u001f"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u0085a@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u0085a@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u3000a@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u3000a@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u2028a@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u2028a@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u200ba@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u200ba@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"\\ufeffa@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\ufeffa@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a\\u0000@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a\u0000@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.com\\u0000\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.com\u0000"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a\\u007f@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a\u007f@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a\\u001b@example.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a\u001b@example.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.test\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.test"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@test\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@test"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.invalid\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.invalid"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.local\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.local"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.localhost\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.localhost"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.example\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.example"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.example", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@example.onion\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.onion"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.arpa\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.arpa"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@home.arpa\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@home.arpa"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@x.home.arpa\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@x.home.arpa"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.internal\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.internal"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.internal", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@example.alt\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.alt"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.alt", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@example.lan\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.lan"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.lan", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@example.home\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.home"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.home", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@test.com\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@test.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@test.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@example.TEST\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.TEST"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@\\uff54\\uff45\\uff53\\uff54.test\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\uff54\uff45\uff53\uff54.test"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.org\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.org"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.org", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@example.net\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.net"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.net", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@e.xn--test\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@e.xn--test"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.\\uff54est\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.\uff54est"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@\\u4f8b\\u3048.\\u30c6\\u30b9\\u30c8\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u4f8b\u3048.\u30c6\u30b9\u30c8"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@\u4f8b\u3048.\u30c6\u30b9\u30c8", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@x.\\u0438\\u0441\\u043f\\u044b\\u0442\\u0430\\u043d\\u0438\\u0435\"",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@x.\u0438\u0441\u043f\u044b\u0442\u0430\u043d\u0438\u0435"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@x.\u0438\u0441\u043f\u044b\u0442\u0430\u043d\u0438\u0435", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"xxxxxxxxxxxxxxxxxxx...example.com\" (76 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"xxxxxxxxxxxxxxxxxxx...example.com\" (77 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u00e9\\u00e9\\u00e9\\...example.com\" (44 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u00e9\\u00e9\\u00e9\\...example.com\" (45 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u00e9\\u00e9\\u00e9\\...example.com\" (76 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u00e9\\u00e9\\u00e9\\...example.com\" (77 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9@example.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@bbbbbbbbbbbbbbbbb...bbbbbbb.com\" (69 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@bbbbbbbbbbbbbbbbb...bbbbbbb.com\" (70 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@\\u00e9\\u00e9\\u00e...9\\u00e9.com\" (63 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@\\u00e9\\u00e9\\u00e...9\\u00e9.com\" (64 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@\\u00e9\\u00e9\\u00e...9\\u00e9.com\" (65 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@bbbbbbbbbbbbbbbbb...bbbbbbb.com\" (253 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@bbbbbbbbbbbbbbbbb...ccccccc.com\" (254 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccccccccccccccccccccccccccccccccccccccc.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccccccccccccccccccccccccccccccccccccccc.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@bbbbbbbbbbbbbbbbb...ccccccc.com\" (255 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@bbbbbbbbbbbbbbbbb...ccccccc.com\" (256 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.cccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@bbbbbbbbbbbbbbbbb...ccccccc.com\" (257 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"xxxxxxxxxxxxxxxxxxx...bbbbbbb.com\" (254 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"xxxxxxxxxxxxxxxxxxx...bbbbbcc.com\" (256 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbcc.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"xxxxxxxxxxxxxxxxxxx...bbbbbbb.ccc\" (254 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccc"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.ccc", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"xxxxxxxxxxxxxxxxxxx...bbbbbbb.com\" (253 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"xxxxxxxxxxxxxxxxxxx...bbbbbbb.com\" (254 characters) 201",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"\\u00e9\\u00e9\\u00e9\\...bbbbbbb.com\" (199 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbb.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"\\u00e9\\u00e9\\u00e9\\...bbbbbbb.com\" (232 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9@bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb.com"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"Ana xxxxxxxxxxxxxxx...xample.com>\" (2020 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "Ana xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx <a@example.com>"}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"xxxxxxxxxxxxxxxxxxx...xxxxxxxxxxx\" (2049 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  },
+  {
+    "name": "email \"a@example.com      ...           \" (2048 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.com                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                   "}},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "a@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "email \"a@example.com      ...           \" (2049 characters)",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"email": "a@example.com                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    "}},
+    "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "email"], "msg": "Value error, Email must be a valid email address."}]}}
+  }
+]

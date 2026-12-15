@@ -1,0 +1,227 @@
+[
+  {
+    "name": "id: as stored",
+    "request": {"method": "GET", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: upper case",
+    "request": {"method": "GET", "path": "/users/00C0FFEE-0000-4000-8000-00000000BE02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: no hyphens",
+    "request": {"method": "GET", "path": "/users/00c0ffee00004000800000000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: hyphens elsewhere",
+    "request": {"method": "GET", "path": "/users/00-c0ffee00004000-8000-00000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: many hyphens",
+    "request": {"method": "GET", "path": "/users/0-0-c-0-f-f-e-e-0-0-0-0-4-0-0-0-8-0-0-0-0-0-0-0-0-0-0-0-b-e-0-2", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: braces",
+    "request": {"method": "GET", "path": "/users/%7B00c0ffee-0000-4000-8000-00000000be02%7D", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: braces as they are",
+    "request": {"method": "GET", "path": "/users/{00c0ffee-0000-4000-8000-00000000be02}", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: one brace",
+    "request": {"method": "GET", "path": "/users/%7B00c0ffee-0000-4000-8000-00000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: many braces",
+    "request": {"method": "GET", "path": "/users/%7B%7D%7B00c0ffee-0000-4000-8000-00000000be02%7D%7D", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: urn",
+    "request": {"method": "GET", "path": "/users/urn:uuid:00c0ffee-0000-4000-8000-00000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: urn in upper case",
+    "request": {"method": "GET", "path": "/users/URN:UUID:00c0ffee-0000-4000-8000-00000000be02", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id URN:UUID:00c0ffee-0000-4000-8000-00000000be02 not found."}}
+  },
+  {
+    "name": "id: uuid prefix",
+    "request": {"method": "GET", "path": "/users/uuid:00c0ffee-0000-4000-8000-00000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: urn in the middle",
+    "request": {"method": "GET", "path": "/users/00c0ffeeurn:-0000-4000-8000-00000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: unknown",
+    "request": {"method": "GET", "path": "/users/00000000-0000-4000-8000-000000000000", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "id: unknown, with characters to escape",
+    "request": {"method": "GET", "path": "/users/%22%3Cb%3E%26'%E2%80%A8%C3%A9", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id \"<b>&'\u2028\u00e9 not found."}}
+  },
+  {
+    "name": "id: a NUL",
+    "request": {"method": "GET", "path": "/users/%00", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id \u0000 not found."}}
+  },
+  {
+    "name": "id: a word",
+    "request": {"method": "GET", "path": "/users/abc", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id abc not found."}}
+  },
+  {
+    "name": "id: one digit short",
+    "request": {"method": "GET", "path": "/users/00c0ffee-0000-4000-8000-00000000be0", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id 00c0ffee-0000-4000-8000-00000000be0 not found."}}
+  },
+  {
+    "name": "id: one digit more",
+    "request": {"method": "GET", "path": "/users/00c0ffee-0000-4000-8000-00000000be020", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id 00c0ffee-0000-4000-8000-00000000be020 not found."}}
+  },
+  {
+    "name": "id: a digit that is not hexadecimal",
+    "request": {"method": "GET", "path": "/users/00c0ffee-0000-4000-8000-00000000be0g", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id 00c0ffee-0000-4000-8000-00000000be0g not found."}}
+  },
+  {
+    "name": "id: 0x in place of the leading zeros",
+    "request": {"method": "GET", "path": "/users/0xc0ffee00004000800000000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: 0X in place of the leading zeros",
+    "request": {"method": "GET", "path": "/users/0Xc0ffee00004000800000000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: a plus sign in place of a leading zero",
+    "request": {"method": "GET", "path": "/users/%2B0c0ffee00004000800000000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: an underscore in place of a zero",
+    "request": {"method": "GET", "path": "/users/00c0ffee0_004000800000000000be02", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id 00c0ffee0_004000800000000000be02 not found."}}
+  },
+  {
+    "name": "id: a space in place of a leading zero",
+    "request": {"method": "GET", "path": "/users/%200c0ffee00004000800000000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: a space after it",
+    "request": {"method": "GET", "path": "/users/00c0ffee00004000800000000000be0%20", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id 00c0ffee00004000800000000000be0  not found."}}
+  },
+  {
+    "name": "id: a line break after it",
+    "request": {"method": "GET", "path": "/users/00c0ffee-0000-4000-8000-00000000be02%0A", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id 00c0ffee-0000-4000-8000-00000000be02\n not found."}}
+  },
+  {
+    "name": "id: Arabic digits",
+    "request": {"method": "GET", "path": "/users/%D9%A0%D9%A0c0ffee00004000800000000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: fullwidth digits",
+    "request": {"method": "GET", "path": "/users/%EF%BC%90%EF%BC%90c0ffee00004000800000000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "id: a byte that is not UTF-8",
+    "request": {"method": "GET", "path": "/users/%FF", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id \ufffd not found."}}
+  },
+  {
+    "name": "id: an encoded slash",
+    "request": {"method": "GET", "path": "/users/a%2Fb", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "id: an encoded question mark",
+    "request": {"method": "GET", "path": "/users/a%3Fb", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id a?b not found."}}
+  },
+  {
+    "name": "id: a percent sign",
+    "request": {"method": "GET", "path": "/users/%25", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id % not found."}}
+  },
+  {
+    "name": "id: accents",
+    "request": {"method": "GET", "path": "/users/%C3%A9", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id \u00e9 not found."}}
+  },
+  {
+    "name": "id: 300 characters",
+    "request": {"method": "GET", "path": "/users/xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx not found."}}
+  },
+  {
+    "name": "id: zeros",
+    "request": {"method": "GET", "path": "/users/00000000000000000000000000000000", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id 00000000000000000000000000000000 not found."}}
+  },
+  {
+    "name": "id: PUT with an id that is not one",
+    "request": {"method": "PUT", "path": "/users/abc", "as": "admin", "json": {}},
+    "response": {"status": 404, "body": {"detail": "User with id abc not found."}}
+  },
+  {
+    "name": "id: DELETE with an id that is not one",
+    "request": {"method": "DELETE", "path": "/users/abc", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id abc not found."}}
+  },
+  {
+    "name": "token id: upper case",
+    "request": {"method": "DELETE", "path": "/users/me/tokens/70C3A000-0000-4000-8000-000000000001", "as": "admin"},
+    "response": {"status": 204}
+  },
+  {
+    "name": "token id: braces",
+    "request": {"method": "DELETE", "path": "/users/me/tokens/%7B70c3a000-0000-4000-8000-000000000001%7D", "as": "admin"},
+    "response": {"status": 204}
+  },
+  {
+    "name": "token id: not one",
+    "request": {"method": "DELETE", "path": "/users/me/tokens/abc", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "Personal token with id abc not found."}}
+  },
+  {
+    "name": "token id: unknown",
+    "request": {"method": "DELETE", "path": "/users/me/tokens/00000000-0000-4000-8000-000000000000", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "Personal token with id 00000000-0000-4000-8000-000000000000 not found."}}
+  },
+  {
+    "name": "token id: of another user",
+    "request": {"method": "DELETE", "path": "/users/me/tokens/70c3a000-0000-4000-8000-000000000005", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "Personal token with id 70c3a000-0000-4000-8000-000000000005 not found."}}
+  },
+  {
+    "name": "token id: already revoked",
+    "request": {"method": "DELETE", "path": "/users/me/tokens/70c3a000-0000-4000-8000-000000000004", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "Personal token with id 70c3a000-0000-4000-8000-000000000004 not found."}}
+  },
+  {
+    "name": "token id: expired",
+    "request": {"method": "DELETE", "path": "/users/me/tokens/70c3a000-0000-4000-8000-000000000003", "as": "admin"},
+    "response": {"status": 204}
+  }
+]

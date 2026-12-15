@@ -1,0 +1,817 @@
+[
+  {
+    "name": "GET /auth/token",
+    "request": {"method": "GET", "path": "/auth/token"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /auth/token",
+    "request": {"method": "PUT", "path": "/auth/token"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /auth/token",
+    "request": {"method": "PATCH", "path": "/auth/token"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /auth/token",
+    "request": {"method": "DELETE", "path": "/auth/token"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /auth/token",
+    "request": {"method": "HEAD", "path": "/auth/token"},
+    "response": {"status": 405, "headers": {"allow": "POST"}}
+  },
+  {
+    "name": "OPTIONS /auth/token",
+    "request": {"method": "OPTIONS", "path": "/auth/token"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "GET /auth/refresh",
+    "request": {"method": "GET", "path": "/auth/refresh"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /auth/refresh",
+    "request": {"method": "PUT", "path": "/auth/refresh"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /auth/refresh",
+    "request": {"method": "PATCH", "path": "/auth/refresh"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /auth/refresh",
+    "request": {"method": "DELETE", "path": "/auth/refresh"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /auth/refresh",
+    "request": {"method": "HEAD", "path": "/auth/refresh"},
+    "response": {"status": 405, "headers": {"allow": "POST"}}
+  },
+  {
+    "name": "OPTIONS /auth/refresh",
+    "request": {"method": "OPTIONS", "path": "/auth/refresh"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "GET /auth/logout",
+    "request": {"method": "GET", "path": "/auth/logout"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /auth/logout",
+    "request": {"method": "PUT", "path": "/auth/logout"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /auth/logout",
+    "request": {"method": "PATCH", "path": "/auth/logout"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /auth/logout",
+    "request": {"method": "DELETE", "path": "/auth/logout"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /auth/logout",
+    "request": {"method": "HEAD", "path": "/auth/logout"},
+    "response": {"status": 405, "headers": {"allow": "POST"}}
+  },
+  {
+    "name": "OPTIONS /auth/logout",
+    "request": {"method": "OPTIONS", "path": "/auth/logout"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "GET /auth/accept-invite",
+    "request": {"method": "GET", "path": "/auth/accept-invite"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /auth/accept-invite",
+    "request": {"method": "PUT", "path": "/auth/accept-invite"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /auth/accept-invite",
+    "request": {"method": "PATCH", "path": "/auth/accept-invite"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /auth/accept-invite",
+    "request": {"method": "DELETE", "path": "/auth/accept-invite"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /auth/accept-invite",
+    "request": {"method": "HEAD", "path": "/auth/accept-invite"},
+    "response": {"status": 405, "headers": {"allow": "POST"}}
+  },
+  {
+    "name": "OPTIONS /auth/accept-invite",
+    "request": {"method": "OPTIONS", "path": "/auth/accept-invite"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "POST /users/me",
+    "request": {"method": "POST", "path": "/users/me"},
+    "response": {"status": 405, "headers": {"allow": "GET"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /users/me",
+    "request": {"method": "PATCH", "path": "/users/me"},
+    "response": {"status": 405, "headers": {"allow": "GET"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /users/me",
+    "request": {"method": "DELETE", "path": "/users/me"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "HEAD /users/me",
+    "request": {"method": "HEAD", "path": "/users/me"},
+    "response": {"status": 405, "headers": {"allow": "GET"}}
+  },
+  {
+    "name": "OPTIONS /users/me",
+    "request": {"method": "OPTIONS", "path": "/users/me"},
+    "response": {"status": 405, "headers": {"allow": "GET"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "GET /users/me/password",
+    "request": {"method": "GET", "path": "/users/me/password"},
+    "response": {"status": 405, "headers": {"allow": "PUT"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "POST /users/me/password",
+    "request": {"method": "POST", "path": "/users/me/password"},
+    "response": {"status": 405, "headers": {"allow": "PUT"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /users/me/password",
+    "request": {"method": "PATCH", "path": "/users/me/password"},
+    "response": {"status": 405, "headers": {"allow": "PUT"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /users/me/password",
+    "request": {"method": "DELETE", "path": "/users/me/password"},
+    "response": {"status": 405, "headers": {"allow": "PUT"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /users/me/password",
+    "request": {"method": "HEAD", "path": "/users/me/password"},
+    "response": {"status": 405, "headers": {"allow": "PUT"}}
+  },
+  {
+    "name": "OPTIONS /users/me/password",
+    "request": {"method": "OPTIONS", "path": "/users/me/password"},
+    "response": {"status": 405, "headers": {"allow": "PUT"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /users/me/tokens",
+    "request": {"method": "PUT", "path": "/users/me/tokens"},
+    "response": {"status": 405, "headers": {"allow": "GET"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /users/me/tokens",
+    "request": {"method": "PATCH", "path": "/users/me/tokens"},
+    "response": {"status": 405, "headers": {"allow": "GET"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /users/me/tokens",
+    "request": {"method": "DELETE", "path": "/users/me/tokens"},
+    "response": {"status": 405, "headers": {"allow": "GET"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /users/me/tokens",
+    "request": {"method": "HEAD", "path": "/users/me/tokens"},
+    "response": {"status": 405, "headers": {"allow": "GET"}}
+  },
+  {
+    "name": "OPTIONS /users/me/tokens",
+    "request": {"method": "OPTIONS", "path": "/users/me/tokens"},
+    "response": {"status": 405, "headers": {"allow": "GET"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "GET /users/me/tokens/{id}",
+    "request": {"method": "GET", "path": "/users/me/tokens/00000000-0000-4000-8000-000000000000"},
+    "response": {"status": 405, "headers": {"allow": "DELETE"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "POST /users/me/tokens/{id}",
+    "request": {"method": "POST", "path": "/users/me/tokens/00000000-0000-4000-8000-000000000000"},
+    "response": {"status": 405, "headers": {"allow": "DELETE"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /users/me/tokens/{id}",
+    "request": {"method": "PUT", "path": "/users/me/tokens/00000000-0000-4000-8000-000000000000"},
+    "response": {"status": 405, "headers": {"allow": "DELETE"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /users/me/tokens/{id}",
+    "request": {"method": "PATCH", "path": "/users/me/tokens/00000000-0000-4000-8000-000000000000"},
+    "response": {"status": 405, "headers": {"allow": "DELETE"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /users/me/tokens/{id}",
+    "request": {"method": "HEAD", "path": "/users/me/tokens/00000000-0000-4000-8000-000000000000"},
+    "response": {"status": 405, "headers": {"allow": "DELETE"}}
+  },
+  {
+    "name": "OPTIONS /users/me/tokens/{id}",
+    "request": {"method": "OPTIONS", "path": "/users/me/tokens/00000000-0000-4000-8000-000000000000"},
+    "response": {"status": 405, "headers": {"allow": "DELETE"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /users",
+    "request": {"method": "PUT", "path": "/users"},
+    "response": {"status": 405, "headers": {"allow": "GET"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /users",
+    "request": {"method": "PATCH", "path": "/users"},
+    "response": {"status": 405, "headers": {"allow": "GET"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /users",
+    "request": {"method": "DELETE", "path": "/users"},
+    "response": {"status": 405, "headers": {"allow": "GET"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /users",
+    "request": {"method": "HEAD", "path": "/users"},
+    "response": {"status": 405, "headers": {"allow": "GET"}}
+  },
+  {
+    "name": "OPTIONS /users",
+    "request": {"method": "OPTIONS", "path": "/users"},
+    "response": {"status": 405, "headers": {"allow": "GET"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "POST /users/{id}",
+    "request": {"method": "POST", "path": "/users/00000000-0000-4000-8000-000000000000"},
+    "response": {"status": 405, "headers": {"allow": "GET"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /users/{id}",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000"},
+    "response": {"status": 405, "headers": {"allow": "GET"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /users/{id}",
+    "request": {"method": "HEAD", "path": "/users/00000000-0000-4000-8000-000000000000"},
+    "response": {"status": 405, "headers": {"allow": "GET"}}
+  },
+  {
+    "name": "OPTIONS /users/{id}",
+    "request": {"method": "OPTIONS", "path": "/users/00000000-0000-4000-8000-000000000000"},
+    "response": {"status": 405, "headers": {"allow": "GET"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "GET /users/{id}/invite",
+    "request": {"method": "GET", "path": "/users/00000000-0000-4000-8000-000000000000/invite"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /users/{id}/invite",
+    "request": {"method": "PUT", "path": "/users/00000000-0000-4000-8000-000000000000/invite"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /users/{id}/invite",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/invite"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /users/{id}/invite",
+    "request": {"method": "DELETE", "path": "/users/00000000-0000-4000-8000-000000000000/invite"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /users/{id}/invite",
+    "request": {"method": "HEAD", "path": "/users/00000000-0000-4000-8000-000000000000/invite"},
+    "response": {"status": 405, "headers": {"allow": "POST"}}
+  },
+  {
+    "name": "OPTIONS /users/{id}/invite",
+    "request": {"method": "OPTIONS", "path": "/users/00000000-0000-4000-8000-000000000000/invite"},
+    "response": {"status": 405, "headers": {"allow": "POST"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "GET /users/{id}/inactivate",
+    "request": {"method": "GET", "path": "/users/00000000-0000-4000-8000-000000000000/inactivate"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "POST /users/{id}/inactivate",
+    "request": {"method": "POST", "path": "/users/00000000-0000-4000-8000-000000000000/inactivate"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /users/{id}/inactivate",
+    "request": {"method": "PUT", "path": "/users/00000000-0000-4000-8000-000000000000/inactivate"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /users/{id}/inactivate",
+    "request": {"method": "DELETE", "path": "/users/00000000-0000-4000-8000-000000000000/inactivate"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /users/{id}/inactivate",
+    "request": {"method": "HEAD", "path": "/users/00000000-0000-4000-8000-000000000000/inactivate"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}}
+  },
+  {
+    "name": "OPTIONS /users/{id}/inactivate",
+    "request": {"method": "OPTIONS", "path": "/users/00000000-0000-4000-8000-000000000000/inactivate"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "GET /users/{id}/reactivate",
+    "request": {"method": "GET", "path": "/users/00000000-0000-4000-8000-000000000000/reactivate"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "POST /users/{id}/reactivate",
+    "request": {"method": "POST", "path": "/users/00000000-0000-4000-8000-000000000000/reactivate"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /users/{id}/reactivate",
+    "request": {"method": "PUT", "path": "/users/00000000-0000-4000-8000-000000000000/reactivate"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /users/{id}/reactivate",
+    "request": {"method": "DELETE", "path": "/users/00000000-0000-4000-8000-000000000000/reactivate"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /users/{id}/reactivate",
+    "request": {"method": "HEAD", "path": "/users/00000000-0000-4000-8000-000000000000/reactivate"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}}
+  },
+  {
+    "name": "OPTIONS /users/{id}/reactivate",
+    "request": {"method": "OPTIONS", "path": "/users/00000000-0000-4000-8000-000000000000/reactivate"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "GET /users/{id}/unblock",
+    "request": {"method": "GET", "path": "/users/00000000-0000-4000-8000-000000000000/unblock"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "POST /users/{id}/unblock",
+    "request": {"method": "POST", "path": "/users/00000000-0000-4000-8000-000000000000/unblock"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /users/{id}/unblock",
+    "request": {"method": "PUT", "path": "/users/00000000-0000-4000-8000-000000000000/unblock"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /users/{id}/unblock",
+    "request": {"method": "DELETE", "path": "/users/00000000-0000-4000-8000-000000000000/unblock"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /users/{id}/unblock",
+    "request": {"method": "HEAD", "path": "/users/00000000-0000-4000-8000-000000000000/unblock"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}}
+  },
+  {
+    "name": "OPTIONS /users/{id}/unblock",
+    "request": {"method": "OPTIONS", "path": "/users/00000000-0000-4000-8000-000000000000/unblock"},
+    "response": {"status": 405, "headers": {"allow": "PATCH"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "POST /health",
+    "request": {"method": "POST", "path": "/health"},
+    "response": {"status": 405, "headers": {"allow": "GET", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /health",
+    "request": {"method": "PUT", "path": "/health"},
+    "response": {"status": 405, "headers": {"allow": "GET", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /health",
+    "request": {"method": "PATCH", "path": "/health"},
+    "response": {"status": 405, "headers": {"allow": "GET", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /health",
+    "request": {"method": "DELETE", "path": "/health"},
+    "response": {"status": 405, "headers": {"allow": "GET", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /health",
+    "request": {"method": "HEAD", "path": "/health"},
+    "response": {"status": 405, "headers": {"allow": "GET", "cache-control": null}}
+  },
+  {
+    "name": "OPTIONS /health",
+    "request": {"method": "OPTIONS", "path": "/health"},
+    "response": {"status": 405, "headers": {"allow": "GET", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "POST /health/ready",
+    "request": {"method": "POST", "path": "/health/ready"},
+    "response": {"status": 405, "headers": {"allow": "GET", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /health/ready",
+    "request": {"method": "PUT", "path": "/health/ready"},
+    "response": {"status": 405, "headers": {"allow": "GET", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /health/ready",
+    "request": {"method": "PATCH", "path": "/health/ready"},
+    "response": {"status": 405, "headers": {"allow": "GET", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /health/ready",
+    "request": {"method": "DELETE", "path": "/health/ready"},
+    "response": {"status": 405, "headers": {"allow": "GET", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /health/ready",
+    "request": {"method": "HEAD", "path": "/health/ready"},
+    "response": {"status": 405, "headers": {"allow": "GET", "cache-control": null}}
+  },
+  {
+    "name": "OPTIONS /health/ready",
+    "request": {"method": "OPTIONS", "path": "/health/ready"},
+    "response": {"status": 405, "headers": {"allow": "GET", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "GET /docs",
+    "request": {"method": "GET", "path": "/docs"},
+    "response": {"status": 200, "headers": {"cache-control": null, "content-security-policy": null, "content-type": "text/html; charset=utf-8"}, "body": "<any>"}
+  },
+  {
+    "name": "POST /docs",
+    "request": {"method": "POST", "path": "/docs"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /docs",
+    "request": {"method": "PUT", "path": "/docs"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /docs",
+    "request": {"method": "PATCH", "path": "/docs"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /docs",
+    "request": {"method": "DELETE", "path": "/docs"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /docs",
+    "request": {"method": "HEAD", "path": "/docs"},
+    "response": {"status": 200, "headers": {"cache-control": null, "content-security-policy": null, "content-type": "text/html; charset=utf-8"}}
+  },
+  {
+    "name": "OPTIONS /docs",
+    "request": {"method": "OPTIONS", "path": "/docs"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "GET /redoc",
+    "request": {"method": "GET", "path": "/redoc"},
+    "response": {"status": 200, "headers": {"cache-control": null, "content-security-policy": null, "content-type": "text/html; charset=utf-8"}, "body": "<any>"}
+  },
+  {
+    "name": "POST /redoc",
+    "request": {"method": "POST", "path": "/redoc"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /redoc",
+    "request": {"method": "PUT", "path": "/redoc"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /redoc",
+    "request": {"method": "PATCH", "path": "/redoc"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /redoc",
+    "request": {"method": "DELETE", "path": "/redoc"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /redoc",
+    "request": {"method": "HEAD", "path": "/redoc"},
+    "response": {"status": 200, "headers": {"cache-control": null, "content-security-policy": null, "content-type": "text/html; charset=utf-8"}}
+  },
+  {
+    "name": "OPTIONS /redoc",
+    "request": {"method": "OPTIONS", "path": "/redoc"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "GET /openapi.json",
+    "request": {"method": "GET", "path": "/openapi.json"},
+    "response": {"status": 200, "headers": {"cache-control": null}, "body": "<any>"}
+  },
+  {
+    "name": "POST /openapi.json",
+    "request": {"method": "POST", "path": "/openapi.json"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /openapi.json",
+    "request": {"method": "PUT", "path": "/openapi.json"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /openapi.json",
+    "request": {"method": "PATCH", "path": "/openapi.json"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /openapi.json",
+    "request": {"method": "DELETE", "path": "/openapi.json"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /openapi.json",
+    "request": {"method": "HEAD", "path": "/openapi.json"},
+    "response": {"status": 200, "headers": {"cache-control": null}}
+  },
+  {
+    "name": "OPTIONS /openapi.json",
+    "request": {"method": "OPTIONS", "path": "/openapi.json"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "GET /docs/oauth2-redirect",
+    "request": {"method": "GET", "path": "/docs/oauth2-redirect"},
+    "response": {"status": 200, "headers": {"cache-control": null, "content-security-policy": null, "content-type": "text/html; charset=utf-8"}, "body": "<any>"}
+  },
+  {
+    "name": "POST /docs/oauth2-redirect",
+    "request": {"method": "POST", "path": "/docs/oauth2-redirect"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PUT /docs/oauth2-redirect",
+    "request": {"method": "PUT", "path": "/docs/oauth2-redirect"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "PATCH /docs/oauth2-redirect",
+    "request": {"method": "PATCH", "path": "/docs/oauth2-redirect"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "DELETE /docs/oauth2-redirect",
+    "request": {"method": "DELETE", "path": "/docs/oauth2-redirect"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "HEAD /docs/oauth2-redirect",
+    "request": {"method": "HEAD", "path": "/docs/oauth2-redirect"},
+    "response": {"status": 200, "headers": {"cache-control": null, "content-security-policy": null, "content-type": "text/html; charset=utf-8"}}
+  },
+  {
+    "name": "OPTIONS /docs/oauth2-redirect",
+    "request": {"method": "OPTIONS", "path": "/docs/oauth2-redirect"},
+    "response": {"status": 405, "headers": {"allow": "GET, HEAD", "cache-control": null}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "path: GET /",
+    "request": {"method": "GET", "path": "/"},
+    "response": {"status": 404, "headers": {"cache-control": null}, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: HEAD /",
+    "request": {"method": "HEAD", "path": "/"},
+    "response": {"status": 404, "headers": {"cache-control": null}}
+  },
+  {
+    "name": "path: OPTIONS /",
+    "request": {"method": "OPTIONS", "path": "/"},
+    "response": {"status": 404, "headers": {"cache-control": null}, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: OPTIONS /nothing",
+    "request": {"method": "OPTIONS", "path": "/nothing"},
+    "response": {"status": 404, "headers": {"cache-control": null}, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: GET /nothing",
+    "request": {"method": "GET", "path": "/nothing"},
+    "response": {"status": 404, "headers": {"cache-control": null}, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: POST /nothing",
+    "request": {"method": "POST", "path": "/nothing"},
+    "response": {"status": 404, "headers": {"cache-control": null}, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: GET /auth",
+    "request": {"method": "GET", "path": "/auth"},
+    "response": {"status": 404, "headers": {"cache-control": null}, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: GET /auth/nothing",
+    "request": {"method": "GET", "path": "/auth/nothing"},
+    "response": {"status": 404, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: GET /users/a/b",
+    "request": {"method": "GET", "path": "/users/a/b"},
+    "response": {"status": 404, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: GET /users/a/b/c",
+    "request": {"method": "GET", "path": "/users/a/b/c"},
+    "response": {"status": 404, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: GET /users/me/password/x",
+    "request": {"method": "GET", "path": "/users/me/password/x"},
+    "response": {"status": 404, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: GET /Users",
+    "request": {"method": "GET", "path": "/Users"},
+    "response": {"status": 404, "headers": {"cache-control": null}, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: GET /HEALTH",
+    "request": {"method": "GET", "path": "/HEALTH"},
+    "response": {"status": 404, "headers": {"cache-control": null}, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: GET /health%2Fready",
+    "request": {"method": "GET", "path": "/health%2Fready"},
+    "response": {"status": 200, "headers": {"cache-control": null}, "body": {"status": "ok"}}
+  },
+  {
+    "name": "path: GET /users%2Fme",
+    "request": {"method": "GET", "path": "/users%2Fme"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "path: GET /%75sers/me",
+    "request": {"method": "GET", "path": "/%75sers/me"},
+    "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Not authenticated"}}
+  },
+  {
+    "name": "path: GET /users//me",
+    "request": {"method": "GET", "path": "/users//me"},
+    "response": {"status": 404, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: GET /favicon.ico",
+    "request": {"method": "GET", "path": "/favicon.ico"},
+    "response": {"status": 404, "headers": {"cache-control": null}, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: GET /robots.txt",
+    "request": {"method": "GET", "path": "/robots.txt"},
+    "response": {"status": 404, "headers": {"cache-control": null}, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: GET /usersx",
+    "request": {"method": "GET", "path": "/usersx"},
+    "response": {"status": 404, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "path: GET /auth/%FF",
+    "request": {"method": "GET", "path": "/auth/%FF"},
+    "response": {"status": 404, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "trailing slash: GET /users/",
+    "request": {"method": "GET", "path": "/users/"},
+    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users"}}
+  },
+  {
+    "name": "trailing slash: POST /users/",
+    "request": {"method": "POST", "path": "/users/"},
+    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users"}}
+  },
+  {
+    "name": "trailing slash: DELETE /users/",
+    "request": {"method": "DELETE", "path": "/users/"},
+    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users"}}
+  },
+  {
+    "name": "trailing slash: GET /users/?limit=5&name=a%20b",
+    "request": {"method": "GET", "path": "/users/?limit=5&name=a%20b"},
+    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users?limit=5&name=a%20b"}}
+  },
+  {
+    "name": "trailing slash: GET /users/me/",
+    "request": {"method": "GET", "path": "/users/me/"},
+    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users/me"}}
+  },
+  {
+    "name": "trailing slash: GET /users//",
+    "request": {"method": "GET", "path": "/users//"},
+    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users"}}
+  },
+  {
+    "name": "trailing slash: GET /users/{id}/",
+    "request": {"method": "GET", "path": "/users/00000000-0000-4000-8000-000000000000/"},
+    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users/00000000-0000-4000-8000-000000000000"}}
+  },
+  {
+    "name": "trailing slash: PATCH /users/{id}/unblock/",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/unblock/"},
+    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users/00000000-0000-4000-8000-000000000000/unblock"}}
+  },
+  {
+    "name": "trailing slash: GET /health/",
+    "request": {"method": "GET", "path": "/health/"},
+    "response": {"status": 307, "headers": {"cache-control": null, "content-type": null, "location": "<base>/health"}}
+  },
+  {
+    "name": "trailing slash: HEAD /health/",
+    "request": {"method": "HEAD", "path": "/health/"},
+    "response": {"status": 307, "headers": {"cache-control": null, "content-type": null, "location": "<base>/health"}}
+  },
+  {
+    "name": "trailing slash: GET /health/ready/",
+    "request": {"method": "GET", "path": "/health/ready/"},
+    "response": {"status": 307, "headers": {"cache-control": null, "content-type": null, "location": "<base>/health/ready"}}
+  },
+  {
+    "name": "trailing slash: POST /auth/token/",
+    "request": {"method": "POST", "path": "/auth/token/"},
+    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/auth/token"}}
+  },
+  {
+    "name": "trailing slash: GET /docs/",
+    "request": {"method": "GET", "path": "/docs/"},
+    "response": {"status": 307, "headers": {"cache-control": null, "content-type": null, "location": "<base>/docs"}}
+  },
+  {
+    "name": "trailing slash: GET /openapi.json/",
+    "request": {"method": "GET", "path": "/openapi.json/"},
+    "response": {"status": 307, "headers": {"cache-control": null, "content-type": null, "location": "<base>/openapi.json"}}
+  },
+  {
+    "name": "trailing slash: GET /nothing/",
+    "request": {"method": "GET", "path": "/nothing/"},
+    "response": {"status": 404, "headers": {"cache-control": null}, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "trailing slash: GET /users/%C3%A9/",
+    "request": {"method": "GET", "path": "/users/%C3%A9/"},
+    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users/%C3%A9"}}
+  },
+  {
+    "name": "trailing slash: GET /users/a%2Fb/",
+    "request": {"method": "GET", "path": "/users/a%2Fb/"},
+    "response": {"status": 404, "body": {"detail": "Not Found"}}
+  },
+  {
+    "name": "trailing slash: GET /users/?",
+    "request": {"method": "GET", "path": "/users/?"},
+    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users"}}
+  },
+  {
+    "name": "trailing slash: GET /users/a%20b/",
+    "request": {"method": "GET", "path": "/users/a%20b/"},
+    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users/a%20b"}}
+  },
+  {
+    "name": "trailing slash: OPTIONS /users/",
+    "request": {"method": "OPTIONS", "path": "/users/"},
+    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users"}}
+  },
+  {
+    "name": "a preflight request from a browser",
+    "request": {"method": "OPTIONS", "path": "/users", "headers": {"Origin": "https://example.com", "Access-Control-Request-Method": "GET"}},
+    "response": {"status": 405, "headers": {"allow": "GET"}, "body": {"detail": "Method Not Allowed"}}
+  },
+  {
+    "name": "a request from another origin",
+    "request": {"method": "GET", "path": "/health", "headers": {"Origin": "https://example.com"}},
+    "response": {"status": 200, "headers": {"cache-control": null}, "body": {"status": "ok"}}
+  },
+  {
+    "name": "an Accept header is ignored",
+    "request": {"method": "GET", "path": "/health", "headers": {"Accept": "text/html"}},
+    "response": {"status": 200, "headers": {"cache-control": null}, "body": {"status": "ok"}}
+  }
+]
