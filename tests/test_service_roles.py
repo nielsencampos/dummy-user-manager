@@ -7,6 +7,10 @@ profile and password changes, and the refresh tokens revoked along the way.
 
 from __future__ import annotations
 
+from threading import Thread
+from typing import Any
+
+from psycopg import Connection
 from pytest import raises
 
 from dummy_user_manager.core import (
@@ -15,6 +19,7 @@ from dummy_user_manager.core import (
     InvalidTokenError,
     LastAdminError,
 )
+from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import (
     PasswordChange,
     ProfileUpdate,
@@ -26,7 +31,7 @@ from dummy_user_manager.schemas import (
 )
 from dummy_user_manager.services import AuthService, TokenService, UserService
 
-from .conftest import ADMIN_PASSWORD, USER_PASSWORD
+from .conftest import ADMIN_PASSWORD, USER_PASSWORD, open_connection
 
 
 class TestRoles:
@@ -39,7 +44,7 @@ class TestRoles:
         A user created without a role gets the user role.
 
         Args:
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
         """
         created: UserResponse = service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
@@ -52,7 +57,7 @@ class TestRoles:
         create_admin makes an admin even when the payload says user.
 
         Args:
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
         """
         created: UserResponse = service.create_admin(
             UserCreate(
@@ -67,7 +72,7 @@ class TestRoles:
         has_admin is False with only regular users and True once an admin exists.
 
         Args:
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
         assert service.has_admin() is False
@@ -83,7 +88,7 @@ class TestRoles:
         An admin can promote a user to admin.
 
         Args:
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
         updated: UserResponse = service.update_user(user.id, UserUpdate(role=Role.ADMIN))
@@ -101,7 +106,7 @@ class TestLastAdmin:
         Inactivating the only active admin is refused.
 
         Args:
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             admin (UserResponse): An active admin.
         """
         with raises(LastAdminError):
@@ -112,7 +117,7 @@ class TestLastAdmin:
         Deleting the only active admin is refused.
 
         Args:
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             admin (UserResponse): An active admin.
         """
         with raises(LastAdminError):
@@ -123,7 +128,7 @@ class TestLastAdmin:
         Changing the only active admin's role to user is refused.
 
         Args:
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             admin (UserResponse): An active admin.
         """
         with raises(LastAdminError):
@@ -136,7 +141,7 @@ class TestLastAdmin:
         With two active admins, one of them can be inactivated.
 
         Args:
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             admin (UserResponse): An active admin.
         """
         service.create_admin(
@@ -145,12 +150,63 @@ class TestLastAdmin:
 
         assert service.inactivate_user(admin.id).is_active is False
 
+    def test_two_admins_removed_at_once_leave_one(
+        self, service: UserService, admin: UserResponse, database_url: str
+    ) -> None:
+        """
+        While one request is inactivating an admin (active admins locked, not yet committed),
+        another request inactivating the other admin waits, then sees only one admin left and is
+        refused: two replicas can never leave the system without an admin.
+
+        Args:
+            service (UserService): User service fixture (the first request's).
+            admin (UserResponse): An active admin.
+            database_url (str): The session's database URL, for the second request.
+        """
+        other: UserResponse = service.create_admin(
+            UserCreate(name="Otto Admin", email="otto@example.com", password=ADMIN_PASSWORD)
+        )
+        connection: Connection[Any] = open_connection(database_url)
+        second: UserService = UserService(
+            UserRepository(connection), RefreshTokenRepository(connection)
+        )
+        outcomes: list[str] = []
+
+        def inactivate_other() -> None:
+            """
+            Inactivate the other admin from the second request.
+            """
+            try:
+                second.inactivate_user(other.id)
+                outcomes.append("ok")
+            except LastAdminError:
+                outcomes.append("refused")
+
+        thread: Thread = Thread(target=inactivate_other)
+
+        try:
+            with service.repository.transaction():
+                assert service.repository.lock_active_admins() == 2
+
+                service.repository.inactivate(admin.id)
+                thread.start()
+                thread.join(0.5)
+
+                assert thread.is_alive()  # waiting for the first request's locks
+
+            thread.join()
+        finally:
+            connection.close()
+
+        assert outcomes == ["refused"]
+        assert service.get_user(other.id).is_active
+
     def test_same_role_update_is_allowed(self, service: UserService, admin: UserResponse) -> None:
         """
         Sending the admin's current role is not a demotion.
 
         Args:
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             admin (UserResponse): An active admin.
         """
         assert service.update_user(admin.id, UserUpdate(role=Role.ADMIN)).role == Role.ADMIN
@@ -166,7 +222,7 @@ class TestProfileAndPassword:
         A user can change their name and email.
 
         Args:
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
         updated: UserResponse = service.update_profile(
@@ -183,7 +239,7 @@ class TestProfileAndPassword:
         Taking another user's email raises EmailAlreadyExistsError.
 
         Args:
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
             admin (UserResponse): An active admin.
         """
@@ -195,7 +251,7 @@ class TestProfileAndPassword:
         After a password change, only the new password logs in.
 
         Args:
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
         service.change_password(
@@ -209,7 +265,7 @@ class TestProfileAndPassword:
         A wrong current password raises IncorrectPasswordError and keeps the old password.
 
         Args:
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
         with raises(IncorrectPasswordError):
@@ -227,7 +283,7 @@ class TestProfileAndPassword:
         a crash.
 
         Args:
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
         with raises(IncorrectPasswordError):
@@ -249,7 +305,7 @@ class TestTokenRevocation:
 
         Args:
             auth_service (AuthService): Auth service fixture.
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
         pair: TokenResponse = auth_service.login("bia@example.com", USER_PASSWORD)
@@ -269,7 +325,7 @@ class TestTokenRevocation:
 
         Args:
             auth_service (AuthService): Auth service fixture.
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
         pair: TokenResponse = auth_service.login("bia@example.com", USER_PASSWORD)
@@ -287,7 +343,7 @@ class TestTokenRevocation:
 
         Args:
             auth_service (AuthService): Auth service fixture.
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
         pair: TokenResponse = auth_service.login("bia@example.com", USER_PASSWORD)
@@ -302,11 +358,11 @@ class TestTokenRevocation:
         self, token_service: TokenService, service: UserService, user: UserResponse
     ) -> None:
         """
-        Deleting a user deletes their refresh tokens.
+        Deleting a user deletes their refresh tokens (the foreign key cascades).
 
         Args:
             token_service (TokenService): Token service fixture with the movable clock.
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
         token_service.issue_pair(user)

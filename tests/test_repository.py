@@ -1,28 +1,114 @@
 """
 Repository Tests
 
-Tests for UserRepository and RefreshTokenRepository using an in-memory DuckDB instance, and a
-file-backed one where two connections are needed.
+Tests for UserRepository and RefreshTokenRepository on the test PostgreSQL, with a second
+connection where row locks between two requests are the point.
 """
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
-from pathlib import Path
-from typing import Any, cast
+from collections.abc import Callable, Iterator
+from datetime import UTC, datetime, timedelta
+from threading import Thread
+from typing import Any, Final
 
-from duckdb import DuckDBPyConnection, TransactionException, connect
-from pytest import raises
+from psycopg import Connection
+from pytest import fixture, raises
 
 from dummy_user_manager.core import (
     EmailAlreadyExistsError,
     UserNotFoundError,
 )
-from dummy_user_manager.db import create_schema
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
-from dummy_user_manager.repositories.token_repository import REVOKE_ALL_ATTEMPTS
 
-NOW: datetime = datetime(2026, 1, 1, 12, 0, 0)
+from .conftest import open_connection
+
+NOW: datetime = datetime(2026, 1, 1, 12, 0, 0, tzinfo=UTC)
+LATER: datetime = NOW + timedelta(days=1)
+
+# How long a blocked statement is given to (wrongly) finish before the test checks it is still
+# waiting for the other connection's lock.
+LOCK_WAIT_SECONDS: Final[float] = 0.5
+
+
+class Background:
+    """
+    Run a call on another thread and keep its result, to show that it waits for a lock.
+    """
+
+    def __init__(self, call: Callable[[], Any]) -> None:
+        """
+        Start the call.
+
+        Args:
+            call (Callable[[], Any]): What to run.
+        """
+        self.result: Any = None
+        self.thread: Thread = Thread(target=self._run, args=(call,))
+        self.thread.start()
+
+    def _run(self, call: Callable[[], Any]) -> None:
+        """
+        Run the call and keep what it returns.
+
+        Args:
+            call (Callable[[], Any]): What to run.
+        """
+        self.result = call()
+
+    def waiting(self) -> bool:
+        """
+        Tell whether the call is still running after LOCK_WAIT_SECONDS.
+
+        Returns:
+            bool: True when it has not finished.
+        """
+        self.thread.join(LOCK_WAIT_SECONDS)
+
+        return self.thread.is_alive()
+
+    def finish(self) -> Any:
+        """
+        Wait for the call to end.
+
+        Returns:
+            Any: What the call returned.
+        """
+        self.thread.join()
+
+        return self.result
+
+
+@fixture()
+def owner(repository: UserRepository) -> str:
+    """
+    A user to own refresh tokens (the foreign key needs one).
+
+    Args:
+        repository (UserRepository): Repository fixture.
+
+    Returns:
+        str: The user's ID.
+    """
+    return repository.create("Owen Tokens", "owen@example.com", "hashed_pw")["id"]
+
+
+@fixture()
+def second_db(database_url: str) -> Iterator[Connection[Any]]:
+    """
+    A second connection to the test database, as another request would have.
+
+    Args:
+        database_url (str): The session's database URL.
+
+    Yields:
+        Connection[Any]: The connection.
+    """
+    connection: Connection[Any] = open_connection(database_url)
+
+    yield connection
+
+    connection.close()
 
 
 class TestCreate:
@@ -36,7 +122,7 @@ class TestCreate:
         is_active True, and is_blocked False.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         user: dict[str, Any] = repository.create("Alice Silva", "alice@example.com", "hashed_pw")
 
@@ -51,12 +137,56 @@ class TestCreate:
         Creating two users with the same email raises EmailAlreadyExistsError.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         repository.create("Alice Silva", "alice@example.com", "hashed_pw")
 
         with raises(EmailAlreadyExistsError):
             repository.create("Alice Clone", "alice@example.com", "hashed_pw")
+
+    def test_duplicate_email_in_another_case_raises(self, repository: UserRepository) -> None:
+        """
+        The unique index is on lower(email): the same address in other letters is a duplicate.
+
+        Args:
+            repository (UserRepository): Repository fixture.
+        """
+        repository.create("Alice Silva", "alice@example.com", "hashed_pw")
+
+        with raises(EmailAlreadyExistsError):
+            repository.create("Alice Clone", "Alice@Example.COM", "hashed_pw")
+
+    def test_duplicate_inside_a_transaction_keeps_it_usable(
+        self, repository: UserRepository
+    ) -> None:
+        """
+        A duplicate email inside an open transaction rolls back only its savepoint, so the
+        caller's transaction goes on.
+
+        Args:
+            repository (UserRepository): Repository fixture.
+        """
+        repository.create("Alice Silva", "alice@example.com", "hashed_pw")
+
+        with repository.transaction():
+            with raises(EmailAlreadyExistsError):
+                repository.create("Alice Clone", "alice@example.com", "hashed_pw")
+
+            repository.create("Bruno Lima", "bruno@example.com", "hashed_pw")
+
+        assert repository.get_by_email("bruno@example.com")["name"] == "Bruno Lima"
+
+    def test_timestamps_are_utc(self, repository: UserRepository) -> None:
+        """
+        created_at and updated_at come back aware, in UTC.
+
+        Args:
+            repository (UserRepository): Repository fixture.
+        """
+        user: dict[str, Any] = repository.create("Alice Silva", "alice@example.com", "pw")
+
+        assert user["created_at"].utcoffset() == timedelta(0)
+        assert user["updated_at"].utcoffset() == timedelta(0)
 
 
 class TestGetById:
@@ -69,7 +199,7 @@ class TestGetById:
         A user can be retrieved by the ID returned at creation.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         created: dict[str, Any] = repository.create("Alice Silva", "alice@example.com", "hashed_pw")
         found: dict[str, Any] = repository.get_by_id(created["id"])
@@ -81,7 +211,7 @@ class TestGetById:
         Fetching a non-existent ID raises UserNotFoundError.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         with raises(UserNotFoundError):
             repository.get_by_id("nonexistent-id")
@@ -97,7 +227,7 @@ class TestGetAll:
         All inserted users are returned when no filters are applied.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         repository.create("Alice Silva", "alice@example.com", "pw")
         repository.create("Bob Ferreira", "bob@example.com", "pw")
@@ -114,7 +244,7 @@ class TestGetAll:
         Filtering by name returns only users whose name contains the given substring.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         repository.create("Alice Silva", "alice@example.com", "pw")
         repository.create("Bob Ferreira", "bob@example.com", "pw")
@@ -132,7 +262,7 @@ class TestGetAll:
         Filtering by is_active correctly separates active from inactive users.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         created: dict[str, Any] = repository.create("Alice Silva", "alice@example.com", "pw")
         repository.inactivate(created["id"])
@@ -153,7 +283,7 @@ class TestGetAll:
         Pagination limits the returned records while total reflects the full count.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         for i in range(5):
             repository.create(f"User{i} Silva", f"user{i}@example.com", "pw")
@@ -177,7 +307,7 @@ class TestUpdate:
         Updating the name field persists the new value.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         created: dict[str, Any] = repository.create("Alice Silva", "alice@example.com", "pw")
         updated: dict[str, Any] = repository.update(created["id"], {"name": "Alice Santos"})
@@ -189,7 +319,7 @@ class TestUpdate:
         Updating a user's email to one already in use raises EmailAlreadyExistsError.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         alice: dict[str, Any] = repository.create("Alice Silva", "alice@example.com", "pw")
 
@@ -203,7 +333,7 @@ class TestUpdate:
         Updating a non-existent user raises UserNotFoundError.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         with raises(UserNotFoundError):
             repository.update("nonexistent-id", {"name": "Ghost"})
@@ -219,7 +349,7 @@ class TestInactivate:
         Inactivating a user sets is_active to False without deleting the record.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         created: dict[str, Any] = repository.create("Alice Silva", "alice@example.com", "pw")
         updated: dict[str, Any] = repository.inactivate(created["id"])
@@ -231,7 +361,7 @@ class TestInactivate:
         Inactivating a non-existent user raises UserNotFoundError.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         with raises(UserNotFoundError):
             repository.inactivate("nonexistent-id")
@@ -248,7 +378,7 @@ class TestReactivate:
         and resets failed_login_attempts.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         created: dict[str, Any] = repository.create("Alice Silva", "alice@example.com", "pw")
 
@@ -263,7 +393,7 @@ class TestReactivate:
         Reactivating a non-existent user raises UserNotFoundError.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         with raises(UserNotFoundError):
             repository.reactivate("nonexistent-id")
@@ -280,7 +410,7 @@ class TestUnblock:
         and resets failed_login_attempts.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         created: dict[str, Any] = repository.create("Alice Silva", "alice@example.com", "pw")
 
@@ -297,7 +427,7 @@ class TestUnblock:
         Unblocking a non-existent user raises UserNotFoundError.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         with raises(UserNotFoundError):
             repository.unblock("nonexistent-id")
@@ -313,7 +443,7 @@ class TestIncrementFailedAttempts:
         Each call increments failed_login_attempts by 1.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         created: dict[str, Any] = repository.create("Alice Silva", "alice@example.com", "pw")
         count: int = repository.increment_failed_attempts(created["id"])
@@ -335,7 +465,7 @@ class TestDelete:
         Deleting a user removes the record so it can no longer be retrieved.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         created: dict[str, Any] = repository.create("Alice Silva", "alice@example.com", "pw")
 
@@ -344,12 +474,29 @@ class TestDelete:
         with raises(UserNotFoundError):
             repository.get_by_id(created["id"])
 
+    def test_delete_cascades_to_refresh_tokens(
+        self, repository: UserRepository, token_repository: RefreshTokenRepository, owner: str
+    ) -> None:
+        """
+        The foreign key deletes a user's refresh tokens with the user.
+
+        Args:
+            repository (UserRepository): Repository fixture.
+            token_repository (RefreshTokenRepository): Token repository fixture.
+            owner (str): The ID of the tokens' owner.
+        """
+        token_repository.create("hash", owner, LATER)
+
+        repository.delete(owner)
+
+        assert token_repository.get("hash") is None
+
     def test_delete_nonexistent_raises(self, repository: UserRepository) -> None:
         """
         Deleting a non-existent user raises UserNotFoundError.
 
         Args:
-            repository (UserRepository): In-memory repository fixture.
+            repository (UserRepository): Repository fixture.
         """
         with raises(UserNotFoundError):
             repository.delete("nonexistent-id")
@@ -360,16 +507,17 @@ class TestRefreshTokenConsume:
     Tests for RefreshTokenRepository.consume, the conditional revoke behind token rotation.
     """
 
-    def test_consumes_only_once(self, token_repository: RefreshTokenRepository) -> None:
+    def test_consumes_only_once(self, token_repository: RefreshTokenRepository, owner: str) -> None:
         """
         The first consume revokes the token and returns its user; the second returns nothing.
 
         Args:
-            token_repository (RefreshTokenRepository): In-memory token repository fixture.
+            token_repository (RefreshTokenRepository): Token repository fixture.
+            owner (str): The ID of the token's owner.
         """
-        token_repository.create("hash", "user-id", NOW + timedelta(days=1))
+        token_repository.create("hash", owner, LATER)
 
-        assert token_repository.consume("hash", NOW) == "user-id"
+        assert token_repository.consume("hash", NOW) == owner
         assert token_repository.consume("hash", NOW) is None
 
         stored: dict[str, Any] | None = token_repository.get("hash")
@@ -377,14 +525,17 @@ class TestRefreshTokenConsume:
         assert stored is not None
         assert stored["revoked_at"] == NOW
 
-    def test_expired_token_is_not_consumed(self, token_repository: RefreshTokenRepository) -> None:
+    def test_expired_token_is_not_consumed(
+        self, token_repository: RefreshTokenRepository, owner: str
+    ) -> None:
         """
         An expired token is neither returned nor marked as revoked.
 
         Args:
-            token_repository (RefreshTokenRepository): In-memory token repository fixture.
+            token_repository (RefreshTokenRepository): Token repository fixture.
+            owner (str): The ID of the token's owner.
         """
-        token_repository.create("hash", "user-id", NOW)
+        token_repository.create("hash", owner, NOW)
 
         assert token_repository.consume("hash", NOW) is None
 
@@ -398,118 +549,101 @@ class TestRefreshTokenConsume:
         A hash that was never stored returns nothing.
 
         Args:
-            token_repository (RefreshTokenRepository): In-memory token repository fixture.
+            token_repository (RefreshTokenRepository): Token repository fixture.
         """
         assert token_repository.consume("never-stored", NOW) is None
 
-    def test_concurrent_consume_conflict_returns_nothing(self, tmp_path: Path) -> None:
+    def test_second_consume_waits_for_the_rotation(
+        self, token_repository: RefreshTokenRepository, second_db: Connection[Any], owner: str
+    ) -> None:
         """
-        While another connection holds an uncommitted consume of the token, DuckDB reports a
-        transaction conflict; consume turns it into "already used" instead of raising.
+        While one connection's rotation is open (token consumed, successor not yet stored), a
+        second consume of the same token waits; once the rotation commits, it gets nothing.
 
         Args:
-            tmp_path (Path): Pytest's per-test temporary directory, for a file-backed database.
+            token_repository (RefreshTokenRepository): Token repository fixture.
+            second_db (Connection[Any]): Another request's connection.
+            owner (str): The ID of the token's owner.
         """
-        path: str = str(tmp_path / "tokens.duckdb")
-        first: DuckDBPyConnection = connect(path)
-        second: DuckDBPyConnection = connect(path)
+        other: RefreshTokenRepository = RefreshTokenRepository(second_db)
 
-        try:
-            create_schema(first)
-            RefreshTokenRepository(first).create("hash", "user-id", NOW + timedelta(days=1))
+        token_repository.create("hash", owner, LATER)
 
-            first.execute("BEGIN TRANSACTION")
+        with token_repository.transaction():
+            assert token_repository.consume("hash", NOW) == owner
 
-            assert RefreshTokenRepository(first).consume("hash", NOW) == "user-id"
-            assert RefreshTokenRepository(second).consume("hash", NOW) is None
+            second: Background = Background(lambda: other.consume("hash", NOW))
 
-            first.execute("COMMIT")
+            assert second.waiting()
 
-            assert RefreshTokenRepository(second).consume("hash", NOW) is None
-        finally:
-            first.close()
-            second.close()
+            token_repository.create("next", owner, LATER)
 
+        assert second.finish() is None
 
-class ConflictingConnection:
-    """
-    Stands in for a DuckDB connection: the first calls raise a transaction conflict, the next
-    ones go to the real connection.
-    """
-
-    def __init__(self, connection: DuckDBPyConnection, conflicts: int) -> None:
+    def test_revoke_all_waits_and_revokes_the_successor(
+        self, token_repository: RefreshTokenRepository, second_db: Connection[Any], owner: str
+    ) -> None:
         """
-        Initialize ConflictingConnection.
+        A revoke-all that starts during a rotation runs after it, so the token the rotation
+        stores is revoked too: a reused token never leaves a live successor.
 
         Args:
-            connection (DuckDBPyConnection): The real connection.
-            conflicts (int): How many calls raise before the real connection is used.
+            token_repository (RefreshTokenRepository): Token repository fixture.
+            second_db (Connection[Any]): Another request's connection.
+            owner (str): The ID of the tokens' owner.
         """
-        self.connection: DuckDBPyConnection = connection
-        self.conflicts: int = conflicts
-        self.calls: int = 0
+        other: RefreshTokenRepository = RefreshTokenRepository(second_db)
 
-    def execute(self, query: str, parameters: list[Any]) -> DuckDBPyConnection:
-        """
-        Raise a conflict for the first calls, then run the query.
+        token_repository.create("hash", owner, LATER)
 
-        Args:
-            query (str): The SQL statement.
-            parameters (list[Any]): The statement's parameters.
+        with token_repository.transaction():
+            token_repository.consume("hash", NOW)
 
-        Returns:
-            DuckDBPyConnection: The real connection, after the query ran.
+            revoke_all: Background = Background(lambda: other.revoke_all_for_user(owner, NOW))
 
-        Raises:
-            TransactionException: While conflicts are left.
-        """
-        self.calls += 1
+            assert revoke_all.waiting()
 
-        if self.calls <= self.conflicts:
-            raise TransactionException("TransactionContext Error: Conflict on update!")
+            token_repository.create("next", owner, LATER)
 
-        return self.connection.execute(query, parameters)
+        revoke_all.finish()
+
+        successor: dict[str, Any] | None = token_repository.get("next")
+
+        assert successor is not None
+        assert successor["revoked_at"] == NOW
 
 
 class TestRefreshTokenRevokeAll:
     """
-    Tests for RefreshTokenRepository.revoke_all_for_user under transaction conflicts.
+    Tests for RefreshTokenRepository.revoke_all_for_user.
     """
 
-    def test_retries_after_a_conflict(self, db: DuckDBPyConnection) -> None:
+    def test_revokes_only_that_users_live_tokens(
+        self, repository: UserRepository, token_repository: RefreshTokenRepository, owner: str
+    ) -> None:
         """
-        A conflict, from another connection revoking the same rows, is retried.
+        Every unrevoked token of the user is revoked; another user's tokens and the user's
+        already revoked ones keep their state.
 
         Args:
-            db (DuckDBPyConnection): Active in-memory DuckDB connection fixture.
+            repository (UserRepository): Repository fixture.
+            token_repository (RefreshTokenRepository): Token repository fixture.
+            owner (str): The ID of the tokens' owner.
         """
-        RefreshTokenRepository(db).create("hash", "user-id", NOW + timedelta(days=1))
-        connection: ConflictingConnection = ConflictingConnection(db, conflicts=1)
-        repository: RefreshTokenRepository = RefreshTokenRepository(
-            cast(DuckDBPyConnection, connection)
-        )
+        someone_else: str = repository.create("Sara Lopes", "sara@example.com", "pw")["id"]
+        earlier: datetime = NOW - timedelta(hours=1)
 
-        repository.revoke_all_for_user("user-id", NOW)
+        token_repository.create("live", owner, LATER)
+        token_repository.create("old", owner, LATER)
+        token_repository.revoke("old", earlier)
+        token_repository.create("theirs", someone_else, LATER)
 
-        stored: dict[str, Any] | None = RefreshTokenRepository(db).get("hash")
+        token_repository.revoke_all_for_user(owner, NOW)
 
-        assert connection.calls == 2
-        assert stored is not None
-        assert stored["revoked_at"] == NOW
+        live: dict[str, Any] | None = token_repository.get("live")
+        old: dict[str, Any] | None = token_repository.get("old")
+        theirs: dict[str, Any] | None = token_repository.get("theirs")
 
-    def test_gives_up_after_the_last_attempt(self, db: DuckDBPyConnection) -> None:
-        """
-        A conflict that does not go away is raised after REVOKE_ALL_ATTEMPTS tries.
-
-        Args:
-            db (DuckDBPyConnection): Active in-memory DuckDB connection fixture.
-        """
-        connection: ConflictingConnection = ConflictingConnection(db, conflicts=REVOKE_ALL_ATTEMPTS)
-        repository: RefreshTokenRepository = RefreshTokenRepository(
-            cast(DuckDBPyConnection, connection)
-        )
-
-        with raises(TransactionException):
-            repository.revoke_all_for_user("user-id", NOW)
-
-        assert connection.calls == REVOKE_ALL_ATTEMPTS
+        assert live is not None and live["revoked_at"] == NOW
+        assert old is not None and old["revoked_at"] == earlier
+        assert theirs is not None and theirs["revoked_at"] is None

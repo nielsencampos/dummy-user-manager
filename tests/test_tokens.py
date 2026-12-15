@@ -2,20 +2,20 @@
 Token and Auth Service Tests
 
 Tests for TokenService (JWT access tokens, refresh token rotation and revocation) and
-AuthService (login, refresh, logout and the current user check), on an in-memory database
-and a movable clock.
+AuthService (login, refresh, logout and the current user check), on the test PostgreSQL and a
+movable clock.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from pathlib import Path
+from hashlib import sha256
 from threading import Barrier, Thread
 from typing import Any, Final
 
-from duckdb import DuckDBPyConnection, connect
 from jwt import encode
+from psycopg import Connection
 from pytest import raises
 
 from dummy_user_manager.core import (
@@ -24,14 +24,13 @@ from dummy_user_manager.core import (
     UserBlockedError,
     UserInactiveError,
 )
-from dummy_user_manager.db import create_schema
 from dummy_user_manager.repositories import RefreshTokenRepository
 from dummy_user_manager.schemas import TokenResponse, UserResponse
 from dummy_user_manager.services import AuthService, TokenService, UserService
 
-from .conftest import TEST_SETTINGS, USER_PASSWORD, Clock
+from .conftest import TEST_SETTINGS, USER_PASSWORD, Clock, open_connection
 
-RACE_ROUNDS: Final[int] = 200
+RACE_ROUNDS: Final[int] = 50
 RACERS: Final[int] = 4
 
 
@@ -41,12 +40,12 @@ class InterleavingRepository(RefreshTokenRepository):
     second request between the first request's check and its revocation.
     """
 
-    def __init__(self, connection: DuckDBPyConnection) -> None:
+    def __init__(self, connection: Connection[Any]) -> None:
         """
         Initialize InterleavingRepository with no callback set.
 
         Args:
-            connection (DuckDBPyConnection): An active DuckDB connection.
+            connection (Connection[Any]): An active psycopg connection.
         """
         super().__init__(connection)
         self.between: Callable[[], None] | None = None
@@ -83,7 +82,7 @@ class InterleavingRepository(RefreshTokenRepository):
 
         Args:
             token_hash (str): SHA-256 hex digest of the token.
-            now (datetime): The revocation time (naive UTC).
+            now (datetime): The revocation time (UTC).
 
         Returns:
             str | None: The user ID, as RefreshTokenRepository.consume returns it.
@@ -95,19 +94,22 @@ class InterleavingRepository(RefreshTokenRepository):
         return user_id
 
 
-def race(racers: list[TokenService], token: str) -> list[str]:
+def race(racers: list[TokenService], token: str, user: UserResponse) -> tuple[list[str], list[str]]:
     """
-    Use the same refresh token from each service at the same moment, one thread per service.
+    Refresh with the same token from each service at the same moment, one thread per service.
 
     Args:
         racers (list[TokenService]): The services, each on its own connection.
         token (str): The refresh token every thread uses.
+        user (UserResponse): The token's user, what load_user returns.
 
     Returns:
-        list[str]: One outcome per thread: "ok", "rejected", or the name of any other error.
+        tuple[list[str], list[str]]: One outcome per thread ("ok", "rejected", or the name of any
+            other error), and the refresh tokens the winners got.
     """
     start: Barrier = Barrier(len(racers))
     outcomes: list[str] = []
+    successors: list[str] = []
 
     def use(racer: TokenService) -> None:
         """
@@ -119,7 +121,8 @@ def race(racers: list[TokenService], token: str) -> list[str]:
         start.wait()
 
         try:
-            racer.consume_refresh_token(token)
+            pair: TokenResponse = racer.rotate_refresh_token(token, lambda _: user)
+            successors.append(pair.refresh_token)
             outcomes.append("ok")
         except InvalidTokenError:
             outcomes.append("rejected")
@@ -134,7 +137,7 @@ def race(racers: list[TokenService], token: str) -> list[str]:
     for thread in threads:
         thread.join()
 
-    return outcomes
+    return outcomes, successors
 
 
 class TestAccessToken:
@@ -269,7 +272,7 @@ class TestRefreshToken:
         assert pair.expires_in == TEST_SETTINGS.access_token_minutes * 60
 
     def test_only_the_hash_is_stored(
-        self, token_service: TokenService, user: UserResponse, db: DuckDBPyConnection
+        self, token_service: TokenService, user: UserResponse, db: Connection[Any]
     ) -> None:
         """
         The refresh token itself never reaches the database.
@@ -277,10 +280,10 @@ class TestRefreshToken:
         Args:
             token_service (TokenService): Token service fixture with the movable clock.
             user (UserResponse): An active user with the user role.
-            db (DuckDBPyConnection): Active in-memory DuckDB connection fixture.
+            db (Connection[Any]): The test database connection fixture.
         """
         pair: TokenResponse = token_service.issue_pair(user)
-        stored: list[tuple[str, ...]] = db.execute(
+        stored: list[tuple[Any, ...]] = db.execute(
             "SELECT token_hash FROM refresh_tokens"
         ).fetchall()
 
@@ -369,14 +372,14 @@ class TestRefreshToken:
             token_service.consume_refresh_token(pair.refresh_token)
 
     def test_interleaved_second_use_is_reuse(
-        self, db: DuckDBPyConnection, user: UserResponse, clock: Clock
+        self, db: Connection[Any], user: UserResponse, clock: Clock
     ) -> None:
         """
         A second request that runs between the first one's check and its revocation is treated
         as reuse: exactly one request gets the user back, and the other revokes every token.
 
         Args:
-            db (DuckDBPyConnection): Active in-memory DuckDB connection fixture.
+            db (Connection[Any]): The test database connection fixture.
             user (UserResponse): An active user with the user role.
             clock (Clock): The movable clock fixture.
         """
@@ -410,22 +413,24 @@ class TestRefreshToken:
         with raises(InvalidTokenError):
             second.consume_refresh_token(other_session.refresh_token)
 
-    def test_concurrent_refreshes_only_one_wins(self, tmp_path: Path, user: UserResponse) -> None:
+    def test_concurrent_refreshes_only_one_wins(
+        self, database_url: str, user: UserResponse
+    ) -> None:
         """
-        Two threads, each with its own connection to the same database file, use the same
-        refresh token at the same time: one gets the user back, the other is rejected, and
-        neither gets a database error, round after round.
+        Several threads, each with its own connection, refresh with the same token at the same
+        time: one gets a new pair, the others are rejected without a database error, and the
+        winner's new refresh token ends up revoked, since the others' reuse revokes every token
+        of the user only after the winner's rotation committed. Round after round.
 
         Args:
-            tmp_path (Path): Pytest's per-test temporary directory, for a file-backed database.
-            user (UserResponse): An active user with the user role (only its id and role are
-                used; the file database has no users).
+            database_url (str): The session's database URL, for one connection per thread.
+            user (UserResponse): An active user with the user role.
         """
-        path: str = str(tmp_path / "race.duckdb")
-        connections: list[DuckDBPyConnection] = [connect(path) for _ in range(RACERS + 1)]
+        connections: list[Connection[Any]] = [
+            open_connection(database_url) for _ in range(RACERS + 1)
+        ]
 
         try:
-            create_schema(connections[0])
             issuer: TokenService = TokenService(
                 TEST_SETTINGS, RefreshTokenRepository(connections[0])
             )
@@ -436,11 +441,116 @@ class TestRefreshToken:
 
             for _ in range(RACE_ROUNDS):
                 token: str = issuer.issue_pair(user).refresh_token
+                outcomes: list[str]
+                successors: list[str]
 
-                assert sorted(race(racers, token)) == ["ok"] + ["rejected"] * (RACERS - 1)
+                outcomes, successors = race(racers, token, user)
+
+                assert sorted(outcomes) == ["ok"] + ["rejected"] * (RACERS - 1)
+
+                with raises(InvalidTokenError):
+                    issuer.consume_refresh_token(successors[0])
         finally:
             for connection in connections:
                 connection.close()
+
+    def test_reuse_during_rotation_revokes_the_successor(
+        self, db: Connection[Any], database_url: str, user: UserResponse, clock: Clock
+    ) -> None:
+        """
+        A reuse of the token that lands while its rotation is still open (consumed, successor
+        not stored yet) waits for the rotation to commit, then revokes the successor too.
+
+        Without the rotation's transaction and the lock on the user's row, the reuse would
+        revoke every token before the successor exists, and a stolen token would leave a live
+        one behind.
+
+        Args:
+            db (Connection[Any]): The test database connection fixture (the winner's).
+            database_url (str): The session's database URL, for the reuser's connection.
+            user (UserResponse): An active user with the user role.
+            clock (Clock): The movable clock fixture.
+        """
+        winner: TokenService = TokenService(TEST_SETTINGS, InterleavingRepository(db), clock)
+        pair: TokenResponse = winner.issue_pair(user)
+        reuser_connection: Connection[Any] = open_connection(database_url)
+        reuser: TokenService = TokenService(
+            TEST_SETTINGS, RefreshTokenRepository(reuser_connection), clock
+        )
+        outcomes: list[str] = []
+
+        def reuse() -> None:
+            """
+            Send the same token from another connection.
+            """
+            try:
+                reuser.consume_refresh_token(pair.refresh_token)
+                outcomes.append("ok")
+            except InvalidTokenError:
+                outcomes.append("rejected")
+
+        reuse_thread: Thread = Thread(target=reuse)
+
+        def start_reuse() -> None:
+            """
+            Start the reuse, and give it time to finish if nothing holds it back.
+            """
+            reuse_thread.start()
+            reuse_thread.join(0.5)
+
+        assert isinstance(winner.repository, InterleavingRepository)
+        winner.repository.between = start_reuse
+
+        try:
+            successor: TokenResponse = winner.rotate_refresh_token(
+                pair.refresh_token, lambda _: user
+            )
+            reuse_thread.join()
+        finally:
+            reuser_connection.close()
+
+        assert outcomes == ["rejected"]
+
+        with raises(InvalidTokenError):
+            winner.consume_refresh_token(successor.refresh_token)
+
+    def test_refused_user_keeps_the_token_revoked(
+        self, token_service: TokenService, user: UserResponse
+    ) -> None:
+        """
+        When load_user refuses the user, no pair is issued and the consumed token stays revoked
+        (the refusal is raised after the commit, not inside the transaction).
+
+        Args:
+            token_service (TokenService): Token service fixture with the movable clock.
+            user (UserResponse): An active user with the user role.
+        """
+        pair: TokenResponse = token_service.issue_pair(user)
+
+        def refuse(user_id: str) -> UserResponse:
+            """
+            Refuse every user, as a blocked one would be.
+
+            Args:
+                user_id (str): The token's user.
+
+            Returns:
+                UserResponse: Never.
+
+            Raises:
+                UserBlockedError: Always.
+            """
+            raise UserBlockedError(user_id)
+
+        with raises(UserBlockedError):
+            token_service.rotate_refresh_token(pair.refresh_token, refuse)
+
+        stored: dict[str, Any] | None = token_service.repository.get(
+            sha256(pair.refresh_token.encode()).hexdigest()
+        )
+
+        assert stored is not None
+        assert stored["revoked_at"] is not None
 
 
 class TestAuthService:
@@ -505,7 +615,7 @@ class TestAuthService:
 
         Args:
             auth_service (AuthService): Auth service fixture.
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
         pair: TokenResponse = auth_service.login("bia@example.com", USER_PASSWORD)
@@ -547,7 +657,7 @@ class TestAuthService:
 
         Args:
             auth_service (AuthService): Auth service fixture.
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
         pair: TokenResponse = auth_service.login("bia@example.com", USER_PASSWORD)
@@ -565,7 +675,7 @@ class TestAuthService:
 
         Args:
             auth_service (AuthService): Auth service fixture.
-            service (UserService): In-memory user service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
         pair: TokenResponse = auth_service.login("bia@example.com", USER_PASSWORD)

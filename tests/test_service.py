@@ -1,7 +1,7 @@
 """
 User Service Tests
 
-Tests for UserService business logic using an in-memory DuckDB instance.
+Tests for UserService business logic on the test PostgreSQL.
 """
 
 from __future__ import annotations
@@ -33,7 +33,7 @@ class TestCreateUser:
         is_active True, and is_blocked False.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         payload: UserCreate = UserCreate(
             name="Alice Silva", email="alice@example.com", password="Secret@123"
@@ -50,7 +50,7 @@ class TestCreateUser:
         The password field is never present on the returned UserResponse.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         payload: UserCreate = UserCreate(
             name="Alice Silva", email="alice@example.com", password="Secret@123"
@@ -64,7 +64,7 @@ class TestCreateUser:
         Creating two users with the same email raises EmailAlreadyExistsError.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         payload: UserCreate = UserCreate(
             name="Alice Silva", email="alice@example.com", password="Secret@123"
@@ -86,7 +86,7 @@ class TestGetUser:
         A user can be retrieved by the ID returned at creation.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         created: UserResponse = service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
@@ -100,7 +100,7 @@ class TestGetUser:
         Fetching a non-existent ID raises UserNotFoundError.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         with raises(UserNotFoundError):
             service.get_user("nonexistent-id")
@@ -116,7 +116,7 @@ class TestUpdateUser:
         Updating the name field persists the new value in the response.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         created: UserResponse = service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
@@ -130,7 +130,7 @@ class TestUpdateUser:
         Updating with an empty payload leaves all fields unchanged.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         created: UserResponse = service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
@@ -151,7 +151,7 @@ class TestInactivateUser:
         Inactivating a user sets is_active to False without deleting the record.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         created: UserResponse = service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
@@ -172,7 +172,7 @@ class TestReactivateUser:
         and resets failed_login_attempts.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         created: UserResponse = service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
@@ -194,7 +194,7 @@ class TestUnblockUser:
         and resets failed_login_attempts.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         created: UserResponse = service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
@@ -216,7 +216,7 @@ class TestLogin:
         Correct credentials return the user response.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
@@ -230,7 +230,7 @@ class TestLogin:
         A wrong password raises InvalidCredentialsError.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
@@ -244,7 +244,7 @@ class TestLogin:
         An unregistered email raises InvalidCredentialsError.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         with raises(InvalidCredentialsError):
             service.login("ghost@example.com", "Secret@123")
@@ -255,7 +255,7 @@ class TestLogin:
         lockout), not an error.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
@@ -274,7 +274,7 @@ class TestLogin:
         response time does not reveal which emails exist or their state.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
             monkeypatch (MonkeyPatch): Pytest fixture for patching module-level attributes.
         """
         import dummy_user_manager.services.user_service as svc_module
@@ -321,7 +321,7 @@ class TestLogin:
         gets InvalidCredentialsError; the right password then gets UserBlockedError.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
             monkeypatch (MonkeyPatch): Pytest fixture for patching module-level attributes.
         """
         import dummy_user_manager.services.user_service as svc_module
@@ -347,7 +347,7 @@ class TestLogin:
         an unknown email, and leaves their state unchanged.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         blocked: UserResponse = service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
@@ -374,7 +374,7 @@ class TestLogin:
         Logging in with an inactive account raises UserInactiveError.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         created: UserResponse = service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
@@ -390,7 +390,7 @@ class TestLogin:
         Logging in with a blocked account raises UserBlockedError even with correct credentials.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         created: UserResponse = service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
@@ -412,7 +412,7 @@ class TestDeleteUser:
         Deleting a user removes the record so it can no longer be retrieved.
 
         Args:
-            service (UserService): In-memory service fixture.
+            service (UserService): User service fixture.
         """
         created: UserResponse = service.create_user(
             UserCreate(name="Alice Silva", email="alice@example.com", password="Secret@123")
