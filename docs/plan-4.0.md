@@ -555,6 +555,18 @@ last admin, with the same proof as in Python (they fail without the lock).
   3.x commands and the `pgdata` volume keep their names. One example `.env` per combination.
 - `k8s_netpol_check.sh` covers both engines and both modes, external with a Secret and TLS.
 - Upgrade test from 3.0.0 with the 3.x values and `.env` untouched, on Docker and on kind.
+- A short guide, "EKS and RDS", in the three languages, as the example of external mode in a managed cloud,
+  for both databases. Check each point against the AWS docs when writing it:
+  - The chart creates NetworkPolicies, but EKS enforces them only when the VPC CNI's option is on. Off,
+    they block nothing and nothing says so. Give a command that proves they work.
+  - `externalDatabase.cidrs` takes the ranges of the RDS subnets, since the address of an instance can
+    change. The CA is the RDS bundle, in `externalDatabase.tls.existingSecret`.
+  - The chart exposes the API only inside the cluster: HTTPS, the domain and the rate limit belong to the
+    ingress, such as an ALB.
+  - `database.mode: local` needs the EBS driver and a storage class. With RDS it does not apply.
+  - Limits: every read and write goes to the primary, and each pod opens up to 10 connections. RDS Proxy was
+    never tried.
+  - It says clearly that the chart was tested on kind, not on EKS, unless someone runs it there first.
 
 ## Phase 5: architecture doc and site
 
