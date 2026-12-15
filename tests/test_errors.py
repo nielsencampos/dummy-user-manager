@@ -1,7 +1,7 @@
 """
 Error Response Tests
 
-The body of a 422 (what is wrong, never the rejected input), the headers of a 500, and the
+The body of a 422 (what is wrong, never the rejected input), the readiness check, and the
 descriptions and error responses the OpenAPI schema declares for every route.
 """
 
@@ -9,14 +9,19 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 from json import dumps
+from threading import Event
+from time import monotonic
 from typing import Any, Final
 
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
+from loguru import logger
+from psycopg import OperationalError
 from pytest import MonkeyPatch, fixture, mark, raises
 
+from dummy_user_manager import main
 from dummy_user_manager.db import Database
 from dummy_user_manager.main import app
 from dummy_user_manager.schemas import UserResponse
@@ -42,6 +47,7 @@ ERRORS: Final[dict[str, set[str]]] = {
     "PATCH /users/{user_id}/unblock": USER | {"404", "422"},
     "DELETE /users/{user_id}": USER | {"404", "409", "422"},
     "GET /health": set(),
+    "GET /health/ready": {"503"},
 }
 
 
@@ -177,6 +183,124 @@ class TestValidationErrors:
 
         assert response.status_code == 422
         assert response.json()["detail"][0]["type"] == "string_type"
+
+
+class TestReadiness:
+    """
+    Tests for GET /health/ready.
+    """
+
+    def test_ready(self, client: TestClient) -> None:
+        """
+        It answers 200 without a token while the database answers.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+        """
+        response: Response = client.get("/health/ready")
+
+        assert response.status_code == 200
+        assert response.json() == {"status": "ok"}
+
+    def test_database_error(self, client: TestClient, monkeypatch: MonkeyPatch) -> None:
+        """
+        A failed query is a 503 that does not repeat the driver's message, in the answer nor in
+        the log. The liveness check does not depend on the database.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        """
+
+        def refuse(_: Database) -> None:
+            """
+            Fail as a database that is down.
+
+            Args:
+                _ (Database): Ignored.
+
+            Raises:
+                OperationalError: Always.
+            """
+            raise OperationalError("connection to server at secret-host failed")
+
+        monkeypatch.setattr(Database, "ping", refuse)
+
+        messages: list[str] = []
+        sink: int = logger.add(messages.append, format="{message}")
+
+        try:
+            response: Response = client.get("/health/ready")
+        finally:
+            logger.remove(sink)
+
+        assert response.status_code == 503
+        assert response.json() == {"detail": "Database unavailable."}
+        assert messages == ["Not ready — reason='OperationalError'.\n"]
+        assert client.get("/health").status_code == 200
+
+    def test_database_that_never_answers(
+        self, client: TestClient, monkeypatch: MonkeyPatch
+    ) -> None:
+        """
+        A query that hangs is a 503 once the timeout passes, not a request that hangs too.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        """
+        release: Event = Event()
+
+        monkeypatch.setattr(main, "READINESS_TIMEOUT_SECONDS", 0.2)
+        monkeypatch.setattr(Database, "ping", lambda _: release.wait(5))
+
+        started: float = monotonic()
+
+        try:
+            response: Response = client.get("/health/ready")
+            elapsed: float = monotonic() - started
+        finally:
+            release.set()
+
+        assert response.status_code == 503
+        assert elapsed < 3
+
+    def test_one_query_at_a_time(self, client: TestClient, monkeypatch: MonkeyPatch) -> None:
+        """
+        While a query hangs, the checks that follow are a 503 in time and run none of their own:
+        the route is public, so each would otherwise cost a thread and a connection. Once the
+        query ends, the next check runs again.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        """
+        release: Event = Event()
+        queries: list[Database] = []
+
+        def hang(database: Database) -> None:
+            """
+            Record the query and wait, as on a database that never answers.
+
+            Args:
+                database (Database): The database queried.
+            """
+            queries.append(database)
+            release.wait(10)
+
+        monkeypatch.setattr(main, "READINESS_TIMEOUT_SECONDS", 0.2)
+        monkeypatch.setattr(Database, "ping", hang)
+
+        try:
+            answers: list[int] = [client.get("/health/ready").status_code for _ in range(4)]
+            hung: int = len(queries)
+        finally:
+            release.set()
+
+        assert answers == [503] * 4
+        assert hung == 1
+        assert client.get("/health/ready").status_code == 200
+        assert len(queries) == 2
 
 
 class TestOpenApi:

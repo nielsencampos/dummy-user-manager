@@ -6,16 +6,21 @@ Initializes the FastAPI app, registers routers, and manages the database lifespa
 
 from __future__ import annotations
 
+from asyncio import get_running_loop
 from collections.abc import AsyncIterator
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import asynccontextmanager
+from typing import Final
 
-from fastapi import FastAPI, Request, status
+from anyio import fail_after
+from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from loguru import logger
 from psycopg_pool import ConnectionPool
 
 from dummy_user_manager.api.dependencies import (
+    DbDep,
     get_breach_check_mode,
     get_pwned_passwords_client,
 )
@@ -32,6 +37,7 @@ from dummy_user_manager.core import (
 from dummy_user_manager.db import Database, open_pool
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import (
+    ErrorResponse,
     HealthResponse,
     UserCreate,
     UserResponse,
@@ -39,6 +45,13 @@ from dummy_user_manager.schemas import (
 )
 from dummy_user_manager.services import UserService
 from dummy_user_manager.utils import setup_logger
+
+# Below the readiness probe's timeoutSeconds (3), so the probe gets the 503 and not a timeout.
+READINESS_TIMEOUT_SECONDS: Final[float] = 2.0
+# One thread, so one readiness query at a time: while the database hangs, its query keeps the thread
+# and the checks that follow time out in the queue, taking no thread nor connection of their own. A
+# CapacityLimiter would not do: anyio frees its slot at the deadline, with the thread still running.
+READINESS_EXECUTOR: Final[ThreadPoolExecutor] = ThreadPoolExecutor(1, "readiness")
 
 
 def bootstrap_admin(database: Database) -> None:
@@ -186,4 +199,50 @@ def health_check() -> HealthResponse:
     Returns:
         HealthResponse: Always `ok`.
     """
+    return HealthResponse()
+
+
+@app.get(
+    "/health/ready",
+    tags=["Health"],
+    summary="Readiness check",
+    description=(
+        "Tell whether the API can serve requests: it runs a query on the database and waits up to "
+        "2 seconds for the answer."
+    ),
+    responses={
+        status.HTTP_503_SERVICE_UNAVAILABLE: {
+            "model": ErrorResponse,
+            "description": "The database does not answer",
+        }
+    },
+)
+async def readiness_check(db: DbDep) -> HealthResponse:
+    """
+    Run a query on the database (the readiness check).
+
+    The deadline is kept here, not by the database or the driver, so it also holds for a server
+    that accepts connections and never answers. The query is left behind then, the only one, until
+    the database answers or the connection is given up as dead.
+
+    Args:
+        db (DbDep): The application's database.
+
+    Returns:
+        HealthResponse: `ok`, when the query succeeded.
+
+    Raises:
+        HTTPException: 503 if the query fails or takes too long.
+    """
+    try:
+        with fail_after(READINESS_TIMEOUT_SECONDS):
+            await get_running_loop().run_in_executor(READINESS_EXECUTOR, db.ping)
+    except Exception as exception:
+        # The class only: the driver's message may carry the host and user.
+        logger.warning("Not ready — reason='{}'.", type(exception).__name__)
+
+        raise HTTPException(
+            status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Database unavailable."
+        ) from exception
+
     return HealthResponse()
