@@ -23,8 +23,8 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | B2 | Users without a password, and invites | B1 |
 | [x] | B3 | Write tools in the MCP server | B1, B2 |
 | [x] | 0 | Frozen OpenAPI contract, unwritten behavior, Go stack proposal | B3 |
-| [ ] | 0b | Log in with the email as it was registered | 0 |
-| [ ] | 1a | MySQL in the Python version | 0b |
+| [x] | 0b | Two fixes before the freeze: the email at login, a line break in a password | 0 (same PR, 46) |
+| [ ] | 1a | MySQL in the Python version | 0 |
 | [ ] | 1b | `migrate-db`, both directions | 1a |
 | [ ] | 2a | Go: foundation, auth and health | 1a |
 | [ ] | 2b | Go: users, tokens and invites | 2a |
@@ -64,8 +64,8 @@ Made by the maintainer:
 - The admin fetches an invite outside the MCP server (2026-12-15, phase B2).
 - A 422 is identical in both APIs, `msg` included (2026-12-15, phase 0).
 - The Go stack, folders and CI (2026-12-15, phase 0).
-- Odd ids, the incomplete `Allow` and a password that ends in a line break are copied to Go as they are
-  (2026-12-15, phase 0).
+- Odd ids and the incomplete `Allow` are copied to Go as they are (2026-12-15, phase 0).
+- A new password cannot end in a line break (2026-12-15, phase 0b).
 - MySQL 9.7 LTS, the only MySQL line tested (2026-12-15, phase 1a).
 - The admin bypass of the `main` ruleset goes away (2026-12-15, phase 5).
 
@@ -327,7 +327,7 @@ Decided while building it, for the phases that use the contract:
 
 - **`api/openapi.yaml`** has `0.0.0` as its version, always. Each API puts its own version there when it
   serves the schema, so a release bump changes nothing in the file.
-- **`api/cases/`** is plain JSON: one starting state (`setup.json`) and 1,390 requests with their exact
+- **`api/cases/`** is plain JSON: one starting state (`setup.json`) and 1,404 requests with their exact
   answers, recorded from the app by `pytest --record-cases`, never written by hand. Every status a route
   declares and a 422 for every field need a case, or a test fails.
 - **[docs/contract.md](contract.md)** is the reference for what the cases cannot say. Phase 5 turns it into
@@ -437,7 +437,7 @@ of packages.
 
 ### Found on the way
 
-The maintainer chose to fix the first, in phase 0b, and to copy the others as they are.
+The maintainer chose to fix 1 and 4, in phase 0b, and to copy 2 and 3 to Go as they are.
 
 1. **A login can refuse the email as it was registered.** An address is normalized when stored, but the login
    only lowers it. Created as `a@xn--bcher-kva.com`, a user is stored as `a@bücher.com`, and the first
@@ -448,12 +448,21 @@ The maintainer chose to fix the first, in phase 0b, and to copy the others as th
    of leading zeros.
 4. **A password may end in a line break**, since `$` matches before it.
 
-## Phase 0b: log in with the email as registered
+## Phase 0b: two fixes before the freeze
 
-A small PR of its own, before MySQL and Go copy the behavior. The login normalizes the email as the
-creation does, and then looks it up. An email that is not valid is looked up as it is today, and gets the
-same 401 after the same bcrypt check. Add cases for each spelling (`xn--`, an accent as two characters, full
-width) to `api/cases/login.json`, and update the Emails section of `docs/contract.md`.
+Python only, in PR 46 with phase 0, so that MySQL and Go copy the right behavior. Three recorded answers
+changed: one login with `Name <email>` (401 to 200), and two passwords that end in a line break (201 to 422).
+
+- **Login:** the email as typed, trimmed and in lowercase, as before; when nobody has it, the form a creation
+  would store. Only normalizing was not enough: of 581,508 emails tried, 5 change when their stored form is
+  normalized again, all with Greek accents, and those users would no longer log in.
+- **Password:** `\Z` instead of `$`, so a line feed at the end is refused on every route that sets a
+  password, in `create-admin` and in `ADMIN_PASSWORD`. A lone carriage return is still a special character.
+  `NAME_PATTERN` keeps its `$`: the name is trimmed first.
+- **Old passwords** that end in a line feed still log in and still work as `current_password`.
+- **For the upgrade guide:** an `ADMIN_PASSWORD` from a file may end in a line feed. With no admin in the
+  database yet, the API now refuses to start and names the variable. With an admin, it is not read.
+- The first admin and `create-admin` already normalized the email, through the same schema.
 
 ## Phase 1: MySQL in the Python version
 

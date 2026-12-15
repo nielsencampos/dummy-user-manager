@@ -7,7 +7,7 @@ Python API defines it, and CI fails when that API changes without it. English on
 | Where | What it says |
 |---|---|
 | `api/openapi.yaml` | Routes, bodies, statuses and descriptions |
-| `api/cases/` | The exact answer to almost 1,400 requests |
+| `api/cases/` | The exact answer to about 1,400 requests |
 | This page | What neither can say: what is stored, in which order, how long, what is logged |
 
 When this page and the code disagree, the code is right, and this page has a bug.
@@ -50,6 +50,7 @@ The other files are lists of cases:
 - **Response:** `headers` has only what differs from the setup's, and `null` is a header that must be
   missing. No other header may appear, except `Content-Length`, `Date` and `Server`. `Allow` is in
   alphabetical order, and `<base>` is the address of the server.
+- **Before:** a few cases have `before`, a list of requests to send first, which must succeed.
 - **Body:** compared as JSON, with `1`, `1.0` and `true` all different; the order of keys is free.
   A string such as `<uuid>` or `<time>` is a placeholder, whose pattern is in the setup. A body of
   `<any>` is not compared.
@@ -90,6 +91,8 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
 - bcrypt with cost 12. Python writes the `$2b$` prefix and Go `$2a$`; each reads the other's.
 - **More than 72 bytes is a wrong password, checked before bcrypt.** Go's bcrypt refuses to hash more,
   but compares only the first 72 bytes: without the check, a longer password logs in.
+- A new password cannot have a line feed, not even at the end. One stored before 4.0 may end in one: the
+  login and `current_password` take any text, so it still works.
 - An unknown email costs one bcrypt comparison with a fixed hash of the same cost, so the time taken
   does not tell which emails exist. A pending user has the hash of a secret nobody keeps.
 - Neither a connection nor a transaction stays open during bcrypt or the breach check. What was read before is
@@ -100,8 +103,10 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
 
 - The address is validated, normalized (NFC, IDNA to Unicode) and then put in lowercase, where a
   final Greek sigma has its own form. `Name <a@example.com>` is accepted and stored as the address.
-- The login only trims and lowers what it gets. So a user created as `a@xn--bcher-kva.com` is stored as
-  `a@bücher.com` and logs in with that.
+- The login looks for the email as typed, trimmed and in lowercase, and then for the form a creation would
+  store. So a user created as `a@xn--bcher-kva.com`, and stored as `a@bücher.com`, logs in with either.
+  The first lookup is needed: storing a stored email again changes a few with Greek accents.
+- An email that is not valid has only the first lookup. Whatever the email, there is one bcrypt check.
 - A filter of `GET /users` is plain text inside the name or email, in any case, accents included: `%`, `_`
   and `\` are themselves.
 

@@ -427,7 +427,8 @@ A personal token gets 403 on `PUT /users/me/password`, `POST /users/{user_id}/in
 - `name` must contain at least first and last name, letters only (accents supported).
 - `password` must be 8-32 characters, at most 72 bytes in UTF-8 (the bcrypt limit; an accented
   letter takes 2 bytes, an emoji 4), with at least one uppercase letter, one lowercase letter,
-  one digit and one special character. It is stored as a bcrypt hash and never returned. A login
+  one digit and one special character, and no line feed, not even at the end (`\Z`, since `$` allows
+  one). A password stored before that rule still logs in. It is stored as a bcrypt hash and never returned. A login
   or current password over 72 bytes is a wrong password (counted toward the lockout), not an
   error.
 - `is_active` defaults to `true`, `is_blocked` to `false`.
@@ -437,6 +438,9 @@ A personal token gets 403 on `PUT /users/me/password`, `POST /users/{user_id}/in
 - Reactivating or unblocking sets `is_active` to `true`, `is_blocked` to `false` and
   `failed_login_attempts` to `0`. They are semantically distinct but share the same recovery
   state: `unblock` delegates to `reactivate` internally by design.
+- Login finds the user by the email as typed (trimmed, lowercase), then by the form a creation would
+  store (`stored_email()`), so the spelling a user was registered with works. As typed comes first:
+  normalizing a stored email again changes a few with Greek accents.
 - Login checks the password first. An unknown email or a wrong password raises
   `InvalidCredentialsError` (401), for a blocked or inactive user too: no email enumeration, and
   only someone who knows the password learns the account's state. An unknown email is still
