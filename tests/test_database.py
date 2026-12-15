@@ -15,15 +15,24 @@ from typing import Any
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from psycopg import Connection, OperationalError
-from pytest import MonkeyPatch, fixture, raises
+from pydantic import ValidationError
+from pytest import CaptureFixture, MonkeyPatch, fixture, mark, raises
 
 from dummy_user_manager import main
-from dummy_user_manager.api.dependencies import get_auth_settings, get_breach_check_mode
+from dummy_user_manager._scripts import migrate
+from dummy_user_manager.api.dependencies import (
+    get_auth_settings,
+    get_breach_check_mode,
+    get_pwned_passwords_client,
+)
 from dummy_user_manager.core import ConfigurationError, load_database_url
+from dummy_user_manager.db import connection as db_connection
 from dummy_user_manager.db import wait_for_database
 from dummy_user_manager.main import app
+from dummy_user_manager.schemas import Role, UserCreate
+from dummy_user_manager.services import UserService
 
-from .conftest import ADMIN_PASSWORD, TEST_SETTINGS
+from .conftest import ADMIN_PASSWORD, TEST_SETTINGS, USER_PASSWORD
 
 
 class TestDatabaseUrl:
@@ -92,6 +101,72 @@ class TestWaitForDatabase:
         with raises(OperationalError):
             wait_for_database("postgresql://nobody:pw@127.0.0.1:1/none", timeout=0)
 
+    def test_retries_until_the_database_answers(
+        self, database_url: str, monkeypatch: MonkeyPatch
+    ) -> None:
+        """
+        A refused connection is retried after a pause, until the database answers.
+
+        Args:
+            database_url (str): The session's database URL.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        """
+        attempts: list[str] = []
+        pauses: list[float] = []
+        real_connect: Any = db_connection.connect
+
+        def flaky_connect(url: str, **kwargs: Any) -> Any:
+            """
+            Refuse the first two attempts, then connect for real.
+
+            Args:
+                url (str): The URL.
+                **kwargs (Any): The connection options.
+
+            Returns:
+                Any: The connection.
+
+            Raises:
+                OperationalError: On the first two attempts.
+            """
+            attempts.append(url)
+
+            if len(attempts) < 3:
+                raise OperationalError("not ready")
+
+            return real_connect(url, **kwargs)
+
+        monkeypatch.setattr(db_connection, "connect", flaky_connect)
+        monkeypatch.setattr(db_connection, "sleep", pauses.append)
+
+        wait_for_database(database_url, timeout=60)
+
+        assert len(attempts) == 3
+        assert pauses == [db_connection.WAIT_INTERVAL_SECONDS] * 2
+
+    def test_migrate_command_gives_up(
+        self, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    ) -> None:
+        """
+        `uv run migrate` on a database that never answers exits with a message that leaves the
+        URL out.
+
+        Args:
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            capsys (CaptureFixture[str]): Pytest's output capture.
+        """
+        monkeypatch.setenv("DATABASE_URL", "postgresql://nobody:s3cret@127.0.0.1:1/none")
+        monkeypatch.setattr(migrate, "WAIT_SECONDS", 0.0)
+
+        with raises(SystemExit) as exit_info:
+            migrate.main()
+
+        out: str = capsys.readouterr().out
+
+        assert exit_info.value.code == 1
+        assert "did not accept connections" in out
+        assert "s3cret" not in out
+
 
 @fixture()
 def app_env(
@@ -126,6 +201,11 @@ def app_env(
 
     get_auth_settings.cache_clear()
     get_breach_check_mode.cache_clear()
+
+    # A startup that failed leaves the shared client open: the lifespan only closes it on shutdown.
+    if get_pwned_passwords_client.cache_info().currsize:
+        get_pwned_passwords_client().close()
+        get_pwned_passwords_client.cache_clear()
 
 
 class TestLifespan:
@@ -170,3 +250,166 @@ class TestLifespan:
                 assert client.get("/health").status_code == 200
 
         assert db.execute("SELECT COUNT(1) FROM users WHERE role = 'admin'").fetchone() == (1,)
+
+    def test_without_admin_variables(
+        self, app_env: None, db: Connection[Any], monkeypatch: MonkeyPatch
+    ) -> None:
+        """
+        With no ADMIN_* set, startup creates nobody, and shutdown has no breach client to close.
+
+        Args:
+            app_env (None): The lifespan's environment fixture.
+            db (Connection[Any]): The test database connection fixture.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        """
+        for name in ("ADMIN_NAME", "ADMIN_EMAIL", "ADMIN_PASSWORD"):
+            monkeypatch.delenv(name)
+
+        with TestClient(app) as client:
+            assert client.get("/health").status_code == 200
+
+        assert db.execute("SELECT COUNT(1) FROM users").fetchone() == (0,)
+        assert get_pwned_passwords_client.cache_info().currsize == 0
+
+    def test_existing_admin_wins(
+        self, app_env: None, db: Connection[Any], service: UserService
+    ) -> None:
+        """
+        When an admin exists already, ADMIN_* are ignored: no second admin, even with another
+        email.
+
+        Args:
+            app_env (None): The lifespan's environment fixture.
+            db (Connection[Any]): The test database connection fixture.
+            service (UserService): User service fixture.
+        """
+        service.create_admin(
+            UserCreate(name="Bruno Chefe", email="boss@example.com", password=ADMIN_PASSWORD)
+        )
+
+        with TestClient(app):
+            pass
+
+        assert db.execute("SELECT email FROM users").fetchall() == [("boss@example.com",)]
+
+    def test_email_taken_by_a_user(
+        self, app_env: None, db: Connection[Any], service: UserService
+    ) -> None:
+        """
+        When ADMIN_EMAIL belongs to a plain user (as when another replica won the race), startup
+        goes on without creating or promoting anyone.
+
+        Args:
+            app_env (None): The lifespan's environment fixture.
+            db (Connection[Any]): The test database connection fixture.
+            service (UserService): User service fixture.
+        """
+        service.create_user(
+            UserCreate(
+                name="Ana Admin", email="admin@example.com", password=USER_PASSWORD, role=Role.USER
+            )
+        )
+
+        with TestClient(app) as client:
+            assert client.get("/health").status_code == 200
+
+        assert db.execute("SELECT role FROM users").fetchall() == [("user",)]
+
+    def test_partial_admin_variables(self, app_env: None, monkeypatch: MonkeyPatch) -> None:
+        """
+        Only some ADMIN_* set stops startup, naming the missing ones; the pool is closed.
+
+        Args:
+            app_env (None): The lifespan's environment fixture.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        """
+        monkeypatch.delenv("ADMIN_PASSWORD")
+
+        with raises(ConfigurationError, match="missing: ADMIN_PASSWORD"), TestClient(app):
+            pass
+
+        assert app.state.pool.closed
+
+    @mark.parametrize(
+        ("variable", "value"),
+        [
+            ("ADMIN_NAME", "Ana"),
+            ("ADMIN_EMAIL", "not-an-email"),
+            ("ADMIN_PASSWORD", "password"),
+        ],
+    )
+    def test_invalid_admin_variables(
+        self,
+        app_env: None,
+        db: Connection[Any],
+        monkeypatch: MonkeyPatch,
+        variable: str,
+        value: str,
+    ) -> None:
+        """
+        An ADMIN_* value that breaks the validation rules stops startup and creates nobody.
+
+        Args:
+            app_env (None): The lifespan's environment fixture.
+            db (Connection[Any]): The test database connection fixture.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            variable (str): The variable to break.
+            value (str): Its invalid value.
+        """
+        monkeypatch.setenv(variable, value)
+
+        with raises(ValidationError), TestClient(app):
+            pass
+
+        assert app.state.pool.closed
+        assert db.execute("SELECT COUNT(1) FROM users").fetchone() == (0,)
+
+    @mark.parametrize(
+        ("variable", "value", "message"),
+        [
+            ("JWT_SECRET_KEY", "short", "JWT_SECRET_KEY"),
+            ("BREACHED_PASSWORD_CHECK", "maybe", "BREACHED_PASSWORD_CHECK"),
+            ("DATABASE_URL", "sqlite:///users.db", "DATABASE_URL"),
+        ],
+    )
+    def test_bad_settings_stop_startup(
+        self, app_env: None, monkeypatch: MonkeyPatch, variable: str, value: str, message: str
+    ) -> None:
+        """
+        A weak key, an unknown breach check mode or a non-PostgreSQL URL stops startup before
+        any request is served.
+
+        Args:
+            app_env (None): The lifespan's environment fixture.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            variable (str): The variable to break.
+            value (str): Its invalid value.
+            message (str): What the error names.
+        """
+        monkeypatch.setenv(variable, value)
+
+        with raises(ConfigurationError, match=message), TestClient(app):
+            pass
+
+    def test_log_level_is_passed_on(self, app_env: None, monkeypatch: MonkeyPatch) -> None:
+        """
+        The lifespan sets the logger up with LOG_LEVEL, INFO by default.
+
+        Args:
+            app_env (None): The lifespan's environment fixture.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        """
+        levels: list[str] = []
+
+        monkeypatch.setattr(main, "setup_logger", lambda level: levels.append(level))
+        monkeypatch.delenv("LOG_LEVEL", raising=False)
+
+        with TestClient(app):
+            pass
+
+        monkeypatch.setenv("LOG_LEVEL", "WARNING")
+
+        with TestClient(app):
+            pass
+
+        assert levels == ["INFO", "WARNING"]
