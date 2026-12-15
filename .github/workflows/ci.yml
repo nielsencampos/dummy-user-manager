@@ -67,6 +67,24 @@ jobs:
       - name: Run type check
         run: uv run pyright
 
+      # Static checks of infra/ only: no apply, no cluster, no credentials (init downloads the
+      # providers pinned in .terraform.lock.hcl).
+      - name: Install Terraform
+        uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+        with:
+          terraform_version: "1.17.3"
+          terraform_wrapper: false
+
+      - name: Check Terraform formatting
+        run: terraform fmt -check -recursive infra
+
+      - name: Validate Terraform
+        run: |
+          for dir in infra/local/cluster infra/local/app; do
+            terraform -chdir="$dir" init -backend=false -input=false -lockfile=readonly
+            terraform -chdir="$dir" validate
+          done
+
   test:
     needs: python-versions
     runs-on: ubuntu-latest

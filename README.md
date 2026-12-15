@@ -66,6 +66,7 @@ It is intentionally small and easy to read. Every layer is explicit: routes dele
 | Linting | ruff |
 | Type checking | pyright |
 | Container | Docker + Kubernetes |
+| Infrastructure as code | Terraform + kind |
 
 ---
 
@@ -136,7 +137,12 @@ k8s/
   deployment.yaml
   service.yaml
   networkpolicy.yaml
+infra/
+  local/
+    cluster/                 # kind cluster for testing k8s/ (Terraform)
+    app/                     # applies k8s/*.yaml to it (Terraform)
 scripts/
+  k8s_netpol_check.sh        # tests the NetworkPolicy on a kind cluster
   languagetool.sh            # local LanguageTool server for the docs check
   check_text.py              # grammar and spelling of the docs (en and pt-BR)
   text_check.toml            # what the docs check allows
@@ -649,6 +655,65 @@ Code, the `.mcp.json` file at the root of a project; for Claude Desktop,
 
 > The deployment runs a single replica (`replicas: 1`) because DuckDB is a single-file embedded database and does not support concurrent writes from multiple processes.
 
+## Infrastructure as Code
+
+`infra/` holds the Terraform (HashiCorp Terraform 1.9 or later). Today it has one environment,
+`infra/local/`: a throwaway [kind](https://kind.sigs.k8s.io/) cluster to test the manifests in
+`k8s/`, above all the NetworkPolicy. It is split in two stacks, because `kubernetes_manifest` reads
+the cluster's API while planning, so the cluster must exist first:
+
+- `infra/local/cluster/`: creates the kind cluster and loads a locally built image into it, through
+  the kind CLI (`terraform_data`, no third-party provider: loading the image needs the CLI anyway).
+  The default network plugin of kind, kindnet, enforces NetworkPolicy, so no Calico is needed.
+- `infra/local/app/`: applies every `k8s/*.yaml` with `kubernetes_manifest` and `yamldecode`, so
+  the YAML files stay the single source of truth. Only the image (the local one, never pulled) and
+  the secret change: it comes from `k8s/secret.example.yaml` with a generated test
+  `JWT_SECRET_KEY` and a test admin with a generated password.
+
+Provider versions are pinned and the `.terraform.lock.hcl` files are committed; the state is not (it
+holds the generated secrets). CI runs `terraform fmt -check` and `terraform validate` on every
+push, without applying anything.
+
+### Network policy check
+
+`scripts/k8s_netpol_check.sh` (needs Docker, kind, kubectl and Terraform) builds the image, creates
+the cluster with `infra/local/`, applies the manifests and tests the NetworkPolicy from inside the
+cluster, printing PASS or FAIL for each check:
+
+- **Ingress:** from a pod in another namespace, `/health` on port 8000 answers, and another port
+  on the API pod does not.
+- **Egress** from the API pod: DNS resolves and HTTPS reaches `api.pwnedpasswords.com`; TCP 80 to
+  the internet, `169.254.169.254` (cloud metadata), another pod and the Kubernetes API are blocked.
+- **End to end:** the test admin logs in, and creating a user with `Password1!` (a breached
+  password) gives 422 and with a strong random one 201, so the breached password check goes
+  through the policy.
+- **Negative control:** the NetworkPolicy is deleted, and the blocked traffic now goes through,
+  which proves the policy is what blocks it. The metadata address is skipped there: on a local kind
+  host nothing answers on it, with or without the policy.
+
+```bash
+scripts/k8s_netpol_check.sh
+```
+
+The cluster, the Terraform state and the image are removed at the end, also when a check fails.
+It needs internet access and takes a few minutes, so it is not part of every push: run it before a
+release and after changing `k8s/` or `infra/`, locally or through the **Network policy check**
+workflow (manual, `workflow_dispatch`).
+
+---
+
+## Why this is overkill (on purpose)
+
+Let's be honest: a single-replica API on an embedded database does not need Kubernetes,
+NetworkPolicies or Terraform. A small VM, or a container with a volume, would do. The deployment
+even says `replicas: 1`, because DuckDB takes one writer at a time: a whole orchestrator to keep
+exactly one pod running is a bit ironic.
+
+They are here because they are what the market expects, and the repo shows them done right:
+restricted pods, least-privilege egress, infrastructure as code, and network rules that are
+tested instead of assumed. Take the patterns; skip the overkill when your own project does not
+need it.
+
 ---
 
 ## Security
@@ -670,7 +735,8 @@ What the repo already does:
   plain NetworkPolicy cannot filter by host name; to pin egress to `api.pwnedpasswords.com`, use a
   network plugin with FQDN policies (Cilium or Calico; the file has a commented example) or an
   egress proxy (the client honors `HTTPS_PROXY`). With `BREACHED_PASSWORD_CHECK=off`, set
-  `egress: []` to deny all egress again.
+  `egress: []` to deny all egress again. The policy is tested, not assumed: see the
+  [network policy check](#network-policy-check).
 - **Passwords:** a new password is checked against Pwned Passwords with k-anonymity; neither the
   password, its hash nor the prefix sent is ever logged.
 - **CI:** every GitHub Action is pinned to a commit SHA.
