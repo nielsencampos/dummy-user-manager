@@ -2,7 +2,7 @@
 Token and Auth Service Tests
 
 Tests for TokenService (JWT access tokens, refresh token rotation and revocation) and
-AuthService (login, refresh, logout and the current user check), on the test PostgreSQL and a
+AuthService (login, refresh, logout and the current user check), on the test database and a
 movable clock.
 """
 
@@ -15,7 +15,7 @@ from threading import Barrier, Thread
 from typing import Any, Final
 
 from jwt import encode
-from pytest import raises
+from pytest import mark, raises
 
 from dummy_user_manager.core import (
     InvalidCredentialsError,
@@ -24,11 +24,13 @@ from dummy_user_manager.core import (
     UserInactiveError,
 )
 from dummy_user_manager.db import Connection, Database
-from dummy_user_manager.repositories import RefreshTokenRepository
+from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import TokenResponse, UserResponse
 from dummy_user_manager.services import AuthService, TokenService, UserService
+from dummy_user_manager.services.token_service import hash_token
 
 from .conftest import TEST_SETTINGS, USER_PASSWORD, Clock, database_on, open_connection
+from .test_concurrency import Attempt
 
 RACE_ROUNDS: Final[int] = 50
 RACERS: Final[int] = 4
@@ -537,6 +539,110 @@ class TestRefreshToken:
 
         with raises(InvalidTokenError):
             refresh(winner, successor.refresh_token, user)
+
+    def test_older_token_reused_during_rotation(
+        self, db: Connection, database_url: str, user: UserResponse, clock: Clock
+    ) -> None:
+        """
+        The same with a token from an earlier rotation, which waits for nothing but the lock on the
+        user's row: its own row is free.
+
+        Args:
+            db (Connection): The test database connection fixture (the winner's).
+            database_url (str): The session's database URL, for the reuser's connection.
+            user (UserResponse): An active user with the user role.
+            clock (Clock): The movable clock fixture.
+        """
+        winner: TokenService = TokenService(
+            TEST_SETTINGS, InterleavingRepository(database_on(db)), clock
+        )
+        old: TokenResponse = winner.issue_pair(user)
+        current: TokenResponse = refresh(winner, old.refresh_token, user)
+        reuses: list[Attempt] = []
+
+        with open_connection(database_url) as connection:
+            reuser: TokenService = TokenService(
+                TEST_SETTINGS, RefreshTokenRepository(database_on(connection)), clock
+            )
+
+            def start_reuse() -> None:
+                """
+                Start the reuse, and give it time to finish if nothing holds it back.
+                """
+                reuses.append(Attempt(lambda: refresh(reuser, old.refresh_token, user)))
+
+                assert reuses[0].is_waiting()
+
+            assert isinstance(winner.repository, InterleavingRepository)
+            winner.repository.between = start_reuse
+            successor: TokenResponse = refresh(winner, current.refresh_token, user)
+
+            assert reuses[0].finish() == "InvalidTokenError"
+
+        with raises(InvalidTokenError):
+            refresh(winner, successor.refresh_token, user)
+
+    @mark.parametrize("method", ["consume", "revoke_all_for_user"])
+    def test_tokens_wait_for_the_users_row(
+        self,
+        database_url: str,
+        repository: UserRepository,
+        token_service: TokenService,
+        user: UserResponse,
+        clock: Clock,
+        method: str,
+    ) -> None:
+        """
+        Consuming a token and revoking them all each wait for whoever holds the user's row, even
+        when no token is locked.
+
+        Args:
+            database_url (str): The session's database URL, for the other connection.
+            repository (UserRepository): User repository fixture.
+            token_service (TokenService): Token service fixture with the movable clock.
+            user (UserResponse): An active user with the user role.
+            clock (Clock): The movable clock fixture.
+            method (str): The repository's method.
+        """
+        token: str = token_service.issue_pair(user).refresh_token
+        argument: str = hash_token(token) if method == "consume" else user.id
+
+        with open_connection(database_url) as connection:
+            tokens: RefreshTokenRepository = RefreshTokenRepository(database_on(connection))
+
+            with repository.transaction():
+                repository.lock(user.id)
+                call: Attempt = Attempt(lambda: getattr(tokens, method)(argument, clock()))
+
+                assert call.is_waiting()
+
+            assert call.finish() == "ok"
+
+    def test_rotation_that_waited_sees_the_block(
+        self, database_url: str, auth_service: AuthService, user: UserResponse
+    ) -> None:
+        """
+        A rotation that starts while its user is being blocked waits, then reads the user as they
+        are now: no new pair. With a snapshot from before the wait, which is MySQL's default, it
+        would see them free to go on.
+
+        Args:
+            database_url (str): The session's database URL, for the other connection.
+            auth_service (AuthService): Auth service fixture.
+            user (UserResponse): An active user with the user role.
+        """
+        token: str = auth_service.login(user.email, USER_PASSWORD).refresh_token
+
+        with open_connection(database_url) as connection:
+            users: UserRepository = UserRepository(database_on(connection))
+
+            with users.transaction():
+                users.block(user.id)
+                rotation: Attempt = Attempt(lambda: auth_service.refresh(token))
+
+                assert rotation.is_waiting()
+
+            assert rotation.finish() == "UserBlockedError"
 
     def test_refused_user_keeps_the_token_revoked(
         self, token_service: TokenService, user: UserResponse

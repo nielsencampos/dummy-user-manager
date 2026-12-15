@@ -543,6 +543,29 @@ class TestLastUsableAdmin:
         assert service.get_user(admin.id).is_blocked
         assert not service.get_user(second_admin.id).is_blocked
 
+    def test_removal_does_not_wait_for_a_plain_user(
+        self,
+        service: UserService,
+        other: AuthService,
+        admin: UserResponse,
+        user: UserResponse,
+    ) -> None:
+        """
+        Locking the admins does not wait for a login of someone who is not one. MySQL locks every
+        row it reads, so there it must read only the admins.
+        """
+        second: UserResponse = service.create_admin(
+            UserCreate(name="Otto Lima", email="otto@example.com", password=ADMIN_PASSWORD)
+        )
+
+        with service.repository.transaction():
+            service.repository.lock(user.id)
+            removal: Attempt = Attempt(lambda: other.users.inactivate_user(second.id))
+
+            assert not removal.is_waiting()
+
+        assert removal.finish() == "ok"
+
     def test_two_admins_attacked_at_once_leave_one(
         self,
         service: UserService,

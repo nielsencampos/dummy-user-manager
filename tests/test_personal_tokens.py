@@ -7,10 +7,9 @@ what each scope may do on every route of the app.
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from datetime import UTC, datetime, timedelta
 from hashlib import sha256
-from threading import Thread
 from typing import Any, Final
 from uuid import UUID
 
@@ -60,6 +59,7 @@ from .conftest import (
     limit_lock_wait,
     open_connection,
 )
+from .test_concurrency import Attempt
 
 UNKNOWN_ID: Final[str] = "00000000-0000-4000-8000-000000000000"
 UNKNOWN_TOKEN: Final[str] = "dum_pat_" + "x" * 43
@@ -313,13 +313,12 @@ class TestService:
         assert db.execute("SELECT COUNT(1) FROM personal_access_tokens").fetchone() == (2,)
 
     def test_limit_holds_for_requests_at_once(
-        self, database_url: str, db: Connection, user: UserResponse
+        self, database_url: str, db: Connection, user: UserResponse, monkeypatch: MonkeyPatch
     ) -> None:
         """
-        A creation waits for another of the same user in progress, then counts its token too.
-        Without the lock on the owner both would pass the limit.
+        A creation waits for another of the same user that has counted the tokens and stored nothing
+        yet, then counts its token too. Without the lock on the owner both would pass the limit.
         """
-        outcome: list[str] = []
         connection: Connection = open_connection(database_url)
         here, there = (
             PersonalTokenService(
@@ -327,35 +326,41 @@ class TestService:
             )
             for c in (db, connection)
         )
-
-        def create() -> None:
-            """
-            Create a token on the other connection and record how it went.
-            """
-            try:
-                make(there, user)
-                outcome.append("created")
-            except PersonalTokenLimitError:
-                outcome.append("refused")
+        others: list[Attempt] = []
+        waiting: list[bool] = []
+        real_count: Callable[[str], int] = here.repository.count
 
         for _ in range(MAX_PERSONAL_TOKENS - 1):
             make(here, user)
 
-        thread: Thread = Thread(target=create)
+        def count(user_id: str) -> int:
+            """
+            Count the tokens, then let the other creation run.
+
+            Args:
+                user_id (str): The owner.
+
+            Returns:
+                int: The real count.
+            """
+            stored: int = real_count(user_id)
+
+            others.append(Attempt(lambda: make(there, user)))
+            waiting.append(others[0].is_waiting())
+
+            return stored
+
+        monkeypatch.setattr(here.repository, "count", count)
 
         try:
-            with db.transaction():
-                make(here, user)
-                thread.start()
-                thread.join(1.0)
-                waiting: bool = thread.is_alive()
-
-            thread.join(10)
+            make(here, user)
+            outcome: str = others[0].finish()
         finally:
             connection.close()
 
-        assert waiting
-        assert outcome == ["refused"]
+        assert waiting == [True]
+        assert outcome == "PersonalTokenLimitError"
+        assert len(here.list_tokens(user.id).tokens) == MAX_PERSONAL_TOKENS
 
     def test_owner_gone(
         self, personal_token_service: PersonalTokenService, user: UserResponse, service: UserService

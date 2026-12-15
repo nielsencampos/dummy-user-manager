@@ -31,6 +31,7 @@ from cryptography.x509.oid import NameOID
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from psycopg.errors import DeadlockDetected
+from psycopg_pool import PoolTimeout
 from pymysql.err import DataError, Error, OperationalError
 from pytest import MonkeyPatch, TempPathFactory, fixture, mark, raises
 from sqlalchemy.exc import OperationalError as AlchemyOperationalError
@@ -55,6 +56,7 @@ from dummy_user_manager.db import (
     open_pool,
     upgrade,
 )
+from dummy_user_manager.db.engines import mysql, postgresql
 from dummy_user_manager.db.engines.mysql import MySQL, MySQLConnection
 from dummy_user_manager.repositories import UserRepository
 from dummy_user_manager.schemas import UserCreate, UserResponse
@@ -452,6 +454,21 @@ class TestBadServers:
                 assert connection.execute(f"SELECT {query}").fetchone()[0] != first
         finally:
             pool.close()
+
+    @mark.parametrize("scheme", ["postgresql", "mysql"])
+    def test_the_pool_gives_up(self, scheme: str, monkeypatch: MonkeyPatch) -> None:
+        """
+        With no server, startup fails once the timeout is over, after trying more than once.
+        """
+        for module in (mysql, postgresql):
+            monkeypatch.setattr(module, "POOL_TIMEOUT_SECONDS", 1.5)
+
+        start: float = monotonic()
+
+        with raises((*UNAVAILABLE_ERRORS, PoolTimeout)):
+            open_pool(f"{scheme}://nobody:pw@127.0.0.1:1/none")
+
+        assert monotonic() - start > 1
 
     @mark.parametrize("scheme", ["postgresql", "mysql"])
     def test_gives_up_a_server_that_never_answers(self, scheme: str) -> None:
