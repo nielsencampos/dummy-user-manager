@@ -14,6 +14,7 @@ from fastapi.security import OAuth2PasswordRequestForm
 from loguru import logger
 
 from dummy_user_manager.api.dependencies import BEARER_CHALLENGE, AuthServiceDep
+from dummy_user_manager.api.responses import INVALID_REQUEST, error_responses
 from dummy_user_manager.core import (
     InvalidCredentialsError,
     InvalidTokenError,
@@ -28,14 +29,31 @@ MAX_LOGGED_EMAIL_LENGTH: Final[int] = 254
 AUTH_ROUTER: APIRouter = APIRouter(prefix="/auth", tags=["Auth"])
 
 
-@AUTH_ROUTER.post("/token", response_model=TokenResponse, summary="Login")
+@AUTH_ROUTER.post(
+    "/token",
+    response_model=TokenResponse,
+    summary="Login",
+    description=(
+        "Log in with the email (as `username`) and the password, in an OAuth2 password form, and "
+        "get an access token and a refresh token. Too many consecutive wrong passwords block the "
+        "user, unless that would leave no admin able to log in."
+    ),
+    responses=error_responses(
+        {
+            status.HTTP_401_UNAUTHORIZED: "The email is unknown or the password is wrong",
+            status.HTTP_403_FORBIDDEN: "The password is right, but the user is blocked or inactive",
+            status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
+        }
+    ),
+)
 def login(
     form: Annotated[OAuth2PasswordRequestForm, Depends()], auth: AuthServiceDep
 ) -> TokenResponse:
     """
     Authenticate with email (as `username`) and password, and get an access and a refresh token.
 
-    Blocks the user after MAX_LOGIN_ATTEMPTS consecutive wrong passwords.
+    Blocks the user after MAX_LOGIN_ATTEMPTS consecutive wrong passwords, unless they are the last
+    usable admin.
 
     Args:
         form (OAuth2PasswordRequestForm): Form fields `username` (the email) and `password`.
@@ -76,7 +94,24 @@ def login(
         ) from exception
 
 
-@AUTH_ROUTER.post("/refresh", response_model=TokenResponse, summary="Refresh tokens")
+@AUTH_ROUTER.post(
+    "/refresh",
+    response_model=TokenResponse,
+    summary="Refresh tokens",
+    description=(
+        "Exchange a refresh token for a new pair. Each refresh token works once: using it again "
+        "revokes every refresh token of the user."
+    ),
+    responses=error_responses(
+        {
+            status.HTTP_401_UNAUTHORIZED: (
+                "The refresh token is unknown, revoked, already used or expired"
+            ),
+            status.HTTP_403_FORBIDDEN: "The user is blocked or inactive",
+            status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST,
+        }
+    ),
+)
 def refresh(payload: RefreshTokenRequest, auth: AuthServiceDep) -> TokenResponse:
     """
     Exchange a refresh token for a new pair. The refresh token sent stops working.
@@ -110,7 +145,16 @@ def refresh(payload: RefreshTokenRequest, auth: AuthServiceDep) -> TokenResponse
         ) from exception
 
 
-@AUTH_ROUTER.post("/logout", status_code=status.HTTP_204_NO_CONTENT, summary="Logout")
+@AUTH_ROUTER.post(
+    "/logout",
+    status_code=status.HTTP_204_NO_CONTENT,
+    summary="Logout",
+    description=(
+        "Revoke a refresh token. The answer is the same whether or not the token was valid. The "
+        "access token keeps working until it expires."
+    ),
+    responses=error_responses({status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST}),
+)
 def logout(payload: RefreshTokenRequest, auth: AuthServiceDep) -> None:
     """
     Revoke a refresh token. Always answers 204, whether or not the token was valid.

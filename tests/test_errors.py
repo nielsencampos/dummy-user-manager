@@ -1,22 +1,276 @@
 """
 Error Response Tests
 
-The answer to an unhandled exception.
+The body of a 422 (what is wrong, never the rejected input), the headers of a 500, and the
+descriptions and error responses the OpenAPI schema declares for every route.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
-from typing import Any
+from json import dumps
+from typing import Any, Final
 
 from fastapi.testclient import TestClient
 from httpx2 import Response
-from pytest import MonkeyPatch, fixture, raises
+from hypothesis import HealthCheck, given, settings
+from hypothesis import strategies as st
+from pytest import MonkeyPatch, fixture, mark, raises
 
 from dummy_user_manager.db import Database
 from dummy_user_manager.main import app
+from dummy_user_manager.schemas import UserResponse
 
-from .conftest import USER_PASSWORD
+from .conftest import ADMIN_PASSWORD, BREACHED_PASSWORD, USER_PASSWORD
+
+# In no message of Pydantic's or ours, so finding one of these means the input was quoted.
+MARKS: Final[str] = "§¤¶#%;!"
+USER: Final[set[str]] = {"401", "403"}
+ERRORS: Final[dict[str, set[str]]] = {
+    "POST /auth/token": {"401", "403", "422"},
+    "POST /auth/refresh": {"401", "403", "422"},
+    "POST /auth/logout": {"422"},
+    "GET /users/me": USER,
+    "PUT /users/me": USER | {"409", "422"},
+    "PUT /users/me/password": USER | {"400", "422"},
+    "GET /users": USER | {"422"},
+    "POST /users": USER | {"409", "422"},
+    "GET /users/{user_id}": USER | {"404", "422"},
+    "PUT /users/{user_id}": USER | {"404", "409", "422"},
+    "PATCH /users/{user_id}/inactivate": USER | {"404", "409", "422"},
+    "PATCH /users/{user_id}/reactivate": USER | {"404", "422"},
+    "PATCH /users/{user_id}/unblock": USER | {"404", "422"},
+    "DELETE /users/{user_id}": USER | {"404", "409", "422"},
+    "GET /health": set(),
+}
+
+
+@fixture()
+def admin_headers(client: TestClient, admin: UserResponse) -> dict[str, str]:
+    """
+    The Authorization header of a logged in admin.
+
+    Args:
+        client (TestClient): Test client fixture on the test database.
+        admin (UserResponse): An active admin.
+
+    Returns:
+        dict[str, str]: The header.
+    """
+    login: Response = client.post(
+        "/auth/token", data={"username": admin.email, "password": ADMIN_PASSWORD}
+    )
+
+    return {"Authorization": f"Bearer {login.json()['access_token']}"}
+
+
+class TestValidationErrors:
+    """
+    Tests for the 422 body.
+    """
+
+    @mark.parametrize(
+        ("body", "loc"),
+        [
+            ({"name": "Al1ce §¤", "email": "a@example.com", "password": "Secret@123"}, "name"),
+            ({"name": "Al Li", "email": "a§¤@example.com;", "password": "Secret@123"}, "email"),
+            ({"name": "Al Li", "email": "a@exam!ple.com", "password": "Secret@123"}, "email"),
+            ({"name": "Al Li", "email": "a@example.com", "password": "weak§¤"}, "password"),
+            ({"name": "Al Li", "email": "a@example.com", "password": "§¤weakweak"}, "password"),
+            ({"name": "Al Li", "email": "a@example.com", "password": ["§¤"]}, "password"),
+            (
+                {
+                    "name": "Al Li",
+                    "email": "a@example.com",
+                    "password": "Secret@123",
+                    "role": "boss§¤",
+                },
+                "role",
+            ),
+        ],
+    )
+    def test_says_what_is_wrong_and_never_the_input(
+        self, client: TestClient, admin_headers: dict[str, str], body: dict[str, Any], loc: str
+    ) -> None:
+        """
+        Each error has a type, a location and a message, and nothing quotes what was sent.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            admin_headers (dict[str, str]): An admin's Authorization header.
+            body (dict[str, Any]): A payload with one invalid field.
+            loc (str): That field.
+        """
+        response: Response = client.post("/users", json=body, headers=admin_headers)
+
+        assert response.status_code == 422
+
+        errors: list[dict[str, Any]] = response.json()["detail"]
+
+        assert [error["loc"] for error in errors] == [["body", loc]]
+        assert set(errors[0]) == {"type", "loc", "msg"}
+        assert not set(MARKS) & set(errors[0]["msg"])
+
+    def test_other_places_do_not_quote_it_either(
+        self, client: TestClient, admin_headers: dict[str, str]
+    ) -> None:
+        """
+        The same goes for a query parameter, for malformed JSON and for a form.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            admin_headers (dict[str, str]): An admin's Authorization header.
+        """
+        responses: list[Response] = [
+            client.get("/users", params={"limit": "§¤", "is_active": "§¤"}, headers=admin_headers),
+            client.post(
+                "/auth/refresh",
+                content='{"refresh_token": §¤}'.encode(),
+                headers={"Content-Type": "application/json"},
+            ),
+            client.post("/auth/token", data={"username": "§¤", "grant_type": "§¤"}),
+            client.post("/auth/logout", json="§¤"),
+        ]
+
+        for response in responses:
+            assert response.status_code == 422
+            assert not set(MARKS) & set(response.text)
+
+            for error in response.json()["detail"]:
+                assert set(error) == {"type", "loc", "msg"}
+
+    @given(email=st.text(alphabet=MARKS + "@. a-", min_size=1, max_size=40))
+    @settings(suppress_health_check=[HealthCheck.function_scoped_fixture])
+    def test_no_email_message_quotes_the_input(
+        self, client: TestClient, admin_headers: dict[str, str], email: str
+    ) -> None:
+        """
+        Whatever is wrong with an email, the message is the same one: the library's own would name
+        the characters it refuses.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            admin_headers (dict[str, str]): An admin's Authorization header.
+            email (str): A string of characters no message contains; hardly ever a valid email.
+        """
+        response: Response = client.put(
+            "/users/me", json={"email": email, "name": "invalid1"}, headers=admin_headers
+        )
+        messages: dict[str, str] = {
+            error["loc"][-1]: error["msg"] for error in response.json()["detail"]
+        }
+
+        assert response.status_code == 422
+        assert messages.get("email") in {None, "Value error, Email must be a valid email address."}
+
+    def test_email_of_another_type_keeps_its_error(
+        self, client: TestClient, admin_headers: dict[str, str]
+    ) -> None:
+        """
+        A number is not text: the type of the error says so, as for any other string.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            admin_headers (dict[str, str]): An admin's Authorization header.
+        """
+        response: Response = client.put("/users/me", json={"email": 5}, headers=admin_headers)
+
+        assert response.status_code == 422
+        assert response.json()["detail"][0]["type"] == "string_type"
+
+
+class TestOpenApi:
+    """
+    Tests for the contract the OpenAPI schema publishes.
+    """
+
+    @fixture()
+    def operations(self) -> dict[str, dict[str, Any]]:
+        """
+        Every operation of the schema, by method and path.
+
+        Returns:
+            dict[str, dict[str, Any]]: The operations.
+        """
+        return {
+            f"{method.upper()} {path}": operation
+            for path, methods in app.openapi()["paths"].items()
+            for method, operation in methods.items()
+        }
+
+    def test_every_route_declares_its_errors(self, operations: dict[str, dict[str, Any]]) -> None:
+        """
+        Each route lists exactly the errors it may answer, each with a description.
+
+        Args:
+            operations (dict[str, dict[str, Any]]): The schema's operations.
+        """
+        declared: dict[str, set[str]] = {
+            name: {code for code in operation["responses"] if code >= "400"}
+            for name, operation in operations.items()
+        }
+
+        assert declared == ERRORS
+
+        for operation in operations.values():
+            for response in operation["responses"].values():
+                assert response["description"]
+
+    def test_descriptions_are_for_readers_of_the_api(
+        self, operations: dict[str, dict[str, Any]]
+    ) -> None:
+        """
+        Every route has a description, and none is a Python docstring.
+
+        Args:
+            operations (dict[str, dict[str, Any]]): The schema's operations.
+        """
+        for name, operation in operations.items():
+            assert operation["description"].endswith("."), name
+            assert "Args:" not in operation["description"], name
+
+    def test_validation_errors_have_their_real_shape(self) -> None:
+        """
+        The schema describes the 422 the API sends, not FastAPI's, which has the input.
+        """
+        schemas: dict[str, Any] = app.openapi()["components"]["schemas"]
+
+        assert set(schemas["ValidationErrorItem"]["properties"]) == {"type", "loc", "msg"}
+        assert "HTTPValidationError" not in schemas
+        assert "ValidationError" not in schemas
+        assert '"input"' not in dumps(schemas)
+
+    def test_breached_password_is_the_other_422(
+        self,
+        client: TestClient,
+        admin_headers: dict[str, str],
+        operations: dict[str, dict[str, Any]],
+    ) -> None:
+        """
+        The routes that set a password also answer 422 with one message, and the schema says so.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            admin_headers (dict[str, str]): An admin's Authorization header.
+            operations (dict[str, dict[str, Any]]): The schema's operations.
+        """
+        response: Response = client.put(
+            "/users/me/password",
+            json={"current_password": ADMIN_PASSWORD, "new_password": BREACHED_PASSWORD},
+            headers=admin_headers,
+        )
+
+        assert response.status_code == 422
+        assert isinstance(response.json()["detail"], str)
+
+        for name in ("POST /users", "PUT /users/{user_id}", "PUT /users/me/password"):
+            content: dict[str, Any] = operations[name]["responses"]["422"]["content"]
+            options: list[dict[str, str]] = content["application/json"]["schema"]["anyOf"]
+
+            assert {option["$ref"].rsplit("/", 1)[-1] for option in options} == {
+                "ValidationErrorResponse",
+                "ErrorResponse",
+            }
 
 
 @fixture()

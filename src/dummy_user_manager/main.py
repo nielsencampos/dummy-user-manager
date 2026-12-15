@@ -8,10 +8,8 @@ from __future__ import annotations
 
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
-from typing import Any
 
-from fastapi import FastAPI, Request
-from fastapi.exception_handlers import request_validation_exception_handler
+from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from loguru import logger
@@ -33,7 +31,12 @@ from dummy_user_manager.core import (
 )
 from dummy_user_manager.db import Database, open_pool
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
-from dummy_user_manager.schemas import UserCreate, UserResponse
+from dummy_user_manager.schemas import (
+    HealthResponse,
+    UserCreate,
+    UserResponse,
+    ValidationErrorResponse,
+)
 from dummy_user_manager.services import UserService
 from dummy_user_manager.utils import setup_logger
 
@@ -149,35 +152,38 @@ app.include_router(USERS_ROUTER)
 
 
 @app.exception_handler(RequestValidationError)
-async def validation_error(request: Request, exception: RequestValidationError) -> JSONResponse:
+async def validation_error(_: Request, exception: RequestValidationError) -> JSONResponse:
     """
-    Answer 422 to an invalid request, as FastAPI does, even when the rejected input cannot be
-    written back as JSON (a lone surrogate such as "\\ud800", a NaN): FastAPI's own answer quotes
-    the input, so it would end as a 500.
+    Answer 422 to an invalid request with the type, the location and the message of each error.
+
+    FastAPI's own answer also quotes the rejected input, a password included, and fails on one
+    that cannot be written as JSON (a lone surrogate such as "\\ud800", a NaN).
 
     Args:
-        request (Request): The request.
+        _ (Request): The request.
         exception (RequestValidationError): What is wrong with it.
 
     Returns:
-        JSONResponse: The 422, without the input when it cannot be encoded.
+        JSONResponse: The 422, as described by ValidationErrorResponse.
     """
-    try:
-        return await request_validation_exception_handler(request, exception)
-    except ValueError:
-        detail: list[dict[str, Any]] = [
-            {key: error[key] for key in ("type", "loc", "msg")} for error in exception.errors()
-        ]
+    body: ValidationErrorResponse = ValidationErrorResponse.model_validate(
+        {"detail": exception.errors()}
+    )
 
-        return JSONResponse({"detail": detail}, status_code=422)
+    return JSONResponse(body.model_dump(), status_code=status.HTTP_422_UNPROCESSABLE_CONTENT)
 
 
-@app.get("/health", tags=["Health"], summary="Health check")
-def health_check() -> dict[str, str]:
+@app.get(
+    "/health",
+    tags=["Health"],
+    summary="Health check",
+    description="Tell whether the API process is running. It does not check the database.",
+)
+def health_check() -> HealthResponse:
     """
-    Return service health status.
+    Answer that the process is up (the liveness check).
 
     Returns:
-        dict[str, str]: A dictionary containing the health status of the service.
+        HealthResponse: Always `ok`.
     """
-    return {"status": "ok"}
+    return HealthResponse()
