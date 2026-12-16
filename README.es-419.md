@@ -115,7 +115,8 @@ src/
     main.py                  # app FastAPI, lifespan (revisa la configuración, abre el pool, crea el primer admin)
     api/
       dependencies.py        # base de datos, servicios, usuario actual y control de admin
-      middleware.py          # encabezados de seguridad en las respuestas
+      middleware.py          # encabezados de seguridad, tamaño del cuerpo, errores inesperados
+      docs.py                # Swagger UI y ReDoc, desde pages/
       responses.py           # las respuestas de error que cada ruta declara en OpenAPI
       routes/
         users.py             # handlers HTTP de /users
@@ -1500,10 +1501,10 @@ Lo que corresponde al borde (ingress, gateway o proxy inverso), no a la app:
   `Last usable admin not blocked` en el log. El bloqueo impide el inicio de sesión, no los intentos: a
   la contraseña correcta de un usuario bloqueado, la API responde que está bloqueado. Por eso, después
   de un ataque, dale una contraseña nueva antes de desbloquearlo.
-- **Límite de tamaño del cuerpo de la solicitud.** Ninguna de las dos API limita el tamaño del cuerpo, y
-  una sola solicitud grande, sin iniciar sesión, basta para agotar la memoria de un pod: 16 MB lo
-  lograron con la API en Go y los 256Mi del chart. Nada aquí necesita más que unos pocos KB, así que pon
-  en el proxy un límite de 1 MB o menos: algunos no tienen ninguno por defecto.
+- **Conexiones simultáneas.** Un cuerpo de más de 16 KB se rechaza (413), pero miles de cuerpos pequeños
+  a la vez todavía ocupan memoria, sin iniciar sesión: con 256 MB, la API en Go soportó 1.000 de 16 KB, y
+  no soportó 3.000. Limita las solicitudes por IP y el tamaño de los encabezados, que es de 8 KB en la
+  mayoría de los servidores proxy.
 - **Clientes lentos.** La API en Python espera para siempre una solicitud que nunca termina, así que es el
   proxy quien debe abandonarla, como hace nginx después de 60 segundos.
 

@@ -110,12 +110,15 @@ Each layer talks only to its direct neighbor:
   a new route. A route that a personal token may call takes `CurrentUserOrToken` or
   `AdminUserOrToken`. Never use those two on a route that shows or sets a credential.
 - **`api/middleware.py`**: `SecurityHeadersMiddleware`, a pure ASGI middleware that adds
-  `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` to every response (Starlette
-  writes the 500 of an unhandled exception outside it, so `internal_server_error()`, its handler, adds
-  the same headers), a
+  `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` to every response, a
   `Content-Security-Policy: default-src 'none'` to non-HTML responses (Swagger UI and ReDoc load
   their assets from a CDN, so HTML gets none), and `Cache-Control: no-store` under `/auth/` and
-  `/users`. HSTS, rate limiting and the body size limit belong at the ingress, not in the app.
+  `/users`. It also turns an exception nobody expected into the 500, and logs only its class and where it was
+  (`describe_error()` and `where()` in `utils/`): the server would log the whole text. The `Location` of a 307 loses
+  its scheme and host there. `BodyLimitMiddleware` answers 413 to a body over 16 KB (`MAX_BODY_BYTES`), before the
+  route runs: a body is read before its token is checked. HSTS and rate limiting belong at the ingress, not in the app.
+- **`api/docs.py`** and `api/pages/`: Swagger UI and ReDoc, by exact version and hash, since people type their
+  password there. The Go API has a copy, written by the exporter.
 - **`api/responses.py`**: the error responses for OpenAPI. Every route has an explicit `description`
   (never its docstring) and `responses=error_responses({...})` with each error status it may answer;
   `tests/test_errors.py` lists them per route.
@@ -279,7 +282,7 @@ cmd/api → internal/api → internal/service → internal/repository → Postgr
   refused. `api.go` runs the checks in the contract's order, and refuses a `password` sent with a personal token on
   any route. `onUser()` (`users.go`) makes the handler of a route about the user in its path. `router.go` gives
   Starlette's 404, 405, `Allow` and 307 over `http.ServeMux`; `json.go` is a scanner of our own and `validation.go` has Pydantic's errors, both compared
-  with Python on random input. `openapi.json` is written by `scripts/export_openapi.py`, never by hand.
+  with Python on random input. `openapi.json` and `pages/` are written by `scripts/export_openapi.py`, never by hand.
 - **`internal/service`**: business rules. No HTTP, no SQL. A refusal is a typed error, and any other error is a 500.
 - **`internal/repository`**: the SQL, once for both databases, with `?` as the placeholder. What differs is behind
   the `engine` interface (`postgresql.go`, `mysql.go`). It never creates nor changes a table: `SchemaRevision`
@@ -312,7 +315,7 @@ Rules:
 events, settings). `tests/test_contract.py` fails when the app differs from the files, whether our
 code or a dependency changed. When a route, a schema, a message or a header changes on purpose:
 
-1. `uv run python scripts/export_openapi.py`, which writes the YAML and the JSON that the Go API embeds.
+1. `uv run python scripts/export_openapi.py`, which writes the YAML, and the JSON and the pages that the Go API embeds.
 2. Add cases to the file in `api/cases/` that fits: only `name` and `request`. Every declared status
    and a 422 for every field need one, or a test fails.
 3. `uv run pytest tests/test_contract.py --record-cases` writes the answers. Never write one by hand.
@@ -416,7 +419,8 @@ Connections are autocommit: each statement outside a transaction commits on its 
   lockout, for the last usable admin not blocked and for a failed readiness check (the exception's
   class only: the driver's message may carry the host).
 - Never log the text of an exception from a library: it may quote what a client sent (PyJWT quotes the header of a
-  token, which anybody can write) or a row of the database. Log its class.
+  token, which anybody can write) or a row of the database. Log its class, or `describe_error()`. There is no access
+  log: it would have the query, and so the filters of `GET /users`.
 - Never log passwords, hashes, tokens (personal ones included: log their `id`), invites, or the SHA-1 prefix
   sent to Pwned Passwords. Identify users by `id`; log the email only where it is the subject of the
   error (duplicate email, failed login).

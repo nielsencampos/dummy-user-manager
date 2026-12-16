@@ -75,7 +75,9 @@ until every status a route declares, and a 422 for each field, has a case.
 - The segments `.` and `..` in a path, encoded or not: clients and proxies remove them on the way.
 - A path with a broken escape, such as `/users/%zz`. Python takes it as text; Go's HTTP server answers 400 before
   the API sees it.
-- The HTML of `/docs` and `/redoc`.
+- The HTML of `/docs` and `/redoc`, though both APIs serve the same files.
+- An access token signed with the right key whose claims neither API writes, such as an `exp` that is a text. Only
+  who has the key can make one.
 
 ## Order of the checks
 
@@ -102,8 +104,9 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
   72 bytes are compared all the same, for the time it takes: see the unknown email below.
 - A new password cannot have a line feed, not even at the end. One stored before 4.0 may end in one: the
   login and `current_password` take any text, so it still works.
-- An unknown email costs one bcrypt comparison with a fixed hash of the same cost, so the time taken
-  does not tell which emails exist. A pending user has the hash of a secret nobody keeps.
+- An unknown email costs one bcrypt comparison with a fixed hash of the same cost, so the time of bcrypt does not
+  tell which emails exist. What is left is the write that counts a wrong password, 3 to 5 ms in about 200: who can
+  measure that, over many logins, still learns it. The rate limit of the ingress is what stops them. A pending user has the hash of a secret nobody keeps.
 - Neither a connection nor a transaction stays open during bcrypt or the breach check. What was read before is
   compared again under the row's lock. See `UserService.login()` and `change_password()`, and
   `tests/test_concurrency.py`.
@@ -203,7 +206,7 @@ and a 307 has no `Content-Type`. Its `Location` is a path, with no scheme and no
 knows `http`, and a client that follows it there would send a password or a token in the clear.
 
 An unexpected error is a 500 with the text `Internal Server Error`, the same headers and nothing about
-what happened. There is no CORS, HSTS nor rate limit: those belong to the ingress.
+what happened. The log has the method, the path and the kind of error, never its text. There is no CORS, HSTS nor rate limit: those belong to the ingress.
 
 Times are in UTC, end in `Z`, and have six decimals or, at a whole second, none.
 
