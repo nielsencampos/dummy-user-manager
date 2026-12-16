@@ -11,6 +11,17 @@
   --sl-color-accent-high: #00473a;
 }
 
+/* The languages of the home page, for a screen where Starlight shows no menu for them. */
+[data-has-hero] .sl-markdown-content > p:first-child {
+  text-align: center;
+}
+
+@media (min-width: 50rem) {
+  [data-has-hero] .sl-markdown-content > p:first-child {
+    display: none;
+  }
+}
+
 /* Badges stay side by side, as on GitHub. */
 .sl-markdown-content p img {
   display: inline-block;

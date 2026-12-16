@@ -9,6 +9,7 @@ import { base, locales, repositoryUrl, version } from './settings.mjs';
 const ROOT = join(import.meta.dirname, '..');
 const PAGES = join(import.meta.dirname, 'src/content/docs');
 const PUBLIC = join(import.meta.dirname, 'public');
+const HOME = 'site/home.md';
 const LEFT_OUT = new Set(['docs/plan-4.0.md']); // Temporary: the release deletes it.
 
 const LANGUAGE = /\.(pt-BR|es-419)\.md$/;
@@ -16,14 +17,14 @@ const CODE = /(^[ \t]*```[\s\S]*?^[ \t]*```[ \t]*$|`[^`]*`)/m;
 const DIAGRAM = /^```mermaid\n([\s\S]*?)^```$/gm;
 
 /** Every English text that the site shows, by its path in the repository. */
-const texts = globSync(['README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', 'site/home.md', 'docs/**/*.md'], { cwd: ROOT })
+const texts = globSync(['README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', HOME, 'docs/**/*.md'], { cwd: ROOT })
   .filter((path) => !LANGUAGE.test(path) && !LEFT_OUT.has(path));
 
 /** The address of each text inside a language: `docs/adr/README.md` is `adr`. */
 const slugs = new Map(texts.map((path) => [path, slugOf(path)]));
 
 function slugOf(path) {
-  if (path === 'site/home.md') return '';
+  if (path === HOME) return '';
 
   return path
     .replace(/^docs\/(adr|releases)\//, '$1/')
@@ -49,6 +50,9 @@ function resolve(link, from, locale, isImage) {
   const english = path.replace(LANGUAGE, '.md');
 
   if (!existsSync(join(ROOT, path))) throw new Error(`${from}: broken link: ${link}`);
+
+  // The line of languages of the home page is the only link that leaves a language.
+  if (english === HOME) locale = Object.keys(locales).find((key) => path === HOME.replace('.md', `${locales[key].suffix}.md`));
 
   if (slugs.has(english)) return pageUrl(slugs.get(english), locale) + hash;
 
@@ -91,13 +95,9 @@ for (const english of texts) {
     const slug = slugs.get(english);
     const source = readFileSync(join(ROOT, from), 'utf8');
     const title = source.match(/^# (.+)$/m)[1].replaceAll('`', '');
-    const body = convert(
-      source
-        .replace(/^# .+$/m, '')
-        .replace(/^.*(?:\*\*English\*\*|\[English\]\().*$/m, ''), // The site has a menu for that.
-      from,
-      locale,
-    );
+    const text = source.replace(/^# .+$/m, '');
+    // The site has a menu for the languages, but not on the home page of a phone: there the line stays.
+    const body = convert(english === HOME ? text : text.replace(/^.*(?:\*\*English\*\*|\[English\]\().*$/m, ''), from, locale);
     const page = join(PAGES, folder, `${slug || 'index'}.md`);
 
     mkdirSync(dirname(page), { recursive: true });
