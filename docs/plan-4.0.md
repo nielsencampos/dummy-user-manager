@@ -1360,6 +1360,12 @@ One about emergencies, from the maintainer (2026-12-16), about the admin bypass 
 - en: "In case of emergency, break the glass. Behind it there is a note: fix the CI."
 - es-419: "En caso de emergencia, rompe el vidrio. Detrás hay una nota: arregla el CI."
 
+One about confirmations, from the maintainer (2026-12-16). The line stands alone, with the script that changes databases as its serious half:
+
+- pt-BR: "Todo 'tem certeza?' foi escrito por alguém a quem ninguém perguntou."
+- en: "Every 'Are you sure?' was written by someone nobody asked."
+- es-419: "Todo '¿estás seguro?' lo escribió alguien a quien nadie se lo preguntó."
+
 And the golden rule, which closes the manifesto:
 
 - pt-BR: "Deploy na sexta à noite, nem com 1.404 testes verdes. O pato também tem fim de semana."

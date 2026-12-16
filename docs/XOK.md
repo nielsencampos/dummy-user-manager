@@ -213,7 +213,9 @@ With due solemnity, the rules of eXtreme OverKill engineering:
 5. **Take the lock off the door, and see whether the alarm rings.** A test that never failed has not proved anything yet.
 6. **`latest` is not a version. It is a mood.**
 7. **XGH is having faith. XOK is having faith, and a script that rolls back by itself.**
-8. **In case of emergency, break the glass. Behind it there is a note: fix the CI.**
+8. **Every "Are you sure?" was written by someone nobody asked.**<br>
+   Our script that changes databases asks once, and never deletes the old one: it only shows the command.
+9. **In case of emergency, break the glass. Behind it there is a note: fix the CI.**
 
 And the golden rule:
 

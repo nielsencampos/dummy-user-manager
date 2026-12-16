@@ -213,7 +213,9 @@ Com a devida solenidade, as regras do eXtreme OverKill engineering:
 5. **Tire a tranca da porta e veja se o alarme toca.** Um teste que nunca falhou ainda não provou nada.
 6. **`latest` não é versão. É estado de espírito.**
 7. **XGH é ter fé. XOK é ter fé e um script que volta sozinho.**
-8. **Em caso de emergência, quebre o vidro. Atrás dele tem um bilhete: conserte o CI.**
+8. **Todo "tem certeza?" foi escrito por alguém a quem ninguém perguntou.**<br>
+   O nosso script que troca de banco pergunta uma vez, e nunca apaga o antigo: só mostra o comando.
+9. **Em caso de emergência, quebre o vidro. Atrás dele tem um bilhete: conserte o CI.**
 
 E a regra de ouro:
 
