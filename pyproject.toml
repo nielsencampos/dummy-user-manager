@@ -1,7 +1,7 @@
 [project]
 name = "dummy-user-manager"
 version = "3.0.0"
-description = "A simple CRUD backend for managing users, built with FastAPI and PostgreSQL."
+description = "Nobody needs another user manager. Until they see this one. Pick the API: Python or Go. Pick the database: PostgreSQL or MySQL, local or external. Every combination gives the same answers, and more than 1,400 recorded requests check it. Ready for Docker Compose and Kubernetes."
 readme = "README.md"
 requires-python = ">=3.13"
 dependencies = [
@@ -72,8 +72,8 @@ packages = ["src/dummy_user_manager"]
 # codespell only knows English, so the Brazilian Portuguese (*.pt-BR.*) and Latin American
 # Spanish (*.es-419.*) docs are skipped instead of flooding it with false positives; LanguageTool
 # checks them. api/cases holds requests that are wrong on purpose. scripts/tree.toml has the three languages:
-# its English goes into docs/tree.md, which is checked.
-skip = "./.git,./.venv,./.cache,./api/cases,./scripts/tree.toml,./data,./logs,*.lock,*.svg,*.png,*.pt-BR.*,*.es-419.*"
+# its English goes into docs/tree.md, which is checked. The rest is what the build of the site makes.
+skip = "./.git,./.venv,./.cache,./api/cases,./scripts/tree.toml,./data,./logs,*.lock,*.svg,*.png,*.pt-BR.*,*.es-419.*,package-lock.json,./site/node_modules,./site/src/content,./site/public,./site/dist,./site/.astro"
 # "inactivate" is the domain's verb (PATCH /users/{id}/inactivate); "hel" is part of a seed
 # password ("Hel@12345"); "dum" (Dummy User Manager) is the PostgreSQL user and the DUM_API_* prefix;
 # "Nd" is Unicode's name for decimal digits, and Go's too (unicode.Nd).
