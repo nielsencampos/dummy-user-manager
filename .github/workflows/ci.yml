@@ -491,7 +491,7 @@ jobs:
       - name: Check the links and the structure of the docs
         run: uv run python scripts/check_docs.py
 
-      # docs/TREE.md: every file has its sentence in docs/tree.toml, and no sentence is left without a file.
+      # docs/tree.md: every file has its sentence in scripts/tree.toml, and no sentence is left without a file.
       - name: Check the map of the project
         run: uv run python scripts/project_tree.py --check
 

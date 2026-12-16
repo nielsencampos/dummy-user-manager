@@ -902,7 +902,7 @@ code. Revision `0004` puts a comment in English on each of the four tables and o
 - **The table's comment on MySQL is also a mark:** `mysql_ddl.create_table()` takes a table for a leftover only when its comment is
   exactly `dummy-user-manager`. The new text starts with it, and the tests of interrupted migrations still pass.
 - Go: `SchemaRevision` becomes `0004`. CLAUDE.md's data model mentions the comments.
-- The docs say the same as the database. The README's Data Model is SQL with little explanation: it becomes a complete
+- The docs say the same as the database (in `docs/data-model.md` since 5a). The README's Data Model is SQL with little explanation: it becomes a complete
   dictionary, in the three languages. For each of the four tables, what it keeps and when a row comes and goes; then **every** column,
   the obvious ones too, with its type on PostgreSQL and on MySQL, whether it may be empty and what empty means, its default, its
   rules, and what it is for. Then the indexes and the foreign keys, each with its reason. A test compares the names, the types and the
@@ -1156,7 +1156,7 @@ For the release:
 
 Split in two on 2026-12-16 (the maintainer agreed), one PR each:
 
-- **5a, the texts:** `docs/architecture.md`, `docs/adr/`, `docs/XOK.md` and, at the end, `docs/TREE.md` with its check, all in the three
+- **5a, the texts:** `docs/architecture.md`, `docs/adr/`, `docs/xok.md` and, at the end, `docs/tree.md` with its check, all in the three
   languages. They have to read well on GitHub, with no site.
 - **5b, the site:** the generator, chosen with the maintainer, which shows the texts of 5a and has no copy of its own; the home page; the
   build in CI; and the Terraform of Pages, the description, the topics and the admin bypass, which the maintainer applies. It adds its own
@@ -1169,7 +1169,7 @@ Decided while writing them (2026-12-16), for the phases that show, link or check
 - **Twelve ADRs** and an index, in `docs/adr/`. Number 13 is for the admin bypass. A new one goes in the three indexes too.
 - **The diagrams are flowcharts in the levels of C4**, not Mermaid's own `C4Context`, which is still experimental. All 33 (11 for each language) were
   rendered with Mermaid 12.4.1 and looked at. Nothing in CI does that.
-- **The map:** `scripts/project_tree.py` writes `docs/TREE.md` from `git ls-files` and `docs/tree.toml`. `--check` runs in the `text` job, and
+- **The map:** `scripts/project_tree.py` writes `docs/tree.md` from `git ls-files` and `scripts/tree.toml`. `--check` runs in the `text` job, and
   `tests/test_project_tree.py` proves that it fails when it should. It also fails when a function of "follow a login" moves. `*` in a path is for files of one kind.
 - **"The way to the database" was tried on kind**, with an external PostgreSQL over TLS: the command works while the pod is in `Init`, a wrong `cidrs` gives
   `TimeoutError`, and a name that does not exist `gaierror`. The overlap of networks, the MTU and everything about a VPN were not tried.
@@ -1183,28 +1183,26 @@ Where this plan and the code disagree:
   "about a hundred" and "a few". Phase 6 should measure again and say how.
 - The pull request of B3 says 680 tests, and this plan 685. The texts say "hundreds".
 
-For 5b: `docs/adr/0013-...` about the bypass; its files in `docs/tree.toml`; `<details>` and Mermaid have to work in the generator; the security section of the
+For 5b: `docs/adr/0013-...` about the bypass; its files in `scripts/tree.toml`; `<details>` and Mermaid have to work in the generator; the security section of the
 architecture does not mention the bypass today.
 
-For 6: the manifesto and the stories are in `docs/XOK.md`, so the README needs only the short version. The links that 5a added are in Project Structure,
-Architecture and Why this is overkill. The statement that is not a joke is in the architecture; the README and SECURITY still need it.
+For 6: the manifesto and the stories are in `docs/xok.md`, so the README needs only the short version. Its section Documentation links to each page
+of `docs/`: Architecture, Design Decisions, Project Structure and Data Model left the README in 5a. The statement that is not a joke is in the architecture; the README and SECURITY still need it.
 
-**What in the README still describes 3.x**, found on 2026-12-16 and left for phase 6, which writes it from zero (Design Decisions is already done):
+**What in the README still describes 3.x**, found on 2026-12-16 and left for phase 6, which writes it from zero:
 
 - The line under the title, the badges and the description in "What is this?": FastAPI, PostgreSQL and Python, with Go in a paragraph of its own and MySQL missing.
 - Features: the log (loguru only), "PostgreSQL with migrations", the tests ("a real PostgreSQL") and CI/CD (no Go).
 - Tech Stack: no Go, its libraries nor its linter.
-- Project Structure: no `go/`, `api/` nor `assets/`, and files missing in `tests/`, `scripts/` and `docs/`. `docs/TREE.md` has them all.
 - Prerequisites: "any PostgreSQL 19 you can reach".
 - Using this template: Dependabot without Go, and nothing about the texts of 5a, which tell this project's story and not the one of the copy.
 - Code Quality: no command for the Go tests nor for its linter, and the map is not mentioned.
-- Architecture: the drawing has psycopg 3 and PostgreSQL only, and the paragraph after it talks of `UserService`.
 - Why this is overkill: it stops at 3.0.0, with neither Go nor MySQL.
 - QA: the picture and the list are from 3.0.0.
 - The memory at rest, as above.
 
-For the release: when this file is deleted, its sentence in `docs/tree.toml` goes with it, and then run `scripts/project_tree.py`. Give the new report of the QA no
-sentence: the pattern `docs/qa-*.png` has it. The texts already speak of 4.0.0 as released. XOK says "a phase 0b" and "this text near the end" about this plan, with no link.
+For the release: when this file is deleted, its sentence in `scripts/tree.toml` goes with it, and then run `scripts/project_tree.py`. Give the new report of the QA no
+sentence: the pattern `docs/qa/qa-*.png` has it. The texts already speak of 4.0.0 as released. XOK says "a phase 0b" and "this text near the end" about this plan, with no link.
 
 ### The plan of phase 5
 
@@ -1244,7 +1242,7 @@ sentence: the pattern `docs/qa-*.png` has it. The texts already speak of 4.0.0 a
   Steps 2 to 4 all look the same from the API, a connection that hangs, so it gives a command for each.
   It says which are the chart's job (3, and the CA of 5) and which belong to whoever runs the network, and
   stops there, since it is a checklist and not a course on networks, and never suggests a public database, `0.0.0.0/0` or its IPv6 twin, `::/0`, as a shortcut.
-- **A map of the project** (asked by the maintainer on 2026-12-16): `docs/TREE.md` in the three languages, with every
+- **A map of the project** (asked by the maintainer on 2026-12-16): `docs/tree.md` in the three languages, with every
   folder and file and what it is for. It is complete on GitHub, with folders that open and close (`<details>`), and the
   site shows the same content, so there is one map and not two.
   - A folder says what it is for and what must not go in it (no SQL in the routes). A file has one sentence and a
@@ -1280,7 +1278,7 @@ sentence: the pattern `docs/qa-*.png` has it. The texts already speak of 4.0.0 a
   is the one people take home, and it must be honest: sometimes it is closer to XGH than to this. Subjects to
   start from: tests, secrets, migrations, choosing a database, network rules, versions, documentation,
   deploying on a Friday. It laughs at the habits, the author's own included, never at the reader.
-- **That page is also a document of the repository** (asked by the maintainer on 2026-12-16): `docs/XOK.md` in the three
+- **That page is also a document of the repository** (asked by the maintainer on 2026-12-16): `docs/xok.md` in the three
   languages, with the same content as the site, so there is one text and not two. The README keeps the short version and links
   to it. It is for who never heard of any of the three, so it opens with each one in a few plain sentences, before any joke:
   - **XGH:** where it comes from, what it makes fun of, and why people laugh: everybody has done it.
@@ -1465,7 +1463,7 @@ rest). Everything here happened; check the numbers again before they are publish
   Next to it, the maintainer's joke, from the days of Java: something is wrong? Close everything, clear the cache and run it again, just to
   be sure. It is the oldest ritual of the trade, XGH in its method, and this time it was the right answer.
 - **Faith, with a way back.** Born while the switch of database was being interrupted on purpose, twenty times, and the maintainer said
-  that a bit of XGH in the blood, or faith, was needed. A line for `docs/XOK.md`:
+  that a bit of XGH in the blood, or faith, was needed. A line for `docs/xok.md`:
   - pt-BR: "XGH é ter fé. XOK é ter fé e um script que volta sozinho."
   - en: "XGH is having faith. XOK is having faith, and a script that rolls back by itself."
   - es-419: "XGH es tener fe. XOK es tener fe y un script que vuelve atrás solo."
@@ -1481,7 +1479,7 @@ rest). Everything here happened; check the numbers again before they are publish
 
   The line that closes it, the maintainer's: "é, Dependabot, não é mais assim não". What it teaches, with no joke: a robot that updates is
   good company for a test that says no, and one without the other is half of the work.
-- **What robust costs** (2026-12-16), the honest half of the doorman's story, for `docs/XOK.md`. Here, changing one version number meets a contract, a
+- **What robust costs** (2026-12-16), the honest half of the doorman's story, for `docs/xok.md`. Here, changing one version number meets a contract, a
   test and a doorman. It became harder to make a mistake, not harder to change things: a whole API in Go, a second database and three
   images came in with nobody crossing their fingers at a merge. But it has a price: each change takes longer, there is more to keep, and a
   shortcut that would do in an afternoon does not pass. For a bank or a telephone company that is cheap. For a shopping list it would be

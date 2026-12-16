@@ -1,7 +1,7 @@
 """
 Project Tree Tests
 
-The map of the project (docs/TREE.md) is up to date, and scripts/project_tree.py fails when it
+The map of the project (docs/tree.md) is up to date, and scripts/project_tree.py fails when it
 should: a file or a folder with no sentence, a sentence with no file, a language that is missing, a
 step of the login that moved. Each is tried on a small project made for the test.
 """
@@ -67,10 +67,11 @@ def project(tmp_path: Path) -> Path:
 
 def write_sentences(project: Path, sentences: dict[str, str]) -> None:
     """
-    Write the docs/tree.toml of a project.
+    Write the scripts/tree.toml of a project.
     """
     texts: str = "".join(TEXT.format(language=name) for name in project_tree.LANGUAGES)
     (project / "docs").mkdir(exist_ok=True)
+    (project / "scripts").mkdir(exist_ok=True)
     (project / project_tree.SENTENCES).write_text(texts + LOGIN + "".join(sentences.values()))
 
 
@@ -93,8 +94,8 @@ def test_complete_project(project: Path) -> None:
     Files of one kind share a line, a folder opens and closes, and each language links to its docs.
     """
     pages, errors = project_tree.build(project, set(FILES))
-    portuguese: str = pages[project / "docs/TREE.pt-BR.md"]
-    spanish: str = pages[project / "docs/TREE.es-419.md"]
+    portuguese: str = pages[project / "docs/tree.pt-BR.md"]
+    spanish: str = pages[project / "docs/tree.es-419.md"]
 
     assert errors == []
     assert "- [`README.pt-BR.md`](../README.pt-BR.md): O readme." in portuguese
@@ -111,7 +112,7 @@ def test_file_without_a_sentence(project: Path, new: str) -> None:
     """
     A new file fails, and so does a translation of a doc that does not exist.
     """
-    assert f"{new}: no sentence in docs/tree.toml" in errors_of(project, {*FILES, new})
+    assert f"{new}: no sentence in scripts/tree.toml" in errors_of(project, {*FILES, new})
 
 
 def test_folder_without_a_sentence(project: Path) -> None:
@@ -120,7 +121,7 @@ def test_folder_without_a_sentence(project: Path) -> None:
     """
     write_sentences(project, {k: v for k, v in SENTENCES.items() if k != "src/cases/"})
 
-    assert errors_of(project) == ["src/cases/: no sentence in docs/tree.toml"]
+    assert errors_of(project) == ["src/cases/: no sentence in scripts/tree.toml"]
 
 
 @mark.parametrize("gone", ["README.md", "src/a.*", "src/cases/*.json"])
@@ -132,7 +133,7 @@ def test_sentence_without_a_file(project: Path, gone: str) -> None:
         path for path in FILES if not Path(path).full_match(gone) and path != "README.pt-BR.md"
     }
 
-    assert f"{gone}: a sentence in docs/tree.toml with no such file" in errors_of(project, files)
+    assert f"{gone}: a sentence in scripts/tree.toml with no such file" in errors_of(project, files)
 
 
 def test_missing_language(project: Path) -> None:
@@ -167,11 +168,11 @@ def test_check_writes_nothing(
     tree: ModuleType = project_tree
     monkeypatch.setattr(tree, "ROOT", project)
     monkeypatch.setattr(tree, "tracked_files", lambda: set(FILES))
-    page: Path = project / "docs/TREE.md"
+    page: Path = project / "docs/tree.md"
     page.write_text("old")
 
     assert tree.main(["--check"]) == 1
-    assert "docs/TREE.md: out of date" in capsys.readouterr().out
+    assert "docs/tree.md: out of date" in capsys.readouterr().out
     assert page.read_text() == "old"
     assert tree.main([]) == 0
     assert tree.main(["--check"]) == 0

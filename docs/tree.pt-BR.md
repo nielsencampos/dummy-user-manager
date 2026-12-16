@@ -1,8 +1,8 @@
-<!-- Written by scripts/project_tree.py from docs/tree.toml. Do not edit it. -->
+<!-- Written by scripts/project_tree.py from scripts/tree.toml. Do not edit it. -->
 
 # O mapa do projeto
 
-[English](TREE.md) · **Português (Brasil)** · [Español (Latinoamérica)](TREE.es-419.md)
+[English](tree.md) · **Português (Brasil)** · [Español (Latinoamérica)](tree.es-419.md)
 
 Para que serve cada pasta e cada arquivo. Primeiro um caminho curto, para ver as camadas trabalhando. Depois o mapa inteiro, com pastas que se abrem com um clique.
 
@@ -139,13 +139,13 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 <blockquote>
 
 - [`logo.png`](../assets/logo.png), [`logo.svg`](../assets/logo.svg): O pato de gravata.
-- [`xok.png`](../assets/xok.png), [`xok.svg`](../assets/xok.svg): O mesmo pato, atingido por um raio: o selo [XOK](XOK.pt-BR.md).
+- [`xok.png`](../assets/xok.png), [`xok.svg`](../assets/xok.svg): O mesmo pato, atingido por um raio: o selo [XOK](xok.pt-BR.md).
 
 </blockquote>
 </details>
 
 <details>
-<summary><b>charts/</b>: A instalação no Kubernetes, com o Helm.</summary>
+<summary><b>charts/</b>: A instalação no Kubernetes, com o Helm. Não há outros manifests.</summary>
 <blockquote>
 
 
@@ -216,15 +216,14 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 <blockquote>
 
 - [`SESSION_PROMPT.pt-BR.md`](../docs/SESSION_PROMPT.pt-BR.md): O que colar no início de uma sessão com um assistente de IA.
-- [`TREE.pt-BR.md`](../docs/TREE.pt-BR.md): Este mapa. Quem escreve é o `scripts/project_tree.py`.
-- [`XOK.pt-BR.md`](../docs/XOK.pt-BR.md): XGH, CI/CD e XOK, o que basta para a maioria dos projetos, as histórias e o manifesto.
 - [`architecture.pt-BR.md`](../docs/architecture.pt-BR.md): Como tudo se encaixa, por quê, e quais são os limites.
 - [`contract.md`](../docs/contract.md): O que as duas APIs devem fazer e uma resposta não mostra. Só em inglês.
+- [`data-model.pt-BR.md`](../docs/data-model.pt-BR.md): Todas as tabelas e colunas do banco, com o tipo, as regras e o motivo.
 - [`eks-rds.pt-BR.md`](../docs/eks-rds.pt-BR.md): Como instalar no Amazon EKS com o banco no RDS.
 - `plan-4.0.md`: O plano de trabalho da versão 4.0. Temporário: sai com a release.
-- [`qa-v1.0.0.png`](../docs/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa-v3.0.0.png): O relatório de QA de uma versão passada.
 - [`switch-database-kubernetes.pt-BR.md`](../docs/switch-database-kubernetes.pt-BR.md): Como mudar para o outro banco num cluster.
-- [`tree.toml`](../docs/tree.toml): As frases deste mapa, nas três línguas.
+- [`tree.pt-BR.md`](../docs/tree.pt-BR.md): Este mapa. Quem escreve é o `scripts/project_tree.py`.
+- [`xok.pt-BR.md`](../docs/xok.pt-BR.md): XGH, CI/CD e XOK, o que basta para a maioria dos projetos, as histórias e o manifesto.
 
 <details>
 <summary><b>adr/</b>: As decisões que poderiam ter sido outras, uma por página: as opções, a escolha e o preço.</summary>
@@ -232,6 +231,15 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 
 - [`0001-two-apis-one-recorded-contract.pt-BR.md`](../docs/adr/0001-two-apis-one-recorded-contract.pt-BR.md), [`0002-one-sql-for-two-databases.pt-BR.md`](../docs/adr/0002-one-sql-for-two-databases.pt-BR.md), [`0003-one-owner-for-the-schema.pt-BR.md`](../docs/adr/0003-one-owner-for-the-schema.pt-BR.md), [`0004-races-are-settled-in-the-database.pt-BR.md`](../docs/adr/0004-races-are-settled-in-the-database.pt-BR.md), [`0005-the-last-admin-is-never-blocked.pt-BR.md`](../docs/adr/0005-the-last-admin-is-never-blocked.pt-BR.md), [`0006-short-access-tokens-and-stored-refresh-tokens.pt-BR.md`](../docs/adr/0006-short-access-tokens-and-stored-refresh-tokens.pt-BR.md), [`0007-a-program-never-holds-a-login.pt-BR.md`](../docs/adr/0007-a-program-never-holds-a-login.pt-BR.md), [`0008-mcp-server-is-a-client.pt-BR.md`](../docs/adr/0008-mcp-server-is-a-client.pt-BR.md), [`0009-go-with-the-standard-library.pt-BR.md`](../docs/adr/0009-go-with-the-standard-library.pt-BR.md), [`0010-the-breach-check-fails-open.pt-BR.md`](../docs/adr/0010-the-breach-check-fails-open.pt-BR.md), [`0011-changing-databases-stops-the-api.pt-BR.md`](../docs/adr/0011-changing-databases-stops-the-api.pt-BR.md), [`0012-one-database-pod-and-tested-policies.pt-BR.md`](../docs/adr/0012-one-database-pod-and-tested-policies.pt-BR.md): Uma decisão cada, como diz o nome.
 - [`README.pt-BR.md`](../docs/adr/README.pt-BR.md): A lista das decisões.
+
+</blockquote>
+</details>
+
+<details>
+<summary><b>qa/</b>: O que o QA encontrou em cada versão, numa imagem.</summary>
+<blockquote>
+
+- [`qa-v1.0.0.png`](../docs/qa/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa/qa-v3.0.0.png): O relatório de QA de uma versão passada.
 
 </blockquote>
 </details>
@@ -503,6 +511,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 - [`project_tree.py`](../scripts/project_tree.py): Escreve este mapa, e falha quando um arquivo não tem frase.
 - [`switch_database.sh`](../scripts/switch_database.sh): Muda uma instalação do Compose para o outro banco, com caminho de volta.
 - [`text_check.toml`](../scripts/text_check.toml): As palavras que o LanguageTool erra, cada uma com o motivo.
+- [`tree.toml`](../scripts/tree.toml): As frases deste mapa, nas três línguas.
 
 </blockquote>
 </details>
@@ -520,7 +529,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 - [`main.py`](../src/dummy_user_manager/main.py): Comece a ler por aqui: a aplicação, o que acontece quando ela sobe e para, e as checagens de saúde.
 
 <details>
-<summary><b>_scripts/</b>: Os comandos, como <code>uv run serve</code>.</summary>
+<summary><b>_scripts/</b>: Os comandos, como <code>uv run serve</code>. Cada um tem o nome do seu arquivo, com hifens.</summary>
 <blockquote>
 
 - [`__init__.py`](../src/dummy_user_manager/_scripts/__init__.py): O que o pacote mostra aos outros.
@@ -725,7 +734,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 - [`test_concurrency.py`](../tests/test_concurrency.py): Duas requisições ao mesmo tempo. Cada teste falha sem a sua trava.
 - [`test_config.py`](../tests/test_config.py): As configurações e o log.
 - [`test_contract.py`](../tests/test_contract.py): Toda requisição gravada, e como gravá-las de novo.
-- [`test_data_dictionary.py`](../tests/test_data_dictionary.py): As tabelas do README contra o banco de verdade.
+- [`test_data_dictionary.py`](../tests/test_data_dictionary.py): A página do modelo de dados contra o banco de verdade.
 - [`test_database.py`](../tests/test_database.py): A `DATABASE_URL`, e a subida com um banco de verdade.
 - [`test_engines.py`](../tests/test_engines.py): O que cada banco faz do seu jeito, com deadlocks e servidores mortos.
 - [`test_errors.py`](../tests/test_errors.py): Os corpos dos erros, e a checagem de readiness.
@@ -738,7 +747,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 - [`test_migrate_from_duckdb.py`](../tests/test_migrate_from_duckdb.py): A cópia de uma instalação 2.x.
 - [`test_migrations.py`](../tests/test_migrations.py): Cada migration, para cima e para baixo, e várias ao mesmo tempo.
 - [`test_personal_tokens.py`](../tests/test_personal_tokens.py): Tokens pessoais, e o que cada um pode em toda rota.
-- [`test_pins.py`](../tests/test_pins.py): [Severino, o porteiro](XOK.pt-BR.md#o-porteiro): uma versão escrita em dois lugares é igual nos dois.
+- [`test_pins.py`](../tests/test_pins.py): [Severino, o porteiro](xok.pt-BR.md#o-porteiro): uma versão escrita em dois lugares é igual nos dois.
 - [`test_project_tree.py`](../tests/test_project_tree.py): Este mapa falha quando deve.
 - [`test_properties.py`](../tests/test_properties.py): As regras de cada campo, com valores aleatórios.
 - [`test_repository.py`](../tests/test_repository.py): O SQL e as travas de linha.

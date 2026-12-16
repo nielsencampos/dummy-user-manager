@@ -5,7 +5,7 @@
 Como o projeto é montado e, principalmente, por quê. É para quem vai mexer no código, copiar uma ideia daqui ou decidir
 que não precisa dela.
 
-Acabou de chegar? Antes, [siga um login](TREE.pt-BR.md#siga-um-login) pelos arquivos: leva dez minutos, e o resto desta página fica mais fácil depois.
+Acabou de chegar? Antes, [siga um login](tree.pt-BR.md#siga-um-login) pelos arquivos: leva dez minutos, e o resto desta página fica mais fácil depois.
 
 - [Objetivos e limites](#objetivos-e-limites) · [A visão geral](#a-visão-geral) · [As camadas](#as-camadas)
 - [O que acontece numa requisição](#o-que-acontece-numa-requisição): login, refresh, troca de senha, uma chamada de tool do MCP
@@ -25,7 +25,7 @@ isso os objetivos são sobre comportamento, não sobre funcionalidades:
 4. **Fácil de ler.** Um jeito só de fazer cada coisa, poucas camadas, SQL à vista.
 
 Não é um framework, nem um produto com suporte. Não tem frontend, cadastro público, envio de e-mail nem microsserviços. Os
-motivos estão nas [decisões](adr/README.pt-BR.md), e se você precisa de algo disso é o assunto do [XOK](XOK.pt-BR.md).
+motivos estão nas [decisões](adr/README.pt-BR.md), e se você precisa de algo disso é o assunto do [XOK](xok.pt-BR.md).
 
 ## A visão geral
 
@@ -114,7 +114,9 @@ As duas APIs só diferem onde as linguagens diferem:
   função recebe, e dá para ver no código o que participa dela.
 - **Os erros.** Python lança exceções, e as rotas as transformam em status codes. Go as devolve como valores, e as rotas fazem o mesmo.
 
-O que são as tabelas e as colunas está no [Modelo de dados](../README.pt-BR.md#modelo-de-dados) do README, que um teste compara com o banco de verdade.
+A única chamada que a API faz para a internet, ao Pwned Passwords, fica isolada em `clients/`, então os testes põem um de mentira no lugar e não precisam de rede.
+
+O que são as tabelas e as colunas está no [modelo de dados](data-model.pt-BR.md), que um teste compara com o banco de verdade.
 
 ## O que acontece numa requisição
 
@@ -519,7 +521,7 @@ não conta o gosto do prato, então também há uma degustação: [mais de 1.400
 4. **A suíte de QA passeia pelas duas como uma pessoa faria**, no navegador também, nas quatro combinações, por TLS e nas imagens finais.
 5. **E uma vez com as duas rodando ao mesmo tempo num banco só**, como num deploy que troca uma pela outra.
 
-Valeu a pena? Gravar as respostas achou dois bugs na API em Python antes de existir uma linha de Go. A história está no [XOK](XOK.pt-BR.md#o-que-cada-exagero-achou).
+Valeu a pena? Gravar as respostas achou dois bugs na API em Python antes de existir uma linha de Go. A história está no [XOK](xok.pt-BR.md#o-que-cada-exagero-achou).
 
 ## Limites conhecidos
 

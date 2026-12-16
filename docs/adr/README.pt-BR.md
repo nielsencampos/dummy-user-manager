@@ -22,6 +22,31 @@ Aqui estão só as decisões que alguém, com bons motivos, poderia ter tomado d
 | 11 | [Trocar de banco exige parar a API](0011-changing-databases-stops-the-api.pt-BR.md) | Um minuto fora do ar, em vez de dois bancos que podem discordar |
 | 12 | [Um pod de banco, e políticas testadas](0012-one-database-pod-and-tested-policies.pt-BR.md) | O chart faz pouco pelo banco, e prova o que diz sobre a rede |
 
-As menores, como por que uv ou por que duas checagens de saúde, estão nas [Decisões de design](../../README.pt-BR.md#decisões-de-design) do README.
+As menores, como por que uv ou por que duas checagens de saúde, estão [no final](#as-perguntas-pequenas).
 
 Uma decisão pode mudar. Nesse caso a página antiga fica, diz qual a substituiu, e a nova recebe o número seguinte.
+
+## As perguntas pequenas
+
+Estas não precisam de uma página só para elas, e valem para as duas APIs e os dois bancos.
+
+**Por que um pool de conexões, em autocommit?**
+Abrir uma conexão custa uma ida e volta na rede e trabalho no servidor do banco, então cada cópia da API mantém um pool, com no máximo 10 conexões, e os repositórios pegam uma emprestada para cada comando ou transação. Em autocommit, um comando fora de uma transação é salvo na hora: um login que falhou continua contado depois que a requisição termina com 401. O que precisa ser tudo ou nada abre uma transação, à vista de todos.
+
+**Por que `unblock` faz o mesmo que `reactivate`?**
+Os dois deixam o usuário ativo, desbloqueado e com a conta de logins errados em zero. A diferença é para quem servem: `reactivate` é para quem um admin inativou, e `unblock`, para quem errou a senha vezes demais. Como o resultado é o mesmo, `unblock` chama `reactivate`.
+
+**Por que não existe uma rota para bloquear um usuário?**
+Bloquear não é algo que um admin faz. Acontece sozinho, depois de `MAX_LOGIN_ATTEMPTS` senhas erradas seguidas. Para tirar o acesso de alguém, um admin inativa a pessoa.
+
+**Por que não existe cadastro público?**
+Quem opera esta API são os admins, então só eles criam usuários. O primeiro admin vem do `uv run create-admin` ou das variáveis `ADMIN_*`, nunca de uma senha no código.
+
+**Por que duas checagens de saúde?**
+O `/health` só diz que o processo está no ar, e o Kubernetes reinicia o pod que falha nele: reiniciar não conserta um banco fora do ar. O `/health/ready` consulta o banco, e o pod que falha nele só deixa de receber tráfego até voltar a passar.
+
+**Por que uv?**
+Ele instala as dependências a partir de um lockfile, então todo mundo fica com as mesmas versões, cria o ambiente virtual e roda os comandos: uma ferramenta rápida em vez de três ou quatro.
+
+**Por que loguru, e o que o Go usa?**
+Em Python, o loguru escreve na tela e num arquivo com rotação, com uma chamada para cada um, onde o `logging` padrão pede mais. O Go já tem o `log/slog` na biblioteca padrão, e escreve só na tela, onde os contêineres esperam um log.

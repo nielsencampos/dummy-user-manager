@@ -22,6 +22,31 @@ Here are only the decisions that somebody could reasonably have made in another 
 | 11 | [Changing databases stops the API](0011-changing-databases-stops-the-api.md) | A minute offline, instead of two databases that may disagree |
 | 12 | [One database pod, and policies that are tested](0012-one-database-pod-and-tested-policies.md) | The chart does little for the database, and proves what it says about the network |
 
-Smaller ones, such as why uv or why two health checks, are in the README's [Design Decisions](../../README.md#design-decisions).
+Smaller ones, such as why uv or why two health checks, are [at the end](#the-small-questions).
 
 A decision can change. Then the old page stays, says which one replaced it, and the new one gets the next number.
+
+## The small questions
+
+These need no page of their own, and they hold for both APIs and both databases.
+
+**Why a connection pool, in autocommit?**
+Opening a connection costs a round trip and work on the database's server, so each copy of the API keeps a pool with 10 connections at most, and the repositories borrow one for each statement or transaction. In autocommit, a statement outside a transaction is saved at once: a failed login still counts after the request ends with a 401. What must be all or nothing opens a transaction, in plain sight.
+
+**Why does `unblock` do the same as `reactivate`?**
+Both leave the user active, not blocked and with the count of failed logins at zero. The difference is what they are for: `reactivate` is for users that an admin inactivated, and `unblock` for those who got the password wrong too many times. Since the result is the same, `unblock` calls `reactivate`.
+
+**Why is there no route to block a user?**
+Blocking is not something that an admin does. It happens by itself, after `MAX_LOGIN_ATTEMPTS` wrong passwords in a row. To take somebody's access away, an admin inactivates them.
+
+**Why is there no public sign-up?**
+This API is run by admins, so only they create users. The first admin comes from `uv run create-admin` or from the `ADMIN_*` variables, never from a password in the code.
+
+**Why two health checks?**
+`/health` only says that the process is up, and Kubernetes restarts a pod that fails it: a restart does not fix a database that is down. `/health/ready` queries the database, and a pod that fails it just gets no traffic until it passes again.
+
+**Why uv?**
+It installs the dependencies from `uv.lock`, so everybody gets the same versions, creates the virtual environment and runs the commands: one fast tool instead of three or four.
+
+**Why loguru, and what does Go use?**
+In Python, loguru writes to the screen and to a file that rotates, with one call for each, where the standard `logging` asks for more. Go already has `log/slog` in its standard library, and writes only to the screen, where containers expect a log.

@@ -1,6 +1,6 @@
 # XGH, CI/CD e XOK
 
-[English](XOK.md) · **Português (Brasil)** · [Español (Latinoamérica)](XOK.es-419.md)
+[English](xok.md) · **Português (Brasil)** · [Español (Latinoamérica)](xok.es-419.md)
 
 <p align="center">
   <img src="../assets/xok.svg" alt="Selo XOK: um raio acerta um pato de borracha amarelo, que não tira a gravata, dentro de um selo escrito eXtreme OverKill engineering" width="260">
@@ -229,4 +229,4 @@ E a regra de ouro:
 
 > **Deploy na sexta à noite, nem com 1.400 testes verdes. O pato também tem fim de semana.** 🦆
 
-*Leve os padrões, deixe o exagero.* Se quer ver como tudo funciona, vá para a [arquitetura](architecture.pt-BR.md). Se quer saber por quê, vá para as [decisões](adr/README.pt-BR.md). E se você acabou de chegar, o [mapa](TREE.pt-BR.md) mostra onde está cada coisa.
+*Leve os padrões, deixe o exagero.* Se quer ver como tudo funciona, vá para a [arquitetura](architecture.pt-BR.md). Se quer saber por quê, vá para as [decisões](adr/README.pt-BR.md). E se você acabou de chegar, o [mapa](tree.pt-BR.md) mostra onde está cada coisa.

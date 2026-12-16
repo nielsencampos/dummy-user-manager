@@ -1,11 +1,11 @@
 """
 Project Tree
 
-Writes docs/TREE.md, the map of the project, in its three languages. The files come from
-`git ls-files` and the sentences from docs/tree.toml, so the map cannot get old in silence: with a
-file that has no sentence, or a sentence that has no file, it stops and says which one.
+Writes docs/tree.md, the map of the project, in its three languages. The files come from
+`git ls-files` and the sentences from scripts/tree.toml, so the map cannot get old in silence: with
+a file that has no sentence, or a sentence that has no file, it stops and says which one.
 
-To add, rename or delete a file: change its sentence in docs/tree.toml, `git add` both, and run
+To add, rename or delete a file: change its sentence in scripts/tree.toml, `git add` both, and run
 this. A new folder needs a sentence too, with a `/` at the end of its path.
 
     uv run python scripts/project_tree.py           write the three files
@@ -25,14 +25,14 @@ from pathlib import Path, PurePosixPath
 from typing import Any, Final
 
 ROOT: Final[Path] = Path(__file__).resolve().parent.parent
-SENTENCES: Final[str] = "docs/tree.toml"
+SENTENCES: Final[str] = "scripts/tree.toml"
 LANGUAGES: Final[dict[str, str]] = {
     "en": "English",
     "pt-BR": "Português (Brasil)",
     "es-419": "Español (Latinoamérica)",
 }
 
-# What docs/tree.toml has under [files]: for each path, the sentence in each language.
+# What scripts/tree.toml has under [files]: for each path, the sentence in each language.
 type Sentences = dict[str, dict[str, Any]]
 
 
@@ -233,8 +233,8 @@ def render(
         language (str): The language.
         files (set[str]): Every file, translations included.
         keys (dict[str, str]): The key of the sentence of each path.
-        content (dict[str, Any]): What docs/tree.toml has.
-        page (str): The page's name in English, such as `TREE.md`.
+        content (dict[str, Any]): What scripts/tree.toml has.
+        page (str): The page's name in English, such as `tree.md`.
 
     Returns:
         str: The Markdown.
@@ -290,7 +290,7 @@ def build(root: Path, files: set[str]) -> tuple[dict[Path, str], list[str]]:
     Build the pages of a project.
 
     Args:
-        root (Path): The project's folder, with docs/tree.toml in it.
+        root (Path): The project's folder, with scripts/tree.toml in it.
         files (set[str]): Its files, as `git ls-files` gives them.
 
     Returns:
@@ -304,8 +304,8 @@ def build(root: Path, files: set[str]) -> tuple[dict[Path, str], list[str]]:
         return {}, errors
 
     return {
-        root / "docs" / in_language("TREE.md", language): render(
-            language, files, keys, content, "TREE.md"
+        root / "docs" / in_language("tree.md", language): render(
+            language, files, keys, content, "tree.md"
         )
         for language in LANGUAGES
     }, []

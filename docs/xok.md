@@ -1,6 +1,6 @@
 # XGH, CI/CD and XOK
 
-**English** · [Português (Brasil)](XOK.pt-BR.md) · [Español (Latinoamérica)](XOK.es-419.md)
+**English** · [Português (Brasil)](xok.pt-BR.md) · [Español (Latinoamérica)](xok.es-419.md)
 
 <p align="center">
   <img src="../assets/xok.svg" alt="XOK badge: lightning strikes a yellow rubber duck, who keeps his tie on, inside a seal that says eXtreme OverKill engineering" width="260">
@@ -229,4 +229,4 @@ And the golden rule:
 
 > **No deploy on a Friday night, not even with 1,400 green tests. The duck has weekends too.** 🦆
 
-*Take the patterns, and skip the excess.* If you want to see how it all works, go to the [architecture](architecture.md). If you want to know why, go to the [decisions](adr/README.md). And if you just arrived, the [map](TREE.md) shows where everything is.
+*Take the patterns, and skip the excess.* If you want to see how it all works, go to the [architecture](architecture.md). If you want to know why, go to the [decisions](adr/README.md). And if you just arrived, the [map](tree.md) shows where everything is.

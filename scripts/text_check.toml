@@ -51,7 +51,7 @@ all = [
     # File names in prose and the language links.
     "README", "LICENSE", "CONTRIBUTING", "SECURITY", "English", "Português", "Brasil",
     "Español", "Latinoamérica",
-    # The jokes of docs/XOK.md: the fake method, ours, and a version that will never be.
+    # The jokes of docs/xok.md: the fake method, ours, and a version that will never be.
     "XGH", "XOK", "eXtreme", "OverKill", "engineering", "XOKzão",
     # Names in the architecture and in the decisions: other tools, a login standard, a network term, and
     # what these notes are called.
@@ -228,15 +228,15 @@ en-US = [
     # "Invite" is the name of the thing in the API (the field, the routes, the dum_inv_ prefix), so
     # the docs call it that and not "invitation".
     "AN_INVITE",
-    # Lists whose items start with a link, which reads as the same word each time (docs/TREE.md).
+    # Lists whose items start with a link, which reads as the same word each time (docs/tree.md).
     "ENGLISH_WORD_REPEAT_BEGINNING_RULE",
 ]
 es-419 = [
-    # Asks for a point after a link at the start of a list item, in docs/TREE.es-419.md.
+    # Asks for a point after a link at the start of a list item, in docs/tree.es-419.md.
     "MISSING_POINT",
 ]
 pt-BR = [
-    # Lists whose items start with a link, which reads as the same word each time (docs/TREE.pt-BR.md).
+    # Lists whose items start with a link, which reads as the same word each time (docs/tree.pt-BR.md).
     "PORTUGUESE_WORD_REPEAT_BEGINNING_RULE",
     # Prefers "após" to "depois de"; both are correct Portuguese.
     "DEPOIS_DE_APÓS",

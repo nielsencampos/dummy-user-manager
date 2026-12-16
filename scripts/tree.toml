@@ -1,4 +1,4 @@
-# The sentences of docs/TREE.md, the map of the project, in its three languages.
+# The sentences of docs/tree.md, the map of the project, in its three languages.
 #
 # After a change here, or to any file's name: `git add` it and run `uv run python scripts/project_tree.py`.
 # CI fails when a file or folder has no sentence, or a sentence has no file. Whether a sentence is true, only
@@ -331,14 +331,14 @@ pt-BR = "O pato de gravata."
 es-419 = "El pato con corbata."
 
 [files."assets/xok.*"]
-en = "The same duck, struck by lightning: the [XOK](XOK.md) badge."
-pt-BR = "O mesmo pato, atingido por um raio: o selo [XOK](XOK.pt-BR.md)."
-es-419 = "El mismo pato, alcanzado por un rayo: la insignia [XOK](XOK.es-419.md)."
+en = "The same duck, struck by lightning: the [XOK](xok.md) badge."
+pt-BR = "O mesmo pato, atingido por um raio: o selo [XOK](xok.pt-BR.md)."
+es-419 = "El mismo pato, alcanzado por un rayo: la insignia [XOK](xok.es-419.md)."
 
 [files."charts/"]
-en = "Installing in Kubernetes, with Helm."
-pt-BR = "A instalação no Kubernetes, com o Helm."
-es-419 = "La instalación en Kubernetes, con Helm."
+en = "Installing in Kubernetes, with Helm. There are no other manifests."
+pt-BR = "A instalação no Kubernetes, com o Helm. Não há outros manifests."
+es-419 = "La instalación en Kubernetes, con Helm. No hay otros manifiestos."
 
 [files."charts/dummy-user-manager/"]
 en = "The Helm chart: what it asks (`values.yaml`) and what it creates (`templates/`)."
@@ -505,17 +505,17 @@ en = "What to paste at the start of a session with an AI assistant."
 pt-BR = "O que colar no início de uma sessão com um assistente de IA."
 es-419 = "Qué pegar al empezar una sesión con un asistente de IA."
 
-[files."docs/TREE.md"]
+[files."docs/tree.md"]
 en = "This map. Written by `scripts/project_tree.py`."
 pt-BR = "Este mapa. Quem escreve é o `scripts/project_tree.py`."
 es-419 = "Este mapa. Lo escribe `scripts/project_tree.py`."
 
-[files."docs/tree.toml"]
+[files."scripts/tree.toml"]
 en = "The sentences of this map, in the three languages."
 pt-BR = "As frases deste mapa, nas três línguas."
 es-419 = "Las frases de este mapa, en los tres idiomas."
 
-[files."docs/XOK.md"]
+[files."docs/xok.md"]
 en = "XGH, CI/CD and XOK, what is enough for most projects, the stories and the manifesto."
 pt-BR = "XGH, CI/CD e XOK, o que basta para a maioria dos projetos, as histórias e o manifesto."
 es-419 = "XGH, CI/CD y XOK, lo que basta para la mayoría de los proyectos, las historias y el manifiesto."
@@ -541,7 +541,17 @@ pt-BR = "O plano de trabalho da versão 4.0. Temporário: sai com a release."
 es-419 = "El plan de trabajo de la versión 4.0. Temporal: se va con el release."
 link = false
 
-[files."docs/qa-*.png"]
+[files."docs/data-model.md"]
+en = "Every table and column of the database, with its type, its rules and its reason."
+pt-BR = "Todas as tabelas e colunas do banco, com o tipo, as regras e o motivo."
+es-419 = "Todas las tablas y columnas de la base de datos, con su tipo, sus reglas y su razón."
+
+[files."docs/qa/"]
+en = "What the QA found in each version, as a picture."
+pt-BR = "O que o QA encontrou em cada versão, numa imagem."
+es-419 = "Lo que encontró el QA en cada versión, en una imagen."
+
+[files."docs/qa/qa-*.png"]
 en = "The report of the QA of a past version."
 pt-BR = "O relatório de QA de uma versão passada."
 es-419 = "El informe de QA de una versión pasada."
@@ -1152,9 +1162,9 @@ pt-BR = "Comece a ler por aqui: a aplicação, o que acontece quando ela sobe e 
 es-419 = "Empieza a leer aquí: la aplicación, qué pasa cuando arranca y se detiene, y las verificaciones de salud."
 
 [files."src/dummy_user_manager/_scripts/"]
-en = "The commands, such as `uv run serve`."
-pt-BR = "Os comandos, como `uv run serve`."
-es-419 = "Los comandos, como `uv run serve`."
+en = "The commands, such as `uv run serve`. Each has the name of its file, with hyphens."
+pt-BR = "Os comandos, como `uv run serve`. Cada um tem o nome do seu arquivo, com hifens."
+es-419 = "Los comandos, como `uv run serve`. Cada uno tiene el nombre de su archivo, con guiones."
 
 [files."src/dummy_user_manager/_scripts/clean.py"]
 en = "Deletes the project's own caches and logs."
@@ -1557,9 +1567,9 @@ pt-BR = "Toda requisição gravada, e como gravá-las de novo."
 es-419 = "Cada solicitud grabada, y cómo grabarlas otra vez."
 
 [files."tests/test_data_dictionary.py"]
-en = "The README's tables against the real database."
-pt-BR = "As tabelas do README contra o banco de verdade."
-es-419 = "Las tablas del README contra la base de datos real."
+en = "The data model page against the real database."
+pt-BR = "A página do modelo de dados contra o banco de verdade."
+es-419 = "La página del modelo de datos contra la base de datos real."
 
 [files."tests/test_database.py"]
 en = "`DATABASE_URL`, and starting with a real database."
@@ -1622,9 +1632,9 @@ pt-BR = "Tokens pessoais, e o que cada um pode em toda rota."
 es-419 = "Tokens personales, y qué puede hacer cada uno en cada ruta."
 
 [files."tests/test_pins.py"]
-en = "[Jethro, the doorman](XOK.md#the-doorman): a version written in two places is the same in both."
-pt-BR = "[Severino, o porteiro](XOK.pt-BR.md#o-porteiro): uma versão escrita em dois lugares é igual nos dois."
-es-419 = "[Jesús, el portero](XOK.es-419.md#el-portero): una versión escrita en dos lugares es igual en los dos."
+en = "[Jethro, the doorman](xok.md#the-doorman): a version written in two places is the same in both."
+pt-BR = "[Severino, o porteiro](xok.pt-BR.md#o-porteiro): uma versão escrita em dois lugares é igual nos dois."
+es-419 = "[Jesús, el portero](xok.es-419.md#el-portero): una versión escrita en dos lugares es igual en los dos."
 
 [files."tests/test_project_tree.py"]
 en = "This map fails when it should."

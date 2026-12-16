@@ -1,8 +1,8 @@
-<!-- Written by scripts/project_tree.py from docs/tree.toml. Do not edit it. -->
+<!-- Written by scripts/project_tree.py from scripts/tree.toml. Do not edit it. -->
 
 # El mapa del proyecto
 
-[English](TREE.md) · [Português (Brasil)](TREE.pt-BR.md) · **Español (Latinoamérica)**
+[English](tree.md) · [Português (Brasil)](tree.pt-BR.md) · **Español (Latinoamérica)**
 
 Para qué sirve cada carpeta y cada archivo. Primero un camino corto, para ver las capas en acción. Después el mapa entero, con carpetas que se abren con un clic.
 
@@ -139,13 +139,13 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 <blockquote>
 
 - [`logo.png`](../assets/logo.png), [`logo.svg`](../assets/logo.svg): El pato con corbata.
-- [`xok.png`](../assets/xok.png), [`xok.svg`](../assets/xok.svg): El mismo pato, alcanzado por un rayo: la insignia [XOK](XOK.es-419.md).
+- [`xok.png`](../assets/xok.png), [`xok.svg`](../assets/xok.svg): El mismo pato, alcanzado por un rayo: la insignia [XOK](xok.es-419.md).
 
 </blockquote>
 </details>
 
 <details>
-<summary><b>charts/</b>: La instalación en Kubernetes, con Helm.</summary>
+<summary><b>charts/</b>: La instalación en Kubernetes, con Helm. No hay otros manifiestos.</summary>
 <blockquote>
 
 
@@ -216,15 +216,14 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 <blockquote>
 
 - [`SESSION_PROMPT.es-419.md`](../docs/SESSION_PROMPT.es-419.md): Qué pegar al empezar una sesión con un asistente de IA.
-- [`TREE.es-419.md`](../docs/TREE.es-419.md): Este mapa. Lo escribe `scripts/project_tree.py`.
-- [`XOK.es-419.md`](../docs/XOK.es-419.md): XGH, CI/CD y XOK, lo que basta para la mayoría de los proyectos, las historias y el manifiesto.
 - [`architecture.es-419.md`](../docs/architecture.es-419.md): Cómo encaja todo, por qué, y cuáles son sus límites.
 - [`contract.md`](../docs/contract.md): Lo que las dos API deben hacer y una respuesta no muestra. Solo en inglés.
+- [`data-model.es-419.md`](../docs/data-model.es-419.md): Todas las tablas y columnas de la base de datos, con su tipo, sus reglas y su razón.
 - [`eks-rds.es-419.md`](../docs/eks-rds.es-419.md): Cómo instalar en Amazon EKS con la base de datos en RDS.
 - `plan-4.0.md`: El plan de trabajo de la versión 4.0. Temporal: se va con el release.
-- [`qa-v1.0.0.png`](../docs/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa-v3.0.0.png): El informe de QA de una versión pasada.
 - [`switch-database-kubernetes.es-419.md`](../docs/switch-database-kubernetes.es-419.md): Cómo pasar a la otra base de datos en un clúster.
-- [`tree.toml`](../docs/tree.toml): Las frases de este mapa, en los tres idiomas.
+- [`tree.es-419.md`](../docs/tree.es-419.md): Este mapa. Lo escribe `scripts/project_tree.py`.
+- [`xok.es-419.md`](../docs/xok.es-419.md): XGH, CI/CD y XOK, lo que basta para la mayoría de los proyectos, las historias y el manifiesto.
 
 <details>
 <summary><b>adr/</b>: Las decisiones que podrían haber sido otras, una por página: las opciones, la elección y su precio.</summary>
@@ -232,6 +231,15 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 
 - [`0001-two-apis-one-recorded-contract.es-419.md`](../docs/adr/0001-two-apis-one-recorded-contract.es-419.md), [`0002-one-sql-for-two-databases.es-419.md`](../docs/adr/0002-one-sql-for-two-databases.es-419.md), [`0003-one-owner-for-the-schema.es-419.md`](../docs/adr/0003-one-owner-for-the-schema.es-419.md), [`0004-races-are-settled-in-the-database.es-419.md`](../docs/adr/0004-races-are-settled-in-the-database.es-419.md), [`0005-the-last-admin-is-never-blocked.es-419.md`](../docs/adr/0005-the-last-admin-is-never-blocked.es-419.md), [`0006-short-access-tokens-and-stored-refresh-tokens.es-419.md`](../docs/adr/0006-short-access-tokens-and-stored-refresh-tokens.es-419.md), [`0007-a-program-never-holds-a-login.es-419.md`](../docs/adr/0007-a-program-never-holds-a-login.es-419.md), [`0008-mcp-server-is-a-client.es-419.md`](../docs/adr/0008-mcp-server-is-a-client.es-419.md), [`0009-go-with-the-standard-library.es-419.md`](../docs/adr/0009-go-with-the-standard-library.es-419.md), [`0010-the-breach-check-fails-open.es-419.md`](../docs/adr/0010-the-breach-check-fails-open.es-419.md), [`0011-changing-databases-stops-the-api.es-419.md`](../docs/adr/0011-changing-databases-stops-the-api.es-419.md), [`0012-one-database-pod-and-tested-policies.es-419.md`](../docs/adr/0012-one-database-pod-and-tested-policies.es-419.md): Una decisión cada uno, como dice su nombre.
 - [`README.es-419.md`](../docs/adr/README.es-419.md): La lista de las decisiones.
+
+</blockquote>
+</details>
+
+<details>
+<summary><b>qa/</b>: Lo que encontró el QA en cada versión, en una imagen.</summary>
+<blockquote>
+
+- [`qa-v1.0.0.png`](../docs/qa/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa/qa-v3.0.0.png): El informe de QA de una versión pasada.
 
 </blockquote>
 </details>
@@ -503,6 +511,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 - [`project_tree.py`](../scripts/project_tree.py): Escribe este mapa, y falla cuando un archivo no tiene frase.
 - [`switch_database.sh`](../scripts/switch_database.sh): Pasa una instalación de Compose a la otra base de datos, con camino de vuelta.
 - [`text_check.toml`](../scripts/text_check.toml): Las palabras en que LanguageTool se equivoca, cada una con su motivo.
+- [`tree.toml`](../scripts/tree.toml): Las frases de este mapa, en los tres idiomas.
 
 </blockquote>
 </details>
@@ -520,7 +529,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 - [`main.py`](../src/dummy_user_manager/main.py): Empieza a leer aquí: la aplicación, qué pasa cuando arranca y se detiene, y las verificaciones de salud.
 
 <details>
-<summary><b>_scripts/</b>: Los comandos, como <code>uv run serve</code>.</summary>
+<summary><b>_scripts/</b>: Los comandos, como <code>uv run serve</code>. Cada uno tiene el nombre de su archivo, con guiones.</summary>
 <blockquote>
 
 - [`__init__.py`](../src/dummy_user_manager/_scripts/__init__.py): Lo que el paquete les muestra a los demás.
@@ -725,7 +734,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 - [`test_concurrency.py`](../tests/test_concurrency.py): Dos solicitudes a la vez. Cada prueba falla sin su bloqueo.
 - [`test_config.py`](../tests/test_config.py): La configuración y el log.
 - [`test_contract.py`](../tests/test_contract.py): Cada solicitud grabada, y cómo grabarlas otra vez.
-- [`test_data_dictionary.py`](../tests/test_data_dictionary.py): Las tablas del README contra la base de datos real.
+- [`test_data_dictionary.py`](../tests/test_data_dictionary.py): La página del modelo de datos contra la base de datos real.
 - [`test_database.py`](../tests/test_database.py): `DATABASE_URL`, y el arranque con una base de datos real.
 - [`test_engines.py`](../tests/test_engines.py): Lo que cada base de datos hace a su manera, con deadlocks y servidores muertos.
 - [`test_errors.py`](../tests/test_errors.py): Los cuerpos de los errores, y la verificación de readiness.
@@ -738,7 +747,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 - [`test_migrate_from_duckdb.py`](../tests/test_migrate_from_duckdb.py): La copia de una instalación 2.x.
 - [`test_migrations.py`](../tests/test_migrations.py): Cada migración, hacia arriba y hacia abajo, y varias a la vez.
 - [`test_personal_tokens.py`](../tests/test_personal_tokens.py): Tokens personales, y qué puede hacer cada uno en cada ruta.
-- [`test_pins.py`](../tests/test_pins.py): [Jesús, el portero](XOK.es-419.md#el-portero): una versión escrita en dos lugares es igual en los dos.
+- [`test_pins.py`](../tests/test_pins.py): [Jesús, el portero](xok.es-419.md#el-portero): una versión escrita en dos lugares es igual en los dos.
 - [`test_project_tree.py`](../tests/test_project_tree.py): Este mapa falla cuando debe.
 - [`test_properties.py`](../tests/test_properties.py): Las reglas de cada campo, con valores al azar.
 - [`test_repository.py`](../tests/test_repository.py): El SQL y los bloqueos de fila.

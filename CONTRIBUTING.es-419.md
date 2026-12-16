@@ -66,8 +66,8 @@ el asistente. Para una revisión, las skills `ponytail-review` y `ponytail-audit
   `README.es-419.md` en español latinoamericano, y lo mismo vale para CONTRIBUTING,
   CODE_OF_CONDUCT, SECURITY y el prompt de sesión. Cambia las tres versiones en el mismo pull
   request.
-- Si creas, renombras o borras un archivo, cambia su frase en `docs/tree.toml`, en los tres idiomas, y escribe otra vez el
-  [mapa del proyecto](docs/TREE.es-419.md): `git add` del archivo, después `uv run python scripts/project_tree.py`.
+- Si creas, renombras o borras un archivo, cambia su frase en `scripts/tree.toml`, en los tres idiomas, y escribe otra vez el
+  [mapa del proyecto](docs/tree.es-419.md): `git add` del archivo, después `uv run python scripts/project_tree.py`.
 - Si cambias cualquier documento, revisa el texto con LanguageTool en los tres idiomas (requiere
   Java 17+; el script descarga LanguageTool una sola vez en `.cache/`), y los enlaces, las anclas y
   la estructura de las traducciones con `check_docs.py`:

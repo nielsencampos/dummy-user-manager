@@ -5,7 +5,7 @@
 Cómo está armado el proyecto y, sobre todo, por qué. Es para quien va a cambiar el código, copiar una idea de aquí o decidir
 que no la necesita.
 
-¿Acabas de llegar? Primero [sigue un login](TREE.es-419.md#sigue-un-login) por los archivos: toma diez minutos, y el resto de esta página se lee mejor después.
+¿Acabas de llegar? Primero [sigue un login](tree.es-419.md#sigue-un-login) por los archivos: toma diez minutos, y el resto de esta página se lee mejor después.
 
 - [Objetivos y límites](#objetivos-y-límites) · [La vista general](#la-vista-general) · [Las capas](#las-capas)
 - [Qué pasa en una solicitud](#qué-pasa-en-una-solicitud): login, refresh, cambio de contraseña, una llamada a una tool de MCP
@@ -25,7 +25,7 @@ eso los objetivos hablan de comportamiento y no de funcionalidades:
 4. **Fácil de leer.** Una sola manera de hacer cada cosa, pocas capas, SQL a la vista.
 
 No es un framework ni un producto con soporte. No tiene frontend, registro público, envío de correos ni microservicios. Los
-motivos están en las [decisiones](adr/README.es-419.md), y si necesitas algo de esto es el tema de [XOK](XOK.es-419.md).
+motivos están en las [decisiones](adr/README.es-419.md), y si necesitas algo de esto es el tema de [XOK](xok.es-419.md).
 
 ## La vista general
 
@@ -114,7 +114,9 @@ Las dos API solo difieren donde difieren sus lenguajes:
   función recibe, y así se ve en el código qué participa en ella.
 - **Los errores.** Python lanza excepciones, y las rutas las convierten en códigos de estado. Go los devuelve como valores, y las rutas hacen lo mismo.
 
-Qué son las tablas y las columnas está en el [Modelo de datos](../README.es-419.md#modelo-de-datos) del README, que una prueba compara con la base de datos real.
+La única llamada que la API hace a internet, a Pwned Passwords, está aislada en `clients/`, así que las pruebas ponen uno de mentira en su lugar y no necesitan red.
+
+Qué son las tablas y las columnas está en el [modelo de datos](data-model.es-419.md), que una prueba compara con la base de datos real.
 
 ## Qué pasa en una solicitud
 
@@ -519,7 +521,7 @@ no dice a qué sabe el plato, así que también hay una degustación: [más de 1
 4. **La suite de QA recorre las dos como lo haría una persona**, también en un navegador, en las cuatro combinaciones, por TLS y en las imágenes finales.
 5. **Y una vez con las dos al mismo tiempo en una sola base de datos**, como en un deploy que cambia una por la otra.
 
-¿Valió la pena? Grabar las respuestas encontró dos bugs en la API en Python antes de que existiera una línea de Go. La historia está en [XOK](XOK.es-419.md#lo-que-encontró-cada-exceso).
+¿Valió la pena? Grabar las respuestas encontró dos bugs en la API en Python antes de que existiera una línea de Go. La historia está en [XOK](xok.es-419.md#lo-que-encontró-cada-exceso).
 
 ## Límites conocidos
 

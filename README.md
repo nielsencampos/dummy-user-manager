@@ -43,14 +43,27 @@ a repository made from it.
 
 ### Contents
 
-- [Features](#features) · [Tech Stack](#tech-stack) · [Project Structure](#project-structure)
+- [Documentation](#documentation) · [Features](#features) · [Tech Stack](#tech-stack)
 - [Quick Start](#quick-start): locally, with Docker, moving to the other database, on Kubernetes, upgrading
 - [Using this template](#using-this-template)
-- [API Reference](#api-reference) · [Data Model](#data-model) · [Configuration](#configuration)
-- [Code Quality](#code-quality) · [Architecture](#architecture) · [CLI Scripts](#cli-scripts)
+- [API Reference](#api-reference) · [Configuration](#configuration)
+- [Code Quality](#code-quality) · [CLI Scripts](#cli-scripts)
 - [MCP Server](#mcp-server) · [Infrastructure as Code](#infrastructure-as-code)
 - [Why this is overkill (on purpose)](#why-this-is-overkill-on-purpose) · [Security](#security) ·
   [QA](#qa-1)
+
+---
+
+## Documentation
+
+- [Architecture](docs/architecture.md): how it all fits together, with diagrams, and the known limits
+- [Decisions](docs/adr/README.md): why it is like this, and what each choice cost
+- [Data model](docs/data-model.md): every table and column of the database
+- [Map of the project](docs/tree.md): what each file is for. New to the code? [Follow a login](docs/tree.md#follow-a-login)
+- [XGH, CI/CD and XOK](docs/xok.md): why so much for so little, and what is enough for most projects
+- [The contract](docs/contract.md): what both APIs must do
+- [EKS and RDS](docs/eks-rds.md): the chart on AWS, with a managed database
+- [Move to the other database on Kubernetes](docs/switch-database-kubernetes.md): the steps, with the data
 
 ---
 
@@ -102,156 +115,6 @@ a repository made from it.
 | Container | Docker + Kubernetes (Helm) |
 | Infrastructure as code | Terraform + kind, Terraform + the GitHub provider |
 | AI integration | MCP server (the `mcp` SDK, optional) |
-
----
-
-## Project Structure
-
-The [map of the project](docs/TREE.md) has every file with what it is for, and a short path to start reading the code.
-
-```
-src/
-  dummy_user_manager/
-    main.py                  # FastAPI app, lifespan (settings check, pool, first admin)
-    api/
-      dependencies.py        # database, services, current user, admin guard
-      middleware.py          # security headers, the size of a body, unexpected errors
-      docs.py                # Swagger UI and ReDoc, from pages/
-      responses.py           # the error responses each route declares in OpenAPI
-      routes/
-        users.py             # HTTP route handlers for /users
-        auth.py              # HTTP route handlers for /auth
-        personal_tokens.py   # HTTP route handlers for /users/me/tokens
-        invites.py           # HTTP route handlers for creating and accepting invites
-    schemas/
-      user.py                # Pydantic request/response models
-      personal_token.py      # personal tokens, their scopes and their format
-      invite.py              # invites and their format
-      common.py              # health and error responses
-    services/
-      user_service.py        # User rules: hashing, lockout, roles, last admin
-      token_service.py       # JWT access tokens, refresh token rotation and revocation
-      personal_token_service.py   # personal tokens: limit, last use, revocation
-      invite_service.py      # invites: lifetime, single use
-      auth_service.py        # login, refresh, logout, current user
-    clients/
-      pwned_passwords.py     # Pwned Passwords range API (breached password check)
-    repositories/
-      user_repository.py     # SQL on users
-      token_repository.py    # SQL on refresh_tokens (rotation under a row lock)
-      personal_token_repository.py   # SQL on personal_access_tokens
-      invite_repository.py   # SQL on user_invites
-    db/
-      connection.py          # connection pool, script connections, wait for the database
-      copy.py                # copies every row to a database of the other engine
-      database.py            # lends a connection per unit of work, and repeats it after a deadlock
-      engines/               # what PostgreSQL and MySQL do differently, one module each
-      mysql_ddl.py           # helpers for the MySQL side of the migrations
-      migrate.py             # runs the Alembic migrations
-      migrations/            # Alembic env.py and versions/ (the schema)
-    core/
-      config.py              # every setting, read from the environment and checked on startup
-      exceptions.py          # Domain exceptions
-    utils/
-      setup_logger.py        # loguru configuration
-    _scripts/
-      serve.py               # Uvicorn entry point (uv run serve)
-      migrate.py             # alembic upgrade head (uv run migrate)
-      seed.py                # Seed 26 dummy users (A-Z)
-      create_admin.py        # Create an admin (uv run create-admin)
-      clean.py               # Clean caches and logs
-      migrate_db.py          # PostgreSQL to MySQL and back (uv run migrate-db)
-      migrate_from_duckdb.py # one-off copy of a 2.x DuckDB file (uv run migrate-from-duckdb)
-      mcp_server.py          # MCP server entry point (uv run --extra mcp mcp-server)
-      mcp_server_http.py     # the same as a service (uv run --extra mcp mcp-server-http)
-    mcp_server/
-      config.py              # DUM_API_* and DUM_MCP_* settings
-      api_client.py          # HTTP client of the API: token and errors
-      server.py              # the server and its read-only tools
-      http_service.py        # the HTTP service: each caller's token, checks and limits
-      write_tools.py         # the tools that change users
-      confirmation.py        # the question a person answers before a change
-      tool_calls.py          # how a tool calls the API: log, errors, schemas
-tests/
-  conftest.py
-  tls.py                     # a test CA and databases that only take TLS
-  test_schemas.py
-  test_repository.py
-  test_service.py
-  test_service_roles.py
-  test_tokens.py
-  test_personal_tokens.py    # personal tokens, and each scope on every route
-  test_invites.py            # users without a password, invites and their races
-  test_api.py
-  test_errors.py             # 422 and 500 bodies, readiness, OpenAPI responses
-  test_concurrency.py        # requests that race, and no connection held while hashing
-  test_middleware.py
-  test_breached_passwords.py
-  test_mcp_server.py
-  test_mcp_write_tools.py    # the MCP tools that change users, and the confirmation
-  test_mcp_http.py           # the MCP service: callers kept apart, checks and limits
-  test_config.py             # settings and the logger
-  test_scripts.py            # the CLI entry points
-  test_properties.py         # Hypothesis properties of the validators
-  test_database.py           # DATABASE_URL and the lifespan on a real pool
-  test_engines.py            # what each database needs its own code for, deadlocks and TLS
-  test_migrations.py         # Alembic round trip, the schema and its comments
-  test_data_dictionary.py    # the README's data model, against the real database
-  test_migrate_db.py         # the copy between the two databases, both ways
-  test_migrate_from_duckdb.py
-  test_compose.py            # what Compose starts for each choice in .env
-  test_switch_database.py    # scripts/switch_database.sh, with each step failing
-  test_chart.py              # what the Helm chart renders for each choice
-  test_pins.py               # database images and uv pinned the same everywhere, and the chart's version
-qa/
-  conftest.py                # throwaway database, migrate, then the API; writes the report
-  report.py                  # renders the QA report (HTML and PNG)
-  test_api_qa.py             # end-to-end checks over HTTP
-  test_swagger_qa.py         # Swagger UI's Authorize flow in a browser
-  test_tls_qa.py             # with --tls: a wrong certificate stops the startup
-  test_image_qa.py           # with --image: the three images, and the MCP server in its own
-  test_both_qa.py            # with --api both: the Python and the Go API on one database
-docker/
-  Dockerfile                 # the Python API and the migrations, and the MCP server
-  go.Dockerfile              # the Go API
-  docker-compose.yml         # the entry point: includes what .env chooses
-  docker-compose.base.yml    # what every combination has
-  docker-compose.api-*.yml   # the API: python or go
-  docker-compose.db-*.yml    # the database: postgresql, mysql or external
-  examples/                  # a .env for each combination
-charts/
-  dummy-user-manager/        # the Helm chart: the only Kubernetes source
-    Chart.yaml
-    values.yaml              # every setting, commented
-    values.schema.json       # validates the values
-    templates/               # the API, the databases, the MCP server, the copy, NetworkPolicies, NOTES
-infra/
-  local/
-    cluster/                 # kind cluster for testing the chart (Terraform)
-    app/                     # installs the chart on it, any combination (Terraform)
-  github/                    # the repository's settings and the main branch's ruleset (Terraform)
-scripts/
-  switch_database.sh         # moves a Compose install to the other database
-  k8s_netpol_check.sh        # tests the chart and its NetworkPolicies on a kind cluster
-  k8s_probe.py               # what it runs inside the cluster
-  languagetool.sh            # local LanguageTool server for the docs check
-  check_text.py              # grammar and spelling of the docs (en, pt-BR and es-419)
-  check_docs.py              # links, anchors and the same structure in every language
-  text_check.toml            # what the docs check allows
-alembic.ini                  # for `uv run alembic revision` during development
-docs/
-  SESSION_PROMPT.md          # prompt to start a session with an AI assistant
-  switch-database-kubernetes.md  # the steps to the other database, with the chart
-  eks-rds.md                 # the chart on AWS, with a managed database
-  releases/                  # release notes
-  qa-v*.png                  # QA reports of past releases
-.github/
-  workflows/
-    ci.yml                   # lint, tests, Helm, Terraform, docs; publishes the images and the chart
-    netpol.yml               # the network policy check, on demand
-  dependabot.yml             # weekly dependency updates
-  FUNDING.yml                # the maintainer's GitHub Sponsors
-```
 
 ---
 
@@ -770,7 +633,7 @@ maintainer, though. In your new repository:
 - [ ] **Dependabot:** `.github/dependabot.yml` opens weekly grouped updates for uv, GitHub Actions,
   the Docker images, the Helm chart and the Terraform providers; keep it, change the schedule, or
   remove what you do not use. No `CODEOWNERS` file ships; add one if you want required reviewers.
-- [ ] **History:** `docs/releases/` and the `docs/qa-v*.png` reports belong to this project's
+- [ ] **History:** `docs/releases/` and the `docs/qa/qa-v*.png` reports belong to this project's
   releases. Keep them as examples, or remove them and the [QA](#qa-1) section.
 
 ---
@@ -1023,114 +886,6 @@ password does not come back in the answer:
 
 ---
 
-## Data Model
-
-Four tables: the users, the two kinds of token and the invites. The migrations in
-`src/dummy_user_manager/db/migrations/` create them, and the API never creates nor changes a table.
-PostgreSQL and MySQL have the same tables and columns, each in its own types.
-
-Each description below starts with the comment that the table or the column has in the database, so a client
-or a data catalog shows it too: `\d+ users` in psql, `SHOW FULL COLUMNS FROM users` in MySQL. The comment of
-a table has `dummy-user-manager:` before it, which is how the MySQL migrations know their own tables.
-
-- **Can be empty** says whether the column takes `NULL`, and what `NULL` means there.
-- **Default** is what the database puts in when nothing is sent, as PostgreSQL writes it. For the current time
-  MySQL has `CURRENT_TIMESTAMP(6)`.
-- **IDs** are random UUIDs, made by the API. MySQL keeps them as 16 bytes: `BIN_TO_UUID(id)` makes them readable.
-- **Times** are in UTC. PostgreSQL knows that, and shows them in the time zone of your session. MySQL's have no
-  time zone: read them as UTC.
-
-### `users`
-
-One row per user of the API, including those who cannot log in now. An admin creates them, and so do `create-admin`,
-the `ADMIN_*` variables and `seed`. Only an admin deletes one, for good, and their tokens and invite go along.
-Inactivating keeps the row.
-
-| Column | PostgreSQL | MySQL | Can be empty | Default | What it is |
-|---|---|---|---|---|---|
-| `id` | `UUID` | `BINARY(16)` | No | `gen_random_uuid()`, on PostgreSQL only | Random UUID of the user, to which the other tables point. Primary key; it never changes. |
-| `name` | `TEXT` | `VARCHAR(255)` | No | - | Full name: at least first and last. Letters and spaces, accents included. It may repeat. |
-| `email` | `TEXT` | `VARCHAR(320)` | No | - | What the user logs in with, in lowercase; no two users have the same. The index on `lower(email)` makes sure, even if something else writes to the table. |
-| `password` | `TEXT` | `VARCHAR(255)` | No | - | bcrypt hash, never the password itself. A pending user has one too, of a random secret that is thrown away. |
-| `role` | `TEXT` | `VARCHAR(16)` | No | `'user'` | An admin manages every user; a user, only their own account. `admin` or `user`, and the database refuses anything else. |
-| `is_active` | `BOOLEAN` | `TINYINT(1)` | No | `true` | False when an admin turned the account off. Until an admin reactivates them, the user cannot log in nor use a token. Their refresh tokens are cancelled for good. |
-| `is_blocked` | `BOOLEAN` | `TINYINT(1)` | No | `false` | True after too many wrong passwords in a row, until an admin unblocks the user. Meanwhile, the user cannot log in nor use a token. It never happens to the last admin who can log in. |
-| `failed_login_attempts` | `INTEGER` | `INT` | No | `0` | Wrong passwords in a row; back to 0 at a login or when an admin unblocks the user. Reactivating does it too. At `MAX_LOGIN_ATTEMPTS` the user is blocked. Never negative. It does not count while the user is blocked, inactive or pending. |
-| `created_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | When the user was created; stored in UTC. |
-| `updated_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | Last change to the user. A login counts; a wrong password, only when it blocks the user. Stored in UTC. The API sets it, not a trigger: a change made by hand has to set it too. |
-| `is_pending` | `BOOLEAN` | `TINYINT(1)` | No | `false` | True until the user has a password, set with an invite or by an admin. See [Users without a password](#users-without-a-password). |
-
-### `refresh_tokens`
-
-One row per refresh token, which renews a login without the password and works once. A login creates one, and so
-does each renewal. The next login of the same user deletes their expired ones. Access tokens are not here nor in
-any other table: the API checks their signature.
-
-| Column | PostgreSQL | MySQL | Can be empty | Default | What it is |
-|---|---|---|---|---|---|
-| `token_hash` | `TEXT` | `VARCHAR(64)` | No | - | SHA-256 of the token. The token itself is never stored. Primary key: a token is always looked up by its hash. |
-| `user_id` | `UUID` | `BINARY(16)` | No | - | Who logged in; deleting the user deletes the token. |
-| `expires_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | - | The token stops working at this moment; stored in UTC. `REFRESH_TOKEN_EXPIRE_DAYS` after it was created. |
-| `revoked_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Yes: not used nor cancelled | - | When the token was used or cancelled, empty if neither happened; stored in UTC. A logout, a new password and an inactivation cancel it, and so does somebody using an old token again. |
-| `created_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | When the token was created; stored in UTC. |
-
-### `personal_access_tokens`
-
-One row per personal token, with which a program calls the API as its owner. The owner creates it. When they create
-another one, their expired and revoked ones are deleted. Nobody has more than 20 that work.
-
-| Column | PostgreSQL | MySQL | Can be empty | Default | What it is |
-|---|---|---|---|---|---|
-| `id` | `UUID` | `BINARY(16)` | No | `gen_random_uuid()`, on PostgreSQL only | Random UUID that names the token in lists and logs; it gives no access. Primary key. |
-| `user_id` | `UUID` | `BINARY(16)` | No | - | The owner, as whom the token acts; deleting the user deletes the token. |
-| `name` | `TEXT` | `VARCHAR(100)` | No | - | Label chosen by the owner; it may repeat. 1 to 100 characters. |
-| `token_hash` | `TEXT` | `VARCHAR(64)` | No | - | SHA-256 of the token. The token itself is never stored. No two are the same. |
-| `scope` | `TEXT` | `VARCHAR(16)` | No | - | What the token may do: read only looks, read:write also changes. `read` or `read:write`, and the database refuses anything else. The API fills in `read` when none is sent. |
-| `expires_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | - | The token stops working at this moment; stored in UTC. 1 to 365 days after it was created, 90 when the owner does not say. |
-| `last_used_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Yes: never used | - | Last use, up to 5 minutes behind, empty if never used; stored in UTC. Writing it on every request would make every read write too. |
-| `revoked_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Yes: not cancelled | - | When the owner cancelled the token, empty if they did not; stored in UTC. A new password does not cancel it. |
-| `created_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | When the token was created; stored in UTC. |
-
-### `user_invites`
-
-At most one invite per user without a password, to set the first one. An admin asks for it. The row goes away when the
-invite is used, when another one replaces it, when an admin sets the password, and when the user is inactivated or
-deleted. An expired one stays until one of these happens.
-
-| Column | PostgreSQL | MySQL | Can be empty | Default | What it is |
-|---|---|---|---|---|---|
-| `user_id` | `UUID` | `BINARY(16)` | No | - | Who the invite is for; deleting the user deletes the invite. Primary key, so nobody has two. |
-| `invite_hash` | `TEXT` | `VARCHAR(64)` | No | - | SHA-256 of the invite. The invite itself is never stored. No two are the same. |
-| `expires_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | - | The invite stops working at this moment; stored in UTC. 24 hours after it was created. |
-| `created_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | When the invite was created; stored in UTC. |
-
-### Indexes and foreign keys
-
-MySQL calls every primary key `PRIMARY`; the rest have the same name in both.
-
-| Index | On | Why |
-|---|---|---|
-| `users_pkey` | `users (id)` | Primary key. |
-| `users_email_key` | `users (lower(email))`, unique | Finds the user at a login, and refuses a second one with the same email, in capitals or not, even when two requests arrive together. |
-| `users_role_idx` | `users (role)`, on MySQL only | Finds the admins. To check who is the last admin, the API locks the admins, and MySQL locks every row it goes through: without this index, every user. |
-| `refresh_tokens_pkey` | `refresh_tokens (token_hash)` | Primary key. |
-| `refresh_tokens_user_id_idx` | `refresh_tokens (user_id)` | Finds the tokens of a user, to cancel or delete them. |
-| `personal_access_tokens_pkey` | `personal_access_tokens (id)` | Primary key. |
-| `personal_access_tokens_token_hash_key` | `personal_access_tokens (token_hash)`, unique | Finds the token of each request. |
-| `personal_access_tokens_user_id_idx` | `personal_access_tokens (user_id)` | Finds the tokens of a user, to list, count or delete them. |
-| `user_invites_pkey` | `user_invites (user_id)` | Primary key. |
-| `user_invites_invite_hash_key` | `user_invites (invite_hash)`, unique | Finds the invite that somebody is accepting. |
-
-| Foreign key | From | To | Why |
-|---|---|---|---|
-| `refresh_tokens_user_id_fkey` | `refresh_tokens (user_id)` | `users (id)` | No session is left for a user who is gone. |
-| `personal_access_tokens_user_id_fkey` | `personal_access_tokens (user_id)` | `users (id)` | No program goes on acting as a user who is gone. |
-| `user_invites_user_id_fkey` | `user_invites (user_id)` | `users (id)` | No invite is left for a user who is gone. |
-
-All three are `ON DELETE CASCADE`: deleting a user deletes these rows in the same statement.
-
----
-
 ## Configuration
 
 All configuration is done via environment variables. `uv run serve` and Docker Compose also read
@@ -1208,7 +963,7 @@ uv run pytest qa --api go                            # the same on the Go API (n
 uv run pytest qa --tls                               # with the database over TLS, checked
 uv run pytest qa --api both                          # both APIs at once on one database
 uv run pytest qa --image dummy-user-manager:local    # on the images; Go's and the MCP's have the same tag
-uv run pytest qa --qa-report docs/qa-vX.Y.Z.png      # the release screenshot
+uv run pytest qa --qa-report docs/qa/qa-vX.Y.Z.png      # the release screenshot
 ```
 
 CI runs it for each API on each database, with and without TLS, and once more on the images. With
@@ -1221,59 +976,6 @@ CDN, so the browser check needs internet access.
 uv run pre-commit install
 uv run pre-commit run --all-files
 ```
-
----
-
-## Architecture
-
-The whole picture, with diagrams and the known limits, is in the [architecture document](docs/architecture.md), and the reasons
-in the [decisions](docs/adr/README.md). This is the short version:
-
-```
-HTTP Request
-    │
-    ▼
-[Route Handler]      ← HTTP concerns, token and role checks, maps domain exceptions to status codes
-    │
-    ▼
-[Services]           ← business rules: hashing, lockout, roles, tokens
-    │
-    ▼
-[Repositories]       ← raw parameterized SQL (psycopg 3), return plain dicts
-    │
-    ▼
-[PostgreSQL]         ← connection pool; schema by Alembic migrations
-```
-
-Each layer has a single responsibility and communicates only with its direct neighbor. The one
-outbound call, the breached password check, goes through a small gateway in `clients/` that
-`UserService` receives from the dependency wiring, so tests replace it with a mocked transport.
-
-### Design Decisions
-
-The decisions that matter most are in [`docs/adr/`](docs/adr/README.md), one page each, with the options and the price. Here are only
-the small questions that no page covers.
-
-**Why a connection pool, in autocommit?**
-Opening a connection costs a round trip and work on the database's server, so each copy of the API keeps a pool with 10 connections at most, and the repositories borrow one for each statement or transaction. In autocommit, a statement outside a transaction is saved at once: a failed login still counts after the request ends with a 401. What must be all or nothing opens a transaction, in plain sight.
-
-**Why does `unblock` do the same as `reactivate`?**
-Both leave the user active, not blocked and with the count of failed logins at zero. The difference is what they are for: `reactivate` is for users that an admin inactivated, and `unblock` for those who got the password wrong too many times. Since the result is the same, `unblock` calls `reactivate`.
-
-**Why is there no route to block a user?**
-Blocking is not something that an admin does. It happens by itself, after `MAX_LOGIN_ATTEMPTS` wrong passwords in a row. To take somebody's access away, an admin inactivates them.
-
-**Why is there no public sign-up?**
-This API is run by admins, so only they create users. The first admin comes from `uv run create-admin` or from the `ADMIN_*` variables, never from a password in the code.
-
-**Why two health checks?**
-`/health` only says that the process is up, and Kubernetes restarts a pod that fails it: a restart does not fix a database that is down. `/health/ready` queries the database, and a pod that fails it just gets no traffic until it passes again.
-
-**Why uv?**
-It installs the dependencies from `uv.lock`, so everybody gets the same versions, creates the virtual environment and runs the commands: one fast tool instead of three or four.
-
-**Why loguru, and what does Go use?**
-In Python, loguru writes to the screen and to a file that rotates, with one call for each, where the standard `logging` asks for more. Go already has `log/slog` in its standard library, and writes only to the screen, where containers expect a log.
 
 ---
 
@@ -1631,7 +1333,7 @@ run it before a release and after changing `charts/` or `infra/`, locally or thr
 
 ## Why this is overkill (on purpose)
 
-The long version, with what is enough for most projects, is in [XGH, CI/CD and XOK](docs/XOK.md).
+The long version, with what is enough for most projects, is in [XGH, CI/CD and XOK](docs/xok.md).
 
 Let's be honest: an API that manages a few dozen users does not need Kubernetes, NetworkPolicies,
 Terraform or a connection pool. It has a Helm chart anyway, with a JSON schema for its values,
@@ -1741,7 +1443,7 @@ The 26 seed users have public passwords: never run `uv run seed` on a public dep
 
 ## QA
 
-![QA Report v3.0.0](docs/qa-v3.0.0.png)
+![QA Report v3.0.0](docs/qa/qa-v3.0.0.png)
 
 The v3.0.0 report comes from the Playwright suite in `qa/` (see [Code Quality](#qa)), run against a live instance, covering both success and failure scenarios:
 
@@ -1753,7 +1455,7 @@ The v3.0.0 report comes from the Playwright suite in `qa/` (see [Code Quality](#
 - **Last admin** — cannot be inactivated, deleted or demoted
 - **Swagger UI** — the **Authorize** button logs in and protected routes then work in the browser
 
-The [v1.0.0](docs/qa-v1.0.0.png) and [v2.0.0](docs/qa-v2.0.0.png) reports are kept for reference.
+The [v1.0.0](docs/qa/qa-v1.0.0.png) and [v2.0.0](docs/qa/qa-v2.0.0.png) reports are kept for reference.
 
 ---
 

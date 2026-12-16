@@ -1,8 +1,8 @@
-<!-- Written by scripts/project_tree.py from docs/tree.toml. Do not edit it. -->
+<!-- Written by scripts/project_tree.py from scripts/tree.toml. Do not edit it. -->
 
 # The map of the project
 
-**English** · [Português (Brasil)](TREE.pt-BR.md) · [Español (Latinoamérica)](TREE.es-419.md)
+**English** · [Português (Brasil)](tree.pt-BR.md) · [Español (Latinoamérica)](tree.es-419.md)
 
 What each folder and each file is for. First a short path, to see the layers at work. Then the whole map, with folders that open when you click.
 
@@ -139,13 +139,13 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 <blockquote>
 
 - [`logo.png`](../assets/logo.png), [`logo.svg`](../assets/logo.svg): The duck in a tie.
-- [`xok.png`](../assets/xok.png), [`xok.svg`](../assets/xok.svg): The same duck, struck by lightning: the [XOK](XOK.md) badge.
+- [`xok.png`](../assets/xok.png), [`xok.svg`](../assets/xok.svg): The same duck, struck by lightning: the [XOK](xok.md) badge.
 
 </blockquote>
 </details>
 
 <details>
-<summary><b>charts/</b>: Installing in Kubernetes, with Helm.</summary>
+<summary><b>charts/</b>: Installing in Kubernetes, with Helm. There are no other manifests.</summary>
 <blockquote>
 
 
@@ -216,15 +216,14 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 <blockquote>
 
 - [`SESSION_PROMPT.md`](../docs/SESSION_PROMPT.md): What to paste at the start of a session with an AI assistant.
-- [`TREE.md`](../docs/TREE.md): This map. Written by `scripts/project_tree.py`.
-- [`XOK.md`](../docs/XOK.md): XGH, CI/CD and XOK, what is enough for most projects, the stories and the manifesto.
 - [`architecture.md`](../docs/architecture.md): How it all fits together, why, and what its limits are.
 - [`contract.md`](../docs/contract.md): What both APIs must do, and an answer does not show. English only.
+- [`data-model.md`](../docs/data-model.md): Every table and column of the database, with its type, its rules and its reason.
 - [`eks-rds.md`](../docs/eks-rds.md): How to install on Amazon EKS with the database on RDS.
 - `plan-4.0.md`: The working plan of version 4.0. Temporary: it leaves with the release.
-- [`qa-v1.0.0.png`](../docs/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa-v3.0.0.png): The report of the QA of a past version.
 - [`switch-database-kubernetes.md`](../docs/switch-database-kubernetes.md): How to move to the other database in a cluster.
-- [`tree.toml`](../docs/tree.toml): The sentences of this map, in the three languages.
+- [`tree.md`](../docs/tree.md): This map. Written by `scripts/project_tree.py`.
+- [`xok.md`](../docs/xok.md): XGH, CI/CD and XOK, what is enough for most projects, the stories and the manifesto.
 
 <details>
 <summary><b>adr/</b>: The decisions that could have been others, one per page: the options, the choice and its price.</summary>
@@ -232,6 +231,15 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 
 - [`0001-two-apis-one-recorded-contract.md`](../docs/adr/0001-two-apis-one-recorded-contract.md), [`0002-one-sql-for-two-databases.md`](../docs/adr/0002-one-sql-for-two-databases.md), [`0003-one-owner-for-the-schema.md`](../docs/adr/0003-one-owner-for-the-schema.md), [`0004-races-are-settled-in-the-database.md`](../docs/adr/0004-races-are-settled-in-the-database.md), [`0005-the-last-admin-is-never-blocked.md`](../docs/adr/0005-the-last-admin-is-never-blocked.md), [`0006-short-access-tokens-and-stored-refresh-tokens.md`](../docs/adr/0006-short-access-tokens-and-stored-refresh-tokens.md), [`0007-a-program-never-holds-a-login.md`](../docs/adr/0007-a-program-never-holds-a-login.md), [`0008-mcp-server-is-a-client.md`](../docs/adr/0008-mcp-server-is-a-client.md), [`0009-go-with-the-standard-library.md`](../docs/adr/0009-go-with-the-standard-library.md), [`0010-the-breach-check-fails-open.md`](../docs/adr/0010-the-breach-check-fails-open.md), [`0011-changing-databases-stops-the-api.md`](../docs/adr/0011-changing-databases-stops-the-api.md), [`0012-one-database-pod-and-tested-policies.md`](../docs/adr/0012-one-database-pod-and-tested-policies.md): One decision each, as its name says.
 - [`README.md`](../docs/adr/README.md): The list of the decisions.
+
+</blockquote>
+</details>
+
+<details>
+<summary><b>qa/</b>: What the QA found in each version, as a picture.</summary>
+<blockquote>
+
+- [`qa-v1.0.0.png`](../docs/qa/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa/qa-v3.0.0.png): The report of the QA of a past version.
 
 </blockquote>
 </details>
@@ -503,6 +511,7 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 - [`project_tree.py`](../scripts/project_tree.py): Writes this map, and fails when a file has no sentence.
 - [`switch_database.sh`](../scripts/switch_database.sh): Moves a Compose installation to the other database, with a way back.
 - [`text_check.toml`](../scripts/text_check.toml): The words that LanguageTool gets wrong, each with its reason.
+- [`tree.toml`](../scripts/tree.toml): The sentences of this map, in the three languages.
 
 </blockquote>
 </details>
@@ -520,7 +529,7 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 - [`main.py`](../src/dummy_user_manager/main.py): Start reading here: the application, what happens when it starts and stops, and the health checks.
 
 <details>
-<summary><b>_scripts/</b>: The commands, such as <code>uv run serve</code>.</summary>
+<summary><b>_scripts/</b>: The commands, such as <code>uv run serve</code>. Each has the name of its file, with hyphens.</summary>
 <blockquote>
 
 - [`__init__.py`](../src/dummy_user_manager/_scripts/__init__.py): What the package shows to the others.
@@ -725,7 +734,7 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 - [`test_concurrency.py`](../tests/test_concurrency.py): Two requests at once. Each test fails without its lock.
 - [`test_config.py`](../tests/test_config.py): The settings and the log.
 - [`test_contract.py`](../tests/test_contract.py): Every recorded request, and how to record them again.
-- [`test_data_dictionary.py`](../tests/test_data_dictionary.py): The README's tables against the real database.
+- [`test_data_dictionary.py`](../tests/test_data_dictionary.py): The data model page against the real database.
 - [`test_database.py`](../tests/test_database.py): `DATABASE_URL`, and starting with a real database.
 - [`test_engines.py`](../tests/test_engines.py): What each database does in its own way, with deadlocks and dead servers.
 - [`test_errors.py`](../tests/test_errors.py): The bodies of the errors, and the readiness check.
@@ -738,7 +747,7 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 - [`test_migrate_from_duckdb.py`](../tests/test_migrate_from_duckdb.py): The copy from a 2.x installation.
 - [`test_migrations.py`](../tests/test_migrations.py): Each migration, up and down, and several at once.
 - [`test_personal_tokens.py`](../tests/test_personal_tokens.py): Personal tokens, and what each one may do on every route.
-- [`test_pins.py`](../tests/test_pins.py): [Jethro, the doorman](XOK.md#the-doorman): a version written in two places is the same in both.
+- [`test_pins.py`](../tests/test_pins.py): [Jethro, the doorman](xok.md#the-doorman): a version written in two places is the same in both.
 - [`test_project_tree.py`](../tests/test_project_tree.py): This map fails when it should.
 - [`test_properties.py`](../tests/test_properties.py): The rules of each field, with random values.
 - [`test_repository.py`](../tests/test_repository.py): The SQL and the row locks.

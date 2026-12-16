@@ -22,6 +22,31 @@ Aquí están solo las decisiones que alguien, con buenas razones, podría haber 
 | 11 | [Cambiar de base de datos detiene la API](0011-changing-databases-stops-the-api.es-419.md) | Un minuto fuera de línea, en vez de dos bases de datos que pueden contradecirse |
 | 12 | [Un pod de base de datos, y políticas probadas](0012-one-database-pod-and-tested-policies.es-419.md) | El chart hace poco por la base de datos, y demuestra lo que dice sobre la red |
 
-Las más pequeñas, como por qué uv o por qué dos verificaciones de salud, están en las [Decisiones de diseño](../../README.es-419.md#decisiones-de-diseño) del README.
+Las más pequeñas, como por qué uv o por qué dos verificaciones de salud, están [al final](#las-preguntas-pequeñas).
 
 Una decisión puede cambiar. En ese caso la página vieja se queda, dice cuál la reemplazó, y la nueva recibe el número siguiente.
+
+## Las preguntas pequeñas
+
+Estas no necesitan una página propia, y valen para las dos API y las dos bases de datos.
+
+**¿Por qué un pool de conexiones, en autocommit?**
+Abrir una conexión cuesta un viaje de ida y vuelta por la red y trabajo en el servidor de la base de datos, así que cada copia de la API mantiene un pool, con 10 conexiones como máximo, y los repositorios toman prestada una para cada sentencia o transacción. En autocommit, una sentencia fuera de una transacción se guarda al instante: un login fallido sigue contando después de que la solicitud termina con un 401. Lo que debe ser todo o nada abre una transacción, a la vista de todos.
+
+**¿Por qué `unblock` hace lo mismo que `reactivate`?**
+Los dos dejan al usuario activo, desbloqueado y con la cuenta de logins fallidos en cero. La diferencia es para quién son: `reactivate` es para quien un admin inactivó, y `unblock`, para quien se equivocó de contraseña demasiadas veces. Como el resultado es el mismo, `unblock` llama a `reactivate`.
+
+**¿Por qué no hay una ruta para bloquear a un usuario?**
+Bloquear no es algo que haga un admin. Ocurre solo, después de `MAX_LOGIN_ATTEMPTS` contraseñas incorrectas seguidas. Para quitarle el acceso a alguien, un admin lo inactiva.
+
+**¿Por qué no hay registro público?**
+Esta API la operan los admins, así que solo ellos crean usuarios. El primer admin viene de `uv run create-admin` o de las variables `ADMIN_*`, nunca de una contraseña en el código.
+
+**¿Por qué dos verificaciones de salud?**
+`/health` solo dice que el proceso está activo, y Kubernetes reinicia el pod que falla en ella: un reinicio no arregla una base de datos caída. `/health/ready` consulta la base de datos, y el pod que falla en ella solo deja de recibir tráfico hasta que vuelve a pasar.
+
+**¿Por qué uv?**
+Instala las dependencias a partir de un lockfile, así que todos tienen las mismas versiones, crea el entorno virtual y ejecuta los comandos: una herramienta rápida en vez de tres o cuatro.
+
+**¿Por qué loguru, y qué usa Go?**
+En Python, loguru escribe en la pantalla y en un archivo con rotación, con una llamada para cada uno, donde el `logging` estándar pide más. Go ya tiene `log/slog` en su biblioteca estándar, y escribe solo en la pantalla, donde los contenedores esperan un log.

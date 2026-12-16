@@ -5,7 +5,7 @@
 How the project is put together, and above all why. It is for whoever is about to change the code, to copy an idea from
 it, or to decide that they do not need one.
 
-New here? [Follow a login](TREE.md#follow-a-login) through the files first: it takes ten minutes, and the rest of this page reads better after it.
+New here? [Follow a login](tree.md#follow-a-login) through the files first: it takes ten minutes, and the rest of this page reads better after it.
 
 - [Goals and limits](#goals-and-limits) · [The big picture](#the-big-picture) · [The layers](#the-layers)
 - [What happens in a request](#what-happens-in-a-request): login, refresh, password change, an MCP tool call
@@ -25,7 +25,7 @@ the goals are about behavior, not about features:
 4. **Easy to read.** One way to do each thing, few layers, SQL in plain sight.
 
 It is not a framework, nor a product with support. It has no frontend, no public sign-up, no email, and no microservices. The
-reasons are in the [decisions](adr/README.md), and whether you need any of this is the subject of [XOK](XOK.md).
+reasons are in the [decisions](adr/README.md), and whether you need any of this is the subject of [XOK](xok.md).
 
 ## The big picture
 
@@ -114,7 +114,9 @@ The two APIs differ where their languages do:
   function receives, so you can see in the code what takes part in it.
 - **Errors.** Python raises exceptions and the routes turn them into status codes. Go returns them as values, and the routes do the same.
 
-What the tables and columns are is in the README's [Data Model](../README.md#data-model), which a test compares with the real database.
+The only call that the API makes to the internet, to Pwned Passwords, is isolated in `clients/`, so the tests put a fake one in its place and need no network.
+
+What the tables and columns are is in the [data model](data-model.md), which a test compares with the real database.
 
 ## What happens in a request
 
@@ -519,7 +521,7 @@ does not say how the dish tastes, so there is also a tasting: [more than 1,400 r
 4. **The QA suite walks through both as a person would**, in a browser too, on the four combinations, over TLS, and on the final images.
 5. **And once with both running at the same time on one database**, as in a deployment that changes from one to the other.
 
-Was all this worth it? Recording the answers found two bugs in the Python API before any Go was written. The story is in [XOK](XOK.md#what-each-excess-found).
+Was all this worth it? Recording the answers found two bugs in the Python API before any Go was written. The story is in [XOK](xok.md#what-each-excess-found).
 
 ## Known limits
 
