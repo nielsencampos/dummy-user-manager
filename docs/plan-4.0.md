@@ -1297,9 +1297,11 @@ Split in two on 2026-12-16 (the maintainer agreed), one PR each:
 1,800 lines today. What it keeps is what somebody needs in the first minutes: what this is, whom it is for, the choices, running it in a few commands, where
 to go next, and the invitation at the end. Everything else is a page of its own in `docs/`, in the three languages, and the README only has the links, in one list ("Documentation"), with a few words for each.
 
-- Already moved in 5a: the architecture (`docs/architecture.md`), the decisions (`docs/adr/`), the project tree (`docs/TREE.md`) and the data model (`docs/data-model.md`).
+- Already moved in 5a: the architecture (`docs/architecture.md`), the decisions (`docs/adr/`), the project tree (`docs/tree.md`), the data model (`docs/data-model.md`),
+  and the code quality with the QA (`docs/quality.md`).
+- Names in `docs/` are lowercase with hyphens, except `SESSION_PROMPT.md`, which keeps the name it had.
 - For this phase: the reference of the API, the settings, the MCP server, running and upgrading on Kubernetes, moving to the other database, the security
-  notes, the infrastructure, and the code quality and QA. A page for each subject that a reader would look for, and not one for each old heading.
+  notes and the infrastructure. A page for each subject that a reader would look for, and not one for each old heading.
 - Nothing is copied: a subject has one home. Links from outside to the old headings break, so the release notes say where each one went.
 - What nobody would miss is cut, and listed in the report for the maintainer.
 - 5b comes first, so it makes the site for pages that do not exist yet: its menu follows the folders, and a new page shows up by itself.
