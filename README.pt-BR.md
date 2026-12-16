@@ -173,6 +173,7 @@ src/
       tool_calls.py          # como uma tool chama a API: log, erros, schemas
 tests/
   conftest.py
+  tls.py                     # uma CA de teste e bancos que só aceitam TLS
   test_schemas.py
   test_repository.py
   test_service.py
@@ -192,7 +193,7 @@ tests/
   test_scripts.py            # os entry points de linha de comando
   test_properties.py         # propriedades dos validadores com Hypothesis
   test_database.py           # DATABASE_URL e o lifespan num pool de verdade
-  test_engines.py            # o que pede código próprio em cada banco, e os deadlocks
+  test_engines.py            # o que pede código próprio em cada banco, os deadlocks e o TLS
   test_migrations.py         # ida e volta do Alembic e o schema
   test_migrate_db.py         # a cópia entre os dois bancos, nos dois sentidos
   test_migrate_from_duckdb.py
@@ -202,6 +203,8 @@ qa/
   report.py                  # monta o relatório de QA (HTML e PNG)
   test_api_qa.py             # checagens de ponta a ponta por HTTP
   test_swagger_qa.py         # fluxo do Authorize do Swagger UI num navegador
+  test_tls_qa.py             # com --tls: um certificado errado impede a API de subir
+  test_both_qa.py            # com --api both: as APIs em Python e em Go no mesmo banco
 docker/
   Dockerfile
   docker-compose.yml
@@ -953,8 +956,8 @@ uv run python scripts/check_docs.py
 
 ### QA
 
-Antes de cada release, uma suíte do [Playwright](https://playwright.dev/python/) em `qa/` testa a
-API rodando, de ponta a ponta: sobe um banco descartável, roda o `migrate`, sobe a API nele
+Uma suíte do [Playwright](https://playwright.dev/python/) em `qa/` testa a API rodando, de ponta a
+ponta, no CI e antes de cada release: sobe um banco descartável, roda o `migrate`, sobe a API nele
 com chave e admin aleatórios, percorre todos os fluxos por HTTP, faz login pelo botão
 **Authorize** do Swagger UI num navegador headless e grava um relatório. Ela não faz parte do `uv run pytest`, que roda só a pasta `tests/`.
 
@@ -962,10 +965,14 @@ com chave e admin aleatórios, percorre todos os fluxos por HTTP, faz login pelo
 uv run playwright install chromium   # uma vez; sem ele, a suíte usa o Google Chrome instalado
 uv run pytest qa                                     # no PostgreSQL, relatório em qa/output/
 uv run pytest qa --engine mysql                      # o mesmo no MySQL
+uv run pytest qa --api go                            # o mesmo na API em Go (precisa do Go)
+uv run pytest qa --tls                               # com o banco por TLS, conferido
+uv run pytest qa --api both                          # as duas APIs ao mesmo tempo, num banco só
 uv run pytest qa --qa-report docs/qa-vX.Y.Z.png      # o print da release
 ```
 
-O Swagger UI carrega os scripts de uma CDN, então a checagem no navegador precisa de internet.
+O CI roda a suíte para cada API em cada banco, com e sem TLS. O Swagger UI carrega os scripts de uma
+CDN, então a checagem no navegador precisa de internet.
 
 ### Pre-commit
 
@@ -1472,10 +1479,15 @@ O que fica na borda (ingress, gateway ou proxy reverso), e não na API:
   `MAX_LOGIN_ATTEMPTS` senhas erradas, o usuário fica bloqueado até um admin chamar o `/unblock`;
   um limite por IP ali também impede que alguém bloqueie contas em massa. O último admin que
   consegue entrar nunca é bloqueado, então, nessa conta, o limite também é o que freia quem tenta
-  adivinhar a senha: fique de olho em `Last usable admin not blocked` no log.
-- **Limite de tamanho do corpo da requisição.** A API não limita o tamanho do corpo; um limite
-  pequeno no proxy (poucos kB bastam aqui) barra as requisições grandes demais antes de chegarem
-  à API.
+  adivinhar a senha: fique de olho em `Last usable admin not blocked` no log. O bloqueio impede o
+  login, não as tentativas: para a senha certa de um usuário bloqueado, a API responde que ele está
+  bloqueado. Por isso, depois de um ataque, defina uma senha nova antes de desbloquear.
+- **Limite de tamanho do corpo da requisição.** Nenhuma das duas APIs limita o tamanho do corpo, e uma
+  única requisição grande, sem login, basta para estourar a memória de um pod: 16 MB fizeram isso com a
+  API em Go e os 256Mi do chart. Nada aqui precisa de mais do que alguns kB, então ponha um limite de
+  1 MB ou menos. Alguns proxies não têm nenhum por padrão.
+- **Clientes lentos.** A API em Python espera para sempre por uma requisição que nunca termina, então
+  quem precisa desistir dela é o proxy, como o nginx faz depois de 60 segundos.
 
 Os 26 usuários do seed têm senhas públicas: nunca rode `uv run seed` num deploy público.
 

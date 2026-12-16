@@ -171,6 +171,7 @@ src/
       tool_calls.py          # how a tool calls the API: log, errors, schemas
 tests/
   conftest.py
+  tls.py                     # a test CA and databases that only take TLS
   test_schemas.py
   test_repository.py
   test_service.py
@@ -190,7 +191,7 @@ tests/
   test_scripts.py            # the CLI entry points
   test_properties.py         # Hypothesis properties of the validators
   test_database.py           # DATABASE_URL and the lifespan on a real pool
-  test_engines.py            # what each database needs its own code for, and deadlocks
+  test_engines.py            # what each database needs its own code for, deadlocks and TLS
   test_migrations.py         # Alembic round trip and the schema
   test_migrate_db.py         # the copy between the two databases, both ways
   test_migrate_from_duckdb.py
@@ -200,6 +201,8 @@ qa/
   report.py                  # renders the QA report (HTML and PNG)
   test_api_qa.py             # end-to-end checks over HTTP
   test_swagger_qa.py         # Swagger UI's Authorize flow in a browser
+  test_tls_qa.py             # with --tls: a wrong certificate stops the startup
+  test_both_qa.py            # with --api both: the Python and the Go API on one database
 docker/
   Dockerfile
   docker-compose.yml
@@ -942,8 +945,8 @@ uv run python scripts/check_docs.py
 
 ### QA
 
-Before a release, a [Playwright](https://playwright.dev/python/) suite in `qa/` tests the live API
-end to end: it starts a throwaway database, runs `migrate`, starts the API on it with a random
+A [Playwright](https://playwright.dev/python/) suite in `qa/` tests the live API
+end to end, in CI and before each release: it starts a throwaway database, runs `migrate`, starts the API on it with a random
 key and admin, walks every
 flow over HTTP, logs in through Swagger UI's **Authorize** button in a headless browser, and
 writes a report. It is not part of `uv run pytest`, which runs only `tests/`.
@@ -952,10 +955,14 @@ writes a report. It is not part of `uv run pytest`, which runs only `tests/`.
 uv run playwright install chromium   # once; without it, the suite uses an installed Google Chrome
 uv run pytest qa                                     # on PostgreSQL, report in qa/output/
 uv run pytest qa --engine mysql                      # the same on MySQL
+uv run pytest qa --api go                            # the same on the Go API (needs Go)
+uv run pytest qa --tls                               # with the database over TLS, checked
+uv run pytest qa --api both                          # both APIs at once on one database
 uv run pytest qa --qa-report docs/qa-vX.Y.Z.png      # the release screenshot
 ```
 
-Swagger UI loads its scripts from a CDN, so the browser check needs internet access.
+CI runs it for each API on each database, with and without TLS. Swagger UI loads its scripts from a
+CDN, so the browser check needs internet access.
 
 ### Pre-commit
 
@@ -1451,9 +1458,14 @@ What belongs at the edge (ingress, gateway or reverse proxy), not in the app:
   wrong passwords a user stays blocked until an admin calls `/unblock`, so a per-IP limit there
   also keeps an attacker from locking accounts in bulk. The last admin who can log in is never
   blocked, so on that account the limit is also what slows down guessing: watch the log for
-  `Last usable admin not blocked`.
-- **Request body size limit.** The app does not cap the body size; a small limit (a few KB is
-  plenty for this API) at the proxy rejects oversized requests before they reach it.
+  `Last usable admin not blocked`. The block stops the login, not the guessing: to the right password
+  of a blocked user the API answers that the user is blocked. So after an attack, give the user a new
+  password before you unblock them.
+- **Request body size limit.** Neither API caps the body size, and one large request, with no login, is
+  enough to run a pod out of memory: 16 MB did it to the Go API with the chart's 256Mi. Nothing here
+  needs more than a few KB, so set a limit of 1 MB or less. Some proxies have none by default.
+- **Slow clients.** The Python API waits forever for a request that never ends, so the proxy has to
+  give up on it, as nginx does after 60 seconds.
 
 The 26 seed users have public passwords: never run `uv run seed` on a public deployment.
 
