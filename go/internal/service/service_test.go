@@ -3,6 +3,7 @@ package service
 import (
 	"context"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 	"uuid"
@@ -53,8 +54,9 @@ func (c *clock) advance(days int) {
 type world struct {
 	*AuthService
 
-	clock *clock
-	log   *dbtest.Log
+	invites *InviteService
+	clock   *clock
+	log     *dbtest.Log
 }
 
 // newWorld makes the services, with passwords that are cheap to hash.
@@ -72,7 +74,14 @@ func newWorld(t *testing.T, server dbtest.Server) *world {
 
 	tokens := NewTokenService(database, testAuth(), clock.now, log.Logger)
 
-	return &world{AuthService: NewAuthService(database, users, tokens, log.Logger), clock: clock, log: log}
+	personalTokens := NewPersonalTokenService(database, clock.now, log.Logger)
+
+	return &world{
+		AuthService: NewAuthService(database, users, tokens, personalTokens, log.Logger),
+		invites:     NewInviteService(database, users, clock.now, log.Logger),
+		clock:       clock,
+		log:         log,
+	}
 }
 
 func (w *world) create(t *testing.T, email, role string) User {
@@ -86,7 +95,39 @@ func (w *world) create(t *testing.T, email, role string) User {
 	return user
 }
 
-// change writes to the user's row what a route of phase 2b will write.
+// createPending creates a user without a password.
+func (w *world) createPending(t *testing.T, email, role string) User {
+	t.Helper()
+
+	user, err := w.users.CreateUser(t.Context(), UserCreate{Name: "Pia Nunes", Email: email, Role: role})
+	require.NoError(t, err)
+
+	return user
+}
+
+// invite makes an invite for a pending user.
+func (w *world) invite(t *testing.T, userID uuid.UUID) config.Secret {
+	t.Helper()
+
+	invite, _, err := w.invites.Create(t.Context(), userID)
+	require.NoError(t, err)
+
+	return invite
+}
+
+// personalToken makes a token of 90 days for a user.
+func (w *world) personalToken(t *testing.T, userID uuid.UUID, scope Scope) string {
+	t.Helper()
+
+	_, token, err := w.personalTokens.Create(
+		t.Context(), userID, PersonalTokenCreate{Name: "CI", Scope: scope, Days: DefaultPersonalTokenDays},
+	)
+	require.NoError(t, err)
+
+	return token.Reveal()
+}
+
+// change writes to the user's row, with no rule in between.
 func (w *world) change(t *testing.T, userID uuid.UUID, assignment string) {
 	t.Helper()
 
@@ -138,6 +179,21 @@ func (w *world) afterCheck(work func()) {
 
 		return err
 	}
+}
+
+// beforeHash runs something once, right before the next new password is hashed: after everything that was checked
+// before the slow work. It takes the place of the breach check, the other slow step.
+func (w *world) beforeHash(work func()) {
+	var done atomic.Bool // and not a sync.Once: the work may set a password too
+
+	w.users.rules.BreachCheck = config.BreachCheckEnforce
+	w.users.breaches = breachCheckerFunc(func(context.Context, string) (bool, error) {
+		if !done.Swap(true) {
+			work()
+		}
+
+		return false, nil
+	})
 }
 
 // attempt is a call in another goroutine: a second request, whose end the test looks at later.

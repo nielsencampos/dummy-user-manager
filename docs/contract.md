@@ -73,6 +73,8 @@ until every status a route declares, and a 422 for each field, has a case.
 - Characters that entered Unicode after version 15.1. Python 3.13 and 3.15 already disagree on them.
 - How deep JSON may nest before it is the 400 of an unreadable body. Python has no fixed limit.
 - The segments `.` and `..` in a path, encoded or not: clients and proxies remove them on the way.
+- A path with a broken escape, such as `/users/%zz`. Python takes it as text; Go's HTTP server answers 400 before
+  the API sees it.
 - The HTML of `/docs` and `/redoc`.
 
 ## Order of the checks
@@ -255,5 +257,6 @@ The levels and what each event carries are part of the contract; the layout of a
 
 - Never a password, a hash, a token, an invite or the first characters of the SHA-1 digest.
 - A user is an `id`. The email appears only where it is the subject: a creation, a duplicate, a failed login.
-- The username of a failed login is cut to 254 characters and escaped, so it cannot forge a line.
+- The username of a failed login, and an ID of the path that belongs to nobody or is quoted in a refusal, are cut to
+  254 characters and escaped, so they cannot forge a line. Any other ID is logged as the database has it.
 - The reason a token or an invite was refused is only in the log: the client gets one message for all.

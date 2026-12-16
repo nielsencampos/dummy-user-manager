@@ -27,7 +27,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 1a | MySQL in the Python version | 0 |
 | [x] | 1b | `migrate-db`, both directions | 1a |
 | [x] | 2a | Go: foundation, auth and health | 1a |
-| [ ] | 2b | Go: users, tokens and invites | 2a |
+| [x] | 2b | Go: users, tokens and invites | 2a |
 | [ ] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
 | [x] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
 | [ ] | 4 | Images, Helm, Compose | 3, B4 |
@@ -79,6 +79,8 @@ Made by the maintainer:
 - The Go API accepts a database with a newer schema than it knows, with a warning in the log (2026-12-15, phase 2a).
 - The Python API sets `READ COMMITTED` on every PostgreSQL connection, whatever the server's default (2026-12-15,
   phase 2a).
+- A path with a broken escape (`/users/%zz`) is outside the contract: Python takes it as text, and Go's net/http answers
+  400 before our code runs (2026-12-15, phase 2b).
 
 Waiting for the maintainer:
 
@@ -754,6 +756,45 @@ Found on the way, and fixed in the Python API:
   500 instead of reading the new row, and of several `migrate` at once only one succeeded. Now the pool, the scripts and
   the migrations set it, as Go does. The snapshot of `migrate-db` asks for its own level, and a test checks that.
 
+Decided while building 2b, for the phases that test and deploy it:
+
+- **Every case of the contract runs on Go**, 1,424 on each database, and the whole QA suite too. `pendingRoutes()`,
+  `pendingCases` and `GO_TESTS` are gone.
+- **Both APIs were compared side by side**, with a throwaway script: each of the 1,415 cases that existed, and 940
+  random requests, sent to both on equal databases, comparing the answer and every row of every table after it. 339 of the cases and 331 of the random
+  ones write something. No row differed. The only answers that did are the pages of `/docs` and
+  `/redoc`, the version in `/openapi.json`, and the paths with a broken escape. The scripts are in the notes of the session, for
+  phase 3.
+- **Two differences that no case saw, now fixed in Go and in the cases** (8 new ones, recorded from Python; no old one
+  changed): a line feed after a path whose end is fixed (`/users/me%0A` is `/users/me`, since Starlette's patterns end in `$`), and bytes that are not
+  UTF-8 in an ID, where Python puts one U+FFFD for a character that was cut and one for each other byte.
+- **A password sent with a personal token is refused in `api.go`, on any route,** after the validation and before the
+  handler. A new route that takes a `password` has the protection without asking for it.
+- **The services say what happened and the HTTP layer writes the ID in the message,** since the contract shows it as it
+  was sent (`urn:uuid:...`), and only that layer has it.
+- **An empty field is one that was not sent** (`UserUpdate`, `UserFilter`, the password of `UserCreate`): no valid value is
+  empty, and an empty filter matches everybody. So there is no pointer but the one of `is_active`.
+- **Locks:** 31 changes, each one taking away a lock, a transaction, a second look or a rule, and a test fails for
+  each. All of them fail on both databases but one: counting the admins instead of comparing IDs is wrong only on
+  PostgreSQL, because MySQL waits for the pending admin. Five had no test at first. The one worth knowing is the lock on the
+  user's row in `lockUser`: it matters only when no other admin is usable and a promotion is not committed yet
+  (`TestRemovalWaitsForAPromotion`). The Python code had the same
+  lock and no test of it: now it has one.
+- **Deadlocks** are staged with a trigger that fails the first write, so the retry of each write of the API is tested on
+  the real databases, with one log line and one hash.
+- **A broken escape stays outside of the contract.** A listener that mended the request line before net/http parsed it was
+  written and dropped: it depended on the internals of net/http (how much it reads, when `ConnState` is called), and still
+  left the 400 for requests sent together. A 400 is a right answer to a path that no normal client sends.
+- **The `Location` of a 307** is quoted as Starlette does, which leaves a `%`, `[` or `!` of the path alone. Go escaped them,
+  in valid paths too, and now there is a case.
+- **Log lines:** in the Python API an ID in the path was logged as it was sent, so a line break in it forged a line. It is
+  escaped and cut now, as the username of a login (`loggable()`), and a real ID is logged as the database has it, since
+  `UUID()` also takes a line break. Go escaped it already, and now cuts it too.
+- **For phase 3:** the 4 combinations of the QA pass by hand; the CI matrix is what is missing. A read of the list is two
+  statements, the count and the page, on two connections, where Python uses one for both. Neither is a transaction,
+  so the answers are the same.
+- **For phase 4:** no new setting, dependency, port nor outbound call.
+
 Tests for the critical rules: breach check with a fake transport, roles, racing refresh tokens and the
 last admin, with the same proof as in Python (they fail without the lock).
 
@@ -802,6 +843,19 @@ last admin, with the same proof as in Python (they fail without the lock).
 - Compose: `include` with variables, for example `db.${DB_ENGINE:-postgresql}.yml`. Tried on
   2026-12-15: with no variable set it gives Python and PostgreSQL, so a 3.x `.env` still works. The
   3.x commands and the `pgdata` volume keep their names. One example `.env` per combination.
+- `scripts/switch_database.sh`, the maintainer's idea: give it the new database, and it does the whole move on a
+  Compose install, so that nobody follows six steps by hand at night.
+  1. Checks with the API still up (`migrate-db --check`), and stops there if the copy would be refused.
+  2. Says what it will do and how long the API may be down, and asks once.
+  3. Stops the API, keeps a copy of `.env`, migrates the new database and copies the data.
+  4. Points `.env` to the new database, starts the API and waits for `/health/ready`.
+  5. Removes `SOURCE_DATABASE_URL` from `.env`, and says where the old database still is.
+
+  Any failure puts `.env` back and starts the API on the old database, which was only read. It never deletes the
+  old database nor its volume. The new URL is typed or read from a file, never an argument. The copy of
+  `.env` holds passwords: same permissions, ignored by git, deleted at the end. Test each failure by making it
+  happen. On Kubernetes the same steps are a page of the docs, since there the values and the Secrets belong
+  to whoever deploys.
 - `k8s_netpol_check.sh` covers both engines and both modes, external with a Secret and TLS.
 - Upgrade test from 3.0.0 with the 3.x values and `.env` untouched, on Docker and on kind.
 - A short guide, "EKS and RDS", in the three languages, as the example of external mode in a managed cloud,
@@ -879,6 +933,12 @@ last admin, with the same proof as in Python (they fail without the lock).
   what it paid back here (the contract found two login bugs, a try by hand found two in the MCP
   question), and when a project does not need it. The home page links to it. The README has the short
   version.
+  Its thread, from the maintainer: the project is a showcase of both ends, carelessness (XGH) and excess (XOK),
+  to help the reader find the right point between them. So each subject has three parts, short: what XGH
+  would do and what it costs later, what this project does, and **what is enough for most projects**. The third
+  is the one people take home, and it must be honest: sometimes it is closer to XGH than to this. Subjects to
+  start from: tests, secrets, migrations, choosing a database, network rules, versions, documentation,
+  deploying on a Friday. It laughs at the habits, the author's own included, never at the reader.
 - Pages, `homepage`, the description and the topics are Terraform in `infra/github`. The maintainer applies
   it.
 - The same apply removes the admin bypass: delete the `bypass_actors` block in `infra/github/main.tf`

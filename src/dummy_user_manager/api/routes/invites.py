@@ -29,6 +29,7 @@ from dummy_user_manager.core import (
     UserNotPendingError,
 )
 from dummy_user_manager.schemas import InviteAccept, InviteResponse
+from dummy_user_manager.utils import loggable
 
 INVITES_ROUTER: Final[APIRouter] = APIRouter(tags=["Invites"])
 
@@ -71,13 +72,17 @@ def create_invite(user_id: str, _: AdminUser, service: InviteServiceDep) -> Invi
     try:
         return service.create(user_id)
     except UserNotFoundError as exception:
-        logger.warning("User not found on invite — id='{}'.", exception.user_id)
+        logger.warning("User not found on invite — id={}.", loggable(exception.user_id))
 
         raise HTTPException(
             status_code=status.HTTP_404_NOT_FOUND, detail=str(exception)
         ) from exception
     except (UserNotPendingError, UserBlockedError, UserInactiveError) as exception:
-        logger.warning("Conflict on invite — id='{}': {}", exception.user_id, exception)
+        logger.warning(
+            "Conflict on invite — id={}: {}",
+            loggable(exception.user_id),
+            loggable(str(exception)),
+        )
 
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, detail=str(exception)

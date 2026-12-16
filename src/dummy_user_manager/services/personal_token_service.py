@@ -11,6 +11,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from secrets import token_urlsafe
 from typing import Any, Final
+from uuid import UUID
 
 from loguru import logger
 
@@ -141,7 +142,7 @@ class PersonalTokenService:
         if not self.repository.revoke(user_id, token_id, self.now()):
             raise PersonalTokenNotFoundError(token_id)
 
-        logger.info("Personal token revoked — id='{}', token_id='{}'.", user_id, token_id)
+        logger.info("Personal token revoked — id='{}', token_id='{}'.", user_id, UUID(token_id))
 
     def check(self, token: str) -> dict[str, Any]:
         """

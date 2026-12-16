@@ -245,44 +245,6 @@ func TestLoginDuringAPasswordChange(t *testing.T) {
 	})
 }
 
-// A password change that lands while a login is storing its session waits for it, and then revokes that session
-// too. The change is written here as phase 2b will write it.
-func TestPasswordChangeDuringALogin(t *testing.T) {
-	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
-		w := newWorld(t, server)
-		user := w.create(t, userEmail, RoleUser)
-
-		changePassword := func() error {
-			return w.database.Run(t.Context(), func(tx *repository.Database) error {
-				if _, err := tx.Users().Lock(t.Context(), user.ID); err != nil {
-					return err
-				}
-
-				if _, err := tx.Execute(t.Context(), "UPDATE users SET password = 'x' WHERE id = ?", user.ID); err != nil {
-					return err
-				}
-
-				return tx.RefreshTokens().RevokeAllForUser(t.Context(), user.ID, w.clock.now())
-			})
-		}
-
-		var change *attempt
-
-		_, err := w.users.Login(t.Context(), userEmail, goodPassword, func(
-			ctx context.Context, tx *repository.Database, user User,
-		) (TokenPair, error) {
-			change = start(changePassword)
-			assert.True(t, change.isWaiting())
-
-			return w.tokens.StartSession(ctx, tx, user)
-		})
-		require.NoError(t, err)
-		require.NoError(t, change.end())
-
-		assert.Zero(t, w.liveTokens(t))
-	})
-}
-
 // Wrong passwords at the same moment all count, and one request blocks the user.
 func TestWrongPasswordsAtOnce(t *testing.T) {
 	const guesses = 8
@@ -590,7 +552,16 @@ func TestSlowStepsHoldNoConnection(t *testing.T) {
 		_, err := w.Login(t.Context(), "nobody@example.com", badPassword)
 		require.ErrorIs(t, err, ErrInvalidCredentials)
 
-		assert.Equal(t, "breach compare compare", strings.Join(steps, " "))
+		user, pending := w.read(t, w.create(t, "caio@example.com", RoleUser).ID), w.createPending(t, "pia@example.com", RoleUser)
+		invite := w.invite(t, pending.ID)
+
+		_, err = w.users.UpdateUser(t.Context(), user.ID, UserUpdate{Password: newPassword})
+		require.NoError(t, err)
+		w.afterCheck(func() { ping("compare") })
+		require.NoError(t, w.users.ChangePassword(t.Context(), user.ID, newPassword, goodPassword))
+		require.NoError(t, w.invites.Accept(t.Context(), invite, goodPassword))
+
+		assert.Equal(t, "breach compare compare breach breach compare breach breach", strings.Join(steps, " "))
 	})
 }
 

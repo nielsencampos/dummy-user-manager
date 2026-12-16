@@ -6,6 +6,7 @@ import (
 	"errors"
 	"net/http"
 	"strconv"
+	"time"
 
 	"dummy-user-manager/internal/service"
 )
@@ -37,6 +38,20 @@ func jsonReply(status int, value any) (reply, error) {
 	return reply{status, contentJSON, bytes.TrimSuffix(content.Bytes(), []byte("\n"))}, nil
 }
 
+// noContent is the answer of what went well and has nothing to show.
+func noContent() reply { return reply{status: http.StatusNoContent, contentType: contentJSON} }
+
+// showTime writes a time as the contract has it: in UTC, with six decimals or, at a whole second, none.
+func showTime(moment time.Time) string {
+	moment = moment.UTC().Truncate(time.Microsecond)
+
+	if moment.Nanosecond() == 0 {
+		return moment.Format("2006-01-02T15:04:05Z")
+	}
+
+	return moment.Format("2006-01-02T15:04:05.000000Z")
+}
+
 func (a *api) send(w http.ResponseWriter, answer reply) {
 	w.Header().Set("Content-Type", answer.contentType) // a 204 has one too, as in the Python API
 
@@ -65,7 +80,7 @@ func (a *api) sendError(w http.ResponseWriter, r *http.Request, err error) {
 	var expected *httpError
 
 	if !errors.As(err, &expected) {
-		a.log.Error("Unexpected error", "method", r.Method, "path", r.URL.Path, "error", err)
+		a.log.Error("Unexpected error", "method", r.Method, "path", cut(r.URL.Path), "error", err)
 		a.sendUnexpected(w)
 
 		return

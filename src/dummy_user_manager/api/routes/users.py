@@ -51,6 +51,7 @@ from dummy_user_manager.schemas import (
     UserUpdate,
 )
 from dummy_user_manager.services import Identity
+from dummy_user_manager.utils import loggable
 
 # Far beyond any list, and small enough for PostgreSQL's OFFSET (a bigint).
 MAX_OFFSET: Final[int] = 2**31 - 1
@@ -76,7 +77,7 @@ def _not_found(exception: UserNotFoundError, action: str) -> HTTPException:
     Returns:
         HTTPException: The 404 to raise.
     """
-    logger.warning("User not found on {} — id='{}'.", action, exception.user_id)
+    logger.warning("User not found on {} — id={}.", action, loggable(exception.user_id))
 
     return HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exception))
 
@@ -92,7 +93,14 @@ def _conflict(exception: EmailAlreadyExistsError | LastAdminError, action: str) 
     Returns:
         HTTPException: The 409 to raise.
     """
-    logger.warning("Conflict on {} — {}", action, exception)
+    # The email was validated; the ID is quoted in the message as it was sent.
+    reason: str = (
+        str(exception)
+        if isinstance(exception, EmailAlreadyExistsError)
+        else loggable(str(exception))
+    )
+
+    logger.warning("Conflict on {} — {}", action, reason)
 
     return HTTPException(status_code=status.HTTP_409_CONFLICT, detail=str(exception))
 
