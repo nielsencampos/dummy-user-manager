@@ -1,10 +1,11 @@
 # CLAUDE.md
 
 Rules for AI assistants (and humans) working on **Dummy User Manager**: a small user management
-API built with Python 3.13, uv, FastAPI and PostgreSQL 19 or MySQL 9.7, meant as a clean portfolio/demo backend.
+API, written twice with the same answers, in Python 3.13 (uv, FastAPI) and in Go, on PostgreSQL 19 or MySQL 9.7, meant as a clean portfolio/demo backend.
 Keep it intentionally small: favor clarity over overengineering.
 
-For the user-facing overview, endpoints and deployment steps, see [README.md](README.md). For
+For the user-facing overview and deployment steps, see [README.md](README.md), and for the endpoints
+[docs/api-reference.md](docs/api-reference.md). For
 the contribution workflow, see [CONTRIBUTING.md](CONTRIBUTING.md). To start a session with an AI
 assistant, paste [docs/SESSION_PROMPT.md](docs/SESSION_PROMPT.md).
 
@@ -900,7 +901,7 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   descriptions are in **English**.
 - The docs are **trilingual**, English, Brazilian Portuguese and Latin American Spanish, side by
   side: `README.md`, `README.pt-BR.md` and `README.es-419.md`, and the same for `CONTRIBUTING`,
-  `CODE_OF_CONDUCT`, `SECURITY`, `docs/SESSION_PROMPT`, `docs/switch-database-kubernetes`, `docs/eks-rds`, `docs/architecture`, `docs/data-model`, `docs/xok`,
+  `CODE_OF_CONDUCT`, `SECURITY`, `docs/SESSION_PROMPT`, `docs/switch-database-kubernetes`, `docs/eks-rds`, `docs/architecture`, `docs/api-reference`, `docs/data-model`, `docs/quality`, `docs/xok`,
   `docs/tree` and every page of `docs/adr/`. Each file links to the other two
   languages at the top, and its other links go to docs in its own language and to its own heading
   anchors. The release notes of v2.0.0 stay in the two languages they were written in.
@@ -935,8 +936,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
 ## Reviews
 
 Two project skills live in `.claude/skills/`: `ponytail-review` reviews a change and
-`ponytail-audit` audits the whole repo. Both are tuned for this stack (FastAPI,
-PostgreSQL, the chart, the Terraform, the MCP server and the docs) and only report; they never change
+`ponytail-audit` audits the whole repo. Both are tuned for this stack (the API in
+Python and in Go, PostgreSQL and MySQL, the contract, the images, the chart, the Terraform, the MCP server and the docs) and only report; they never change
 code. When the stack changes, update them too.
 
 ## Workflow
