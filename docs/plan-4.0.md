@@ -31,8 +31,9 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
 | [x] | 3b | Comments on every table and column | 3 |
 | [x] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
-| [ ] | 4 | Images, Helm, Compose | 3b, B4 |
-| [ ] | 5 | Architecture doc, ADRs and site | 4 |
+| [ ] | 4a | Images, Compose, and the script that switches the database | 3b, B4 |
+| [ ] | 4b | Helm chart, NetworkPolicy, kind, and the EKS and RDS guide | 4a |
+| [ ] | 5 | Architecture doc, ADRs and site | 4b |
 | [ ] | 6 | New README | 5 |
 | [ ] | R | Version bump, release notes, full QA, then the tag | 6 |
 
@@ -944,6 +945,18 @@ routes, the name may confuse who arrives. So the folder gets a short `README.md`
 it: this is the contract that both APIs follow, not an API; what is in it; and where the routes are. The map of phase 5 says the same.
 
 ## Phase 4: delivery
+
+Split in two on 2026-12-16, one PR each, since together they were too much to review. The notes "for phase 4" in the rest of this
+plan belong to the one whose files they touch.
+
+- **4a, one machine:** the three images and their CI, Compose with the four combinations and the MCP service, the example `.env` files,
+  `scripts/switch_database.sh`, and the upgrade from 3.0.0 on Docker. Also what the images need from the code: a short
+  `lock_wait_timeout` for the migrations on MySQL, and the limit of the headers in the MCP service.
+- **4b, a cluster:** the chart, the NetworkPolicies, `k8s_netpol_check.sh`, `infra/local`, IPv6, the upgrade from 3.0.0 on kind, and the
+  guide for EKS and RDS.
+
+The images are built and tried on every pull request, and published only from `main` and from a tag, as today. A package that
+GHCR sees for the first time may be born private: after the first merge the maintainer checks `-go` and `-mcp`.
 
 - Images on GHCR: `<repo>` (Python, unchanged), `<repo>-go` (distroless or scratch, non-root),
   and `<repo>-mcp`. Migrations run from `<repo>`, with either API. `ci-ok` and `build-and-push` need every new check job.
