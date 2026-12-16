@@ -198,7 +198,7 @@ See `TokenService`, `PersonalTokenService` and `InviteService`, with `tests/test
   right, and neither leaves the system without an admin.
 
 Each race has a test that fails without its lock, in `tests/test_concurrency.py`, `test_tokens.py`,
-`test_invites.py` and `test_service_roles.py`. Another implementation needs the same tests.
+`test_invites.py`, `test_service_roles.py` and `test_personal_tokens.py` (the limit of 20). Another implementation needs the same tests.
 
 ## Headers
 

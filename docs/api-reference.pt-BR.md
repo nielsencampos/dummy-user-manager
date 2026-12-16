@@ -227,7 +227,7 @@ aviso (`warn`). O `uv run seed` grava direto no banco, então nunca passa pela c
 
 | Status | Situação |
 |--------|----------|
-| `400 Bad Request` | Senha atual errada na troca de senha; o convite não funciona |
+| `400 Bad Request` | Senha atual errada na troca de senha; o convite não funciona; um corpo que não dá para ler, como um com caracteres quebrados |
 | `401 Unauthorized` | E-mail ou senha inválidos; token ausente, inválido, expirado ou revogado |
 | `403 Forbidden` | Usuário bloqueado ou inativo (no login, só com a senha certa); rota só para admins; o token pessoal não permite |
 | `404 Not Found` | O usuário não existe; você não tem nenhum token pessoal com esse ID |

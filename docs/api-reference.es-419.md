@@ -231,7 +231,7 @@ directamente en la base de datos, así que nunca hace la verificación.
 
 | Estado | Situación |
 |--------|----------|
-| `400 Bad Request` | La contraseña actual es incorrecta en un cambio de contraseña; la invitación no funciona |
+| `400 Bad Request` | La contraseña actual es incorrecta en un cambio de contraseña; la invitación no funciona; un cuerpo que no se puede leer, como uno con caracteres dañados |
 | `401 Unauthorized` | Email o contraseña inválidos; token ausente, inválido, vencido o revocado |
 | `403 Forbidden` | El usuario está bloqueado o inactivo (en el login, solo con la contraseña correcta); la ruta es solo para admins; el token personal no lo permite |
 | `404 Not Found` | El usuario no existe; no tienes ningún token personal con ese ID |
