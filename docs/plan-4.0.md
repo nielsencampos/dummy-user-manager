@@ -1346,6 +1346,18 @@ rest). Everything here happened; check the numbers again before they are publish
   - pt-BR: "XGH é ter fé. XOK é ter fé e um script que volta sozinho."
   - en: "XGH is having faith. XOK is having faith, and a script that rolls back by itself."
   - es-419: "XGH es tener fe. XOK es tener fe y un script que vuelve atrás solo."
+- **The doorman** (2026-12-16). The week's two Dependabot pull requests met the project's tests. One updated uv in the image and not in CI: a
+  test asks for the same version in both, so it could not be merged. The other took MySQL from 9.7 to 26.7, which looked like a mistake: it is
+  the new numbering, by year and month, but not an LTS. Told as a scene at the door:
+
+  > — Boa tarde, vim atualizar o uv.
+  > — Só na imagem? E no CI?
+  > — ...volto outro dia.
+  > — E esse MySQL 26.7 aí?
+  > — Esse nem entra. Aqui é só LTS, com crachá.
+
+  The line that closes it, the maintainer's: "é, Dependabot, não é mais assim não". What it teaches, with no joke: a robot that updates is
+  good company for a test that says no, and one without the other is half of the work.
 
 Every command is run and every link checked.
 
