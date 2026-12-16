@@ -827,9 +827,11 @@ code. Revision `0004` puts a comment in English on each of the four tables and o
 - **The table's comment on MySQL is also a mark:** `mysql_ddl.create_table()` takes a table for a leftover only when its comment is
   exactly `dummy-user-manager`. The new text starts with it, and the tests of interrupted migrations still pass.
 - Go: `SchemaRevision` becomes `0004`. CLAUDE.md's data model mentions the comments.
-- The docs say the same as the database: the README's Data Model in the three languages, which is SQL with little
-  explanation, gets a table of each column and its meaning, in the reader's language. `docs/SESSION_PROMPT` still says there
-  are three tables, in the three languages: there are four.
+- The docs say the same as the database. The README's Data Model is SQL with little explanation: it becomes a complete
+  dictionary, in the three languages. For each of the four tables, what it keeps and when a row comes and goes; then **every** column,
+  the obvious ones too, with its type on PostgreSQL and on MySQL, whether it may be empty and what empty means, its default, its
+  rules, and what it is for. Then the indexes and the foreign keys, each with its reason. A test compares the names, the types and the
+  English sentences with the real database, so the dictionary cannot get old in silence.
 
 ## Phase 4: delivery
 
