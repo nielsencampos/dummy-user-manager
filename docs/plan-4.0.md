@@ -1491,8 +1491,8 @@ Every command is run and every link checked.
 Version bump in the four places, notes for 4.0.0 in three languages with the upgrade guide from 3.x,
 and the checklist in CLAUDE.md over every combination. Then a person tries it by hand, on throwaway
 data: the MCP write tools in a real host (Claude Code or Claude Desktop), one change declined and one
-accepted, and an invite from creation to the first login. Add this step to the checklist in CLAUDE.md. Update the two `ponytail-*` skills and the
-non-goals in CLAUDE.md. Delete this file. The maintainer tags.
+accepted, and an invite from creation to the first login. Add this step to the checklist in CLAUDE.md. The two `ponytail-*` skills were updated in 5a: read them
+once more, with the non-goals in CLAUDE.md. Delete this file. The maintainer tags.
 
 Before the tag, one last read of every text, in a session of its own that did not write them: the README,
 the site, the architecture document, the ADRs, the guides, the release notes, CONTRIBUTING, SECURITY and
