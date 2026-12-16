@@ -160,14 +160,14 @@ def test_login(api: APIRequestContext, server: Server, report: QaReport) -> None
 
 def test_tokens(api: APIRequestContext, server: Server, report: QaReport) -> None:
     """
-    Refresh rotation, reuse detection, logout and bad bearer tokens.
+    Refresh rotation, reuse detection and logout.
 
     Args:
         api (APIRequestContext): The HTTP client.
         server (Server): The running API.
         report (QaReport): The QA report.
     """
-    report.section("Tokens — refresh, logout and bad tokens")
+    report.section("Tokens — refresh and logout")
 
     first: str = login(api, server.admin_email, server.admin_password).json()["refresh_token"]
     rotated: APIResponse = api.post("/auth/refresh", data={"refresh_token": first})
@@ -193,6 +193,20 @@ def test_tokens(api: APIRequestContext, server: Server, report: QaReport) -> Non
 
     after: APIResponse = api.post("/auth/refresh", data={"refresh_token": session["refresh_token"]})
     report.check("POST", "/auth/refresh after logout", after.status, 401)
+
+
+def test_bad_bearer_tokens(api: APIRequestContext, server: Server, report: QaReport) -> None:
+    """
+    A protected route refuses a missing, malformed, tampered or wrong bearer token.
+
+    Args:
+        api (APIRequestContext): The HTTP client.
+        server (Server): The running API.
+        report (QaReport): The QA report.
+    """
+    report.section("Tokens — bad bearer tokens")
+
+    session: dict[str, Any] = login(api, server.admin_email, server.admin_password).json()
 
     missing: APIResponse = api.get("/users/me")
     report.check(

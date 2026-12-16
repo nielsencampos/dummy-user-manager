@@ -1,8 +1,9 @@
 """
 Export OpenAPI
 
-Writes api/openapi.yaml, the frozen contract of the API, from the FastAPI app. A test compares the
-file with the app, so CI fails when one changes without the other.
+Writes api/openapi.yaml, the frozen contract of the API, from the FastAPI app, and the same schema
+as JSON for the Go API, which embeds it and serves it. A test compares both files with the app, so
+CI fails when one changes without the other.
 
 Usage:
     uv run python scripts/export_openapi.py
@@ -11,6 +12,7 @@ Usage:
 from __future__ import annotations
 
 from copy import deepcopy
+from json import dumps
 from pathlib import Path
 from typing import Any, Final
 
@@ -18,7 +20,10 @@ from yaml import safe_dump
 
 from dummy_user_manager.main import app
 
-CONTRACT: Final[Path] = Path(__file__).parents[1] / "api" / "openapi.yaml"
+ROOT: Final[Path] = Path(__file__).parents[1]
+CONTRACT: Final[Path] = ROOT / "api" / "openapi.yaml"
+# Inside the Go module, since go:embed cannot read above it.
+GO_CONTRACT: Final[Path] = ROOT / "go" / "internal" / "api" / "openapi.json"
 # The contract describes what the API does, not which release does it. Each API puts its own version
 # here when it serves the schema, so a release bump does not change the file.
 VERSION_PLACEHOLDER: Final[str] = "0.0.0"
@@ -55,14 +60,30 @@ def render(schema: dict[str, Any]) -> str:
     return HEADER + safe_dump(schema, sort_keys=False, allow_unicode=True, width=100)
 
 
+def render_json(schema: dict[str, Any]) -> str:
+    """
+    Write a schema as JSON, for the Go API.
+
+    Args:
+        schema (dict[str, Any]): The schema.
+
+    Returns:
+        str: The content of the file.
+    """
+    return dumps(schema, indent=2, ensure_ascii=False) + "\n"
+
+
 def main() -> None:
     """
-    Write the contract.
+    Write the contract, in both formats.
     """
-    CONTRACT.parent.mkdir(exist_ok=True)
-    CONTRACT.write_text(render(contract()), encoding="utf-8")
+    schema: dict[str, Any] = contract()
 
-    print(f"  ✓ {CONTRACT.relative_to(Path.cwd())}")
+    for path, content in ((CONTRACT, render(schema)), (GO_CONTRACT, render_json(schema))):
+        path.parent.mkdir(exist_ok=True)
+        path.write_text(content, encoding="utf-8")
+
+        print(f"  ✓ {path.relative_to(ROOT)}")
 
 
 if __name__ == "__main__":

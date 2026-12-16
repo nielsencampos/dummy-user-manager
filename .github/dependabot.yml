@@ -12,6 +12,15 @@ updates:
       python:
         patterns: ["*"]
 
+  # Go dependencies of the API in go/. A new Go itself is a change by hand in go/go.mod.
+  - package-ecosystem: "gomod"
+    directory: "/go"
+    schedule:
+      interval: "weekly"
+    groups:
+      go:
+        patterns: ["*"]
+
   # GitHub Actions used in .github/workflows/
   - package-ecosystem: "github-actions"
     directory: "/"
@@ -32,8 +41,8 @@ updates:
         patterns: ["*"]
 
   # The PostgreSQL image in docker/docker-compose.yml and in the Helm chart's values.yaml. It is
-  # pinned in .github/workflows/ci.yml, tests/conftest.py and qa/conftest.py too, which Dependabot
-  # does not update: tests/test_pins.py fails its pull request until they match.
+  # pinned in .github/workflows/ci.yml, tests/conftest.py, qa/conftest.py and go/internal/dbtest too,
+  # which Dependabot does not update: tests/test_pins.py fails its pull request until they match.
   - package-ecosystem: "docker-compose"
     directory: "/docker"
     schedule:

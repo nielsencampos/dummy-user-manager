@@ -74,8 +74,9 @@ packages = ["src/dummy_user_manager"]
 # checks them. api/cases holds requests that are wrong on purpose.
 skip = "./.git,./.venv,./.cache,./api/cases,./data,./logs,*.lock,*.svg,*.png,*.pt-BR.*,*.es-419.*"
 # "inactivate" is the domain's verb (PATCH /users/{id}/inactivate); "hel" is part of a seed
-# password ("Hel@12345"); "dum" (Dummy User Manager) is the PostgreSQL user and the DUM_API_* prefix.
-ignore-words-list = "inactivate,hel,dum"
+# password ("Hel@12345"); "dum" (Dummy User Manager) is the PostgreSQL user and the DUM_API_* prefix;
+# "Nd" is Unicode's name for decimal digits, and Go's too (unicode.Nd).
+ignore-words-list = "inactivate,hel,dum,nd"
 
 # ---------------------------------------------------------------------------
 # Pytest

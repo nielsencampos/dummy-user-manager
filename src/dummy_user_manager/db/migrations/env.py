@@ -95,7 +95,10 @@ def run_migrations_online() -> None:
     alchemy: Alchemy = (
         create_engine("mysql+pymysql://", creator=creator, poolclass=pool.NullPool)
         if is_mysql
-        else create_engine(_engine_url(url), poolclass=pool.NullPool)
+        # Whatever the server's default: a run that waited for the lock must see what the other did.
+        else create_engine(
+            _engine_url(url), poolclass=pool.NullPool, isolation_level="READ COMMITTED"
+        )
     )
 
     try:
