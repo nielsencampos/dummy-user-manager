@@ -1358,6 +1358,12 @@ rest). Everything here happened; check the numbers again before they are publish
 
   The line that closes it, the maintainer's: "é, Dependabot, não é mais assim não". What it teaches, with no joke: a robot that updates is
   good company for a test that says no, and one without the other is half of the work.
+- **What robust costs** (2026-12-16), the honest half of the doorman's story, for `docs/XOK.md`. Here, changing one version number meets a contract, a
+  test and a doorman. It became harder to make a mistake, not harder to change things: a whole API in Go, a second database and three
+  images came in with nobody crossing their fingers at a merge. But it has a price: each change takes longer, there is more to keep, and a
+  shortcut that would do in an afternoon does not pass. For a bank or a telephone company that is cheap. For a shopping list it would be
+  madness. Robustness is not free, so the question is how much of it a project needs. This one took all of it, on purpose, to show what
+  it looks like.
 
 Every command is run and every link checked.
 
