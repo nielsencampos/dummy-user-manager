@@ -8,7 +8,7 @@ import (
 	"net/http"
 )
 
-// The contract, written by scripts/export_openapi.py, and the pages that show it. The pages load Swagger UI
+// The contract and the pages that show it, written by scripts/export_openapi.py. The pages load Swagger UI
 // and ReDoc from a CDN, by exact version and with the hash of each file.
 var (
 	//go:embed openapi.json

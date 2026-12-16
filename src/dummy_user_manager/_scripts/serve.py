@@ -22,8 +22,8 @@ from uvicorn import run
 
 from dummy_user_manager.core import ConfigurationError, load_log_level, load_port
 
-# How long a stop waits for the requests in progress. With no limit, a client that never finishes
-# its request keeps the process alive. Below the 30 seconds that Kubernetes waits before it kills it.
+# How long a stop waits for the requests in progress. With no limit, a client that never ends its
+# request keeps the process alive. Below the 30 seconds that Kubernetes waits before it kills it.
 SHUTDOWN_TIMEOUT_SECONDS: Final[int] = 25
 
 

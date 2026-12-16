@@ -24,6 +24,7 @@ from dummy_user_manager.api.dependencies import (
     get_breach_check_mode,
     get_pwned_passwords_client,
 )
+from dummy_user_manager.api.docs import add_docs
 from dummy_user_manager.api.middleware import BodyLimitMiddleware, SecurityHeadersMiddleware
 from dummy_user_manager.api.routes import (
     AUTH_ROUTER,
@@ -218,10 +219,13 @@ app: FastAPI = FastAPI(
     ),
     version="3.0.0",
     lifespan=lifespan,
+    docs_url=None,  # see add_docs()
+    redoc_url=None,
 )
 
 app.add_middleware(BodyLimitMiddleware)
 app.add_middleware(SecurityHeadersMiddleware)  # the last one added is the outermost
+add_docs(app)
 app.include_router(AUTH_ROUTER)
 app.include_router(INVITES_ROUTER)
 app.include_router(PERSONAL_TOKENS_ROUTER)
