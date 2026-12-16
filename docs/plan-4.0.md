@@ -1293,15 +1293,16 @@ Split in two on 2026-12-16 (the maintainer agreed), one PR each:
 
 ## Phase 6: the README
 
-**The rule** (the maintainer, 2026-12-16, after reading the PR of 5a): the README is the front door, and what people look up lives in `docs/`. It has more than
-1,800 lines today. What it keeps is what somebody needs in the first minutes: what this is, whom it is for, the choices, running it in a few commands, where
-to go next, and the invitation at the end. Everything else is a page of its own in `docs/`, in the three languages, and the README only has the links, in one list ("Documentation"), with a few words for each.
+**The rule** (the maintainer, 2026-12-16, after reading the PR of 5a): the README is for who is going to use the project, light to read and straight to the
+point. What explains how it is made, or is looked up once in a while, lives in `docs/`, in the three languages, and the README only has the links, in one list
+("Documentation"), with a few words for each.
 
-- Already moved in 5a: the architecture (`docs/architecture.md`), the decisions (`docs/adr/`), the project tree (`docs/tree.md`), the data model (`docs/data-model.md`),
-  and the code quality with the QA (`docs/quality.md`).
+- Moved in 5a: the architecture (`docs/architecture.md`), the decisions (`docs/adr/`), the project tree (`docs/tree.md`), the data model
+  (`docs/data-model.md`), the code quality with the QA (`docs/quality.md`) and the reference of the API (`docs/api-reference.md`).
+- **The rest stays in the README**: what it is, the choices, installing with Docker and on Kubernetes, the settings, upgrading, moving to the other database, the
+  MCP server, the infrastructure, the template, security, and the invitation at the end. This phase makes it shorter and better ordered, and does not send it away.
+  If a part is still too long for somebody who only wants to use it, propose where to cut or move it, and ask.
 - Names in `docs/` are lowercase with hyphens, except `SESSION_PROMPT.md`, which keeps the name it had.
-- For this phase: the reference of the API, the settings, the MCP server, running and upgrading on Kubernetes, moving to the other database and the
-  infrastructure. A page for each subject that a reader would look for, and not one for each old heading.
 - **Security stays in the README** (the maintainer, 2026-12-16): what the project protects and what is left to whoever installs it, HTTPS and the limit of requests
   above all. Nobody may say that they did not see it. `SECURITY.md`, at the root, is another thing: how to report a flaw, where GitHub looks for it.
 - Nothing is copied: a subject has one home. Links from outside to the old headings break, so the release notes say where each one went.
