@@ -75,6 +75,8 @@ until every status a route declares, and a 422 for each field, has a case.
 - The segments `.` and `..` in a path, encoded or not: clients and proxies remove them on the way.
 - A path with a broken escape, such as `/users/%zz`. Python takes it as text; Go's HTTP server answers 400 before
   the API sees it.
+- A request whose headers are over about 16 KB. It is refused before the API sees it: 431 in Go and 400 in Python.
+  Neither limit is exact.
 - The HTML of `/docs` and `/redoc`, though both APIs serve the same files.
 - An access token signed with the right key whose claims neither API writes, such as an `exp` that is a text. Only
   who has the key can make one.

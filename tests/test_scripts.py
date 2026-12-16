@@ -10,10 +10,14 @@ the test PostgreSQL and the breached password check against the fake range API. 
 from __future__ import annotations
 
 from collections.abc import Iterator
+from contextlib import suppress
 from logging import INFO, WARNING, getLogger
 from os import environ
 from pathlib import Path
-from sys import stderr
+from socket import create_connection, socket
+from subprocess import Popen
+from sys import executable, stderr
+from time import sleep
 from typing import Any, Final
 
 from bcrypt import checkpw
@@ -33,7 +37,7 @@ from dummy_user_manager.clients import PwnedPasswordsClient
 from dummy_user_manager.db import Connection
 from dummy_user_manager.mcp_server import McpSettings
 
-from .conftest import ADMIN_PASSWORD, BREACHED_PASSWORD, PwnedRange
+from .conftest import ADMIN_PASSWORD, BREACHED_PASSWORD, TEST_SETTINGS, PwnedRange
 
 UNREACHABLE_URL: str = "postgresql://nobody:s3cret@127.0.0.1:1/none"
 
@@ -109,6 +113,8 @@ class TestServe:
                     "reload": False,
                     "access_log": False,
                     "timeout_graceful_shutdown": 25,
+                    "http": "h11",
+                    "h11_max_incomplete_event_size": 16384,
                 },
             )
         ]
@@ -173,6 +179,8 @@ class TestServe:
             "reload": True,
             "access_log": False,
             "timeout_graceful_shutdown": 25,
+            "http": "h11",
+            "h11_max_incomplete_event_size": 16384,
         }
         assert environ["MAX_LOGIN_ATTEMPTS"] == "3"
 
@@ -213,6 +221,65 @@ class TestServe:
         assert exit_info.value.code == 1
         assert message in capsys.readouterr().err
         assert uvicorn_calls == []
+
+
+@mark.only_on("postgresql")
+def test_large_headers_are_refused(database_url: str, tmp_path: Path) -> None:
+    """
+    The real server, on a socket: headers of a normal size pass, and 1 MB of them, in one header or
+    in many, is a 400 before the API sees the request.
+
+    Args:
+        database_url (str): The session's database URL.
+        tmp_path (Path): Pytest's per-test temporary directory, with no .env in it.
+    """
+    with socket() as free:
+        free.bind(("127.0.0.1", 0))
+        address: tuple[str, int] = free.getsockname()
+
+    settings: dict[str, str] = {
+        "DATABASE_URL": database_url,
+        "JWT_SECRET_KEY": TEST_SETTINGS.secret_key,
+        "HOST": address[0],
+        "PORT": str(address[1]),
+        "LOGS_PATH": str(tmp_path),
+    }
+
+    def status(headers: bytes) -> bytes:
+        """
+        Send a request and read the status of its answer.
+
+        Args:
+            headers (bytes): Headers on top of the needed ones.
+
+        Returns:
+            bytes: The first line, up to the status.
+        """
+        with create_connection(address, timeout=10) as connection:
+            # The server may answer and close before it got everything.
+            with suppress(OSError):
+                connection.sendall(b"GET /health HTTP/1.1\r\nHost: x\r\n" + headers + b"\r\n")
+
+            return connection.recv(12)
+
+    with Popen(
+        [executable, "-m", "dummy_user_manager._scripts.serve"],
+        env={**environ, **settings},
+        cwd=tmp_path,
+    ) as process:
+        try:
+            for _ in range(150):
+                with suppress(ConnectionRefusedError):
+                    status(b"")
+                    break
+
+                sleep(0.1)
+
+            assert status(b"X-Large: " + b"a" * 8 * 1024 + b"\r\n") == b"HTTP/1.1 200"
+            assert status(b"X-Large: " + b"a" * 1024 * 1024 + b"\r\n") == b"HTTP/1.1 400"
+            assert status(b"X-Many: aaaaaaaa\r\n" * 60_000) == b"HTTP/1.1 400"
+        finally:
+            process.terminate()
 
 
 class TestClean:

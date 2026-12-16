@@ -1503,8 +1503,8 @@ Lo que corresponde al borde (ingress, gateway o proxy inverso), no a la app:
   de un ataque, dale una contraseña nueva antes de desbloquearlo.
 - **Conexiones simultáneas.** Un cuerpo de más de 16 KB se rechaza (413), pero miles de cuerpos pequeños
   a la vez todavía ocupan memoria, sin iniciar sesión: con 256 MB, la API en Go soportó 1.000 de 16 KB, y
-  no soportó 3.000. Limita las solicitudes por IP y el tamaño de los encabezados, que es de 8 KB en la
-  mayoría de los servidores proxy.
+  no soportó 3.000. Limita las solicitudes por IP. Los encabezados de más de unos 16 KB también se
+  rechazan, antes de que la API vea la solicitud.
 - **Clientes lentos.** La API en Python espera para siempre una solicitud que nunca termina, así que es el
   proxy quien debe abandonarla, como hace nginx después de 60 segundos.
 

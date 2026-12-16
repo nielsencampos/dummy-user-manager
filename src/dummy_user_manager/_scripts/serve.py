@@ -25,6 +25,10 @@ from dummy_user_manager.core import ConfigurationError, load_log_level, load_por
 # How long a stop waits for the requests in progress. With no limit, a client that never ends its
 # request keeps the process alive. Below the 30 seconds that Kubernetes waits before it kills it.
 SHUTDOWN_TIMEOUT_SECONDS: Final[int] = 25
+# Anybody can send headers, and uvicorn's default parser takes any number of them: two hundred
+# requests with 1 MB of them, at once, were enough to kill a pod of 256 MB. Only h11 has a limit.
+# It is not exact: what comes whole in one read may be a little larger.
+MAX_HEADER_BYTES: Final[int] = 16 * 1024
 
 
 def main() -> None:
@@ -55,6 +59,8 @@ def main() -> None:
         reload=reload,
         access_log=False,  # its lines have the query, and so the name or email of a filter
         timeout_graceful_shutdown=SHUTDOWN_TIMEOUT_SECONDS,
+        http="h11",
+        h11_max_incomplete_event_size=MAX_HEADER_BYTES,
     )
 
 

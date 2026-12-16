@@ -123,8 +123,8 @@ def apis(
     workdir: Path = tmp_path_factory.mktemp("qa-both")
     settings: dict[str, str] = api_settings(database, free_port(), workdir / "logs")
     go_settings: dict[str, str] = {**settings, "PORT": str(free_port())}
-    python: list[str] = api_command("python", int(settings["PORT"]), request)
-    go: list[str] = api_command("go", int(go_settings["PORT"]), request)
+    python: list[str] = api_command("python", request)
+    go: list[str] = api_command("go", request)
 
     QA_REPORT.api = "Python (FastAPI) and Go, together"
 

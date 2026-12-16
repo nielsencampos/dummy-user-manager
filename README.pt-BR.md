@@ -1485,8 +1485,8 @@ O que fica na borda (ingress, gateway ou proxy reverso), e não na API:
   bloqueado. Por isso, depois de um ataque, defina uma senha nova antes de desbloquear.
 - **Conexões simultâneas.** Um corpo com mais de 16 kB é recusado (413), mas milhares de corpos pequenos
   de uma vez ainda ocupam memória, sem login nenhum: com 256 MB, a API em Go aguentou 1.000 de 16 kB, e
-  não aguentou 3.000. Limite as requisições por IP e o tamanho dos cabeçalhos, que é de 8 kB na maioria
-  dos proxies.
+  não aguentou 3.000. Limite as requisições por IP. Cabeçalhos com mais de uns 16 kB também são
+  recusados, antes de a API ver a requisição.
 - **Clientes lentos.** A API em Python espera para sempre por uma requisição que nunca termina, então
   quem precisa desistir dela é o proxy, como o nginx faz depois de 60 segundos.
 

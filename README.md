@@ -1464,7 +1464,7 @@ What belongs at the edge (ingress, gateway or reverse proxy), not in the app:
   password before you unblock them.
 - **Connections at the same time.** A body over 16 KB is refused (413), but thousands of small ones at
   once still take memory, with no login: the Go API took 1,000 of 16 KB with 256 MB, and not 3,000.
-  Limit the requests per IP, and the size of the headers, which is 8 KB in most proxies.
+  Limit the requests per IP. Headers over about 16 KB are refused too, before the API sees them.
 - **Slow clients.** The Python API waits forever for a request that never ends, so the proxy has to
   give up on it, as nginx does after 60 seconds.
 

@@ -297,13 +297,12 @@ def go_api(tmp_path_factory: TempPathFactory) -> Path:
     return binary
 
 
-def api_command(api: str, port: int, request: FixtureRequest) -> list[str]:
+def api_command(api: str, request: FixtureRequest) -> list[str]:
     """
-    Give the command that starts an API.
+    Give the command that starts an API, as a deploy does. Everything else is in its settings.
 
     Args:
         api (str): `python` or `go`.
-        port (int): The port to listen on. The Go API reads it from PORT.
         request (FixtureRequest): pytest's request fixture, to build the Go API only when asked.
 
     Returns:
@@ -312,7 +311,7 @@ def api_command(api: str, port: int, request: FixtureRequest) -> list[str]:
     if api == "go":
         return [str(request.getfixturevalue("go_api"))]
 
-    return [sys.executable, "-m", "uvicorn", "dummy_user_manager.main:app", "--port", str(port)]
+    return [sys.executable, "-m", "dummy_user_manager._scripts.serve"]
 
 
 def api_settings(database: DatabaseServer, port: int, logs: Path) -> dict[str, str]:
@@ -363,7 +362,11 @@ def running(command: list[str], settings: dict[str, str], log: Path) -> Iterator
 
     with log.open("wb") as output:
         process: subprocess.Popen[bytes] = subprocess.Popen(
-            command, env={**environ, **settings}, stdout=output, stderr=subprocess.STDOUT
+            command,
+            env={**environ, **settings},
+            cwd=log.parent,  # `serve` reads a .env where it starts: not the developer's
+            stdout=output,
+            stderr=subprocess.STDOUT,
         )
 
         try:
@@ -397,7 +400,7 @@ def server(
 
     QA_REPORT.api = "Go" if api == "go" else "Python (FastAPI)"
 
-    with running(api_command(api, port, request), settings, workdir / "server.log") as running_api:
+    with running(api_command(api, request), settings, workdir / "server.log") as running_api:
         yield running_api
 
 

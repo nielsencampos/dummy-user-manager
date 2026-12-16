@@ -85,6 +85,8 @@ Made by the maintainer:
 - From the security review (2026-12-16, phase 3), in both APIs unless it says otherwise:
   - The `Location` of a 307 is a path.
   - A body over 16 KB (16,384 bytes) is a 413. It was an ingress matter until five requests of 1 MB killed a pod.
+  - Headers over about 16 KB are refused by the server, 431 in Go and 400 in Python, where that needs uvicorn's `h11`
+    parser: the default one has no limit. It costs about 0.1 ms a request.
   - Python: the text of a driver's error is never logged, there is no access log, `/docs` is the Go page, and a stop
     waits 25 seconds at most.
   - Left as they are, and written down: the 3 to 5 ms of a login that tell a known email, the 403 to the right
@@ -95,7 +97,6 @@ Waiting for the maintainer:
 | # | Question | Blocks | Recommendation |
 |---|---|---|---|
 | 6 | Site generator | 5 | Decide then; MkDocs Material is near its end of life |
-| 16 | Go's server takes up to 1 MB of headers: 200 such requests at once used 164 MB, and 1,000 killed a pod of 256 MB | 4 | `MaxHeaderBytes` of 16 KB. uvicorn has no such setting, so the two would differ above it |
 
 ### Decision 1: the last admin (decided)
 
@@ -857,7 +858,7 @@ By hand, on both APIs and both databases, running as they are deployed. "Same" i
 | Scopes | Every route with no token, after a login and with each scope, as an admin and as a user: 161 requests to each | Same, and as `docs/contract.md` says. The `read` scope only reads, and no personal token touches a credential |
 | SQL built from input | Read: `LiteralString` in Python, fixed assignments in Go. And 20 texts (quotes, comments, `SLEEP`, placeholders) in every filter, ID, field and login | No 500, no extra row, no delay, and a text stored is the same text read |
 | Size of a body | 100 MB, 1,000,000 keys, 1,000,000 levels, 1,000,000 digits, with no login | Right answers, but the memory was about 3 times the body in Python and 22 times in Go. One request of 16 MB, or five of 1 MB as arrays, killed a Go pod of 256 MB. **Fixed:** 413 over 16 KB. After it, with the same pod: 1,000 of 16 KB at once pass (169 MB), 1,000 of 1 MB are refused, chunked or not, and 3,000 of 16 KB still kill it |
-| Size of the headers | 200 and 1,000 requests at once with 1 MB of them | **Open (16):** the second kills the Go pod |
+| Size of the headers | With 1 MB of them, in one or in many: 200 and 1,000 requests at once, on a pod of 256 MB | **Fixed:** 200 killed the Python pod and 1,000 the Go one. Now all are refused, with a peak of 125 MB in Python and 42 MB in Go |
 | Slow texts | 1,000,000 characters in each field that is validated | At most 20 ms |
 | Slow clients | 200 connections that send nothing, half a header or half a body, for 90 seconds | The others are answered as before. Go cuts them after 10 and 60 seconds, Python never: it is in the README. **Fixed:** Python did not stop while one was left |
 | Headers | 200, 307, 401, 404, 405, 422, 500 and the HTML pages | Same, but for `Server: uvicorn` and the `Connection: close` of Go's 413. No cookie, no CORS |
@@ -875,7 +876,9 @@ For phase 4:
   the Go pod alive with 200 requests of 64 KB before the limit of the body existed: it goes with that limit, not in its
   place.
 - The Python image has a new folder, `api/pages`, which the wheel already includes.
-- The upgrade guide: a body over 16 KB is now a 413, and the access log of uvicorn is gone.
+- The MCP service (`mcp-server-http`) has uvicorn's default parser, with no limit of the headers. It was not part of
+  this phase: give it the same two settings when its image is made.
+- The upgrade guide: a body over 16 KB is now a 413, headers over about 16 KB are refused, and the access log of uvicorn is gone.
 - The job of the images can start from the `qa` one: `--api` would need a way to take an image.
 - `qa` builds Go in each job. If that gets slow, build it once and pass the binary on.
 

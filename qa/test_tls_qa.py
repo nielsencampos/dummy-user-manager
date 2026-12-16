@@ -61,7 +61,7 @@ def test_wrong_certificate(
 
     for wrong in cases.values():
         port: int = free_port()
-        command: list[str] = api_command(str(pytestconfig.getoption("--api")), port, request)
+        command: list[str] = api_command(str(pytestconfig.getoption("--api")), request)
         starts.append((command, {**api_settings(database, port, tmp_path / str(port)), **wrong}))
 
     def start(prepared: tuple[list[str], dict[str, str]]) -> tuple[int, str]:
@@ -77,6 +77,7 @@ def test_wrong_certificate(
         ended: subprocess.CompletedProcess[str] = subprocess.run(
             prepared[0],
             env={**environ, **prepared[1]},
+            cwd=tmp_path,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
