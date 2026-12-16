@@ -298,6 +298,39 @@ func TestDeadConnectionIsReplaced(t *testing.T) {
 	})
 }
 
+// A pod never opens more than 10 connections, which is how people size the database: the eleventh request waits.
+func TestPoolHasALimit(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		database := server.Open(t)
+
+		hold(t, database, 10, func() {
+			ctx, cancel := context.WithTimeout(t.Context(), 300*time.Millisecond)
+			defer cancel()
+
+			require.Error(t, database.Ping(ctx))
+		})
+
+		require.NoError(t, database.Ping(t.Context()))
+	})
+}
+
+// hold keeps so many connections busy while it calls work.
+func hold(t *testing.T, database *repository.Database, connections int, work func()) {
+	t.Helper()
+
+	if connections == 0 {
+		work()
+
+		return
+	}
+
+	require.NoError(t, database.Run(t.Context(), func(*repository.Database) error {
+		hold(t, database, connections-1, work)
+
+		return nil
+	}))
+}
+
 func TestSchemaCheck(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
 		empty := server.Empty(t)

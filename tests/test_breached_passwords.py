@@ -17,6 +17,7 @@ from httpx2 import ConnectTimeout, MockTransport, ReadError, Request, Response
 from loguru import logger
 from pytest import MonkeyPatch, fixture, mark, raises
 
+from dummy_user_manager.api.dependencies import get_breach_check_mode
 from dummy_user_manager.clients import PwnedPasswordsClient, default_user_agent
 from dummy_user_manager.core import (
     BreachCheckMode,
@@ -546,6 +547,24 @@ class TestConfig:
         monkeypatch.setenv("BREACHED_PASSWORD_CHECK", raw)
 
         assert load_breach_check_mode() == mode
+
+    @mark.parametrize("mode", list(BreachCheckMode))
+    def test_the_routes_get_it(self, monkeypatch: MonkeyPatch, mode: BreachCheckMode) -> None:
+        """
+        The service of each request gets the mode the operator chose. The other tests put one in its
+        place, so without this one a check that is always off would go unnoticed.
+
+        Args:
+            monkeypatch (MonkeyPatch): pytest's monkeypatch fixture.
+            mode (BreachCheckMode): The mode.
+        """
+        monkeypatch.setenv("BREACHED_PASSWORD_CHECK", mode.value)
+        get_breach_check_mode.cache_clear()
+
+        try:
+            assert get_breach_check_mode() == mode
+        finally:
+            get_breach_check_mode.cache_clear()
 
     def test_unknown_value(self, monkeypatch: MonkeyPatch) -> None:
         """

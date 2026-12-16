@@ -132,15 +132,21 @@ func healthcheck(ctx context.Context, _ io.Writer) error {
 	return errors.Join(err, response.Body.Close())
 }
 
+// userRules gives the service what the operator chose. A check that is off by mistake says nothing, so a test
+// compares it.
+func userRules(settings config.Settings) service.UserRules {
+	return service.UserRules{
+		MaxLoginAttempts: settings.MaxLoginAttempts,
+		BreachCheck:      settings.BreachCheck,
+		BcryptCost:       service.BcryptCost,
+	}
+}
+
 // build puts the layers together and creates the first admin.
 func build(
 	ctx context.Context, settings config.Settings, database *repository.Database, log *slog.Logger,
 ) (http.Handler, error) {
-	users, err := service.NewUserService(database, client.NewPwnedPasswords(nil, version), service.UserRules{
-		MaxLoginAttempts: settings.MaxLoginAttempts,
-		BreachCheck:      settings.BreachCheck,
-		BcryptCost:       service.BcryptCost,
-	}, log)
+	users, err := service.NewUserService(database, client.NewPwnedPasswords(nil, version), userRules(settings), log)
 	if err != nil {
 		return nil, err
 	}
@@ -163,9 +169,9 @@ func build(
 	})
 }
 
-// serve answers requests until the context ends. Then it takes no new one, and waits for those in progress.
-func serve(ctx context.Context, listener net.Listener, handler http.Handler, log *slog.Logger) error {
-	server := &http.Server{
+// newServer makes the server, with its limits for slow clients and large headers.
+func newServer(handler http.Handler, log *slog.Logger) *http.Server {
+	return &http.Server{
 		Handler:           handler,
 		ReadHeaderTimeout: headerTimeout,
 		ReadTimeout:       requestTime,
@@ -174,6 +180,11 @@ func serve(ctx context.Context, listener net.Listener, handler http.Handler, log
 		MaxHeaderBytes:    maxHeaderBytes,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
+}
+
+// serve answers requests until the context ends. Then it takes no new one, and waits for those in progress.
+func serve(ctx context.Context, listener net.Listener, handler http.Handler, log *slog.Logger) error {
+	server := newServer(handler, log)
 	failed := make(chan error, 1)
 
 	go func() { failed <- server.Serve(listener) }()

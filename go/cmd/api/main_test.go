@@ -18,6 +18,7 @@ import (
 
 	"dummy-user-manager/internal/config"
 	"dummy-user-manager/internal/dbtest"
+	"dummy-user-manager/internal/service"
 )
 
 func TestMain(m *testing.M) { dbtest.Main(m) }
@@ -161,6 +162,25 @@ func TestRunRefusesToStart(t *testing.T) {
 		t.Setenv("PORT", "zero")
 		assert.EqualError(t, run(t.Context(), io.Discard), "PORT must be a positive integer, got 'zero'.")
 	})
+}
+
+// What the operator chose reaches the service: with the check off by mistake, every breached password would pass
+// and nothing would say so.
+func TestUserRules(t *testing.T) {
+	for _, mode := range []config.BreachCheckMode{config.BreachCheckEnforce, config.BreachCheckWarn, config.BreachCheckOff} {
+		assert.Equal(
+			t, service.UserRules{MaxLoginAttempts: 7, BreachCheck: mode, BcryptCost: 12},
+			userRules(config.Settings{MaxLoginAttempts: 7, BreachCheck: mode}),
+		)
+	}
+}
+
+// A client that never ends its request is given up: docs/architecture.md says after how long.
+func TestSlowClientsHaveALimit(t *testing.T) {
+	server := newServer(http.NotFoundHandler(), dbtest.Quiet)
+
+	assert.Equal(t, 10*time.Second, server.ReadHeaderTimeout)
+	assert.Equal(t, time.Minute, server.ReadTimeout)
 }
 
 // A request in progress when the program is told to stop gets its answer.
