@@ -2,7 +2,7 @@
 A comment on every table and column
 
 Whoever opens the database in a client or a data catalog understands it without the code. The same
-texts are in the data dictionary of the README, and a test compares them.
+texts are in docs/data-model.md, and a test compares them.
 
 Changes no type, default, index nor constraint, so 3.x pods keep running on this schema during a
 rolling update.

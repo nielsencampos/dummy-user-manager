@@ -1,0 +1,1692 @@
+# The sentences of docs/tree.md, the map of the project, in its three languages.
+#
+# After a change here, or to any file's name: `git add` it and run `uv run python scripts/project_tree.py`.
+# CI fails when a file or folder has no sentence, or a sentence has no file. Whether a sentence is true, only
+# a person can tell: read it when you change what a file does.
+#
+# [files] has a path for each sentence. A folder ends with `/`, and says what must not go in it when that is
+# not obvious. A path with `*` is for files of one kind. A doc in three languages has one sentence, under its English name.
+# With `link = false` the page names the file and does not link to it.
+
+[text.en]
+title = "The map of the project"
+intro = """
+What each folder and each file is for. First a short path, to see the layers at work. Then the whole map, with folders that open when you click.
+
+To understand how the parts fit together, read the [architecture](architecture.md).
+"""
+login_title = "Follow a login"
+login_intro = """
+The best way into the code is to follow one request from the door to the database. This one is `POST /auth/token`, with an email and a password. Open
+one column, Python or Go, and read the functions in order. Then look at the other column: the steps are the same.
+"""
+login_column = "What happens"
+login_end = """
+Look at step 6 again: the user was read in step 4, so why read them once more? Because between the two somebody may have changed the password. The
+[architecture](architecture.md#a-login) tells the rest, with a drawing, and there is a test that fails without that lock, in
+[Python](../tests/test_concurrency.py) and in [Go](../go/internal/service/races_test.go).
+"""
+map_title = "The whole map"
+map_intro = "Click on a folder to open it. A doc in three languages appears once, and the link goes to yours."
+
+[text.pt-BR]
+title = "O mapa do projeto"
+intro = """
+Para que serve cada pasta e cada arquivo. Primeiro um caminho curto, para ver as camadas trabalhando. Depois o mapa inteiro, com pastas que se abrem com um clique.
+
+Para entender como as partes se encaixam, leia a [arquitetura](architecture.pt-BR.md).
+"""
+login_title = "Siga um login"
+login_intro = """
+O melhor jeito de entrar no código é seguir uma requisição da porta até o banco. Esta é a `POST /auth/token`, com um e-mail e uma senha. Escolha
+uma coluna, Python ou Go, e leia as funções em ordem. Depois olhe a outra coluna: os passos são os mesmos.
+"""
+login_column = "O que acontece"
+login_end = """
+Olhe de novo o passo 6: o usuário foi lido no passo 4, então por que ler outra vez? Porque, entre os dois, alguém pode ter trocado a senha. A
+[arquitetura](architecture.pt-BR.md#um-login) conta o resto, com um desenho, e há um teste que falha sem essa trava, em
+[Python](../tests/test_concurrency.py) e em [Go](../go/internal/service/races_test.go).
+"""
+map_title = "O mapa inteiro"
+map_intro = "Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, e o link leva ao da sua."
+
+[text.es-419]
+title = "El mapa del proyecto"
+intro = """
+Para qué sirve cada carpeta y cada archivo. Primero un camino corto, para ver las capas en acción. Después el mapa entero, con carpetas que se abren con un clic.
+
+Para entender cómo encajan las partes, lee la [arquitectura](architecture.es-419.md).
+"""
+login_title = "Sigue un login"
+login_intro = """
+La mejor manera de entrar al código es seguir una solicitud desde la puerta hasta la base de datos. Esta es `POST /auth/token`, con un correo y una contraseña. Elige
+una columna, Python o Go, y lee las funciones en orden. Después mira la otra columna: los pasos son los mismos.
+"""
+login_column = "Qué pasa"
+login_end = """
+Mira otra vez el paso 6: al usuario ya se lo leyó en el paso 4, ¿por qué leerlo de nuevo? Porque, entre los dos, alguien pudo cambiar la contraseña. La
+[arquitectura](architecture.es-419.md#un-login) cuenta el resto, con un dibujo, y hay una prueba que falla sin ese bloqueo, en
+[Python](../tests/test_concurrency.py) y en [Go](../go/internal/service/races_test.go).
+"""
+map_title = "El mapa entero"
+map_intro = "Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una vez, y el enlace lleva al tuyo."
+
+# The steps of the login: `file::function`. The check fails when a function is no longer there.
+[[login]]
+en = "The route receives the form. It knows HTTP, and no rule"
+pt-BR = "A rota recebe o formulário. Conhece HTTP, e nenhuma regra"
+es-419 = "La ruta recibe el formulario. Conoce HTTP, y ninguna regla"
+python = "src/dummy_user_manager/api/routes/auth.py::login"
+go = "go/internal/api/auth.go::login"
+
+[[login]]
+en = "The service of authentication joins two others: users and tokens"
+pt-BR = "O service de autenticação junta outros dois: usuários e tokens"
+es-419 = "El service de autenticación une a otros dos: usuarios y tokens"
+python = "src/dummy_user_manager/services/auth_service.py::login"
+go = "go/internal/service/auth.go::Login"
+
+[[login]]
+en = "The rules: compare the password, count a failure, refuse a blocked user"
+pt-BR = "As regras: comparar a senha, contar uma falha, recusar um usuário bloqueado"
+es-419 = "Las reglas: comparar la contraseña, contar un fallo, rechazar a un usuario bloqueado"
+python = "src/dummy_user_manager/services/user_service.py::login"
+go = "go/internal/service/users.go::Login"
+
+[[login]]
+en = "The user is read by email. Here is the SQL"
+pt-BR = "O usuário é lido pelo e-mail. Aqui está o SQL"
+es-419 = "Se lee al usuario por su correo. Aquí está el SQL"
+python = "src/dummy_user_manager/repositories/user_repository.py::get_by_email"
+go = "go/internal/repository/users.go::GetByEmail"
+
+[[login]]
+en = "With the right password, a transaction starts. It may run again after a deadlock"
+pt-BR = "Com a senha certa, começa uma transação. Ela pode rodar de novo depois de um deadlock"
+es-419 = "Con la contraseña correcta, empieza una transacción. Puede ejecutarse otra vez después de un deadlock"
+python = "src/dummy_user_manager/db/database.py::run"
+go = "go/internal/repository/database.go::Run"
+
+[[login]]
+en = "The row of the user is locked, and read again"
+pt-BR = "A linha do usuário é travada, e lida de novo"
+es-419 = "La fila del usuario se bloquea, y se lee otra vez"
+python = "src/dummy_user_manager/repositories/user_repository.py::lock"
+go = "go/internal/repository/users.go::Lock"
+
+[[login]]
+en = "The tokens are made"
+pt-BR = "Os tokens são criados"
+es-419 = "Se crean los tokens"
+python = "src/dummy_user_manager/services/token_service.py::start_session"
+go = "go/internal/service/tokens.go::StartSession"
+
+[[login]]
+en = "The hash of the refresh token is stored, and the transaction ends"
+pt-BR = "O hash do refresh token é guardado, e a transação termina"
+es-419 = "Se guarda el hash del refresh token, y la transacción termina"
+python = "src/dummy_user_manager/repositories/token_repository.py::create"
+go = "go/internal/repository/refresh_tokens.go::Create"
+
+[[login]]
+en = "Below all of it, what differs between PostgreSQL and MySQL"
+pt-BR = "Por baixo de tudo, o que muda entre PostgreSQL e MySQL"
+es-419 = "Debajo de todo, lo que cambia entre PostgreSQL y MySQL"
+python = "src/dummy_user_manager/db/engines/base.py::Engine"
+go = "go/internal/repository/engine.go::engine"
+
+[files.".claude/"]
+en = "Instructions for the AI assistant that works on the code."
+pt-BR = "Instruções para o assistente de IA que trabalha no código."
+es-419 = "Instrucciones para el asistente de IA que trabaja en el código."
+
+[files.".claude/skills/"]
+en = "Recipes that the assistant follows when asked by name."
+pt-BR = "Receitas que o assistente segue quando alguém pede pelo nome."
+es-419 = "Recetas que el asistente sigue cuando alguien las pide por su nombre."
+
+[files.".claude/skills/ponytail-audit/"]
+en = "A review of the whole repository."
+pt-BR = "Uma revisão do repositório inteiro."
+es-419 = "Una revisión de todo el repositorio."
+
+[files.".claude/skills/ponytail-audit/SKILL.md"]
+en = "What to look for in the whole repository. It reports, and changes nothing."
+pt-BR = "O que procurar no repositório inteiro. Só relata, não muda nada."
+es-419 = "Qué buscar en todo el repositorio. Solo informa, no cambia nada."
+
+[files.".claude/skills/ponytail-review/"]
+en = "A review of one change."
+pt-BR = "Uma revisão de uma mudança."
+es-419 = "Una revisión de un cambio."
+
+[files.".claude/skills/ponytail-review/SKILL.md"]
+en = "What to look for in one change. It reports, and changes nothing."
+pt-BR = "O que procurar numa mudança. Só relata, não muda nada."
+es-419 = "Qué buscar en un cambio. Solo informa, no cambia nada."
+
+[files.".dockerignore"]
+en = "What stays out of the Docker images."
+pt-BR = "O que fica fora das imagens Docker."
+es-419 = "Lo que queda fuera de las imágenes Docker."
+
+[files.".env.example"]
+en = "Every setting, with a comment. Copy it to `.env` and fill it in."
+pt-BR = "Todas as configurações, com um comentário. Copie para `.env` e preencha."
+es-419 = "Todas las configuraciones, con un comentario. Cópialo a `.env` y complétalo."
+
+[files.".gitattributes"]
+en = "Tells git and GitHub how to treat some files."
+pt-BR = "Diz ao git e ao GitHub como tratar alguns arquivos."
+es-419 = "Le dice a git y a GitHub cómo tratar algunos archivos."
+
+[files.".github/"]
+en = "What GitHub reads: the automation and the forms."
+pt-BR = "O que o GitHub lê: a automação e os formulários."
+es-419 = "Lo que lee GitHub: la automatización y los formularios."
+
+[files.".github/FUNDING.yml"]
+en = "The button to sponsor the project."
+pt-BR = "O botão para apoiar o projeto."
+es-419 = "El botón para apoyar el proyecto."
+
+[files.".github/ISSUE_TEMPLATE/"]
+en = "The forms of a new issue."
+pt-BR = "Os formulários de uma issue nova."
+es-419 = "Los formularios de un issue nuevo."
+
+[files.".github/ISSUE_TEMPLATE/bug_report.md"]
+en = "The form to report a bug."
+pt-BR = "O formulário para relatar um bug."
+es-419 = "El formulario para informar un bug."
+
+[files.".github/ISSUE_TEMPLATE/feature_request.md"]
+en = "The form to suggest an idea."
+pt-BR = "O formulário para sugerir uma ideia."
+es-419 = "El formulario para sugerir una idea."
+
+[files.".github/dependabot.yml"]
+en = "What the robot that proposes updates may touch, and when."
+pt-BR = "No que o robô que propõe atualizações pode mexer, e quando."
+es-419 = "Qué puede tocar el robot que propone actualizaciones, y cuándo."
+
+[files.".github/pull_request_template.md"]
+en = "The text that a new pull request starts with."
+pt-BR = "O texto com que um pull request novo começa."
+es-419 = "El texto con que empieza un pull request nuevo."
+
+[files.".github/workflows/"]
+en = "What runs by itself on GitHub."
+pt-BR = "O que roda sozinho no GitHub."
+es-419 = "Lo que se ejecuta solo en GitHub."
+
+[files.".github/workflows/ci.yml"]
+en = "The checks of every change, and the publishing of the images and of the chart."
+pt-BR = "As checagens de cada mudança, e a publicação das imagens e do chart."
+es-419 = "Las verificaciones de cada cambio, y la publicación de las imágenes y del chart."
+
+[files.".github/workflows/netpol.yml"]
+en = "The check of the network policies in a real cluster. It starts by hand."
+pt-BR = "A checagem das políticas de rede num cluster de verdade. Começa à mão."
+es-419 = "La verificación de las políticas de red en un clúster real. Se inicia a mano."
+
+[files.".gitignore"]
+en = "What never goes into the repository, such as `.env`."
+pt-BR = "O que nunca entra no repositório, como o `.env`."
+es-419 = "Lo que nunca entra al repositorio, como `.env`."
+
+[files.".pre-commit-config.yaml"]
+en = "The checks that run on your machine before each commit."
+pt-BR = "As checagens que rodam na sua máquina antes de cada commit."
+es-419 = "Las verificaciones que se ejecutan en tu máquina antes de cada commit."
+
+[files.".python-version"]
+en = "The version of Python for development."
+pt-BR = "A versão do Python para desenvolver."
+es-419 = "La versión de Python para desarrollar."
+
+[files."CLAUDE.md"]
+en = "The rules of the project, for assistants and for people. English only."
+pt-BR = "As regras do projeto, para assistentes e para pessoas. Só em inglês."
+es-419 = "Las reglas del proyecto, para asistentes y para personas. Solo en inglés."
+
+[files."CODE_OF_CONDUCT.md"]
+en = "How we treat each other here."
+pt-BR = "Como a gente se trata aqui."
+es-419 = "Cómo nos tratamos aquí."
+
+[files."CONTRIBUTING.md"]
+en = "How to change something and send it."
+pt-BR = "Como mudar alguma coisa e enviar."
+es-419 = "Cómo cambiar algo y enviarlo."
+
+[files."LICENSE"]
+en = "MIT: use it, change it, share it."
+pt-BR = "MIT: use, mude, compartilhe."
+es-419 = "MIT: úsalo, cámbialo, compártelo."
+
+[files."README.md"]
+en = "The front door: what this is, how to install and configure it, and where to read the rest."
+pt-BR = "A porta de entrada: o que é, como instalar e configurar, e onde ler o resto."
+es-419 = "La puerta de entrada: qué es, cómo instalarlo y configurarlo, y dónde leer el resto."
+
+[files."SECURITY.md"]
+en = "How to report a vulnerability in private."
+pt-BR = "Como relatar uma vulnerabilidade em particular."
+es-419 = "Cómo informar una vulnerabilidad en privado."
+
+[files."alembic.ini"]
+en = "Only for creating a new migration from the command line."
+pt-BR = "Só para criar uma migration nova pela linha de comando."
+es-419 = "Solo para crear una migración nueva desde la línea de comandos."
+
+[files."pyproject.toml"]
+en = "The Python package: version, dependencies, commands, and the settings of its tools."
+pt-BR = "O pacote Python: versão, dependências, comandos, e as configurações das ferramentas."
+es-419 = "El paquete de Python: versión, dependencias, comandos, y la configuración de sus herramientas."
+
+[files."uv.lock"]
+en = "The exact version of every Python dependency. Written by uv, never by hand."
+pt-BR = "A versão exata de cada dependência do Python. Quem escreve é o uv, nunca à mão."
+es-419 = "La versión exacta de cada dependencia de Python. Lo escribe uv, nunca a mano."
+
+[files."api/"]
+en = "Not an API: the contract that both follow. The routes are in `src/dummy_user_manager/api/` and in `go/internal/api/`."
+pt-BR = "Não é uma API: é o contrato que as duas seguem. As rotas estão em `src/dummy_user_manager/api/` e em `go/internal/api/`."
+es-419 = "No es una API: es el contrato que siguen las dos. Las rutas están en `src/dummy_user_manager/api/` y en `go/internal/api/`."
+
+[files."api/README.md"]
+en = "What is in this folder. English only."
+pt-BR = "O que há nesta pasta. Só em inglês."
+es-419 = "Qué hay en esta carpeta. Solo en inglés."
+
+[files."api/openapi.yaml"]
+en = "The routes, what each one takes and what it may answer. Exported from the Python code."
+pt-BR = "As rotas, o que cada uma recebe e o que pode responder. Exportado do código Python."
+es-419 = "Las rutas, qué recibe cada una y qué puede responder. Exportado del código Python."
+
+[files."api/cases/"]
+en = "More than 1,400 requests and their exact answers. The answers are recorded, never written by hand."
+pt-BR = "Mais de 1.400 requisições e as respostas exatas. As respostas são gravadas, nunca escritas à mão."
+es-419 = "Más de 1.400 solicitudes y sus respuestas exactas. Las respuestas se graban, nunca se escriben a mano."
+
+[files."api/cases/setup.json"]
+en = "The starting point of every request: users, tokens and settings, all made up."
+pt-BR = "O ponto de partida de toda requisição: usuários, tokens e configurações, tudo inventado."
+es-419 = "El punto de partida de cada solicitud: usuarios, tokens y configuraciones, todo inventado."
+
+[files."api/cases/*.json"]
+en = "The requests of one subject, as its name says, with their answers."
+pt-BR = "As requisições de um assunto, como diz o nome, com as respostas."
+es-419 = "Las solicitudes de un tema, como dice su nombre, con sus respuestas."
+
+[files."assets/"]
+en = "Images that the docs show."
+pt-BR = "Imagens que a documentação mostra."
+es-419 = "Imágenes que muestra la documentación."
+
+[files."assets/logo.*"]
+en = "The duck in a tie."
+pt-BR = "O pato de gravata."
+es-419 = "El pato con corbata."
+
+[files."assets/xok.*"]
+en = "The same duck, struck by lightning: the [XOK](xok.md) badge."
+pt-BR = "O mesmo pato, atingido por um raio: o selo [XOK](xok.pt-BR.md)."
+es-419 = "El mismo pato, alcanzado por un rayo: la insignia [XOK](xok.es-419.md)."
+
+[files."charts/"]
+en = "Installing in Kubernetes, with Helm. There are no other manifests."
+pt-BR = "A instalação no Kubernetes, com o Helm. Não há outros manifests."
+es-419 = "La instalación en Kubernetes, con Helm. No hay otros manifiestos."
+
+[files."charts/dummy-user-manager/"]
+en = "The Helm chart: what it asks (`values.yaml`) and what it creates (`templates/`)."
+pt-BR = "O chart Helm: o que ele pergunta (`values.yaml`) e o que ele cria (`templates/`)."
+es-419 = "El chart de Helm: qué pregunta (`values.yaml`) y qué crea (`templates/`)."
+
+[files."charts/dummy-user-manager/.helmignore"]
+en = "What stays out of the packaged chart."
+pt-BR = "O que fica fora do chart empacotado."
+es-419 = "Lo que queda fuera del chart empaquetado."
+
+[files."charts/dummy-user-manager/Chart.yaml"]
+en = "The name and the version of the chart."
+pt-BR = "O nome e a versão do chart."
+es-419 = "El nombre y la versión del chart."
+
+[files."charts/dummy-user-manager/values.yaml"]
+en = "Every choice of an installation, with its default and a comment. Never a secret."
+pt-BR = "Toda escolha de uma instalação, com o padrão e um comentário. Nunca um segredo."
+es-419 = "Cada opción de una instalación, con su valor por defecto y un comentario. Nunca un secreto."
+
+[files."charts/dummy-user-manager/values.schema.json"]
+en = "Refuses a value that does not exist or has the wrong type."
+pt-BR = "Recusa um valor que não existe ou é do tipo errado."
+es-419 = "Rechaza un valor que no existe o es del tipo equivocado."
+
+[files."charts/dummy-user-manager/templates/"]
+en = "The Kubernetes objects. Each reads the values, and none has a fixed secret."
+pt-BR = "Os objetos do Kubernetes. Cada um lê os values, e nenhum tem um segredo fixo."
+es-419 = "Los objetos de Kubernetes. Cada uno lee los values, y ninguno tiene un secreto fijo."
+
+[files."charts/dummy-user-manager/templates/NOTES.txt"]
+en = "What Helm prints after an installation: the next steps."
+pt-BR = "O que o Helm mostra depois de instalar: os próximos passos."
+es-419 = "Lo que Helm muestra después de instalar: los próximos pasos."
+
+[files."charts/dummy-user-manager/templates/_helpers.tpl"]
+en = "The pieces that the other templates share, such as names, labels and how to describe a database."
+pt-BR = "Os pedaços que os outros templates compartilham, como nomes, labels e como descrever um banco."
+es-419 = "Las piezas que comparten las otras plantillas, como nombres, labels y cómo describir una base de datos."
+
+[files."charts/dummy-user-manager/templates/checks.yaml"]
+en = "Creates nothing: it stops an installation whose values contradict each other."
+pt-BR = "Não cria nada: interrompe uma instalação cujos values se contradizem."
+es-419 = "No crea nada: detiene una instalación cuyos values se contradicen."
+
+[files."charts/dummy-user-manager/templates/configmap.yaml"]
+en = "The settings of the API that are not secret."
+pt-BR = "As configurações da API que não são segredo."
+es-419 = "Las configuraciones de la API que no son secretas."
+
+[files."charts/dummy-user-manager/templates/copy.yaml"]
+en = "The Job that moves the data to the other database, only while you ask for it."
+pt-BR = "O Job que leva os dados para o outro banco, só enquanto você pedir."
+es-419 = "El Job que lleva los datos a la otra base de datos, solo mientras lo pidas."
+
+[files."charts/dummy-user-manager/templates/deployment.yaml"]
+en = "The pods of the API, with the migrations before them."
+pt-BR = "Os pods da API, com as migrations antes deles."
+es-419 = "Los pods de la API, con las migraciones antes."
+
+[files."charts/dummy-user-manager/templates/mcp.yaml"]
+en = "The MCP server as a service, when it is on."
+pt-BR = "O servidor MCP como serviço, quando está ligado."
+es-419 = "El servidor MCP como servicio, cuando está activo."
+
+[files."charts/dummy-user-manager/templates/mysql-secret.yaml"]
+en = "The password of MySQL, generated once."
+pt-BR = "A senha do MySQL, gerada uma vez."
+es-419 = "La contraseña de MySQL, generada una vez."
+
+[files."charts/dummy-user-manager/templates/mysql.yaml"]
+en = "MySQL in the cluster: one pod and its volume."
+pt-BR = "O MySQL no cluster: um pod e o volume dele."
+es-419 = "MySQL en el clúster: un pod y su volumen."
+
+[files."charts/dummy-user-manager/templates/networkpolicy.yaml"]
+en = "What the API may reach, and who may reach it."
+pt-BR = "O que a API pode alcançar, e quem pode alcançá-la."
+es-419 = "A qué puede llegar la API, y quién puede llegar a ella."
+
+[files."charts/dummy-user-manager/templates/pdb.yaml"]
+en = "Keeps one pod of the API up while a machine is emptied."
+pt-BR = "Mantém um pod da API de pé enquanto uma máquina é esvaziada."
+es-419 = "Mantiene un pod de la API en pie mientras se vacía una máquina."
+
+[files."charts/dummy-user-manager/templates/postgresql-secret.yaml"]
+en = "The password of PostgreSQL, generated once."
+pt-BR = "A senha do PostgreSQL, gerada uma vez."
+es-419 = "La contraseña de PostgreSQL, generada una vez."
+
+[files."charts/dummy-user-manager/templates/postgresql.yaml"]
+en = "PostgreSQL in the cluster: one pod and its volume."
+pt-BR = "O PostgreSQL no cluster: um pod e o volume dele."
+es-419 = "PostgreSQL en el clúster: un pod y su volumen."
+
+[files."charts/dummy-user-manager/templates/secret.yaml"]
+en = "The key that signs the tokens, generated once if you do not bring yours."
+pt-BR = "A chave que assina os tokens, gerada uma vez se você não trouxer a sua."
+es-419 = "La clave que firma los tokens, generada una vez si no traes la tuya."
+
+[files."charts/dummy-user-manager/templates/service.yaml"]
+en = "The address of the API inside the cluster."
+pt-BR = "O endereço da API dentro do cluster."
+es-419 = "La dirección de la API dentro del clúster."
+
+[files."charts/dummy-user-manager/templates/serviceaccount.yaml"]
+en = "An account for the pods, for clusters that ask for one."
+pt-BR = "Uma conta para os pods, para clusters que exigem uma."
+es-419 = "Una cuenta para los pods, para clústeres que la piden."
+
+[files."docker/"]
+en = "The images, and running everything on one machine with Compose."
+pt-BR = "As imagens, e como rodar tudo numa máquina com o Compose."
+es-419 = "Las imágenes, y cómo ejecutar todo en una máquina con Compose."
+
+[files."docker/Dockerfile"]
+en = "The two Python images: the API with the migrations, and the MCP server."
+pt-BR = "As duas imagens em Python: a API com as migrations, e o servidor MCP."
+es-419 = "Las dos imágenes de Python: la API con las migraciones, y el servidor MCP."
+
+[files."docker/go.Dockerfile"]
+en = "The image of the Go API: the program and nothing else."
+pt-BR = "A imagem da API em Go: o programa e mais nada."
+es-419 = "La imagen de la API en Go: el programa y nada más."
+
+[files."docker/docker-compose.yml"]
+en = "The one you start. It joins the others, by what `.env` chooses."
+pt-BR = "O que você inicia. Junta os outros, conforme o que o `.env` escolhe."
+es-419 = "El que inicias. Une a los otros, según lo que elige `.env`."
+
+[files."docker/docker-compose.base.yml"]
+en = "What every combination has."
+pt-BR = "O que toda combinação tem."
+es-419 = "Lo que tiene cada combinación."
+
+[files."docker/docker-compose.api-*.yml"]
+en = "What changes with the API that you choose."
+pt-BR = "O que muda com a API escolhida."
+es-419 = "Lo que cambia con la API que eliges."
+
+[files."docker/docker-compose.db-*.yml"]
+en = "What changes with the database that you choose."
+pt-BR = "O que muda com o banco escolhido."
+es-419 = "Lo que cambia con la base de datos que eliges."
+
+[files."docker/examples/"]
+en = "A ready `.env` for each combination, with no secret in it."
+pt-BR = "Um `.env` pronto para cada combinação, sem nenhum segredo."
+es-419 = "Un `.env` listo para cada combinación, sin ningún secreto."
+
+[files."docker/examples/*.env"]
+en = "The combination in its name. Copy it to `.env` and fill in the passwords."
+pt-BR = "A combinação do nome. Copie para `.env` e preencha as senhas."
+es-419 = "La combinación de su nombre. Cópialo a `.env` y completa las contraseñas."
+
+[files."docs/"]
+en = "What explains the project. Each text in three languages, with few exceptions."
+pt-BR = "O que explica o projeto. Cada texto em três línguas, com poucas exceções."
+es-419 = "Lo que explica el proyecto. Cada texto en tres idiomas, con pocas excepciones."
+
+[files."docs/SESSION_PROMPT.md"]
+en = "What to paste at the start of a session with an AI assistant."
+pt-BR = "O que colar no início de uma sessão com um assistente de IA."
+es-419 = "Qué pegar al empezar una sesión con un asistente de IA."
+
+[files."docs/tree.md"]
+en = "This map. Written by `scripts/project_tree.py`."
+pt-BR = "Este mapa. Quem escreve é o `scripts/project_tree.py`."
+es-419 = "Este mapa. Lo escribe `scripts/project_tree.py`."
+
+[files."scripts/tree.toml"]
+en = "The sentences of this map, in the three languages."
+pt-BR = "As frases deste mapa, nas três línguas."
+es-419 = "Las frases de este mapa, en los tres idiomas."
+
+[files."docs/xok.md"]
+en = "XGH, CI/CD and XOK, what is enough for most projects, the stories and the manifesto."
+pt-BR = "XGH, CI/CD e XOK, o que basta para a maioria dos projetos, as histórias e o manifesto."
+es-419 = "XGH, CI/CD y XOK, lo que basta para la mayoría de los proyectos, las historias y el manifiesto."
+
+[files."docs/architecture.md"]
+en = "How it all fits together, why, and what its limits are."
+pt-BR = "Como tudo se encaixa, por quê, e quais são os limites."
+es-419 = "Cómo encaja todo, por qué, y cuáles son sus límites."
+
+[files."docs/contract.md"]
+en = "What both APIs must do, and an answer does not show. English only."
+pt-BR = "O que as duas APIs devem fazer e uma resposta não mostra. Só em inglês."
+es-419 = "Lo que las dos API deben hacer y una respuesta no muestra. Solo en inglés."
+
+[files."docs/eks-rds.md"]
+en = "How to install on Amazon EKS with the database on RDS."
+pt-BR = "Como instalar no Amazon EKS com o banco no RDS."
+es-419 = "Cómo instalar en Amazon EKS con la base de datos en RDS."
+
+[files."docs/plan-4.0.md"]
+en = "The working plan of version 4.0. Temporary: it leaves with the release."
+pt-BR = "O plano de trabalho da versão 4.0. Temporário: sai com a release."
+es-419 = "El plan de trabajo de la versión 4.0. Temporal: se va con el release."
+link = false
+
+[files."docs/api-reference.md"]
+en = "Every route of the API, with examples, the validation rules and the errors."
+pt-BR = "Todas as rotas da API, com exemplos, as regras de validação e os erros."
+es-419 = "Todas las rutas de la API, con ejemplos, las reglas de validación y los errores."
+
+[files."docs/quality.md"]
+en = "The tests, the QA and the other checks, and how to run each one."
+pt-BR = "Os testes, o QA e as outras checagens, e como rodar cada uma."
+es-419 = "Las pruebas, el QA y las otras verificaciones, y cómo ejecutar cada una."
+
+[files."docs/data-model.md"]
+en = "Every table and column of the database, with its type, its rules and its reason."
+pt-BR = "Todas as tabelas e colunas do banco, com o tipo, as regras e o motivo."
+es-419 = "Todas las tablas y columnas de la base de datos, con su tipo, sus reglas y su razón."
+
+[files."docs/qa/"]
+en = "What the QA found in each version, as a picture."
+pt-BR = "O que o QA encontrou em cada versão, numa imagem."
+es-419 = "Lo que encontró el QA en cada versión, en una imagen."
+
+[files."docs/qa/qa-*.png"]
+en = "The report of the QA of a past version."
+pt-BR = "O relatório de QA de uma versão passada."
+es-419 = "El informe de QA de una versión pasada."
+
+[files."docs/switch-database-kubernetes.md"]
+en = "How to move to the other database in a cluster."
+pt-BR = "Como mudar para o outro banco num cluster."
+es-419 = "Cómo pasar a la otra base de datos en un clúster."
+
+[files."docs/adr/"]
+en = "The decisions that could have been others, one per page: the options, the choice and its price."
+pt-BR = "As decisões que poderiam ter sido outras, uma por página: as opções, a escolha e o preço."
+es-419 = "Las decisiones que podrían haber sido otras, una por página: las opciones, la elección y su precio."
+
+[files."docs/adr/README.md"]
+en = "The list of the decisions."
+pt-BR = "A lista das decisões."
+es-419 = "La lista de las decisiones."
+
+[files."docs/adr/0*.md"]
+en = "One decision each, as its name says."
+pt-BR = "Uma decisão cada, como diz o nome."
+es-419 = "Una decisión cada uno, como dice su nombre."
+
+[files."docs/releases/"]
+en = "What changed in each version."
+pt-BR = "O que mudou em cada versão."
+es-419 = "Qué cambió en cada versión."
+
+[files."docs/releases/v*.md"]
+en = "The notes of that version."
+pt-BR = "As notas daquela versão."
+es-419 = "Las notas de esa versión."
+
+[files."go/"]
+en = "The API in Go: the same answers, from another kitchen."
+pt-BR = "A API em Go: as mesmas respostas, de outra cozinha."
+es-419 = "La API en Go: las mismas respuestas, de otra cocina."
+
+[files."go/.golangci.yml"]
+en = "The rules of the Go linter."
+pt-BR = "As regras do linter de Go."
+es-419 = "Las reglas del linter de Go."
+
+[files."go/go.mod"]
+en = "The version of Go, and the dependencies."
+pt-BR = "A versão do Go, e as dependências."
+es-419 = "La versión de Go, y las dependencias."
+
+[files."go/go.sum"]
+en = "The fingerprint of each dependency. Written by Go, never by hand."
+pt-BR = "A impressão digital de cada dependência. Quem escreve é o Go, nunca à mão."
+es-419 = "La huella de cada dependencia. La escribe Go, nunca a mano."
+
+[files."go/cmd/"]
+en = "The programs. There is one."
+pt-BR = "Os programas. Há um."
+es-419 = "Los programas. Hay uno."
+
+[files."go/cmd/api/"]
+en = "The program of the API. Only what puts the parts together."
+pt-BR = "O programa da API. Só o que junta as partes."
+es-419 = "El programa de la API. Solo lo que une las partes."
+
+[files."go/cmd/api/main.go"]
+en = "Start reading here: settings, database, services, server, and a clean stop."
+pt-BR = "Comece a ler por aqui: configurações, banco, services, servidor, e uma parada limpa."
+es-419 = "Empieza a leer aquí: configuración, base de datos, services, servidor, y una parada limpia."
+
+[files."go/cmd/api/main_test.go"]
+en = "Starts and stops the whole program."
+pt-BR = "Sobe e para o programa inteiro."
+es-419 = "Arranca y detiene el programa entero."
+
+[files."go/internal/"]
+en = "The layers, each in its folder. The name `internal` means that no other project can import them."
+pt-BR = "As camadas, cada uma na sua pasta. O nome `internal` quer dizer que nenhum outro projeto pode importá-las."
+es-419 = "Las capas, cada una en su carpeta. El nombre `internal` significa que ningún otro proyecto puede importarlas."
+
+[files."go/internal/api/"]
+en = "The HTTP layer. No business rule and no SQL here."
+pt-BR = "A camada HTTP. Aqui não entra regra de negócio nem SQL."
+es-419 = "La capa HTTP. Aquí no van reglas de negocio ni SQL."
+
+[files."go/internal/api/api.go"]
+en = "The checks that every request passes, in order, before its handler."
+pt-BR = "As checagens por que toda requisição passa, em ordem, antes do handler."
+es-419 = "Las verificaciones por las que pasa cada solicitud, en orden, antes de su handler."
+
+[files."go/internal/api/routes.go"]
+en = "The table of routes, and who may call each one."
+pt-BR = "A tabela de rotas, e quem pode chamar cada uma."
+es-419 = "La tabla de rutas, y quién puede llamar cada una."
+
+[files."go/internal/api/auth.go"]
+en = "Login, refresh and logout."
+pt-BR = "Login, refresh e logout."
+es-419 = "Login, refresh y logout."
+
+[files."go/internal/api/body.go"]
+en = "Reads the body, with its limit of size, and the form of the login."
+pt-BR = "Lê o corpo, com o limite de tamanho, e o formulário do login."
+es-419 = "Lee el cuerpo, con su límite de tamaño, y el formulario del login."
+
+[files."go/internal/api/docs.go"]
+en = "Serves the contract and the pages that show it."
+pt-BR = "Serve o contrato e as páginas que o mostram."
+es-419 = "Sirve el contrato y las páginas que lo muestran."
+
+[files."go/internal/api/first_admin.go"]
+en = "Creates the first admin when the API starts."
+pt-BR = "Cria o primeiro admin quando a API sobe."
+es-419 = "Crea el primer admin cuando arranca la API."
+
+[files."go/internal/api/health.go"]
+en = "The two health checks."
+pt-BR = "As duas checagens de saúde."
+es-419 = "Las dos verificaciones de salud."
+
+[files."go/internal/api/invites.go"]
+en = "The routes of invites."
+pt-BR = "As rotas dos convites."
+es-419 = "Las rutas de las invitaciones."
+
+[files."go/internal/api/json.go"]
+en = "A JSON reader that gives the same errors as Python's. [Why](adr/0009-go-with-the-standard-library.md)."
+pt-BR = "Um leitor de JSON que dá os mesmos erros que o do Python. [O motivo](adr/0009-go-with-the-standard-library.pt-BR.md)."
+es-419 = "Un lector de JSON que da los mismos errores que el de Python. [Por qué](adr/0009-go-with-the-standard-library.es-419.md)."
+
+[files."go/internal/api/middleware.go"]
+en = "What goes around every request: headers, errors, and finishing what was started."
+pt-BR = "O que envolve toda requisição: cabeçalhos, erros, e terminar o que começou."
+es-419 = "Lo que rodea a cada solicitud: encabezados, errores, y terminar lo que empezó."
+
+[files."go/internal/api/openapi.json"]
+en = "A copy of the contract, inside the program. Written by a script."
+pt-BR = "Uma cópia do contrato, dentro do programa. Quem escreve é um script."
+es-419 = "Una copia del contrato, dentro del programa. La escribe un script."
+
+[files."go/internal/api/personal_tokens.go"]
+en = "The routes of personal tokens."
+pt-BR = "As rotas dos tokens pessoais."
+es-419 = "Las rutas de los tokens personales."
+
+[files."go/internal/api/responses.go"]
+en = "Writes the answers, and turns errors into them."
+pt-BR = "Escreve as respostas, e transforma erros nelas."
+es-419 = "Escribe las respuestas, y convierte los errores en ellas."
+
+[files."go/internal/api/router.go"]
+en = "Finds the route of a request, with the 404 and the 405 of the contract."
+pt-BR = "Acha a rota de uma requisição, com o 404 e o 405 do contrato."
+es-419 = "Encuentra la ruta de una solicitud, con el 404 y el 405 del contrato."
+
+[files."go/internal/api/schemas.go"]
+en = "The fields that each route takes."
+pt-BR = "Os campos que cada rota recebe."
+es-419 = "Los campos que recibe cada ruta."
+
+[files."go/internal/api/users.go"]
+en = "The routes of users."
+pt-BR = "As rotas dos usuários."
+es-419 = "Las rutas de los usuarios."
+
+[files."go/internal/api/validation.go"]
+en = "Checks each field, with the messages of the contract."
+pt-BR = "Confere cada campo, com as mensagens do contrato."
+es-419 = "Verifica cada campo, con los mensajes del contrato."
+
+[files."go/internal/api/contract_test.go"]
+en = "Sends every recorded request and compares the whole answer."
+pt-BR = "Envia toda requisição gravada e compara a resposta inteira."
+es-419 = "Envía cada solicitud grabada y compara la respuesta entera."
+
+[files."go/internal/api/*_test.go"]
+en = "Tests of the file with the same name."
+pt-BR = "Testes do arquivo de mesmo nome."
+es-419 = "Pruebas del archivo del mismo nombre."
+
+[files."go/internal/api/pages/"]
+en = "The pages of `/docs` and `/redoc`. Copies, written by a script."
+pt-BR = "As páginas de `/docs` e `/redoc`. Cópias, escritas por um script."
+es-419 = "Las páginas de `/docs` y `/redoc`. Copias, escritas por un script."
+
+[files."go/internal/api/pages/*.html"]
+en = "The same pages that the Python API serves."
+pt-BR = "As mesmas páginas que a API em Python serve."
+es-419 = "Las mismas páginas que sirve la API en Python."
+
+[files."go/internal/client/"]
+en = "Calls to other services."
+pt-BR = "Chamadas a outros serviços."
+es-419 = "Llamadas a otros servicios."
+
+[files."go/internal/client/pwned_passwords.go"]
+en = "Asks Pwned Passwords whether a password leaked, without telling it which."
+pt-BR = "Pergunta ao Pwned Passwords se uma senha vazou, sem contar qual."
+es-419 = "Le pregunta a Pwned Passwords si una contraseña se filtró, sin decirle cuál."
+
+[files."go/internal/client/pwned_passwords_test.go"]
+en = "Tests of that call, with no network."
+pt-BR = "Testes dessa chamada, sem rede."
+es-419 = "Pruebas de esa llamada, sin red."
+
+[files."go/internal/config/"]
+en = "The settings, read once when it starts. Nobody else reads the environment."
+pt-BR = "As configurações, lidas uma vez ao subir. Ninguém mais lê o ambiente."
+es-419 = "La configuración, leída una vez al arrancar. Nadie más lee el entorno."
+
+[files."go/internal/config/config.go"]
+en = "Each setting, its default and its error."
+pt-BR = "Cada configuração, o padrão e o erro dela."
+es-419 = "Cada configuración, su valor por defecto y su error."
+
+[files."go/internal/config/database.go"]
+en = "Reads `DATABASE_URL`, which chooses the database."
+pt-BR = "Lê a `DATABASE_URL`, que escolhe o banco."
+es-419 = "Lee `DATABASE_URL`, que elige la base de datos."
+
+[files."go/internal/config/secret.go"]
+en = "A text that never shows itself in a log."
+pt-BR = "Um texto que nunca se mostra num log."
+es-419 = "Un texto que nunca se muestra en un log."
+
+[files."go/internal/config/config_test.go"]
+en = "Tests of the settings."
+pt-BR = "Testes das configurações."
+es-419 = "Pruebas de la configuración."
+
+[files."go/internal/dbtest/"]
+en = "Only for tests."
+pt-BR = "Só para os testes."
+es-419 = "Solo para las pruebas."
+
+[files."go/internal/dbtest/dbtest.go"]
+en = "Gives each test a real PostgreSQL and a real MySQL."
+pt-BR = "Dá a cada teste um PostgreSQL e um MySQL de verdade."
+es-419 = "Le da a cada prueba un PostgreSQL y un MySQL reales."
+
+[files."go/internal/repository/"]
+en = "The only place with SQL. No rule about who may do what."
+pt-BR = "O único lugar com SQL. Nenhuma regra sobre quem pode o quê."
+es-419 = "El único lugar con SQL. Ninguna regla sobre quién puede hacer qué."
+
+[files."go/internal/repository/database.go"]
+en = "Lends connections, and runs a transaction again after a deadlock."
+pt-BR = "Empresta conexões, e roda uma transação de novo depois de um deadlock."
+es-419 = "Presta conexiones, y ejecuta otra vez una transacción después de un deadlock."
+
+[files."go/internal/repository/engine.go"]
+en = "The list of what differs between the two databases."
+pt-BR = "A lista do que muda entre os dois bancos."
+es-419 = "La lista de lo que cambia entre las dos bases de datos."
+
+[files."go/internal/repository/postgresql.go"]
+en = "What is only PostgreSQL's."
+pt-BR = "O que é só do PostgreSQL."
+es-419 = "Lo que es solo de PostgreSQL."
+
+[files."go/internal/repository/mysql.go"]
+en = "What is only MySQL's."
+pt-BR = "O que é só do MySQL."
+es-419 = "Lo que es solo de MySQL."
+
+[files."go/internal/repository/dial*.go"]
+en = "Opens the connection so that a server that vanished is noticed in seconds; one part is only for Linux."
+pt-BR = "Abre a conexão de modo que um servidor que sumiu seja notado em segundos; uma parte é só para Linux."
+es-419 = "Abre la conexión de modo que un servidor que desapareció se note en segundos; una parte es solo para Linux."
+
+[files."go/internal/repository/dial*_test.go"]
+en = "Tests of that."
+pt-BR = "Testes disso."
+es-419 = "Pruebas de eso."
+
+[files."go/internal/repository/errors.go"]
+en = "Errors of the database, with nothing secret in their text."
+pt-BR = "Erros do banco, sem nada secreto no texto."
+es-419 = "Errores de la base de datos, sin nada secreto en su texto."
+
+[files."go/internal/repository/schema.go"]
+en = "Refuses a database whose tables are missing or old."
+pt-BR = "Recusa um banco cujas tabelas não existem ou estão velhas."
+es-419 = "Rechaza una base de datos cuyas tablas faltan o son viejas."
+
+[files."go/internal/repository/users.go"]
+en = "The SQL of users, with the locks."
+pt-BR = "O SQL dos usuários, com as travas."
+es-419 = "El SQL de los usuarios, con los bloqueos."
+
+[files."go/internal/repository/refresh_tokens.go"]
+en = "The SQL of refresh tokens."
+pt-BR = "O SQL dos refresh tokens."
+es-419 = "El SQL de los refresh tokens."
+
+[files."go/internal/repository/personal_tokens.go"]
+en = "The SQL of personal tokens."
+pt-BR = "O SQL dos tokens pessoais."
+es-419 = "El SQL de los tokens personales."
+
+[files."go/internal/repository/invites.go"]
+en = "The SQL of invites."
+pt-BR = "O SQL dos convites."
+es-419 = "El SQL de las invitaciones."
+
+[files."go/internal/repository/database_test.go"]
+en = "Tests of the transactions and of what each write changes."
+pt-BR = "Testes das transações e do que cada escrita muda."
+es-419 = "Pruebas de las transacciones y de lo que cambia cada escritura."
+
+[files."go/internal/repository/tls_test.go"]
+en = "Tests of the certificate of the database: right, of another CA, for another name."
+pt-BR = "Testes do certificado do banco: certo, de outra CA, para outro nome."
+es-419 = "Pruebas del certificado de la base de datos: correcto, de otra CA, para otro nombre."
+
+[files."go/internal/service/"]
+en = "The business rules. No HTTP and no SQL here."
+pt-BR = "As regras de negócio. Aqui não entra HTTP nem SQL."
+es-419 = "Las reglas de negocio. Aquí no van HTTP ni SQL."
+
+[files."go/internal/service/auth.go"]
+en = "Login, refresh, logout, and who is behind a token."
+pt-BR = "Login, refresh, logout, e quem está por trás de um token."
+es-419 = "Login, refresh, logout, y quién está detrás de un token."
+
+[files."go/internal/service/users.go"]
+en = "Creating a user, the login, the lockout and the last admin."
+pt-BR = "A criação de um usuário, o login, o bloqueio e o último admin."
+es-419 = "La creación de un usuario, el login, el bloqueo y el último admin."
+
+[files."go/internal/service/user_changes.go"]
+en = "What is done with a user who already exists."
+pt-BR = "O que se faz com um usuário que já existe."
+es-419 = "Lo que se hace con un usuario que ya existe."
+
+[files."go/internal/service/tokens.go"]
+en = "Signs access tokens, and exchanges refresh tokens."
+pt-BR = "Assina access tokens, e troca refresh tokens."
+es-419 = "Firma access tokens, y cambia refresh tokens."
+
+[files."go/internal/service/personal_tokens.go"]
+en = "The rules of personal tokens."
+pt-BR = "As regras dos tokens pessoais."
+es-419 = "Las reglas de los tokens personales."
+
+[files."go/internal/service/invites.go"]
+en = "The rules of invites."
+pt-BR = "As regras dos convites."
+es-419 = "Las reglas de las invitaciones."
+
+[files."go/internal/service/passwords.go"]
+en = "Hashes and compares passwords."
+pt-BR = "Faz o hash das senhas e as compara."
+es-419 = "Hace el hash de las contraseñas y las compara."
+
+[files."go/internal/service/email.go"]
+en = "Which emails are valid, and in which form they are stored."
+pt-BR = "Quais e-mails são válidos, e em que forma são guardados."
+es-419 = "Qué correos son válidos, y en qué forma se guardan."
+
+[files."go/internal/service/names.go"]
+en = "Which names are valid."
+pt-BR = "Quais nomes são válidos."
+es-419 = "Qué nombres son válidos."
+
+[files."go/internal/service/ids.go"]
+en = "Reads an ID as Python does."
+pt-BR = "Lê um ID como o Python lê."
+es-419 = "Lee un ID como lo lee Python."
+
+[files."go/internal/service/errors.go"]
+en = "What a service may refuse, and with which words."
+pt-BR = "O que um service pode recusar, e com que palavras."
+es-419 = "Lo que un service puede rechazar, y con qué palabras."
+
+[files."go/internal/service/races_test.go"]
+en = "Two requests at once on one user: login and refresh. Each test fails without its lock."
+pt-BR = "Duas requisições ao mesmo tempo num usuário: login e refresh. Cada teste falha sem a sua trava."
+es-419 = "Dos solicitudes a la vez sobre un usuario: login y refresh. Cada prueba falla sin su bloqueo."
+
+[files."go/internal/service/changes_races_test.go"]
+en = "The same for the last admin, passwords, invites and personal tokens."
+pt-BR = "O mesmo para o último admin, as senhas, os convites e os tokens pessoais."
+es-419 = "Lo mismo para el último admin, las contraseñas, las invitaciones y los tokens personales."
+
+[files."go/internal/service/crossover_test.go"]
+en = "What one API makes is used in the other: passwords, tokens and invites."
+pt-BR = "O que uma API faz é usado na outra: senhas, tokens e convites."
+es-419 = "Lo que hace una API se usa en la otra: contraseñas, tokens e invitaciones."
+
+[files."go/internal/service/service_test.go"]
+en = "What the other tests of this folder share, such as a clock that moves."
+pt-BR = "O que os outros testes desta pasta compartilham, como um relógio que anda."
+es-419 = "Lo que comparten las otras pruebas de esta carpeta, como un reloj que se mueve."
+
+[files."go/internal/service/*_test.go"]
+en = "Tests of the file with the same name."
+pt-BR = "Testes do arquivo de mesmo nome."
+es-419 = "Pruebas del archivo del mismo nombre."
+
+[files."go/internal/service/testdata/"]
+en = "What the tests of this folder use."
+pt-BR = "O que os testes desta pasta usam."
+es-419 = "Lo que usan las pruebas de esta carpeta."
+
+[files."go/internal/service/testdata/python_api.py"]
+en = "The Python side of the exchange between the two APIs."
+pt-BR = "O lado Python da troca entre as duas APIs."
+es-419 = "El lado Python del intercambio entre las dos API."
+
+[files."infra/"]
+en = "Infrastructure as code, with Terraform."
+pt-BR = "A infraestrutura como código, com o Terraform."
+es-419 = "La infraestructura como código, con Terraform."
+
+[files."infra/*.terraform.lock.hcl"]
+en = "The exact version of the providers."
+pt-BR = "A versão exata dos providers."
+es-419 = "La versión exacta de los providers."
+
+[files."infra/*variables.tf"]
+en = "What you may choose."
+pt-BR = "O que você pode escolher."
+es-419 = "Lo que puedes elegir."
+
+[files."infra/*outputs.tf"]
+en = "What it tells you at the end."
+pt-BR = "O que ele conta no final."
+es-419 = "Lo que te dice al final."
+
+[files."infra/*versions.tf"]
+en = "The versions of Terraform and of the providers."
+pt-BR = "As versões do Terraform e dos providers."
+es-419 = "Las versiones de Terraform y de los providers."
+
+[files."infra/github/"]
+en = "The settings of this repository on GitHub. Only the maintainer applies it."
+pt-BR = "As configurações deste repositório no GitHub. Só quem mantém o projeto aplica."
+es-419 = "La configuración de este repositorio en GitHub. Solo quien mantiene el proyecto la aplica."
+
+[files."infra/github/main.tf"]
+en = "The settings, the security options and the protection of the main branch."
+pt-BR = "As configurações, as opções de segurança e a proteção do branch principal."
+es-419 = "La configuración, las opciones de seguridad y la protección del branch principal."
+
+[files."infra/github/imports.tf"]
+en = "Brings in what already existed, instead of creating it again."
+pt-BR = "Traz o que já existia, em vez de criar de novo."
+es-419 = "Trae lo que ya existía, en vez de crearlo otra vez."
+
+[files."infra/github/terraform.tfvars"]
+en = "The values: the name, the description and the topics."
+pt-BR = "Os valores: o nome, a descrição e os topics."
+es-419 = "Los valores: el nombre, la descripción y los topics."
+
+[files."infra/local/"]
+en = "A throwaway cluster on your machine, to try the chart."
+pt-BR = "Um cluster descartável na sua máquina, para experimentar o chart."
+es-419 = "Un clúster desechable en tu máquina, para probar el chart."
+
+[files."infra/local/cluster/"]
+en = "First the cluster, with kind."
+pt-BR = "Primeiro o cluster, com o kind."
+es-419 = "Primero el clúster, con kind."
+
+[files."infra/local/cluster/main.tf"]
+en = "Creates the cluster and loads the images."
+pt-BR = "Cria o cluster e carrega as imagens."
+es-419 = "Crea el clúster y carga las imágenes."
+
+[files."infra/local/app/"]
+en = "Then the chart, installed on it."
+pt-BR = "Depois o chart, instalado nele."
+es-419 = "Después el chart, instalado en él."
+
+[files."infra/local/app/main.tf"]
+en = "The namespace, the test secrets and the installation."
+pt-BR = "O namespace, os segredos de teste e a instalação."
+es-419 = "El namespace, los secretos de prueba y la instalación."
+
+[files."logs/"]
+en = "Where the Python API writes its logs. They never go into the repository."
+pt-BR = "Onde a API em Python escreve os logs. Eles nunca entram no repositório."
+es-419 = "Donde la API en Python escribe sus logs. Nunca entran al repositorio."
+
+[files."logs/.gitkeep"]
+en = "Empty: it only makes the folder exist."
+pt-BR = "Vazio: só faz a pasta existir."
+es-419 = "Vacío: solo hace que la carpeta exista."
+
+[files."qa/"]
+en = "A robot that uses the API as a person would, and writes a report."
+pt-BR = "Um robô que usa a API como uma pessoa usaria, e escreve um relatório."
+es-419 = "Un robot que usa la API como lo haría una persona, y escribe un informe."
+
+[files."qa/__init__.py"]
+en = "Makes the folder a Python package."
+pt-BR = "Faz da pasta um pacote Python."
+es-419 = "Hace de la carpeta un paquete de Python."
+
+[files."qa/conftest.py"]
+en = "Starts a database and the API that you ask for, and writes the report at the end."
+pt-BR = "Sobe um banco e a API que você pedir, e escreve o relatório no final."
+es-419 = "Arranca una base de datos y la API que pidas, y escribe el informe al final."
+
+[files."qa/report.py"]
+en = "Collects each check and draws the report."
+pt-BR = "Junta cada checagem e desenha o relatório."
+es-419 = "Junta cada verificación y dibuja el informe."
+
+[files."qa/test_api_qa.py"]
+en = "The whole walk through the API, each step on top of the previous one."
+pt-BR = "O passeio inteiro pela API, cada passo em cima do anterior."
+es-419 = "El recorrido entero por la API, cada paso sobre el anterior."
+
+[files."qa/test_both_qa.py"]
+en = "Both APIs at the same time, on one database."
+pt-BR = "As duas APIs ao mesmo tempo, num banco só."
+es-419 = "Las dos API al mismo tiempo, en una sola base de datos."
+
+[files."qa/test_image_qa.py"]
+en = "The final images: no root, and the MCP server answers."
+pt-BR = "As imagens finais: sem root, e o servidor MCP responde."
+es-419 = "Las imágenes finales: sin root, y el servidor MCP responde."
+
+[files."qa/test_swagger_qa.py"]
+en = "Logs in on the `/docs` page, in a real browser."
+pt-BR = "Faz login na página `/docs`, num navegador de verdade."
+es-419 = "Hace login en la página `/docs`, en un navegador real."
+
+[files."qa/test_tls_qa.py"]
+en = "The API refuses to start with the wrong certificate."
+pt-BR = "A API se recusa a subir com o certificado errado."
+es-419 = "La API se niega a arrancar con el certificado equivocado."
+
+[files."scripts/"]
+en = "Tools for who works on the project. Nothing here runs in production."
+pt-BR = "Ferramentas para quem trabalha no projeto. Nada daqui roda em produção."
+es-419 = "Herramientas para quien trabaja en el proyecto. Nada de aquí se ejecuta en producción."
+
+[files."scripts/check_docs.py"]
+en = "Checks the links of the docs, and that the three languages have the same structure."
+pt-BR = "Confere os links da documentação, e se as três línguas têm a mesma estrutura."
+es-419 = "Revisa los enlaces de la documentación, y que los tres idiomas tengan la misma estructura."
+
+[files."scripts/check_text.py"]
+en = "Checks grammar and spelling, with LanguageTool."
+pt-BR = "Confere gramática e ortografia, com o LanguageTool."
+es-419 = "Revisa gramática y ortografía, con LanguageTool."
+
+[files."scripts/text_check.toml"]
+en = "The words that LanguageTool gets wrong, each with its reason."
+pt-BR = "As palavras que o LanguageTool erra, cada uma com o motivo."
+es-419 = "Las palabras en que LanguageTool se equivoca, cada una con su motivo."
+
+[files."scripts/languagetool.sh"]
+en = "Downloads and starts LanguageTool."
+pt-BR = "Baixa e sobe o LanguageTool."
+es-419 = "Descarga e inicia LanguageTool."
+
+[files."scripts/project_tree.py"]
+en = "Writes this map, and fails when a file has no sentence."
+pt-BR = "Escreve este mapa, e falha quando um arquivo não tem frase."
+es-419 = "Escribe este mapa, y falla cuando un archivo no tiene frase."
+
+[files."scripts/export_openapi.py"]
+en = "Writes the contract from the Python code, and Go's copies."
+pt-BR = "Escreve o contrato a partir do código Python, e as cópias do Go."
+es-419 = "Escribe el contrato a partir del código Python, y las copias de Go."
+
+[files."scripts/go_test.sh"]
+en = "Runs the Go tests on both databases, with the minimum of coverage."
+pt-BR = "Roda os testes de Go nos dois bancos, com o mínimo de cobertura."
+es-419 = "Ejecuta las pruebas de Go en las dos bases de datos, con el mínimo de cobertura."
+
+[files."scripts/switch_database.sh"]
+en = "Moves a Compose installation to the other database, with a way back."
+pt-BR = "Muda uma instalação do Compose para o outro banco, com caminho de volta."
+es-419 = "Pasa una instalación de Compose a la otra base de datos, con camino de vuelta."
+
+[files."scripts/k8s_netpol_check.sh"]
+en = "Proves the network policies in a throwaway cluster."
+pt-BR = "Prova as políticas de rede num cluster descartável."
+es-419 = "Demuestra las políticas de red en un clúster desechable."
+
+[files."scripts/k8s_probe.py"]
+en = "What that check runs inside the cluster."
+pt-BR = "O que essa checagem roda dentro do cluster."
+es-419 = "Lo que esa verificación ejecuta dentro del clúster."
+
+[files."src/"]
+en = "The Python code."
+pt-BR = "O código em Python."
+es-419 = "El código en Python."
+
+[files."src/dummy_user_manager/"]
+en = "The package: the API, the migrations, the MCP server and the commands."
+pt-BR = "O pacote: a API, as migrations, o servidor MCP e os comandos."
+es-419 = "El paquete: la API, las migraciones, el servidor MCP y los comandos."
+
+[files."src/*__init__.py"]
+en = "What the package shows to the others."
+pt-BR = "O que o pacote mostra aos outros."
+es-419 = "Lo que el paquete les muestra a los demás."
+
+[files."src/dummy_user_manager/main.py"]
+en = "Start reading here: the application, what happens when it starts and stops, and the health checks."
+pt-BR = "Comece a ler por aqui: a aplicação, o que acontece quando ela sobe e para, e as checagens de saúde."
+es-419 = "Empieza a leer aquí: la aplicación, qué pasa cuando arranca y se detiene, y las verificaciones de salud."
+
+[files."src/dummy_user_manager/_scripts/"]
+en = "The commands, such as `uv run serve`. Each has the name of its file, with hyphens."
+pt-BR = "Os comandos, como `uv run serve`. Cada um tem o nome do seu arquivo, com hifens."
+es-419 = "Los comandos, como `uv run serve`. Cada uno tiene el nombre de su archivo, con guiones."
+
+[files."src/dummy_user_manager/_scripts/clean.py"]
+en = "Deletes the project's own caches and logs."
+pt-BR = "Apaga os caches e os logs do próprio projeto."
+es-419 = "Borra las cachés y los logs del propio proyecto."
+
+[files."src/dummy_user_manager/_scripts/create_admin.py"]
+en = "Creates an admin."
+pt-BR = "Cria um admin."
+es-419 = "Crea un admin."
+
+[files."src/dummy_user_manager/_scripts/mcp_server.py"]
+en = "Starts the MCP server for one person, over stdio."
+pt-BR = "Sobe o servidor MCP para uma pessoa, por stdio."
+es-419 = "Inicia el servidor MCP para una persona, por stdio."
+
+[files."src/dummy_user_manager/_scripts/mcp_server_http.py"]
+en = "Starts the MCP server as a service."
+pt-BR = "Sobe o servidor MCP como serviço."
+es-419 = "Inicia el servidor MCP como servicio."
+
+[files."src/dummy_user_manager/_scripts/migrate.py"]
+en = "Waits for the database and brings the tables up to date."
+pt-BR = "Espera o banco e deixa as tabelas em dia."
+es-419 = "Espera la base de datos y pone las tablas al día."
+
+[files."src/dummy_user_manager/_scripts/migrate_db.py"]
+en = "Copies everything to the other database."
+pt-BR = "Copia tudo para o outro banco."
+es-419 = "Copia todo a la otra base de datos."
+
+[files."src/dummy_user_manager/_scripts/migrate_from_duckdb.py"]
+en = "Brings the data of a 2.x installation, once."
+pt-BR = "Traz os dados de uma instalação 2.x, uma vez."
+es-419 = "Trae los datos de una instalación 2.x, una vez."
+
+[files."src/dummy_user_manager/_scripts/seed.py"]
+en = "Creates the 26 made-up users."
+pt-BR = "Cria os 26 usuários inventados."
+es-419 = "Crea los 26 usuarios inventados."
+
+[files."src/dummy_user_manager/_scripts/serve.py"]
+en = "Starts the API."
+pt-BR = "Sobe a API."
+es-419 = "Arranca la API."
+
+[files."src/dummy_user_manager/api/"]
+en = "The HTTP layer. No business rule and no SQL here."
+pt-BR = "A camada HTTP. Aqui não entra regra de negócio nem SQL."
+es-419 = "La capa HTTP. Aquí no van reglas de negocio ni SQL."
+
+[files."src/dummy_user_manager/api/dependencies.py"]
+en = "Puts the parts together, and decides who is behind a token and what they may call."
+pt-BR = "Junta as partes, e decide quem está por trás de um token e o que pode chamar."
+es-419 = "Une las partes, y decide quién está detrás de un token y qué puede llamar."
+
+[files."src/dummy_user_manager/api/docs.py"]
+en = "Serves `/docs` and `/redoc`."
+pt-BR = "Serve `/docs` e `/redoc`."
+es-419 = "Sirve `/docs` y `/redoc`."
+
+[files."src/dummy_user_manager/api/middleware.py"]
+en = "What goes around every request: headers, the limit of size, unexpected errors."
+pt-BR = "O que envolve toda requisição: cabeçalhos, o limite de tamanho, erros inesperados."
+es-419 = "Lo que rodea a cada solicitud: encabezados, el límite de tamaño, errores inesperados."
+
+[files."src/dummy_user_manager/api/responses.py"]
+en = "The errors that each route says it may give."
+pt-BR = "Os erros que cada rota diz que pode dar."
+es-419 = "Los errores que cada ruta dice que puede dar."
+
+[files."src/dummy_user_manager/api/pages/"]
+en = "The pages of `/docs` and `/redoc`."
+pt-BR = "As páginas de `/docs` e `/redoc`."
+es-419 = "Las páginas de `/docs` y `/redoc`."
+
+[files."src/dummy_user_manager/api/pages/*.html"]
+en = "A small page that loads Swagger UI or ReDoc, by exact version."
+pt-BR = "Uma página pequena que carrega o Swagger UI ou o ReDoc, na versão exata."
+es-419 = "Una página pequeña que carga Swagger UI o ReDoc, en su versión exacta."
+
+[files."src/dummy_user_manager/api/routes/"]
+en = "One file for each subject. A route calls one service and translates its errors."
+pt-BR = "Um arquivo por assunto. Uma rota chama um service e traduz os erros dele."
+es-419 = "Un archivo por tema. Una ruta llama a un service y traduce sus errores."
+
+[files."src/dummy_user_manager/api/routes/auth.py"]
+en = "Login, refresh and logout."
+pt-BR = "Login, refresh e logout."
+es-419 = "Login, refresh y logout."
+
+[files."src/dummy_user_manager/api/routes/invites.py"]
+en = "The routes of invites."
+pt-BR = "As rotas dos convites."
+es-419 = "Las rutas de las invitaciones."
+
+[files."src/dummy_user_manager/api/routes/personal_tokens.py"]
+en = "The routes of personal tokens."
+pt-BR = "As rotas dos tokens pessoais."
+es-419 = "Las rutas de los tokens personales."
+
+[files."src/dummy_user_manager/api/routes/users.py"]
+en = "The routes of users."
+pt-BR = "As rotas dos usuários."
+es-419 = "Las rutas de los usuarios."
+
+[files."src/dummy_user_manager/clients/"]
+en = "Calls to other services."
+pt-BR = "Chamadas a outros serviços."
+es-419 = "Llamadas a otros servicios."
+
+[files."src/dummy_user_manager/clients/pwned_passwords.py"]
+en = "Asks Pwned Passwords whether a password leaked, without telling it which."
+pt-BR = "Pergunta ao Pwned Passwords se uma senha vazou, sem contar qual."
+es-419 = "Le pregunta a Pwned Passwords si una contraseña se filtró, sin decirle cuál."
+
+[files."src/dummy_user_manager/core/"]
+en = "What every layer may use."
+pt-BR = "O que toda camada pode usar."
+es-419 = "Lo que puede usar cada capa."
+
+[files."src/dummy_user_manager/core/config.py"]
+en = "Each setting, its default and its error."
+pt-BR = "Cada configuração, o padrão e o erro dela."
+es-419 = "Cada configuración, su valor por defecto y su error."
+
+[files."src/dummy_user_manager/core/exceptions.py"]
+en = 'The errors of the domain, such as "this is the last admin".'
+pt-BR = 'Os erros do domínio, como "este é o último admin".'
+es-419 = 'Los errores del dominio, como "este es el último admin".'
+
+[files."src/dummy_user_manager/db/"]
+en = "Connections, transactions and migrations. The queries are in `repositories/`."
+pt-BR = "Conexões, transações e migrations. As consultas ficam em `repositories/`."
+es-419 = "Conexiones, transacciones y migraciones. Las consultas están en `repositories/`."
+
+[files."src/dummy_user_manager/db/connection.py"]
+en = "Opens the connections to whatever `DATABASE_URL` says."
+pt-BR = "Abre as conexões com o que a `DATABASE_URL` disser."
+es-419 = "Abre las conexiones a lo que diga `DATABASE_URL`."
+
+[files."src/dummy_user_manager/db/copy.py"]
+en = "Copies one database to the other, and compares every row."
+pt-BR = "Copia um banco para o outro, e compara cada linha."
+es-419 = "Copia una base de datos en la otra, y compara cada fila."
+
+[files."src/dummy_user_manager/db/database.py"]
+en = "Lends connections, and runs a transaction again after a deadlock."
+pt-BR = "Empresta conexões, e roda uma transação de novo depois de um deadlock."
+es-419 = "Presta conexiones, y ejecuta otra vez una transacción después de un deadlock."
+
+[files."src/dummy_user_manager/db/migrate.py"]
+en = "Runs the migrations, up and down."
+pt-BR = "Roda as migrations, para cima e para baixo."
+es-419 = "Ejecuta las migraciones, hacia arriba y hacia abajo."
+
+[files."src/dummy_user_manager/db/mysql_ddl.py"]
+en = "Lets a migration that stopped halfway on MySQL run again."
+pt-BR = "Deixa uma migration que parou no meio no MySQL rodar de novo."
+es-419 = "Permite que una migración que quedó a medias en MySQL se ejecute otra vez."
+
+[files."src/dummy_user_manager/db/engines/"]
+en = "What differs between the two databases, and nothing that they share."
+pt-BR = "O que muda entre os dois bancos, e nada que eles compartilhem."
+es-419 = "Lo que cambia entre las dos bases de datos, y nada que compartan."
+
+[files."src/dummy_user_manager/db/engines/base.py"]
+en = "The list of what differs."
+pt-BR = "A lista do que muda."
+es-419 = "La lista de lo que cambia."
+
+[files."src/dummy_user_manager/db/engines/mysql.py"]
+en = "What is only MySQL's."
+pt-BR = "O que é só do MySQL."
+es-419 = "Lo que es solo de MySQL."
+
+[files."src/dummy_user_manager/db/engines/postgresql.py"]
+en = "What is only PostgreSQL's."
+pt-BR = "O que é só do PostgreSQL."
+es-419 = "Lo que es solo de PostgreSQL."
+
+[files."src/dummy_user_manager/db/migrations/"]
+en = "How the tables were made, step by step."
+pt-BR = "Como as tabelas foram feitas, passo a passo."
+es-419 = "Cómo se hicieron las tablas, paso a paso."
+
+[files."src/dummy_user_manager/db/migrations/env.py"]
+en = "How Alembic connects, and the lock that makes runs take turns."
+pt-BR = "Como o Alembic se conecta, e a trava que faz as execuções se revezarem."
+es-419 = "Cómo se conecta Alembic, y el bloqueo que hace que las ejecuciones se turnen."
+
+[files."src/dummy_user_manager/db/migrations/script.py.mako"]
+en = "The model of a new migration."
+pt-BR = "O modelo de uma migration nova."
+es-419 = "El modelo de una migración nueva."
+
+[files."src/dummy_user_manager/db/migrations/versions/"]
+en = "One file for each step. A released one never changes."
+pt-BR = "Um arquivo por passo. O que já foi lançado nunca muda."
+es-419 = "Un archivo por paso. El que ya se publicó nunca cambia."
+
+[files."src/dummy_user_manager/db/migrations/versions/0*.py"]
+en = "The change in its name, for both databases, with the way back."
+pt-BR = "A mudança do nome, para os dois bancos, com o caminho de volta."
+es-419 = "El cambio de su nombre, para las dos bases de datos, con el camino de vuelta."
+
+[files."src/dummy_user_manager/mcp_server/"]
+en = "The MCP server. A client of the API: it never opens the database."
+pt-BR = "O servidor MCP. Um cliente da API: nunca abre o banco."
+es-419 = "El servidor MCP. Un cliente de la API: nunca abre la base de datos."
+
+[files."src/dummy_user_manager/mcp_server/api_client.py"]
+en = "Calls the API with the personal token."
+pt-BR = "Chama a API com o token pessoal."
+es-419 = "Llama a la API con el token personal."
+
+[files."src/dummy_user_manager/mcp_server/config.py"]
+en = "Its settings."
+pt-BR = "As configurações dele."
+es-419 = "Su configuración."
+
+[files."src/dummy_user_manager/mcp_server/confirmation.py"]
+en = "The question that a person answers before a change."
+pt-BR = "A pergunta que uma pessoa responde antes de uma mudança."
+es-419 = "La pregunta que responde una persona antes de un cambio."
+
+[files."src/dummy_user_manager/mcp_server/http_service.py"]
+en = "The same server for several people, over HTTP."
+pt-BR = "O mesmo servidor para várias pessoas, por HTTP."
+es-419 = "El mismo servidor para varias personas, por HTTP."
+
+[files."src/dummy_user_manager/mcp_server/server.py"]
+en = "The server and its tools that only read."
+pt-BR = "O servidor e as tools que só leem."
+es-419 = "El servidor y sus tools que solo leen."
+
+[files."src/dummy_user_manager/mcp_server/tool_calls.py"]
+en = "How a tool calls the API, and what may come back."
+pt-BR = "Como uma tool chama a API, e o que pode voltar."
+es-419 = "Cómo una tool llama a la API, y qué puede volver."
+
+[files."src/dummy_user_manager/mcp_server/write_tools.py"]
+en = "The tools that change users."
+pt-BR = "As tools que mudam usuários."
+es-419 = "Las tools que cambian usuarios."
+
+[files."src/dummy_user_manager/repositories/"]
+en = "The only place with the queries. No rule about who may do what."
+pt-BR = "O único lugar com as consultas. Nenhuma regra sobre quem pode o quê."
+es-419 = "El único lugar con las consultas. Ninguna regla sobre quién puede hacer qué."
+
+[files."src/dummy_user_manager/repositories/invite_repository.py"]
+en = "The SQL of invites."
+pt-BR = "O SQL dos convites."
+es-419 = "El SQL de las invitaciones."
+
+[files."src/dummy_user_manager/repositories/personal_token_repository.py"]
+en = "The SQL of personal tokens."
+pt-BR = "O SQL dos tokens pessoais."
+es-419 = "El SQL de los tokens personales."
+
+[files."src/dummy_user_manager/repositories/token_repository.py"]
+en = "The SQL of refresh tokens."
+pt-BR = "O SQL dos refresh tokens."
+es-419 = "El SQL de los refresh tokens."
+
+[files."src/dummy_user_manager/repositories/user_repository.py"]
+en = "The SQL of users, with the locks."
+pt-BR = "O SQL dos usuários, com as travas."
+es-419 = "El SQL de los usuarios, con los bloqueos."
+
+[files."src/dummy_user_manager/schemas/"]
+en = "The shape of what comes in and goes out, and the rules of each field."
+pt-BR = "A forma do que entra e do que sai, e as regras de cada campo."
+es-419 = "La forma de lo que entra y de lo que sale, y las reglas de cada campo."
+
+[files."src/dummy_user_manager/schemas/common.py"]
+en = "Health and errors."
+pt-BR = "Saúde e erros."
+es-419 = "Salud y errores."
+
+[files."src/dummy_user_manager/schemas/invite.py"]
+en = "Invites."
+pt-BR = "Convites."
+es-419 = "Invitaciones."
+
+[files."src/dummy_user_manager/schemas/personal_token.py"]
+en = "Personal tokens, and their scopes."
+pt-BR = "Tokens pessoais, e os escopos deles."
+es-419 = "Tokens personales, y sus alcances."
+
+[files."src/dummy_user_manager/schemas/user.py"]
+en = "Users, and which names, emails and passwords are valid."
+pt-BR = "Usuários, e quais nomes, e-mails e senhas são válidos."
+es-419 = "Usuarios, y qué nombres, correos y contraseñas son válidos."
+
+[files."src/dummy_user_manager/services/"]
+en = "The business rules. No HTTP and no SQL here."
+pt-BR = "As regras de negócio. Aqui não entra HTTP nem SQL."
+es-419 = "Las reglas de negocio. Aquí no van HTTP ni SQL."
+
+[files."src/dummy_user_manager/services/auth_service.py"]
+en = "Login, refresh, logout, and who is behind a token."
+pt-BR = "Login, refresh, logout, e quem está por trás de um token."
+es-419 = "Login, refresh, logout, y quién está detrás de un token."
+
+[files."src/dummy_user_manager/services/invite_service.py"]
+en = "The rules of invites."
+pt-BR = "As regras dos convites."
+es-419 = "Las reglas de las invitaciones."
+
+[files."src/dummy_user_manager/services/personal_token_service.py"]
+en = "The rules of personal tokens."
+pt-BR = "As regras dos tokens pessoais."
+es-419 = "Las reglas de los tokens personales."
+
+[files."src/dummy_user_manager/services/token_service.py"]
+en = "Signs access tokens, and exchanges refresh tokens."
+pt-BR = "Assina access tokens, e troca refresh tokens."
+es-419 = "Firma access tokens, y cambia refresh tokens."
+
+[files."src/dummy_user_manager/services/user_service.py"]
+en = "Users, passwords, the lockout and the last admin."
+pt-BR = "Usuários, senhas, o bloqueio e o último admin."
+es-419 = "Usuarios, contraseñas, el bloqueo y el último admin."
+
+[files."src/dummy_user_manager/utils/"]
+en = "Small helpers for the log."
+pt-BR = "Pequenos ajudantes para o log."
+es-419 = "Pequeños ayudantes para el log."
+
+[files."src/dummy_user_manager/utils/describe_error.py"]
+en = "Says what an error is, without its text, which may have a secret."
+pt-BR = "Diz o que é um erro, sem o texto dele, que pode ter um segredo."
+es-419 = "Dice qué es un error, sin su texto, que puede tener un secreto."
+
+[files."src/dummy_user_manager/utils/loggable.py"]
+en = "Makes a text that came from outside safe for the log."
+pt-BR = "Deixa um texto que veio de fora seguro para o log."
+es-419 = "Hace que un texto que vino de afuera sea seguro para el log."
+
+[files."src/dummy_user_manager/utils/setup_logger.py"]
+en = "Sets up the log."
+pt-BR = "Configura o log."
+es-419 = "Configura el log."
+
+[files."tests/"]
+en = "The Python tests, on a real PostgreSQL and a real MySQL. One file for each subject."
+pt-BR = "Os testes em Python, num PostgreSQL e num MySQL de verdade. Um arquivo por assunto."
+es-419 = "Las pruebas en Python, en un PostgreSQL y un MySQL reales. Un archivo por tema."
+
+[files."tests/__init__.py"]
+en = "Makes the folder a Python package."
+pt-BR = "Faz da pasta um pacote Python."
+es-419 = "Hace de la carpeta un paquete de Python."
+
+[files."tests/conftest.py"]
+en = "What the tests share: the databases, the users and a fake Pwned Passwords."
+pt-BR = "O que os testes compartilham: os bancos, os usuários e um Pwned Passwords de mentira."
+es-419 = "Lo que comparten las pruebas: las bases de datos, los usuarios y un Pwned Passwords de mentira."
+
+[files."tests/tls.py"]
+en = "Makes certificates on the spot, so that none is in the repository."
+pt-BR = "Cria certificados na hora, para não haver nenhum no repositório."
+es-419 = "Crea certificados en el momento, para que no haya ninguno en el repositorio."
+
+[files."tests/test_api.py"]
+en = "Who may call each route."
+pt-BR = "Quem pode chamar cada rota."
+es-419 = "Quién puede llamar cada ruta."
+
+[files."tests/test_breached_passwords.py"]
+en = "Leaked passwords, and when the check does not answer."
+pt-BR = "Senhas vazadas, e quando a checagem não responde."
+es-419 = "Contraseñas filtradas, y cuando la verificación no responde."
+
+[files."tests/test_chart.py"]
+en = "What the chart creates for each choice."
+pt-BR = "O que o chart cria para cada escolha."
+es-419 = "Lo que crea el chart para cada opción."
+
+[files."tests/test_compose.py"]
+en = "What Compose makes of each `.env`."
+pt-BR = "O que o Compose faz de cada `.env`."
+es-419 = "Lo que hace Compose con cada `.env`."
+
+[files."tests/test_concurrency.py"]
+en = "Two requests at once. Each test fails without its lock."
+pt-BR = "Duas requisições ao mesmo tempo. Cada teste falha sem a sua trava."
+es-419 = "Dos solicitudes a la vez. Cada prueba falla sin su bloqueo."
+
+[files."tests/test_config.py"]
+en = "The settings and the log."
+pt-BR = "As configurações e o log."
+es-419 = "La configuración y el log."
+
+[files."tests/test_contract.py"]
+en = "Every recorded request, and how to record them again."
+pt-BR = "Toda requisição gravada, e como gravá-las de novo."
+es-419 = "Cada solicitud grabada, y cómo grabarlas otra vez."
+
+[files."tests/test_data_dictionary.py"]
+en = "The data model page against the real database."
+pt-BR = "A página do modelo de dados contra o banco de verdade."
+es-419 = "La página del modelo de datos contra la base de datos real."
+
+[files."tests/test_database.py"]
+en = "`DATABASE_URL`, and starting with a real database."
+pt-BR = "A `DATABASE_URL`, e a subida com um banco de verdade."
+es-419 = "`DATABASE_URL`, y el arranque con una base de datos real."
+
+[files."tests/test_engines.py"]
+en = "What each database does in its own way, with deadlocks and dead servers."
+pt-BR = "O que cada banco faz do seu jeito, com deadlocks e servidores mortos."
+es-419 = "Lo que cada base de datos hace a su manera, con deadlocks y servidores muertos."
+
+[files."tests/test_errors.py"]
+en = "The bodies of the errors, and the readiness check."
+pt-BR = "Os corpos dos erros, e a checagem de readiness."
+es-419 = "Los cuerpos de los errores, y la verificación de readiness."
+
+[files."tests/test_invites.py"]
+en = "Users without a password, and invites."
+pt-BR = "Usuários sem senha, e convites."
+es-419 = "Usuarios sin contraseña, e invitaciones."
+
+[files."tests/test_mcp_http.py"]
+en = "The MCP server as a service, with several people at once."
+pt-BR = "O servidor MCP como serviço, com várias pessoas ao mesmo tempo."
+es-419 = "El servidor MCP como servicio, con varias personas a la vez."
+
+[files."tests/test_mcp_server.py"]
+en = "The MCP tools that read."
+pt-BR = "As tools do MCP que leem."
+es-419 = "Las tools de MCP que leen."
+
+[files."tests/test_mcp_write_tools.py"]
+en = "The MCP tools that change users, and the question before each change."
+pt-BR = "As tools do MCP que mudam usuários, e a pergunta antes de cada mudança."
+es-419 = "Las tools de MCP que cambian usuarios, y la pregunta antes de cada cambio."
+
+[files."tests/test_middleware.py"]
+en = "The security headers and the limit of size."
+pt-BR = "Os cabeçalhos de segurança e o limite de tamanho."
+es-419 = "Los encabezados de seguridad y el límite de tamaño."
+
+[files."tests/test_migrate_db.py"]
+en = "The copy between the databases, in both directions."
+pt-BR = "A cópia entre os bancos, nos dois sentidos."
+es-419 = "La copia entre las bases de datos, en las dos direcciones."
+
+[files."tests/test_migrate_from_duckdb.py"]
+en = "The copy from a 2.x installation."
+pt-BR = "A cópia de uma instalação 2.x."
+es-419 = "La copia de una instalación 2.x."
+
+[files."tests/test_migrations.py"]
+en = "Each migration, up and down, and several at once."
+pt-BR = "Cada migration, para cima e para baixo, e várias ao mesmo tempo."
+es-419 = "Cada migración, hacia arriba y hacia abajo, y varias a la vez."
+
+[files."tests/test_personal_tokens.py"]
+en = "Personal tokens, and what each one may do on every route."
+pt-BR = "Tokens pessoais, e o que cada um pode em toda rota."
+es-419 = "Tokens personales, y qué puede hacer cada uno en cada ruta."
+
+[files."tests/test_pins.py"]
+en = "[Jethro, the doorman](xok.md#the-doorman): a version written in two places is the same in both."
+pt-BR = "[Severino, o porteiro](xok.pt-BR.md#o-porteiro): uma versão escrita em dois lugares é igual nos dois."
+es-419 = "[Jesús, el portero](xok.es-419.md#el-portero): una versión escrita en dos lugares es igual en los dos."
+
+[files."tests/test_project_tree.py"]
+en = "This map fails when it should."
+pt-BR = "Este mapa falha quando deve."
+es-419 = "Este mapa falla cuando debe."
+
+[files."tests/test_properties.py"]
+en = "The rules of each field, with random values."
+pt-BR = "As regras de cada campo, com valores aleatórios."
+es-419 = "Las reglas de cada campo, con valores al azar."
+
+[files."tests/test_repository.py"]
+en = "The SQL and the row locks."
+pt-BR = "O SQL e as travas de linha."
+es-419 = "El SQL y los bloqueos de fila."
+
+[files."tests/test_schemas.py"]
+en = "Which names, emails and passwords are accepted."
+pt-BR = "Quais nomes, e-mails e senhas são aceitos."
+es-419 = "Qué nombres, correos y contraseñas se aceptan."
+
+[files."tests/test_scripts.py"]
+en = "The commands."
+pt-BR = "Os comandos."
+es-419 = "Los comandos."
+
+[files."tests/test_service.py"]
+en = "The rules of users, and the lockout."
+pt-BR = "As regras dos usuários, e o bloqueio."
+es-419 = "Las reglas de los usuarios, y el bloqueo."
+
+[files."tests/test_service_roles.py"]
+en = "Roles, and the last admin."
+pt-BR = "Os papéis, e o último admin."
+es-419 = "Los roles, y el último admin."
+
+[files."tests/test_switch_database.py"]
+en = "The script that changes databases, failing at each step."
+pt-BR = "O script que troca de banco, falhando em cada passo."
+es-419 = "El script que cambia de base de datos, fallando en cada paso."
+
+[files."tests/test_tokens.py"]
+en = "Access and refresh tokens, and the stolen one."
+pt-BR = "Access e refresh tokens, e o roubado."
+es-419 = "Access y refresh tokens, y el robado."

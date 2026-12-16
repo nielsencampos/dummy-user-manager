@@ -29,7 +29,8 @@ Describe the steps to test this change:
 - [ ] Code follows the project standards
 - [ ] Self-review has been done
 - [ ] Changes were tested locally
-- [ ] Documentation updated (if needed)
+- [ ] If it changes behavior, the change is in both APIs (Python and Go) and in the contract
+- [ ] Documentation updated (if needed), in the three languages
 
 ## Additional Notes
 

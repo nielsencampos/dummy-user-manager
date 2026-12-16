@@ -6,7 +6,8 @@ Checks what holds the docs together in their three languages, with no network an
 - every relative link, image and anchor in a Markdown doc points to something that exists;
 - every English doc has its translations (`README.pt-BR.md`, `README.es-419.md`), and each one
   has the same headings, code blocks and tables, in the same order;
-- every doc links to its other languages, and otherwise only to docs in its own language.
+- every doc links to its other languages, and otherwise only to docs in its own language;
+- the name of a page in `docs/` is lowercase, with hyphens.
 
 The release notes under `docs/releases/` belong to their time: a language they were not written
 in is not missing. CLAUDE.md, the contract's two pages and the 4.0 plan are in English only, so only
@@ -30,6 +31,9 @@ TRANSLATIONS: Final[tuple[str, ...]] = ("pt-BR", "es-419")
 ENGLISH_ONLY: Final[frozenset[Path]] = frozenset(
     ROOT / name for name in ("CLAUDE.md", "api/README.md", "docs/contract.md", "docs/plan-4.0.md")
 )
+# Uppercase is for the files at the root. GitHub shows a README when somebody opens its folder, and
+# the session prompt is a tool more than a page.
+PAGE_NAME: Final[re.Pattern[str]] = re.compile(r"[a-z0-9.]+(?:-[a-z0-9.]+)*|README|SESSION_PROMPT")
 OPTIONAL_TRANSLATIONS: Final[Path] = ROOT / "docs" / "releases"
 
 FENCE: Final[re.Pattern[str]] = re.compile(r"^[ \t]*```[ \t]*(\w*)[ \t]*$")
@@ -37,6 +41,9 @@ HEADING: Final[re.Pattern[str]] = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$")
 TABLE_RULE: Final[re.Pattern[str]] = re.compile(r"^[ \t]*\|(?:[ \t]*:?-+:?[ \t]*\|)+[ \t]*$")
 CODE_SPAN: Final[re.Pattern[str]] = re.compile(r"`[^`]*`")
 LINK: Final[re.Pattern[str]] = re.compile(r"\]\(([^)\s]+)\)|\b(?:src|href)=\"([^\"]+)\"")
+# A page of the repository on GitHub, from a file at the root and with no owner in it: GitHub shows
+# the file at <owner>/<repo>/blob/<branch>/, so two folders up is the repository.
+GITHUB_PAGE: Final[re.Pattern[str]] = re.compile(r"^\.\./\.\./(?:security|issues)(?:/|$)")
 EXTERNAL: Final[re.Pattern[str]] = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//)", re.IGNORECASE)
 
 # A piece of a doc's structure: (line number, what it is).
@@ -207,6 +214,9 @@ def check_links(path: Path, text: str) -> list[str]:
     linked: set[Path] = set()
 
     for line, link in links(text):
+        if path.parent == ROOT and GITHUB_PAGE.match(link):
+            continue
+
         file, _, anchor = unquote(link).partition("#")
         target: Path = (path.parent / file).resolve() if file else path
 
@@ -274,6 +284,9 @@ def main() -> int:
     for path in docs:
         errors += check_links(path, path.read_text(encoding="utf-8"))
         english, language = split_language(path)
+
+        if ROOT / "docs" in path.parents and not PAGE_NAME.fullmatch(english.stem):
+            errors.append(f"{path.relative_to(ROOT)}:1: use lowercase and hyphens in its name")
 
         if language is not None:
             if english.exists():
