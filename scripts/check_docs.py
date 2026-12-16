@@ -277,7 +277,12 @@ def main() -> int:
         int: 0 when there are none, 1 otherwise.
     """
     docs: list[Path] = sorted(
-        {*ROOT.glob("*.md"), *ROOT.glob("api/*.md"), *ROOT.glob("docs/**/*.md")}
+        {
+            *ROOT.glob("*.md"),
+            *ROOT.glob("api/*.md"),
+            *ROOT.glob("docs/**/*.md"),
+            *ROOT.glob("site/*.md"),
+        }
     )
     errors: list[str] = []
 
