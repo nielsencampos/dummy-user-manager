@@ -1281,6 +1281,12 @@ Split in two on 2026-12-16 (the maintainer agreed), one PR each:
   preview, and the same description in `pyproject.toml`, `main.py` (then the contract is exported again) and the chart. The details are
   under [Release](#release). **The maintainer applies it once, right before the tag,** and not when 5b is merged: until then the last release is 3.0.0, and
   the site, which `homepage` points to, is only published with the tag.
+- **Five proposals to choose from** (the maintainer, 2026-12-16): 5b brings five descriptions for GitHub that are really different from each other, and not one sentence in five
+  forms, such as: straight, what it does and with what; the choice, two APIs and two databases that answer the same; the joke, overkill on purpose;
+  for who learns, a real service small enough to read; and for who hires, what it shows about engineering. Each within GitHub's limit of 350 characters, in English, true
+  today, and with its 20 topics, the ones that leave and the ones that come in. The maintainer picks one, or mixes them, **before** anything is written in
+  Terraform, in the code or in the chart, since all of them say the same thing. A first idea for the topics: `go`, `golang`, `mysql` and `openapi` in, and `python3`,
+  `psycopg`, `pydantic` and `hypothesis` out.
 - Pages, `homepage`, the description and the topics are Terraform in `infra/github`. The maintainer applies
   it.
 - The same apply removes the admin bypass: delete the `bypass_actors` block in `infra/github/main.tf`
