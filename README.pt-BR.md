@@ -8,7 +8,8 @@
 
 > **Ninguém precisa de mais um gerenciador de usuários. Até ver este.**
 
-Uma API pequena de gestão de usuários que você instala do seu jeito: em Python ou em Go, no PostgreSQL ou no MySQL, sempre com as mesmas respostas.
+Escolha a API: Python ou Go. Escolha o banco: PostgreSQL ou MySQL, local ou externo. Toda combinação dá as mesmas respostas, e mais de 1.400 requisições gravadas conferem isso.
+Pronto para o Docker Compose e o Kubernetes, com Helm e Terraform. Exagero de propósito.
 
 [![CI](https://github.com/nielsencampos/dummy-user-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/nielsencampos/dummy-user-manager/actions/workflows/ci.yml)
 [![Versão](https://img.shields.io/github/v/release/nielsencampos/dummy-user-manager?label=vers%C3%A3o)](https://github.com/nielsencampos/dummy-user-manager/releases)
@@ -20,17 +21,17 @@ Uma API pequena de gestão de usuários que você instala do seu jeito: em Pytho
 
 ## O que é isto?
 
-Pessoas, senhas e dois papéis, admin e usuário. O assunto é só esse, em quatro tabelas e 21 endpoints. O que faz diferença é o que vem em volta:
+Uma API REST pequena de gestão de usuários: pessoas, senhas e dois papéis, admin e usuário. São quatro tabelas e 21 endpoints. O que faz diferença é o que vem em volta:
 
-- **Login que aguenta o mundo real:** tokens curtos que se renovam, bloqueio depois de cinco senhas erradas e recusa de senhas que já vazaram.
+- **Login que aguenta o mundo real:** tokens JWT curtos que se renovam, bloqueio depois de cinco senhas erradas e recusa de senhas que já vazaram.
 - **Tokens pessoais** para programas, e **convites** para cada pessoa escolher a própria senha.
-- **Duas APIs e dois bancos que você combina como quiser**, e mais de 1.400 requisições gravadas para conferir que todos respondem igual.
-- **Docker Compose, Kubernetes e Terraform** prontos para usar, com regras de rede testadas de verdade.
-- **Um servidor MCP**, para um assistente como o Claude consultar usuários e, se você deixar, alterá-los.
+- **Um contrato que vale para as duas APIs**, a de Python (FastAPI) e a de Go (só a biblioteca padrão para o HTTP): um arquivo [OpenAPI](api/openapi.yaml) e as [requisições gravadas](docs/architecture.pt-BR.md#como-sabemos-que-as-duas-apis-são-iguais), com a resposta exata de cada uma.
+- **Regras de rede no Kubernetes** (NetworkPolicies) [testadas de verdade](#infraestrutura), e [testes com pytest e Go](docs/quality.pt-BR.md) nos dois bancos.
+- **Um servidor MCP**, para o Claude Code ou outro assistente consultar usuários e, se você deixar, alterá-los.
 
 **Para quem é?** Para quem quer aprender com um exemplo completo que dá para ler, para quem precisa de um ponto de partida (o repositório é um [template](#usando-como-template)) e para quem quer testar alguma coisa contra uma API de verdade.
 
-**É exagero?** É, e [de propósito](docs/xok.pt-BR.md). Para um punhado de usuários, uma tabela e uma tarde resolveriam.
+**Precisava de tudo isso?** Não. Para um punhado de usuários, uma tabela e uma tarde resolveriam. [Aqui está o porquê](docs/xok.pt-BR.md), com o que basta para a maioria dos projetos.
 
 ### Sumário
 
