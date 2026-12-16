@@ -30,7 +30,7 @@ uv run pytest --engine mysql        # only on one of them (postgresql or mysql)
 uv run pytest --cov                 # the same, with branch coverage per file (fails under 97%)
 uv run pytest qa                    # QA: Playwright against a live API, report in qa/output/
 uv run pytest qa --engine mysql     # the same on MySQL (PostgreSQL is the default)
-uv run pytest qa --api go           # the same on the Go API, for the routes it already has
+uv run pytest qa --api go           # the same on the Go API (also with --engine mysql)
 uv run python scripts/export_openapi.py   # write api/openapi.yaml and Go's copy again, after a route changes
 uv run pytest tests/test_contract.py --record-cases   # write the answers in api/cases/ again
 scripts/k8s_netpol_check.sh         # NetworkPolicy check on a throwaway kind cluster, both DB modes
@@ -260,9 +260,9 @@ Each layer talks only to its direct neighbor:
 
 ### The Go API
 
-`go/` is the same API in Go (phase 2 of [docs/plan-4.0.md](docs/plan-4.0.md)), with health, login, refresh and
-logout so far. `docs/contract.md` and `api/cases/` say what it must do, and the Python code is right when they
-disagree. The layers and most names are the Python ones:
+`go/` is the same API in Go, with every route (phase 2 of [docs/plan-4.0.md](docs/plan-4.0.md)); no image nor
+deployment has it until phase 4. `docs/contract.md` and `api/cases/` say what it must do, and the Python code is
+right when they disagree. The layers and most names are the Python ones:
 
 ```text
 cmd/api → internal/api → internal/service → internal/repository → PostgreSQL or MySQL
@@ -272,8 +272,9 @@ cmd/api → internal/api → internal/service → internal/repository → Postgr
   progress. The version comes from `-ldflags "-X main.version=..."`.
 - **`internal/api`**: `routes.go` is the table of routes (method, path, who may call, fields of the body and of
   the query, handler). **The zero value of `access` is the safe one**: a login is needed and a personal token is
-  refused. `api.go` runs the checks in the contract's order; `router.go` gives Starlette's 404, 405, `Allow` and 307
-  over `http.ServeMux`; `json.go` is a scanner of our own and `validation.go` has Pydantic's errors, both compared
+  refused. `api.go` runs the checks in the contract's order, and refuses a `password` sent with a personal token on
+  any route. `onUser()` (`users.go`) makes the handler of a route about the user in its path. `router.go` gives
+  Starlette's 404, 405, `Allow` and 307 over `http.ServeMux`; `json.go` is a scanner of our own and `validation.go` has Pydantic's errors, both compared
   with Python on random input. `openapi.json` is written by `scripts/export_openapi.py`, never by hand.
 - **`internal/service`**: business rules. No HTTP, no SQL. A refusal is a typed error, and any other error is a 500.
 - **`internal/repository`**: the SQL, once for both databases, with `?` as the placeholder. What differs is behind
@@ -293,10 +294,12 @@ Rules:
   `config.Secret`, which prints `[hidden]`.
 - No framework, no assertion on an error's text in the code, and a comment that says why, not what. Exported names
   have a doc comment. `//nolint` names the rule and the reason.
-- **Tests:** `dbtest.Each` runs a test on both databases. `TestContract` runs every case whose route exists, and
-  `pendingCases` (`pending_test.go`) lists the rest by route: a test fails when a route that exists leaves a case out.
-  Never change a case for Go. The race tests are in `service/races_test.go`, and follow the rule of the Python ones:
-  each fails when its lock is removed. `crossover_test.go` crosses passwords and tokens with the Python services.
+- **A write of a user** gets its line in `TestColumnsThatEachWriteChanges`, compared with the Python repository column
+  by column, `updated_at` included: no case of the contract sees a wrong one.
+- **Tests:** `dbtest.Each` runs a test on both databases. `TestContract` runs every case. Never change a case for Go.
+  The race tests are in `service/races_test.go` (login and refresh) and `changes_races_test.go` (the rest), and follow
+  the rule of the Python ones: each fails when its lock is removed. `crossover_test.go` crosses passwords, tokens and
+  invites with the Python services.
 
 ### The contract
 
@@ -815,7 +818,7 @@ PostgreSQL only, so `MYSQL_SSL_CA` and `SOURCE_DATABASE_URL` are in neither.
 - `pytest` runs with `-W error`: a new warning fails the suite.
 - `qa/` is the release QA, outside `testpaths` and outside CI. `qa/conftest.py` starts a throwaway
   PostgreSQL, or MySQL with `--engine mysql` (testcontainers, the pinned image), runs `migrate` on it in a subprocess, then starts
-  the API (or the Go one with `--api go`, only for the flows in `GO_TESTS`) in a subprocess (random `JWT_SECRET_KEY` and admin password), and the
+  the API (or the Go one with `--api go`) in a subprocess (random `JWT_SECRET_KEY` and admin password), and the
   tests walk the flows in file order, each section building on the previous one, through
   Playwright's request context and, for Swagger UI's Authorize flow, a headless browser (its
   own Chromium, or the installed Google Chrome). Every check goes through `report.check()`, which
