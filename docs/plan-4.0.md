@@ -36,7 +36,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 5a | Architecture doc, ADRs, the map of the project and the XOK document | 4b |
 | [x] | 5b | The site, and the GitHub settings in Terraform | 5a |
 | [x] | 6 | New README | 5b |
-| [ ] | 6b | The audit of the whole project, and its fixes | 5b |
+| [x] | 6b | The audit of the whole project, and its fixes | 5b |
 | [ ] | R | Version bump, release notes, full QA, then the tag | 6, 6b |
 
 1b and 2a can run at the same time. The rest is a line: each phase changes what the next one
@@ -1616,6 +1616,26 @@ Every command is run and every link checked.
 Added on 2026-12-16 (the maintainer's idea). The `ponytail-audit` skill reads the whole project, except the READMEs, while phase 6 writes them: after 5b the code
 is in its final form. It only reports. The maintainer chooses what is fixed before the tag, what becomes an issue and what is a matter of taste. The fixes go in a pull
 request of their own, each with a test that fails without it. Before the tag, `ponytail-review` reads only what changed after the audit: the READMEs and the fixes.
+
+The whole repository was read with the `ponytail-audit` skill, and the maintainer chose to fix all the 21 findings (2026-12-16). No hole was found in the
+login, the tokens, the invites, the locks nor the SQL. What was decided while fixing:
+
+- **The Python health checks are `async`.** With the database frozen, the requests held the 40 threads and `/health` waited for one: Kubernetes would have
+  restarted pods that were fine. Go never had it.
+- **The end of a move of database on Kubernetes.** A step that ran out of time made the next one start the API on the old database, in silence, and the last one
+  deleted the volume in use. Now the copy says where it went (`copies-to`, on the Job), and while the API is stopped the chart starts it only there. A copy that
+  failed no longer blocks the upgrades that follow. Tried on kind, in both directions, and in CI against a server that pretends to be the cluster.
+- **`switch_database.sh` runs once at a time.** A second terminal could end with the database in use stopped, and the advice to delete it.
+- **Compose takes `LOG_LEVEL` and `BREACHED_PASSWORD_CHECK` from `.env`**, where 3.x ignored both. It is the one thing that a 3.x `.env` may change.
+- **`options` in a PostgreSQL URL, and `PGOPTIONS`,** are ignored by both APIs, as 3.x did, and now the log says so.
+- **The lifetimes of the tokens have a maximum**, a hundred years, so that a wrong number stops the startup and not every login.
+
+Phase 6 wrote the README and `docs/upgrading` from these commits, and they match the code. Left out there, on purpose or not: `MAX_LOGIN_ATTEMPTS` has a maximum
+too (2,147,483,647), and `PGOPTIONS` is ignored as `options` is. The memory right after the start, for who needs it: 98 MB in Python and 3 in Go, in the images as Kubernetes runs them.
+The 140 MB of 4a were with the hot reload of Compose.
+
+For the release: the new step of `build-and-push` that compares the tag, the one that runs the hooks and `retention-days` never ran on GitHub. The first two were
+run here.
 
 ## Release
 
