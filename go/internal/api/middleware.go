@@ -43,7 +43,7 @@ func (a *api) recoverPanics(next http.Handler) http.Handler {
 				panic(failure)
 			}
 
-			a.log.Error("Panic", "method", r.Method, "path", cut(r.URL.Path, maxLogged),
+			a.log.Error("Panic", "method", r.Method, "path", cut(r.URL.Path),
 				"type", fmt.Sprintf("%T", failure), "stack", string(debug.Stack()))
 			a.sendUnexpected(w)
 		}()

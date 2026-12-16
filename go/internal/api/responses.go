@@ -80,7 +80,7 @@ func (a *api) sendError(w http.ResponseWriter, r *http.Request, err error) {
 	var expected *httpError
 
 	if !errors.As(err, &expected) {
-		a.log.Error("Unexpected error", "method", r.Method, "path", cut(r.URL.Path, maxLogged), "error", err)
+		a.log.Error("Unexpected error", "method", r.Method, "path", cut(r.URL.Path), "error", err)
 		a.sendUnexpected(w)
 
 		return

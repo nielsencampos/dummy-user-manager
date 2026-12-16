@@ -23,7 +23,7 @@ func (a *api) login(call call) (reply, error) {
 	pair, err := a.auth.Login(call.request.Context(), email, form.text("password"))
 	if errors.Is(err, service.ErrInvalidCredentials) {
 		// The log quotes a text with line breaks, so a username cannot forge a line.
-		a.log.Warn("Failed login attempt", "email", cut(email, maxLogged))
+		a.log.Warn("Failed login attempt", "email", cut(email))
 
 		return reply{}, &httpError{http.StatusUnauthorized, err.Error()}
 	}
@@ -35,10 +35,10 @@ func (a *api) login(call call) (reply, error) {
 	return tokenReply(pair)
 }
 
-// cut keeps the first characters of a text.
-func cut(text string, most int) string {
-	if characters := []rune(text); len(characters) > most {
-		return string(characters[:most])
+// cut keeps the first maxLogged characters of a text.
+func cut(text string) string {
+	if characters := []rune(text); len(characters) > maxLogged {
+		return string(characters[:maxLogged])
 	}
 
 	return text
