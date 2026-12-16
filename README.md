@@ -54,11 +54,11 @@ The five lines of `.env`:
 
 - **`JWT_SECRET_KEY` and `POSTGRES_PASSWORD`:** run `openssl rand -hex 32` twice, once for each.
 - **`ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`:** you log in with these. The name needs a first and a last one. The password has 8 to 32 characters, with an uppercase letter,
-  a lowercase one, a number and a symbol. Write it between single quotes: without them, Compose reads a `$` as the start of a variable.
+  a lowercase one, a number and a symbol. Write it between single quotes: without them, Compose reads `$` as the start of a variable.
 
 Open <http://localhost:8000/docs>, click **Authorize** and log in with the email (in the `username` field) and the password. That is it, the API is yours.
 
-Want some company? This command creates 26 made-up users, from A to Z. Their passwords are public, so it is only for playing on your own machine:
+Want some company? This command creates 26 made-up users, one for each letter of the alphabet. Their passwords are public, so it is only for playing on your own machine:
 
 ```bash
 docker compose --env-file .env -f docker/docker-compose.yml run --rm migrate seed
@@ -177,7 +177,7 @@ kubectl -n dummy-user-manager port-forward svc/dummy-user-manager 8000:80
 
 ### The choices on Kubernetes
 
-| Value | With Docker it is | Values |
+| Value | The same with Docker | Values |
 |---|---|---|
 | `api.implementation` | `DUM_API` | `python` (default), `go` |
 | `database.engine` | `DUM_DATABASE` | `postgresql` (default), `mysql`. For an external database, what its URL says |
@@ -278,7 +278,7 @@ Those of the MCP server are [on its page](docs/mcp-server.md#configuration).
 
 ## Upgrading
 
-From 3.x to 4.0, your settings stay as they are: with none of the new ones, it is still the Python API on PostgreSQL, with the same users, passwords and sessions.
+From 3.x to 4.0.0, your settings stay as they are: with none of the new ones, it is still the Python API on PostgreSQL, with the same users, passwords and sessions.
 
 With Docker, the API is down for about 10 seconds:
 
@@ -347,7 +347,7 @@ With it, an AI assistant looks up the users and, if you let it, changes them. It
 
 3. Ask: "how many users are blocked?"
 
-- **With a `read:write` token of an admin**, it also creates, edits, inactivates and reactivates users, and changes roles. Before changing who can get in, it asks you, and the model cannot answer in your place.
+- **With an admin's `read:write` token**, it also creates, edits, inactivates and reactivates users, and changes roles. Before changing who can get in, it asks you, and the model cannot answer in your place.
 - **Never commit that file:** whoever has the token can use the API as you.
 
 [MCP server](docs/mcp-server.md) has every tool, how to run it without Docker or as a service for several people, and the [security notes](docs/mcp-server.md#security-notes).
@@ -366,7 +366,7 @@ The API does none of this. Take care of each item before you open it to the inte
   - somebody can lock accounts in bulk, with wrong passwords on purpose;
   - the account of the last admin who can log in, which is never blocked, can be attacked by guessing. Watch the log for `Last usable admin not blocked`;
   - thousands of requests at once can fill the memory, even with no login.
-- **A time limit for slow clients.** The Python API waits forever for a request that never ends. nginx, for example, gives up after 60 seconds.
+- **A time limit for slow clients.** The Python API waits forever for a request that never ends. A proxy such as nginx gives up after 60 seconds.
 - **A new password before you unblock somebody**, after an attack. The block stops the login, not the guessing: whoever gets a blocked user's password right is told that the user is blocked.
 - **Backups of the database**, if the data matters.
 - **Never run `seed` on a public server:** the passwords of the 26 users are in the code.
@@ -376,7 +376,7 @@ The API does none of this. Take care of each item before you open it to the inte
 - **Passwords:** stored only as a bcrypt hash. Each new one is compared with those that have leaked, sending only 5 characters of a hash. None of this goes to the log.
 - **Login:** an unknown email and a wrong password get the same answer, so nobody finds out there who has an account.
 - **Tokens and invites:** only the hash is in the database. The user is read again on every request, so blocking or inactivating somebody cuts their access at once.
-- **Answers:** all of them carry `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`. The JSON ones have a `Content-Security-Policy` that allows nothing, and those under `/auth` and `/users`, `no-store`. A body over 16 KiB is refused, and so are headers over about 16 KiB.
+- **Answers:** all of them carry `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`. The JSON ones add `Content-Security-Policy`, and it allows nothing, and those under `/auth` and `/users`, `no-store`. A body over 16 KiB is refused, and so are headers over about 16 KiB.
 - **Database:** every value goes as a parameter, never in the text of the SQL. `DATABASE_URL` is never in the log nor in an error.
 - **Containers:** our images run without root. On Kubernetes every pod, the databases included, follows the `restricted` profile: no extra privileges, and a read-only disk.
 - **Network on Kubernetes:** nothing but the API reaches the database, and the database reaches nothing. The API only goes out to DNS, its database and the internet's HTTPS. To leave only `api.pwnedpasswords.com`, see

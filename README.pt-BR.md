@@ -58,7 +58,7 @@ As cinco linhas do `.env`:
 
 Abra <http://localhost:8000/docs>, clique em **Authorize** e entre com o e-mail (no campo `username`) e a senha. Pronto, a API é sua.
 
-Quer companhia? Este comando cria 26 usuários inventados, de A a Z. As senhas deles são públicas, então é só para brincar na sua máquina:
+Quer companhia? Este comando cria 26 usuários inventados, um para cada letra do alfabeto. As senhas deles são públicas, então é só para brincar na sua máquina:
 
 ```bash
 docker compose --env-file .env -f docker/docker-compose.yml run --rm migrate seed
@@ -66,7 +66,7 @@ docker compose --env-file .env -f docker/docker-compose.yml run --rm migrate see
 
 ## Escolha a sua combinação
 
-Todas fazem a mesma coisa, e dá para mudar de ideia depois.
+Todas fazem o mesmo, e dá para mudar de ideia depois.
 
 | API | Banco | Com Docker, copie para `.env` | No Kubernetes, acrescente ao `helm install` |
 |---|---|---|---|
@@ -84,7 +84,7 @@ Parado, cada um ocupa mais ou menos isto:
 
 | | Memória | Imagem |
 |---|---|---|
-| API em Python | 100 MB (150 no Docker Compose, por causa da recarga automática) | 480 MB |
+| API em Python | 100 MB (150 no Docker Compose, pela recarga automática) | 480 MB |
 | API em Go | menos de 20 MB | 18 MB |
 | PostgreSQL | 35 a 60 MB | a oficial |
 | MySQL | 450 a 500 MB | a oficial |
@@ -117,7 +117,7 @@ DATABASE_URL=mysql://user:password@db.example.com:3306/dummy_user_manager
 ```
 
 - **Use só letras e números na senha**, ou codifique a senha para URL.
-- **`127.0.0.1` não serve aqui:** dentro de um contêiner, é o próprio contêiner, e não a sua máquina.
+- **`127.0.0.1` não serve aqui:** num contêiner, ele é o próprio contêiner, e não a sua máquina.
 - **Confira o certificado do servidor:** `PGSSLMODE=verify-full` e `PGSSLROOTCERT` no PostgreSQL, ou `MYSQL_SSL_CA` no MySQL, com o caminho absoluto do arquivo da CA. Sem
   isso, nada prova que o servidor é o certo. A URL do MySQL não aceita opções, e um MySQL sem TLS é recusado.
 
@@ -278,7 +278,7 @@ As do servidor MCP estão [na página dele](docs/mcp-server.pt-BR.md#configuraç
 
 ## Atualizando
 
-Da 3.x para a 4.0, os seus valores ficam como estão: sem nenhum dos novos, continua a API em Python no PostgreSQL, com os mesmos usuários, senhas e sessões.
+Da 3.x para a 4.0.0, os seus valores ficam como estão: sem nenhum dos novos, continua a API em Python no PostgreSQL, com os mesmos usuários, senhas e sessões.
 
 Com Docker, a API fica parada por uns 10 segundos:
 
@@ -378,8 +378,8 @@ A API não faz nada disto. Cuide de cada item antes de abri-la para a internet, 
 - **Tokens e convites:** só o hash fica no banco. O usuário é lido de novo a cada requisição, então bloquear ou inativar alguém corta o acesso na hora.
 - **Respostas:** todas levam `X-Content-Type-Options`, `X-Frame-Options` e `Referrer-Policy`. As de JSON têm uma `Content-Security-Policy` que não libera nada, e as de `/auth` e `/users`, `no-store`. Um corpo com mais de 16 KiB é recusado, e cabeçalhos com mais de uns 16 KiB também.
 - **Banco:** todo valor vai como parâmetro, nunca no texto do SQL. A `DATABASE_URL` nunca aparece no log nem num erro.
-- **Contêineres:** as nossas imagens rodam sem root. No Kubernetes, todos os pods, com os bancos, seguem o perfil `restricted`: sem privilégios extras e com o disco somente leitura.
-- **Rede no Kubernetes:** ninguém além da API alcança o banco, e o banco não alcança nada. A API só sai para o DNS, o banco e o HTTPS da internet. Para deixar só o `api.pwnedpasswords.com`, veja
+- **Contêineres:** as nossas imagens rodam sem root. No Kubernetes, todos os pods, com os bancos, seguem o perfil `restricted`: sem privilégios extras e com o disco só para leitura.
+- **Rede no Kubernetes:** só a API alcança o banco, e o banco não alcança nada. A API só sai para o DNS, o banco e o HTTPS da internet. Para deixar só o `api.pwnedpasswords.com`, veja
   [como apertar a saída](docs/infrastructure.pt-BR.md#como-apertar-a-saída-da-api).
 - **Versões:** imagens fixadas por digest e actions por commit. Nada muda sozinho.
 

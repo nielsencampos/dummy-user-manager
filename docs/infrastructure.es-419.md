@@ -7,7 +7,7 @@ Lo que hay para probar el chart en un clúster de verdad, para ajustar su red y 
 - [Un clúster de prueba](#un-clúster-de-prueba-infralocal) · [Verificación de las políticas de red](#verificación-de-las-políticas-de-red)
 - [Cómo ajustar la salida de la API](#cómo-ajustar-la-salida-de-la-api) · [Configuración de GitHub](#configuración-de-github-infragithub)
 
-El Terraform es el de HashiCorp, 1.9 o posterior. Las versiones de los providers están fijadas y los archivos `.terraform.lock.hcl` están en el repositorio; el state
+Requiere HashiCorp Terraform 1.9 o posterior. Las versiones de los providers están fijadas y los archivos `.terraform.lock.hcl` están en el repositorio; el state
 no. El CI ejecuta `terraform fmt -check` y `terraform validate` en cada push, sin aplicar nada.
 
 ## Un clúster de prueba (`infra/local/`)

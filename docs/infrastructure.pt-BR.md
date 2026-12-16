@@ -7,7 +7,7 @@ O que existe para testar o chart num cluster de verdade, para apertar a rede del
 - [Um cluster de teste](#um-cluster-de-teste-infralocal) · [Checagem das regras de rede](#checagem-das-regras-de-rede)
 - [Como apertar a saída da API](#como-apertar-a-saída-da-api) · [Configurações do GitHub](#configurações-do-github-infragithub)
 
-O Terraform é o da HashiCorp, 1.9 ou mais novo. As versões dos providers são fixadas e os arquivos `.terraform.lock.hcl` vão para o repositório; o state
+Precisa do HashiCorp Terraform 1.9 ou mais novo. As versões dos providers são fixadas e os arquivos `.terraform.lock.hcl` vão para o repositório; o state
 não vai. O CI roda `terraform fmt -check` e `terraform validate` em todo push, sem aplicar nada.
 
 ## Um cluster de teste (`infra/local/`)

@@ -58,7 +58,7 @@ Las cinco líneas de `.env`:
 
 Abre <http://localhost:8000/docs>, haz clic en **Authorize** y entra con el email (en el campo `username`) y la contraseña. Listo, la API es tuya.
 
-¿Quieres compañía? Este comando crea 26 usuarios inventados, de la A a la Z. Sus contraseñas son públicas, así que es solo para jugar en tu máquina:
+¿Quieres compañía? Este comando crea 26 usuarios inventados, uno por cada letra del alfabeto. Sus contraseñas son públicas, así que es solo para jugar en tu máquina:
 
 ```bash
 docker compose --env-file .env -f docker/docker-compose.yml run --rm migrate seed
@@ -257,7 +257,7 @@ Todo viene de variables de entorno. Docker Compose y `uv run serve` leen `.env`,
 
 | Variable | Por defecto | Para qué sirve |
 |----------|--------|-----------|
-| `DATABASE_URL` | **obligatoria** | La base de datos: `postgresql://user:password@host:5432/database` o `mysql://user:password@host:3306/database`. Solo letras y números en la contraseña, o codifícala para URL. Con una base de datos en un contenedor, Compose la arma solo |
+| `DATABASE_URL` | **obligatoria** | La base de datos: `postgresql://user:password@host:5432/database` o `mysql://user:password@host:3306/database`. Solo letras y números en la contraseña, o codifícala para URL. Con una base de datos en un contenedor, Compose la construye por su cuenta |
 | `JWT_SECRET_KEY` | **obligatoria** | La clave que firma los tokens, con al menos 32 caracteres. Si cambia, los access tokens dejan de valer |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | vacío | Crean ese admin cuando la API arranca y todavía no existe ninguno |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Cuánto vive un access token |
@@ -278,7 +278,7 @@ Las del servidor MCP están [en su página](docs/mcp-server.es-419.md#configurac
 
 ## Actualizar
 
-De 3.x a 4.0, tu configuración queda como está: sin ninguna de las opciones nuevas, sigue siendo la API en Python con PostgreSQL, con los mismos usuarios, contraseñas y sesiones.
+De 3.x a 4.0.0, tu configuración queda como está: sin ninguna de las opciones nuevas, sigue siendo la API en Python con PostgreSQL, con los mismos usuarios, contraseñas y sesiones.
 
 Con Docker, la API queda detenida unos 10 segundos:
 
@@ -347,7 +347,7 @@ Con él, un asistente de IA consulta los usuarios y, si lo dejas, los modifica. 
 
 3. Pregunta: "¿cuántos usuarios están bloqueados?"
 
-- **Con un token `read:write` de un admin**, también crea, edita, inactiva y reactiva usuarios, y cambia roles. Antes de cambiar quién puede entrar, te pregunta a ti, y el modelo no puede responder en tu lugar.
+- **Con un token `read:write` de un admin**, también crea y edita usuarios, los inactiva, los reactiva y les cambia el rol. Antes de cambiar quién puede entrar, te pregunta a ti, y el modelo no puede responder en tu lugar.
 - **Nunca hagas commit de ese archivo:** quien tenga el token puede usar la API como si fueras tú.
 
 [Servidor MCP](docs/mcp-server.es-419.md) tiene cada herramienta, cómo ejecutarlo sin Docker o como un servicio para varias personas, y las [notas de seguridad](docs/mcp-server.es-419.md#notas-de-seguridad).
@@ -366,7 +366,7 @@ La API no hace nada de esto. Ocúpate de cada punto antes de abrirla a internet,
   - alguien puede bloquear cuentas en masa, con contraseñas incorrectas a propósito;
   - la cuenta del último admin que puede entrar, que nunca se bloquea, puede ser atacada por adivinación. Revisa si aparece `Last usable admin not blocked` en el log;
   - miles de solicitudes a la vez pueden llenar la memoria, incluso sin iniciar sesión.
-- **Un tiempo límite para clientes lentos.** La API en Python espera para siempre una solicitud que nunca termina. nginx, por ejemplo, se rinde después de 60 segundos.
+- **Un tiempo límite para clientes lentos.** La API en Python espera para siempre una solicitud que nunca termina. Un proxy como nginx se rinde después de 60 segundos.
 - **Una contraseña nueva antes de desbloquear a alguien**, después de un ataque. El bloqueo impide el login, no los intentos: a quien acierta la contraseña de un usuario bloqueado, la API le responde que está bloqueado.
 - **Respaldos de la base de datos**, si los datos importan.
 - **Nunca ejecutes `seed` en un servidor público:** las contraseñas de los 26 usuarios están en el código.

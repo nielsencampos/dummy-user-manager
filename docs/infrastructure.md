@@ -7,7 +7,7 @@ What there is to test the chart on a real cluster, to tighten its network and to
 - [A test cluster](#a-test-cluster-infralocal) · [Network policy check](#network-policy-check)
 - [Tighten what the API can reach](#tighten-what-the-api-can-reach) · [GitHub settings](#github-settings-infragithub)
 
-It is HashiCorp's Terraform, 1.9 or later. Provider versions are pinned and the `.terraform.lock.hcl` files are committed; the state
+Needs HashiCorp Terraform 1.9 or later. Provider versions are pinned and the `.terraform.lock.hcl` files are committed; the state
 is not. CI runs `terraform fmt -check` and `terraform validate` on every push, without applying anything.
 
 ## A test cluster (`infra/local/`)
