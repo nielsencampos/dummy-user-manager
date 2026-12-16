@@ -1,0 +1,20 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="60 60 344 344" role="img" aria-label="A yellow rubber duck with a green tie">
+  <g>
+    <path d="M96 276 C70 246 66 206 80 174 C104 200 134 216 170 226 Z" fill="#F5B000"/>
+    <ellipse cx="206" cy="282" rx="132" ry="86" fill="#FFD43B"/>
+    <clipPath id="body"><ellipse cx="206" cy="282" rx="132" ry="86"/></clipPath>
+    <path d="M60 300 C140 330 270 330 350 286 L350 380 L60 380 Z" fill="#F5B000" opacity="0.45" clip-path="url(#body)"/>
+    <path d="M114 266 C134 228 192 222 226 250 C214 292 166 308 120 298 C106 294 106 278 114 266 Z" fill="#F5B000"/>
+    <circle cx="260" cy="160" r="74" fill="#FFD43B"/>
+    <path d="M318 150 C346 138 374 140 388 154 C378 168 352 176 322 176 Z" fill="#FF8A00"/>
+    <path d="M322 170 C346 170 368 166 382 160 C374 176 350 186 324 182 Z" fill="#E86A00"/>
+    <ellipse cx="288" cy="138" rx="11" ry="13" fill="#0D1117"/>
+    <circle cx="292" cy="133" r="4" fill="#FFFFFF"/>
+    <ellipse cx="300" cy="182" rx="12" ry="7" fill="#FF8A00" opacity="0.28"/>
+    <path d="M218 222 L250 238 L235 258 Z" fill="#FFFFFF"/>
+    <path d="M282 222 L250 238 L265 258 Z" fill="#FFFFFF"/>
+    <path d="M240 233 L260 233 L257 250 L243 250 Z" fill="#009E84"/>
+    <path d="M243 250 L257 250 L272 314 L250 336 L228 314 Z" fill="#00C9A7"/>
+    <path d="M251 250 L257 250 L272 314 L261 325 Z" fill="#009E84" opacity="0.35"/>
+  </g>
+</svg>

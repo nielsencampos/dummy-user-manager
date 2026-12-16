@@ -330,6 +330,11 @@ en = "The duck in a tie."
 pt-BR = "O pato de gravata."
 es-419 = "El pato con corbata."
 
+[files."assets/duck.svg"]
+en = "Only the duck, for the site."
+pt-BR = "Só o pato, para o site."
+es-419 = "Solo el pato, para el sitio."
+
 [files."assets/xok.*"]
 en = "The same duck, struck by lightning: the [XOK](xok.md) badge."
 pt-BR = "O mesmo pato, atingido por um raio: o selo [XOK](xok.pt-BR.md)."
@@ -1002,9 +1007,9 @@ pt-BR = "As configurações deste repositório no GitHub. Só quem mantém o pro
 es-419 = "La configuración de este repositorio en GitHub. Solo quien mantiene el proyecto la aplica."
 
 [files."infra/github/main.tf"]
-en = "The settings, the security options and the protection of the main branch."
-pt-BR = "As configurações, as opções de segurança e a proteção do branch principal."
-es-419 = "La configuración, las opciones de seguridad y la protección del branch principal."
+en = "The settings, the security options, where the site is published and the protection of the main branch."
+pt-BR = "As configurações, as opções de segurança, onde o site é publicado e a proteção do branch principal."
+es-419 = "La configuración, las opciones de seguridad, dónde se publica el sitio y la protección del branch principal."
 
 [files."infra/github/imports.tf"]
 en = "Brings in what already existed, instead of creating it again."
@@ -1106,6 +1111,11 @@ en = "Checks the links of the docs, and that the three languages have the same s
 pt-BR = "Confere os links da documentação, e se as três línguas têm a mesma estrutura."
 es-419 = "Revisa los enlaces de la documentación, y que los tres idiomas tengan la misma estructura."
 
+[files."scripts/check_site.py"]
+en = "Follows every link of the site, and draws every diagram in a browser."
+pt-BR = "Segue cada link do site, e desenha cada diagrama num navegador."
+es-419 = "Sigue cada enlace del sitio, y dibuja cada diagrama en un navegador."
+
 [files."scripts/check_text.py"]
 en = "Checks grammar and spelling, with LanguageTool."
 pt-BR = "Confere gramática e ortografia, com o LanguageTool."
@@ -1150,6 +1160,66 @@ es-419 = "Demuestra las políticas de red en un clúster desechable."
 en = "What that check runs inside the cluster."
 pt-BR = "O que essa checagem roda dentro do cluster."
 es-419 = "Lo que esa verificación ejecuta dentro del clúster."
+
+[files."site/"]
+en = "The site, made from the texts of `docs/`. No text of the docs is copied here."
+pt-BR = "O site, feito dos textos de `docs/`. Nenhum texto da documentação é copiado para cá."
+es-419 = "El sitio, hecho con los textos de `docs/`. Ningún texto de la documentación se copia aquí."
+
+[files."site/.gitignore"]
+en = "What the build makes, pages included."
+pt-BR = "O que o build cria, páginas inclusive."
+es-419 = "Lo que crea el build, páginas incluidas."
+
+[files."site/home.md"]
+en = "The home page: the only text that is only on the site."
+pt-BR = "A página inicial: o único texto que só existe no site."
+es-419 = "La página de inicio: el único texto que solo está en el sitio."
+
+[files."site/prepare.mjs"]
+en = "Makes the pages from the texts: the title, the folder of each language and the links."
+pt-BR = "Monta as páginas a partir dos textos: o título, a pasta de cada língua e os links."
+es-419 = "Arma las páginas a partir de los textos: el título, la carpeta de cada idioma y los enlaces."
+
+[files."site/settings.mjs"]
+en = "Its address, its languages, and which version the links to the code lead to."
+pt-BR = "O endereço, as línguas, e a que versão levam os links para o código."
+es-419 = "Su dirección, sus idiomas, y a qué versión llevan los enlaces al código."
+
+[files."site/astro.config.mjs"]
+en = "The menu and the look."
+pt-BR = "O menu e o visual."
+es-419 = "El menú y el aspecto."
+
+[files."site/package*.json"]
+en = "The packages, in exact versions, and the Node that builds it."
+pt-BR = "Os pacotes, em versões exatas, e o Node que o monta."
+es-419 = "Los paquetes, en versiones exactas, y el Node que lo arma."
+
+[files."site/src/"]
+en = "What Starlight, the site generator, reads."
+pt-BR = "O que o Starlight, o gerador do site, lê."
+es-419 = "Lo que lee Starlight, el generador del sitio."
+
+[files."site/src/content.config.ts"]
+en = "Tells Starlight where the pages are."
+pt-BR = "Diz ao Starlight onde estão as páginas."
+es-419 = "Le dice a Starlight dónde están las páginas."
+
+[files."site/src/site.css"]
+en = "Our colors, and how badges and diagrams fit."
+pt-BR = "As nossas cores, e como cabem os badges e os diagramas."
+es-419 = "Nuestros colores, y cómo caben los badges y los diagramas."
+
+[files."site/src/components/"]
+en = "The parts of Starlight that we change: one."
+pt-BR = "As partes do Starlight que mudamos: uma."
+es-419 = "Las partes de Starlight que cambiamos: una."
+
+[files."site/src/components/MarkdownContent.astro"]
+en = "Draws the Mermaid diagrams."
+pt-BR = "Desenha os diagramas do Mermaid."
+es-419 = "Dibuja los diagramas de Mermaid."
 
 [files."src/"]
 en = "The Python code."
@@ -1645,6 +1715,11 @@ es-419 = "Tokens personales, y qué puede hacer cada uno en cada ruta."
 en = "[Jethro, the doorman](xok.md#the-doorman): a version written in two places is the same in both."
 pt-BR = "[Severino, o porteiro](xok.pt-BR.md#o-porteiro): uma versão escrita em dois lugares é igual nos dois."
 es-419 = "[Jesús, el portero](xok.es-419.md#el-portero): una versión escrita en dos lugares es igual en los dos."
+
+[files."tests/test_check_site.py"]
+en = "A broken link of the site is found."
+pt-BR = "Um link quebrado do site é encontrado."
+es-419 = "Se encuentra un enlace roto del sitio."
 
 [files."tests/test_project_tree.py"]
 en = "This map fails when it should."

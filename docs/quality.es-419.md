@@ -85,6 +85,17 @@ uv run python scripts/project_tree.py --check
 - `check_docs.py` busca enlaces rotos, y traducciones cuyos títulos, tablas o bloques de código no son los de la página en inglés.
 - `project_tree.py` falla cuando falta un archivo en el [mapa del proyecto](tree.es-419.md).
 
+### El sitio
+
+El sitio muestra estos mismos textos. Para armarlo necesitas el Node de `site/package.json`:
+
+```bash
+npm ci --prefix site
+npm run build --prefix site
+uv run python scripts/check_site.py   # cada enlace, y cada diagrama en un navegador real
+npm run dev --prefix site             # o míralo mientras escribes (ejecútalo otra vez para ver un cambio)
+```
+
 ## Antes de cada commit
 
 ```bash

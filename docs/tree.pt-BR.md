@@ -138,6 +138,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 <summary><b>assets/</b>: Imagens que a documentação mostra.</summary>
 <blockquote>
 
+- [`duck.svg`](../assets/duck.svg): Só o pato, para o site.
 - [`logo.png`](../assets/logo.png), [`logo.svg`](../assets/logo.svg): O pato de gravata.
 - [`xok.png`](../assets/xok.png), [`xok.svg`](../assets/xok.svg): O mesmo pato, atingido por um raio: o selo [XOK](xok.pt-BR.md).
 
@@ -231,7 +232,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 <summary><b>adr/</b>: As decisões que poderiam ter sido outras, uma por página: as opções, a escolha e o preço.</summary>
 <blockquote>
 
-- [`0001-two-apis-one-recorded-contract.pt-BR.md`](../docs/adr/0001-two-apis-one-recorded-contract.pt-BR.md), [`0002-one-sql-for-two-databases.pt-BR.md`](../docs/adr/0002-one-sql-for-two-databases.pt-BR.md), [`0003-one-owner-for-the-schema.pt-BR.md`](../docs/adr/0003-one-owner-for-the-schema.pt-BR.md), [`0004-races-are-settled-in-the-database.pt-BR.md`](../docs/adr/0004-races-are-settled-in-the-database.pt-BR.md), [`0005-the-last-admin-is-never-blocked.pt-BR.md`](../docs/adr/0005-the-last-admin-is-never-blocked.pt-BR.md), [`0006-short-access-tokens-and-stored-refresh-tokens.pt-BR.md`](../docs/adr/0006-short-access-tokens-and-stored-refresh-tokens.pt-BR.md), [`0007-a-program-never-holds-a-login.pt-BR.md`](../docs/adr/0007-a-program-never-holds-a-login.pt-BR.md), [`0008-mcp-server-is-a-client.pt-BR.md`](../docs/adr/0008-mcp-server-is-a-client.pt-BR.md), [`0009-go-with-the-standard-library.pt-BR.md`](../docs/adr/0009-go-with-the-standard-library.pt-BR.md), [`0010-the-breach-check-fails-open.pt-BR.md`](../docs/adr/0010-the-breach-check-fails-open.pt-BR.md), [`0011-changing-databases-stops-the-api.pt-BR.md`](../docs/adr/0011-changing-databases-stops-the-api.pt-BR.md), [`0012-one-database-pod-and-tested-policies.pt-BR.md`](../docs/adr/0012-one-database-pod-and-tested-policies.pt-BR.md): Uma decisão cada, como diz o nome.
+- [`0001-two-apis-one-recorded-contract.pt-BR.md`](../docs/adr/0001-two-apis-one-recorded-contract.pt-BR.md), [`0002-one-sql-for-two-databases.pt-BR.md`](../docs/adr/0002-one-sql-for-two-databases.pt-BR.md), [`0003-one-owner-for-the-schema.pt-BR.md`](../docs/adr/0003-one-owner-for-the-schema.pt-BR.md), [`0004-races-are-settled-in-the-database.pt-BR.md`](../docs/adr/0004-races-are-settled-in-the-database.pt-BR.md), [`0005-the-last-admin-is-never-blocked.pt-BR.md`](../docs/adr/0005-the-last-admin-is-never-blocked.pt-BR.md), [`0006-short-access-tokens-and-stored-refresh-tokens.pt-BR.md`](../docs/adr/0006-short-access-tokens-and-stored-refresh-tokens.pt-BR.md), [`0007-a-program-never-holds-a-login.pt-BR.md`](../docs/adr/0007-a-program-never-holds-a-login.pt-BR.md), [`0008-mcp-server-is-a-client.pt-BR.md`](../docs/adr/0008-mcp-server-is-a-client.pt-BR.md), [`0009-go-with-the-standard-library.pt-BR.md`](../docs/adr/0009-go-with-the-standard-library.pt-BR.md), [`0010-the-breach-check-fails-open.pt-BR.md`](../docs/adr/0010-the-breach-check-fails-open.pt-BR.md), [`0011-changing-databases-stops-the-api.pt-BR.md`](../docs/adr/0011-changing-databases-stops-the-api.pt-BR.md), [`0012-one-database-pod-and-tested-policies.pt-BR.md`](../docs/adr/0012-one-database-pod-and-tested-policies.pt-BR.md), [`0013-nobody-bypasses-the-main-branch.pt-BR.md`](../docs/adr/0013-nobody-bypasses-the-main-branch.pt-BR.md), [`0014-a-site-that-reads-the-texts-where-they-are.pt-BR.md`](../docs/adr/0014-a-site-that-reads-the-texts-where-they-are.pt-BR.md): Uma decisão cada, como diz o nome.
 - [`README.pt-BR.md`](../docs/adr/README.pt-BR.md): A lista das decisões.
 
 </blockquote>
@@ -428,7 +429,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 
 - [`.terraform.lock.hcl`](../infra/github/.terraform.lock.hcl): A versão exata dos providers.
 - [`imports.tf`](../infra/github/imports.tf): Traz o que já existia, em vez de criar de novo.
-- [`main.tf`](../infra/github/main.tf): As configurações, as opções de segurança e a proteção do branch principal.
+- [`main.tf`](../infra/github/main.tf): As configurações, as opções de segurança, onde o site é publicado e a proteção do branch principal.
 - [`outputs.tf`](../infra/github/outputs.tf): O que ele conta no final.
 - [`terraform.tfvars`](../infra/github/terraform.tfvars): Os valores: o nome, a descrição e os topics.
 - [`variables.tf`](../infra/github/variables.tf): O que você pode escolher.
@@ -504,6 +505,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 <blockquote>
 
 - [`check_docs.py`](../scripts/check_docs.py): Confere os links da documentação, e se as três línguas têm a mesma estrutura.
+- [`check_site.py`](../scripts/check_site.py): Segue cada link do site, e desenha cada diagrama num navegador.
 - [`check_text.py`](../scripts/check_text.py): Confere gramática e ortografia, com o LanguageTool.
 - [`export_openapi.py`](../scripts/export_openapi.py): Escreve o contrato a partir do código Python, e as cópias do Go.
 - [`go_test.sh`](../scripts/go_test.sh): Roda os testes de Go nos dois bancos, com o mínimo de cobertura.
@@ -514,6 +516,39 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 - [`switch_database.sh`](../scripts/switch_database.sh): Muda uma instalação do Compose para o outro banco, com caminho de volta.
 - [`text_check.toml`](../scripts/text_check.toml): As palavras que o LanguageTool erra, cada uma com o motivo.
 - [`tree.toml`](../scripts/tree.toml): As frases deste mapa, nas três línguas.
+
+</blockquote>
+</details>
+
+<details>
+<summary><b>site/</b>: O site, feito dos textos de <code>docs/</code>. Nenhum texto da documentação é copiado para cá.</summary>
+<blockquote>
+
+- [`.gitignore`](../site/.gitignore): O que o build cria, páginas inclusive.
+- [`astro.config.mjs`](../site/astro.config.mjs): O menu e o visual.
+- [`home.pt-BR.md`](../site/home.pt-BR.md): A página inicial: o único texto que só existe no site.
+- [`package-lock.json`](../site/package-lock.json), [`package.json`](../site/package.json): Os pacotes, em versões exatas, e o Node que o monta.
+- [`prepare.mjs`](../site/prepare.mjs): Monta as páginas a partir dos textos: o título, a pasta de cada língua e os links.
+- [`settings.mjs`](../site/settings.mjs): O endereço, as línguas, e a que versão levam os links para o código.
+
+<details>
+<summary><b>src/</b>: O que o Starlight, o gerador do site, lê.</summary>
+<blockquote>
+
+- [`content.config.ts`](../site/src/content.config.ts): Diz ao Starlight onde estão as páginas.
+- [`site.css`](../site/src/site.css): As nossas cores, e como cabem os badges e os diagramas.
+
+<details>
+<summary><b>components/</b>: As partes do Starlight que mudamos: uma.</summary>
+<blockquote>
+
+- [`MarkdownContent.astro`](../site/src/components/MarkdownContent.astro): Desenha os diagramas do Mermaid.
+
+</blockquote>
+</details>
+
+</blockquote>
+</details>
 
 </blockquote>
 </details>
@@ -732,6 +767,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 - [`test_api.py`](../tests/test_api.py): Quem pode chamar cada rota.
 - [`test_breached_passwords.py`](../tests/test_breached_passwords.py): Senhas vazadas, e quando a checagem não responde.
 - [`test_chart.py`](../tests/test_chart.py): O que o chart cria para cada escolha.
+- [`test_check_site.py`](../tests/test_check_site.py): Um link quebrado do site é encontrado.
 - [`test_compose.py`](../tests/test_compose.py): O que o Compose faz de cada `.env`.
 - [`test_concurrency.py`](../tests/test_concurrency.py): Duas requisições ao mesmo tempo. Cada teste falha sem a sua trava.
 - [`test_config.py`](../tests/test_config.py): As configurações e o log.

@@ -41,6 +41,12 @@ variable "main_ruleset_id" {
   default     = null
 }
 
+variable "import_pages" {
+  description = "Whether GitHub Pages is already on (gh api repos/OWNER/REPO/pages). False when it is not: Terraform turns it on."
+  type        = bool
+  default     = false
+}
+
 variable "required_check" {
   description = "Status check that must pass before merging into the default branch: the ci-ok job of .github/workflows/ci.yml."
   type        = string

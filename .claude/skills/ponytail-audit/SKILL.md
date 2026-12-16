@@ -22,7 +22,8 @@ give it in full.
 - Audit what the user names: a layer, a folder, or the whole repo. Nothing
   named: the whole repo.
 - Read CLAUDE.md (layers, business rules, conventions, non-goals), README.md,
-  `pyproject.toml`, `docker/`, `charts/`, `infra/`, `scripts/`, the workflows,
+  `pyproject.toml`, `docker/`, `charts/`, `infra/`, `scripts/`, `site/` (the docs
+  as a site, with Starlight), the workflows,
   the entry points (`main.py`, `api/routes/`, `_scripts/`, `mcp_server/`, and
   `cmd/api` and `internal/` in `go/`), the migrations, the contract
   (`docs/contract.md`, `api/`) and the tests (`tests/`, `qa/`, and those in
@@ -76,7 +77,8 @@ give it in full.
    server) broken by a change made for another, a `copyFrom` step that could
    lose data, a
    Terraform plan that would destroy or recreate something, a CI check job
-   that is not in the `needs` of `ci-ok`, anything `latest` or unpinned
+   that is not in the `needs` of `ci-ok`, the site published by anything but a
+   `v*` tag or with a copy of a text in git, anything `latest` or unpinned
    (images need tag and digest, actions a full commit SHA, tools an exact
    version).
 5. **Scale:** a race between two replicas closed in the code instead of in the

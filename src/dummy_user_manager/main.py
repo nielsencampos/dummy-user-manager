@@ -213,9 +213,10 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 app: FastAPI = FastAPI(
     title="Dummy User Manager",
     description=(
-        "A simple user management API built with FastAPI and PostgreSQL. Log in at `/auth/token` "
-        "(or with the **Authorize** button) to call the protected routes. A program can use a "
-        "personal token instead, created at `/users/me/tokens`."
+        "Nobody needs another user manager. Until they see this one. The same API in Python or in "
+        "Go, on PostgreSQL or MySQL, with the same answers. Log in at `/auth/token` (or with the "
+        "**Authorize** button) to call the protected routes. A program can use a personal token "
+        "instead, created at `/users/me/tokens`."
     ),
     version="3.0.0",
     lifespan=lifespan,

@@ -58,6 +58,8 @@ all = [
     "Redis", "Echo", "Fiber", "OpenID", "Connect", "MTU", "ADR", "architecture", "decision",
     # Ways to organize work, and what Scrum calls its roles.
     "Waterfall", "Scrum", "Kanban", "Developers", "Master", "sprints",
+    # The site: its generator and another one, the diagrams, what builds it, and where GitHub publishes it.
+    "Starlight", "Docusaurus", "Mermaid", "Node", "npm", "Pages", "environment",
     # The layers, by the names of their folders, and a path of the API in a sentence of the map.
     "Middleware", "Services", "Clients", "Repositories", "repositories", "Engines", "engines", "internal",
     "redoc", "docs",
@@ -130,7 +132,7 @@ es-419 = [
     "deploy", "deployment", "backend", "framework", "Framework", "endpoint", "endpoints",
     "Endpoint", "token", "tokens", "Tokens", "access", "logout", "log", "logs", "Logs", "hash",
     "hashes", "Hash", "lint", "Lint", "hooks", "Hooks", "skill", "lifespan", "dicts", "lockfiles",
-    "docstrings", "imports", "job", "workflows", "tool", "tools", "Tool", "timeout", "padding",
+    "docstrings", "imports", "job", "jobs", "build", "Git", "workflows", "tool", "tools", "Tool", "timeout", "padding",
     "downgrade", "socket", "runners", "plugin", "Make",
     # Container, Kubernetes and Helm jargon kept in English: the pods and what surrounds them,
     # the limits table's fields, the chart and its values, and the states around a release.
@@ -175,6 +177,8 @@ pt-BR = [
     { text = "v1.0", rule = "MORFOLOGIK_RULE_PT_BR" },
     # "o CI publica": the verb, not the adjective "pública".
     { text = "o CI publica", rule = "PARONYM_PUBLICA_535" },
+    # "o build" is masculine in the jargon.
+    { text = "o build", rule = "ERRO_DE_CONCORDNCIA_DO_GÉNERO_MASCULINO_O" },
     # GitHub Sponsors is a product name, and so is AWS Secrets Manager.
     { text = "Sponsors", rule = "PT_BARBARISMS_REPLACE_SPONSORS" },
     { text = "Manager", rule = "PT_BARBARISMS_REPLACE_MANAGER" },
@@ -253,6 +257,7 @@ pt-BR = [
     "PT_BARBARISMS_REPLACE_SCRIPTS",
     # The CI badge: "distintivo" is not what Brazilian developers call it.
     "PT_BARBARISMS_REPLACE_BADGE",
+    "PT_BARBARISMS_REPLACE_BADGES",
     "PT_BARBARISMS_REPLACE_TEMPLATE",
     "PT_BARBARISMS_REPLACE_TEMPLATES",
 ]

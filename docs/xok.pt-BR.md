@@ -42,9 +42,9 @@ Para quem escreve código, significa que "na minha máquina funciona" deixa de s
 2. O código é conferido sem rodar: formato, tipos, erros comuns, ortografia, vulnerabilidades conhecidas.
 3. Os testes rodam num PostgreSQL de verdade e num MySQL de verdade, para as duas APIs.
 4. Um robô usa a API como uma pessoa usaria, no navegador também, em cada combinação.
-5. As três imagens são montadas e testadas. O chart Helm é gerado com cada escolha. A documentação é conferida em três línguas.
+5. As três imagens são montadas e testadas. O chart Helm é gerado com cada escolha. A documentação é conferida em três línguas, e o site dela é montado.
 6. Uma última checagem só fica verde se todas as outras ficaram. Leva uns 7 minutos. Aí uma pessoa decide fazer o merge.
-7. Na `main`, as imagens são publicadas com o número do commit. Quando uma pessoa cria uma tag, como `v4.0.0`, são publicadas com essa versão, e o chart logo depois.
+7. Na `main`, as imagens são publicadas com o número do commit. Quando uma pessoa cria uma tag, como `v4.0.0`, são publicadas com essa versão, o chart logo depois, e o site por último.
 
 E para aí. Nada é instalado sozinho em lugar nenhum: não há um servidor nosso esperando por isso.
 

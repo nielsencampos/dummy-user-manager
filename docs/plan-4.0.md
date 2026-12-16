@@ -34,7 +34,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 4a | Images, Compose, and the script that switches the database | 3b, B4 |
 | [x] | 4b | Helm chart, NetworkPolicy, kind, and the EKS and RDS guide | 4a |
 | [x] | 5a | Architecture doc, ADRs, the map of the project and the XOK document | 4b |
-| [ ] | 5b | The site, and the GitHub settings in Terraform | 5a |
+| [x] | 5b | The site, and the GitHub settings in Terraform | 5a |
 | [ ] | 6 | New README | 5b |
 | [ ] | R | Version bump, release notes, full QA, then the tag | 6 |
 
@@ -94,12 +94,10 @@ Made by the maintainer:
     waits 25 seconds at most.
   - Left as they are, and written down: the 3 to 5 ms of a login that tell a known email, the 403 to the right
     password of a blocked user, and the odd tokens that only who has the key can sign.
+- The site is made with Starlight, with its default look (2026-12-16, for phase 5b).
+- The description opens with the line of the home page, and then tells the choice (2026-12-16, phase 5b).
 
-Waiting for the maintainer:
-
-| # | Question | Blocks | Recommendation |
-|---|---|---|---|
-| 6 | Site generator | 5 | Decide then; MkDocs Material is near its end of life |
+Nothing waits for the maintainer now.
 
 ### Decision 1: the last admin (decided)
 
@@ -1204,6 +1202,34 @@ of `docs/`: Architecture, Design Decisions, Project Structure and Data Model lef
 For the release: when this file is deleted, its sentence in `scripts/tree.toml` goes with it, and then run `scripts/project_tree.py`. Give the new report of the QA no
 sentence: the pattern `docs/qa/qa-*.png` has it. The texts already speak of 4.0.0 as released. XOK says "a phase 0b" and "this text near the end" about this plan, with no link.
 
+### 5b: the site
+
+Decided while making it (2026-12-16):
+
+- **No text of 5a had to change for the site.** `site/prepare.mjs` makes the pages during the build (title, language folder, links, images,
+  diagrams), and git ignores them. `site/home.md` is the only text of its own.
+- **What the site shows:** `docs/` without this plan, README, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT and the release notes. A page with no
+  translation (the contract, the notes of 2.0.0 in Spanish) shows the English one with a notice. CLAUDE.md and the code are links to GitHub, at the tag.
+- **The checks** are ours, in `scripts/check_site.py`: each link and anchor of the finished pages, with the base path, and each diagram drawn
+  in a browser. Tried by breaking a diagram, a file name and an anchor: each one failed. It also found that the sitemap was never written, since
+  its library refuses `es-419`: the site calls that language `es`, which is also the only Spanish that Starlight has words in.
+- **`site-release` waits for `chart-release`**, so the site never describes a version that cannot be installed yet. It never ran: the first
+  time is the tag.
+- **Pages was already on** at GitHub, published by the workflow, and the `github-pages` environment only takes the `main` branch. Terraform
+  imports Pages and adds the `v*` tag. It does not take `main` out: see the order under [Release](#release).
+- **`require_extra_approval_for_unattributed_changes` blocks nothing here.** GitHub's docs say that it is about pull requests that Copilot opens under
+  its own name, and that it has no effect when the ruleset asks for zero approvals, as ours does. It is in public preview, so read it again before the apply:
+  <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets>
+- **The bypass only leaves with the apply.** The ADR 13, the READMEs and CLAUDE.md already speak of 4.0.0. Until then an admin can still pass over the rule.
+- **`npm audit` gives 6 moderate alerts**, all from one library (`css-what`, through `svgo`) that only runs in the build, on our own files. There was no fix
+  without going back to an old Astro. Dependabot may open an alert for it.
+
+- **The logo** is the same duck, with the choice in large letters and seven badges. `assets/duck.svg` is the duck alone, for the site. The social preview was
+  made from it and given to the maintainer as a file. It is not in the repository.
+
+For 6: the README needs the link to the site, and the site shows the README as "Install and use", so its first screen is seen there too, badges included.
+The description, for the first line: "Nobody needs another user manager. Until they see this one." and the choice.
+
 ### The plan of phase 5
 
 - `docs/architecture.md` in the three languages: goals, C4 diagrams in Mermaid, sequences (login,
@@ -1257,6 +1283,28 @@ sentence: the pattern `docs/qa/qa-*.png` has it. The texts already speak of 4.0.
 - Site generator: the PyPI page of MkDocs Material 9.8.2 announces its end of life for 2027-05-05, and
   MkDocs itself has had no release since 2024. Its successor, Zensical, is at 0.1.6. Compare them when
   the phase starts, i18n and Mermaid first, and choose with the maintainer.
+  Looked at again on 2026-12-16 (npm, PyPI and GitHub, with the dates of the last stable release):
+
+  | Generator | Last release | For this project |
+  |---|---|---|
+  | Hugo | 0.172.3, 2026-12-14 | Takes translations by the file name, which is how ours are named (`architecture.pt-BR.md`), and mounts files from other folders. One binary and no npm. The theme is the work |
+  | Starlight (Astro) | 0.43.3, 2026-12-11 | Made for documentation and good-looking from the start. It wants a title in the front matter and a folder per language, so it needs a loader of ours, and it brings npm and many packages |
+  | Docusaurus | 3.10.2, 2026-07-10 | Complete and heavy. One folder per language, so copies of the texts |
+  | VitePress | 1.6.4, 2025-08-05 | No stable release for more than a year |
+  | Zensical | 0.1.6, 2026-12-08 | Promising and too new |
+  | MkDocs Material | 9.8.2, 2026-11-19 | Its end of life is announced |
+
+  **Starlight** (the maintainer's choice, 2026-12-16): it has the search, the menu, the languages and the dark theme from the start, and the site is not the place
+  for XOK. So no trial of two, as few plugins and as little code of ours as possible, and its default look with our logo and colors.
+  - It reads the texts where they are. If it needs a title or a folder per language, something small makes them while it builds, and
+    no copy of a text is ever in git. If that turns out to be hard, stop and ask: Hugo is the second choice.
+  - Exact versions and a lock file, Dependabot in one weekly group, and Node only for the site: nothing else in the project needs it.
+
+- **What 5b changes in the texts of 5a** (the maintainer's warning, 2026-12-16), so that it stays small: the site adapts to the texts, and not the
+  texts to the site. They still read first on GitHub, with no front matter and no tag that only the site knows. Links, anchors, diagrams and the
+  folders that open have to work in both places, and what does not is fixed in the build. Expected changes: the files of the site in `docs/TREE.md`,
+  an ADR for the site and one for the admin bypass, a mention in the architecture, and the same in the three languages. A larger change to a
+  text that the maintainer already approved is asked first.
 - CI builds the site on every PR and fails on a broken link or diagram. It publishes only on a `v*`
   tag, so the public site never describes an unreleased version. The `github-pages` environment must
   allow those tags.
@@ -1302,6 +1350,19 @@ sentence: the pattern `docs/qa/qa-*.png` has it. The texts already speak of 4.0.
     and where it hurts. Enough for a reader who never heard of them, and not a lesson for a project manager. Then, the longer part, what was used here, with examples from this plan: Waterfall on the outside (phases in order, a plan written first, one release at the end),
     iterative on the inside (each phase is built, tested, reviewed and merged, and the plan changes on the way), and a board like
     Kanban's in the middle (the Status table). No sprints, roles nor ceremonies, so not Scrum. And what a single release at the end costs.
+- **5b prepares the whole front window** (decided on 2026-12-16): besides the Terraform below, the logo with its new badges, the image for the social
+  preview, and the same description in `pyproject.toml`, `main.py` (then the contract is exported again) and the chart. The details are
+  under [Release](#release). **The maintainer applies it once, right before the tag,** and not when 5b is merged: until then the last release is 3.0.0, and
+  the site, which `homepage` points to, is only published with the tag.
+- **Five proposals to choose from** (the maintainer, 2026-12-16): 5b brings five descriptions for GitHub that are really different from each other, and not one sentence in five
+  forms, such as: straight, what it does and with what; the choice, two APIs and two databases that answer the same; the joke, overkill on purpose;
+  for who learns, a real service small enough to read; and for who hires, what it shows about engineering. Each within GitHub's limit of 350 characters, in English, true
+  today, and with its 20 topics, the ones that leave and the ones that come in. The maintainer picks one, or mixes them, **before** anything is written in
+  Terraform, in the code or in the chart, since all of them say the same thing. A first idea for the topics: `go`, `golang`, `mysql` and `openapi` in, and `python3`,
+  `psycopg`, `pydantic` and `hypothesis` out.
+- **The logo first, then the social preview** (the maintainer, 2026-12-16). The logo is made again for 4.0, the same duck, and the maintainer approves it. From the approved
+  one comes the version for GitHub's social preview: 1280 by 640, under 1 MB, square corners, and fewer and larger words, since people see it small, in a link. It does
+  **not** go into the repository: it is given to the maintainer as a file, and they upload it in the settings page.
 - Pages, `homepage`, the description and the topics are Terraform in `infra/github`. The maintainer applies
   it.
 - The same apply removes the admin bypass: delete the `bypass_actors` block in `infra/github/main.tf`
@@ -1313,6 +1374,22 @@ sentence: the pattern `docs/qa/qa-*.png` has it. The texts already speak of 4.0.
   account could block a merge, since nobody can approve their own PR.
 
 ## Phase 6: the README
+
+**The rule** (the maintainer, 2026-12-16, after reading the PR of 5a): the README is for who is going to use the project, light to read and straight to the
+point. What explains how it is made, or is looked up once in a while, lives in `docs/`, in the three languages, and the README only has the links, in one list
+("Documentation"), with a few words for each.
+
+- Moved in 5a: the architecture (`docs/architecture.md`), the decisions (`docs/adr/`), the project tree (`docs/tree.md`), the data model
+  (`docs/data-model.md`), the code quality with the QA (`docs/quality.md`) and the reference of the API (`docs/api-reference.md`).
+- **The rest stays in the README**: what it is, the choices, installing with Docker and on Kubernetes, the settings, upgrading, moving to the other database, the
+  MCP server, the infrastructure, the template, security, and the invitation at the end. This phase makes it shorter and better ordered, and does not send it away.
+  If a part is still too long for somebody who only wants to use it, propose where to cut or move it, and ask.
+- Names in `docs/` are lowercase with hyphens, except `SESSION_PROMPT.md`, which keeps the name it had.
+- **Security stays in the README** (the maintainer, 2026-12-16): what the project protects and what is left to whoever installs it, HTTPS and the limit of requests
+  above all. Nobody may say that they did not see it. `SECURITY.md`, at the root, is another thing: how to report a flaw, where GitHub looks for it.
+- Nothing is copied: a subject has one home. Links from outside to the old headings break, so the release notes say where each one went.
+- What nobody would miss is cut, and listed in the report for the maintainer.
+- 5b comes first, so it makes the site for pages that do not exist yet: its menu follows the folders, and a new page shows up by itself.
 
 Rewritten from zero in the three languages: what it is, "built overkill on purpose", logo, site link,
 "Use this template", a quick start in 3 commands, the table of combinations with the command for each
@@ -1503,8 +1580,8 @@ Every command is run and every link checked.
 Version bump in the four places, notes for 4.0.0 in three languages with the upgrade guide from 3.x,
 and the checklist in CLAUDE.md over every combination. Then a person tries it by hand, on throwaway
 data: the MCP write tools in a real host (Claude Code or Claude Desktop), one change declined and one
-accepted, and an invite from creation to the first login. Add this step to the checklist in CLAUDE.md. Update the two `ponytail-*` skills and the
-non-goals in CLAUDE.md. Delete this file. The maintainer tags.
+accepted, and an invite from creation to the first login. Add this step to the checklist in CLAUDE.md. The two `ponytail-*` skills were updated in 5a: read them
+once more, with the non-goals in CLAUDE.md. Delete this file. The maintainer tags.
 
 Before the tag, one last read of every text, in a session of its own that did not write them: the README,
 the site, the architecture document, the ADRs, the guides, the release notes, CONTRIBUTING, SECURITY and
@@ -1521,7 +1598,7 @@ the session prompt, in the three languages.
 - **In each language** on its own, not against the English one: does it sound like someone wrote it there?
 - The maintainer reads the result last. Their OK on the texts is part of the OK for the tag.
 
-Before the tag, the project's front window has to show what 4.0 is:
+Before the tag, the project's front window has to show what 4.0 is. 5b leaves it ready, and here it is applied and looked at:
 
 - **Description and topics** in `infra/github/terraform.tfvars`: Go, MySQL, the choice of API and
   database, the MCP server. GitHub takes 20 topics at most and all 20 are in use, so `go`, `golang`, `mysql` and
@@ -1532,6 +1609,21 @@ Before the tag, the project's front window has to show what 4.0 is:
   hand.
 - The description in `pyproject.toml`, in `main.py` and in the chart, which say the same thing in
   other words. The one in `main.py` is in the contract: export it again.
+
+**The order of the maintainer's steps, right before and after the tag:**
+
+1. The release PR is merged and `main` is green: from here on, nothing else goes in.
+2. Read the page of the rule about unattributed changes once more (link in [5b](#5b-the-site)).
+3. In `infra/github`: `terraform init`, then `terraform plan -out=github.tfplan`. On 2026-12-16 it said **7 to import, 2 to add, 3 to change, 0 to destroy**: the description
+   and the topics, the ruleset without `bypass_actors`, the environment and its `v*` tag. Anything else: stop and ask.
+4. `terraform apply github.tfplan`, with the token and the permissions of the README (`Pages` and `Actions` are new there, taken from GitHub's docs and not tried).
+5. In Settings, Environments, `github-pages`: take the `main` branch out of the list, so that only `v*` is left.
+6. In Settings, General, Social preview: upload the image that 5b delivered.
+7. Create the tag. The CI publishes the images, then the chart, then the site.
+8. Open the site from the link in the repository's description, in the three languages, and share the link somewhere to see the preview.
+
+If `site-release` fails, run only that job again: the images and the chart are already out. From step 4 to step 7 the description speaks of 4.0.0 while the last release
+is 3.0.0, so keep them close.
 
 Still open from 3.0.0: the `terraform plan` on `infra/github`, which the maintainer runs with a
 temporary token.

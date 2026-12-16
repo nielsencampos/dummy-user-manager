@@ -56,6 +56,9 @@ TEST_ENGINE=mysql scripts/go_test.sh -run TestContract   # one database, some te
 scripts/languagetool.sh --background && uv run python scripts/check_text.py
 uv run python scripts/check_docs.py # docs links, anchors and same structure per language, offline
 uv run python scripts/project_tree.py   # write docs/tree.md again, after adding, renaming or deleting a file
+
+# The site, with the Node of site/package.json
+npm ci --prefix site && npm run build --prefix site && uv run python scripts/check_site.py
 ```
 
 CI (`.github/workflows/ci.yml`) runs on every push and pull request, on `ubuntu-24.04`, with a
@@ -76,7 +79,8 @@ server's tests with `--api go`) check the Go API. `qa` runs the QA for each API 
 with and without `--tls`, and `--api both` in the Go ones; it keeps the report of a run that failed. `images`
 builds the three images, never pushed, and runs the QA with `--image` on the four combinations. A `helm` job (Helm and kubeconform pinned by version and checksum)
 runs `tests/test_chart.py` (`helm lint --strict` and `helm template` on every choice; the `test` job leaves it out) and
-`kubeconform -strict` on each choice and on a copy between databases. `ci-ok` (`if: always()`) needs every other
+`kubeconform -strict` on each choice and on a copy between databases. `site` builds the site and runs `scripts/check_site.py`
+on it (each link and anchor, and each diagram in a browser). `ci-ok` (`if: always()`) needs every other
 check job and fails unless all of them succeeded: it is the one check the `main` ruleset requires,
 so the required name never depends on the matrix. A new check job goes in its `needs` and in
 `build-and-push`'s. CI builds and pushes the three images to GHCR (`<repo>`, `<repo>-go` and `<repo>-mcp`) only
@@ -85,7 +89,8 @@ the commit SHA); never a `latest` tag (`flavor: latest=false`). A test compares 
 image, `chart-release` checks that the chart's `version` and `appVersion` match the tag, sets the
 packaged chart's `image.repository` to `ghcr.io/<owner>/<repo>` (lowercased, from the running
 repository: no owner is written in the repo), and pushes it with `helm push` to
-`oci://ghcr.io/<owner>/charts` (`packages: write` on that job only). Other branches and pull
+`oci://ghcr.io/<owner>/charts` (`packages: write` on that job only). After it, also on a `v*` tag only, `site-release` publishes the same
+build of `site` on GitHub Pages (`pages: write` and `id-token: write`, on that job only). Other branches and pull
 requests never publish.
 
 **Never `latest`, anywhere** (maintainer rule): images pinned by tag and digest, runners by
@@ -101,7 +106,8 @@ version of Go is in `go/go.mod`, patch included, and `setup-go` reads it there; 
 `docker/go.Dockerfile`, and the test fails until `go.mod` follows. uv is pinned twice, in
 `docker/Dockerfile` and in `ci.yml` (`UV_VERSION`, used by every `setup-uv` step), and the same test
 compares them. The pre-commit hooks run ruff, codespell and pyright from `uv.lock`, so they never
-disagree with CI.
+disagree with CI. The site's Node is in `site/package.json` (`engines`), which CI reads, and its packages are exact there and
+locked in `package-lock.json`.
 
 ## Architecture
 
@@ -754,9 +760,9 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   `infra/github/` manages the repository itself (`integrations/github` pinned): settings, topics,
   features, merge methods, Dependabot alerts and security updates, secret scanning and push
   protection, the workflows' read-only default token, and the `protect-main` ruleset on the default
-  branch (a PR, the `ci-ok` check from GitHub Actions, no force push, no deletion; the Admin
-  repository role bypasses it). Everything that existed is brought in with `import` blocks
-  (`main_ruleset_id` only when the ruleset exists), the repository has `prevent_destroy`, and the
+  branch (a PR, the `ci-ok` check from GitHub Actions, no force push, no deletion, and nobody bypasses it: ADR 13), and
+  GitHub Pages, whose environment takes a `v*` tag. Everything that existed is brought in with `import` blocks
+  (`main_ruleset_id` and `import_pages` only when the ruleset and Pages exist), the repository has `prevent_destroy`, and the
   values (owner included: no owner in the resources) are in `terraform.tfvars`. A setting changed
   there must match GitHub first: the plan after a change shows only what is meant to change.
   Private vulnerability reporting is not supported by the provider and stays in the UI. The token
@@ -921,7 +927,12 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
 - **`docs/adr/`** has one page per decision that somebody could have made in another way, with its price. A decision that changes gets a
   new page with the next number, and the old one says which one replaced it. `docs/architecture.md` links to them and does not repeat them,
   and the small questions that need no page are at the end of its `README.md`.
-- Every Mermaid diagram has to render on GitHub. No check does it: try it in a real Mermaid parser after changing one.
+- Every Mermaid diagram has to render on GitHub too. CI draws each one with the site's Mermaid, and GitHub's version may differ.
+- **`site/` shows the texts where they are** (ADR 14). `prepare.mjs` makes the pages while it builds, ignored by git: the title from
+  the `#` heading, the folder of each language, the links, the images and the diagrams. A doc never gets front matter nor a tag for the
+  site: what does not work there is fixed in `prepare.mjs`. A new page in `docs/` shows up by itself, in the menu too. The home page
+  (`site/home.md`, in the three languages) is the only text of its own: its first paragraph goes below the title, and its first list
+  becomes the buttons. Keep it small: the default look, no plugin, as little code as possible.
 - In code blocks, both translations translate the comments, the placeholders and the session
   prompt's `text` block; commands, names and output stay as in English.
 - This file (`CLAUDE.md`), `api/README.md`, `docs/contract.md` and `docs/plan-4.0.md` are English only. The plan is temporary: read it

@@ -21,6 +21,8 @@ Aquí están solo las decisiones que alguien, con buenas razones, podría haber 
 | 10 | [La verificación de filtraciones falla abierta](0010-the-breach-check-fails-open.es-419.md) | Una caída en otro lado no detiene a los admins de aquí |
 | 11 | [Cambiar de base de datos detiene la API](0011-changing-databases-stops-the-api.es-419.md) | Un minuto fuera de línea, en vez de dos bases de datos que pueden contradecirse |
 | 12 | [Un pod de base de datos, y políticas probadas](0012-one-database-pod-and-tested-policies.es-419.md) | El chart hace poco por la base de datos, y demuestra lo que dice sobre la red |
+| 13 | [Nadie pasa por encima del branch main](0013-nobody-bypasses-the-main-branch.es-419.md) | El dueño también espera al CI |
+| 14 | [Un sitio que lee los textos donde están](0014-a-site-that-reads-the-texts-where-they-are.es-419.md) | Un solo texto, en GitHub y en el sitio, sin copia |
 
 Las más pequeñas, como por qué uv o por qué dos verificaciones de salud, están [al final](#las-preguntas-pequeñas).
 

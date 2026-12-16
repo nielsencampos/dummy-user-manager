@@ -42,9 +42,9 @@ Para quien escribe código, significa que "en mi máquina funciona" deja de ser 
 2. El código se revisa sin ejecutarlo: formato, tipos, errores comunes, ortografía, vulnerabilidades conocidas.
 3. Las pruebas se ejecutan en un PostgreSQL real y en un MySQL real, para las dos API.
 4. Un robot usa la API como la usaría una persona, también en un navegador, en cada combinación.
-5. Las tres imágenes se construyen y se prueban. El chart de Helm se genera con cada opción. La documentación se revisa en tres idiomas.
+5. Las tres imágenes se construyen y se prueban. El chart de Helm se genera con cada opción. La documentación se revisa en tres idiomas, y se arma su sitio.
 6. Una última verificación queda en verde solo si todas las demás lo están. Toma unos 7 minutos. Entonces una persona decide hacer el merge.
-7. En `main`, las imágenes se publican con el número del commit. Cuando una persona crea un tag, como `v4.0.0`, se publican con esa versión, y el chart después de ellas.
+7. En `main`, las imágenes se publican con el número del commit. Cuando una persona crea un tag, como `v4.0.0`, se publican con esa versión, el chart después de ellas, y el sitio al final.
 
 Y ahí se detiene. Nada se instala solo en ninguna parte: no hay un servidor nuestro esperándolo.
 

@@ -1,31 +1,33 @@
 # This repository's values. A project made from the template edits this file (owner, repository,
 # description, homepage, topics, is_template) and sets main_ruleset_id only if it already has a
-# ruleset on its default branch (otherwise deletes the line).
+# ruleset on its default branch, and import_pages only if GitHub Pages is already on (otherwise deletes
+# the lines).
 owner       = "nielsencampos"
 repository  = "dummy-user-manager"
-description = "Dummy User Manager: a small user management API, built overkill on purpose: FastAPI, PostgreSQL 19 with Alembic, JWT access and refresh tokens, admin and user roles, breached-password checks, an MCP server, and Docker, Helm, Kubernetes and Terraform with tested network policies."
-homepage    = "https://github.com/nielsencampos/dummy-user-manager"
+description = "Nobody needs another user manager. Until they see this one. Pick the API: Python or Go. Pick the database: PostgreSQL or MySQL, local or external. Every combination gives the same answers, and more than 1,400 recorded requests check it. Ready for Docker Compose and Kubernetes, with Helm and Terraform. Overkill on purpose."
+homepage    = "https://nielsencampos.github.io/dummy-user-manager/"
 topics = [
-  "alembic",
   "claude-code",
+  "contract-testing",
   "docker",
+  "docker-compose",
   "fastapi",
+  "go",
+  "golang",
   "helm",
-  "hypothesis",
   "jwt",
   "kubernetes",
   "mcp",
+  "mysql",
   "network-policy",
+  "openapi",
   "postgresql",
-  "psycopg",
-  "pydantic",
   "pytest",
   "python",
-  "python3",
   "rest-api",
   "terraform",
   "user-management",
-  "uv",
 ]
 is_template     = true
 main_ruleset_id = 29385833
+import_pages    = true

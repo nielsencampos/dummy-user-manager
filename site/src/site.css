@@ -1,0 +1,47 @@
+/* The green of the duck's tie, in place of Starlight's own accent. */
+:root {
+  --sl-color-accent-low: #003d31;
+  --sl-color-accent: #007a62;
+  --sl-color-accent-high: #7cebd2;
+}
+
+:root[data-theme='light'] {
+  --sl-color-accent-low: #c9f2e8;
+  --sl-color-accent: #007a62;
+  --sl-color-accent-high: #00473a;
+}
+
+/* The languages of the home page, for a screen where Starlight shows no menu for them. */
+[data-has-hero] .sl-markdown-content > p:first-child {
+  text-align: center;
+}
+
+@media (min-width: 50rem) {
+  [data-has-hero] .sl-markdown-content > p:first-child {
+    display: none;
+  }
+}
+
+/* Badges stay side by side, as on GitHub. */
+.sl-markdown-content p img {
+  display: inline-block;
+}
+
+pre.mermaid {
+  border: 0;
+  background: none;
+  overflow-x: auto;
+  text-align: center;
+}
+
+/* On a phone a diagram scrolls sideways, instead of shrinking until nobody can read it. */
+@media (max-width: 50rem) {
+  pre.mermaid svg {
+    min-width: 40rem;
+  }
+}
+
+/* Until it is drawn, the code of a diagram would flash on the screen. */
+pre.mermaid:not([data-processed]) {
+  visibility: hidden;
+}

@@ -42,9 +42,9 @@ For who writes code, it means that "it works on my machine" is no longer an argu
 2. The code is checked without running it: format, types, common mistakes, spelling, known vulnerabilities.
 3. The tests run on a real PostgreSQL and a real MySQL, for both APIs.
 4. A robot uses the API as a person would, in a browser too, on each combination.
-5. The three images are built and tried. The Helm chart is rendered with every choice. The docs are checked in three languages.
+5. The three images are built and tried. The Helm chart is rendered with every choice. The docs are checked in three languages, and their site is built.
 6. One last check is green only if all the others are. It takes about 7 minutes. Then a person decides to merge.
-7. In `main`, the images are published with the number of the commit. When a person creates a tag such as `v4.0.0`, they are published with that version, and the chart after them.
+7. In `main`, the images are published with the number of the commit. When a person creates a tag such as `v4.0.0`, they are published with that version, the chart after them, and the site last.
 
 And there it stops. Nothing is installed anywhere by itself: there is no server of ours waiting for it.
 

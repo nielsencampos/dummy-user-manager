@@ -632,11 +632,14 @@ nombran a quien mantiene este proyecto. En tu repositorio nuevo:
 - [ ] **Configuración de GitHub:** `infra/github/terraform.tfvars` tiene el dueño, el nombre, la
   descripción, la página web y los topics de este repositorio, además de `is_template = true`; pon
   los tuyos y borra la línea de `main_ruleset_id`, salvo que tu branch por defecto ya tenga un ruleset (en ese
-  caso, pon su ID). Revisa también `main.tf`: refleja este repositorio (público, con wiki,
+  caso, pon su ID), y la de `import_pages`, salvo que GitHub Pages ya esté activado. Revisa también `main.tf`: refleja este repositorio (público, con wiki,
   discussions y todos los métodos de merge activados). Ejecuta `terraform plan`, revísalo y solo
   entonces ejecuta `terraform apply` (consulta
   [Configuración de GitHub](#configuración-de-github-infragithub)). ¿No lo vas a usar? Borra
   `infra/github/` y sus líneas en `ci.yml` y `dependabot.yml`.
+- [ ] **Sitio:** `site/` arma un sitio a partir de la documentación, y un release lo publica en GitHub Pages, que tiene que estar
+  activado. ¿No lo vas a usar? Borra `site/`, `scripts/check_site.py` con su prueba, sus jobs en `ci.yml` (`site` y
+  `site-release`) y sus líneas en `infra/github/` y `dependabot.yml`.
 - [ ] **Dependabot:** `.github/dependabot.yml` abre actualizaciones semanales agrupadas para uv,
   GitHub Actions, las imágenes de Docker, el chart de Helm y los providers de Terraform; déjalo así,
   cambia la frecuencia o quita lo que no uses. No viene ningún archivo `CODEOWNERS`; agrega uno si
@@ -963,9 +966,9 @@ marca de plantilla, funciones (issues, projects, wiki, discussions), métodos de
 de commit, borrado de branches después del merge, alertas y actualizaciones de seguridad de
 Dependabot, secret scanning y push protection, el token por defecto de solo lectura de los workflows
 y el ruleset `protect-main` en el branch por defecto: cambios solo mediante un pull request, la
-verificación `ci-ok` debe pasar (reportada por GitHub Actions), sin force push, sin eliminación. Los
-administradores del repositorio pueden omitirlo, así que quien mantiene el proyecto nunca queda
-afuera. `ci-ok` es un job de `ci.yml` que espera a todas las demás verificaciones y falla si alguna
+verificación `ci-ok` debe pasar (reportada por GitHub Actions), sin force push, sin eliminación.
+[Nadie puede pasar por encima](docs/adr/0013-nobody-bypasses-the-main-branch.es-419.md), ni siquiera quien mantiene el proyecto. GitHub Pages también está
+aquí, y solo un tag `v*` puede publicar el sitio. `ci-ok` es un job de `ci.yml` que espera a todas las demás verificaciones y falla si alguna
 no terminó bien, así que la verificación obligatoria conserva su nombre cuando cambia la matriz de
 Python.
 
@@ -983,6 +986,8 @@ con acceso **solo a este repositorio**, un vencimiento corto y estos permisos de
 | Permiso | Acceso | Por qué |
 |---|---|---|
 | `Administration` | `Read and write` | Configuración, topics, funciones de seguridad, permisos de los workflows y rulesets |
+| `Pages` | `Read and write` | Dónde se publica el sitio |
+| `Actions` | `Read-only` | Leer el environment del sitio |
 | `Metadata` | `Read-only` | Obligatorio para todo token |
 
 Aplicar es tarea de quien mantiene el proyecto, después de leer el plan:

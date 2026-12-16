@@ -79,3 +79,12 @@ updates:
     groups:
       terraform:
         patterns: ["*"]
+
+  # The site in site/. Its Node is a change by hand, in "engines" of site/package.json.
+  - package-ecosystem: "npm"
+    directory: "/site"
+    schedule:
+      interval: "weekly"
+    groups:
+      site:
+        patterns: ["*"]

@@ -73,7 +73,8 @@ fixed later. This is a report the user asked for, so give it in full.
    server) broken by a change made for another, a `copyFrom` step that could
    lose data, a
    Terraform plan that would destroy or recreate something, a CI check job
-   that is not in the `needs` of `ci-ok`, anything `latest` or unpinned
+   that is not in the `needs` of `ci-ok`, the site published by anything but a
+   `v*` tag or with a copy of a text in git, anything `latest` or unpinned
    (images need tag and digest, actions a full commit SHA, tools an exact
    version).
 5. **Scale:** fine for one user, wrong for many: a race between two replicas
