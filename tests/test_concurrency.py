@@ -14,6 +14,7 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from threading import Thread
 from typing import Any, Final
+from uuid import UUID
 
 from fastapi.testclient import TestClient
 from httpx2 import MockTransport, Request, Response
@@ -673,6 +674,56 @@ class TestLastUsableAdmin:
 
         with raises(LastAdminError):
             actions[action](user.id)
+
+    @mark.parametrize("action", ["inactivate", "delete", "demote"])
+    def test_a_removal_waits_for_a_promotion(
+        self,
+        service: UserService,
+        other: AuthService,
+        user: UserResponse,
+        database_url: str,
+        action: str,
+    ) -> None:
+        """
+        A plain user who is being promoted (written, not committed) while the only admin goes away
+        is protected too. The removal finds no other admin, so this user's role decides, and it
+        waits to know it. Without the lock on their row it would read the old role, and leave the
+        system without an admin.
+        """
+        second: UserResponse = service.create_user(
+            UserCreate(name="Caio Lima", email="caio@example.com", password=USER_PASSWORD)
+        )
+        # MySQL reads the admins by ID: while it waits for the admin, it went past this user.
+        target, only_admin = sorted([user, second], key=lambda one: UUID(one.id))
+        removals: dict[str, Callable[[str], Any]] = {
+            "inactivate": other.users.inactivate_user,
+            "delete": other.users.delete_user,
+            "demote": lambda user_id: other.users.update_user(user_id, UserUpdate(role=Role.USER)),
+        }
+
+        service.update_user(only_admin.id, UserUpdate(role=Role.ADMIN))
+
+        connection: Connection = open_connection(database_url)
+        promotion: UserRepository = UserRepository(database_on(connection))
+
+        try:
+            with promotion.transaction():
+                with service.repository.transaction():
+                    service.repository.inactivate(only_admin.id)
+
+                    removal: Attempt = Attempt(lambda: removals[action](target.id))
+
+                    assert removal.is_waiting()
+
+                    promotion.update(target.id, {"role": "admin"})
+
+                assert removal.is_waiting()
+
+            assert removal.finish() == "LastAdminError"
+        finally:
+            connection.close()
+
+        assert service.get_user(target.id).is_active
 
     @mark.parametrize("change", ["reactivate", "inactivate", "block"])
     def test_a_state_changed_after_the_count_wins(
