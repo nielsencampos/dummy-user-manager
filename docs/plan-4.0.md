@@ -1198,13 +1198,23 @@ And the golden rule, which closes the manifesto:
 The 4.0.0 tag follows it.
 
 - **The last lines of the README and of CONTRIBUTING** (the maintainer's idea, 2026-12-16): an invitation, in the three languages.
-  - pt-BR: "Quer deixar este projeto ainda mais **OverKill**? Abra uma issue ou um PR, e a gente lança a próxima versão."
-  - en: "Want to make this project even more **OverKill**? Open an issue or a pull request, and we will ship the next version."
-  - es-419: "¿Quieres que este proyecto sea aún más **OverKill**? Abre un issue o un PR, y lanzamos la próxima versión."
+  The draft, to translate for its readers and not word by word:
 
-  One plain line goes with it, since a joke may leave a newcomer in doubt: fixing a typo, an unclear sentence or a question counts as
-  much as code, and for a big idea, an issue comes first. CONTRIBUTING says what stays out (the Non-Goals of CLAUDE.md), so that
-  nobody works for nothing.
+  > **Achou que exageramos? Dá para piorar.**
+  >
+  > Este projeto já tem duas APIs, dois bancos e um pato de gravata. Se você sabe como deixá-lo ainda mais **OverKill**, abra uma
+  > issue ou mande um PR: a próxima versão pode levar a sua assinatura.
+  >
+  > E não precisa de nada grandioso. Corrigir uma vírgula, apontar uma frase confusa ou fazer uma pergunta também é contribuir. Para
+  > uma ideia grande, comece por uma issue, e a gente conversa antes de você gastar o seu fim de semana.
+  >
+  > *Só não vale deploy na sexta à noite.* 🦆
+
+  - en: "Think we overdid it? It can get worse."
+  - es-419: "¿Crees que exageramos? Se puede empeorar."
+
+  The release notes then have to name who contributed, since it is a promise. CONTRIBUTING also says what stays out (the Non-Goals of
+  CLAUDE.md), so that nobody works for nothing.
 
 ### A statement that is not a joke
 
