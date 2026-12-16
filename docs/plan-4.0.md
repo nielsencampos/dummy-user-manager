@@ -1227,6 +1227,11 @@ Split in two on 2026-12-16 (the maintainer agreed), one PR each:
     no copy of a text is ever in git. If that turns out to be hard, stop and ask: Hugo is the second choice.
   - Exact versions and a lock file, Dependabot in one weekly group, and Node only for the site: nothing else in the project needs it.
 
+- **What 5b changes in the texts of 5a** (the maintainer's warning, 2026-12-16), so that it stays small: the site adapts to the texts, and not the
+  texts to the site. They still read first on GitHub, with no front matter and no tag that only the site knows. Links, anchors, diagrams and the
+  folders that open have to work in both places, and what does not is fixed in the build. Expected changes: the files of the site in `docs/TREE.md`,
+  an ADR for the site and one for the admin bypass, a mention in the architecture, and the same in the three languages. A larger change to a
+  text that the maintainer already approved is asked first.
 - CI builds the site on every PR and fails on a broken link or diagram. It publishes only on a `v*`
   tag, so the public site never describes an unreleased version. The `github-pages` environment must
   allow those tags.
