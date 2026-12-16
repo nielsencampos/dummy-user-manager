@@ -109,6 +109,31 @@ func TestRun(t *testing.T) {
 	})
 }
 
+// "::" is every address, IPv4 and IPv6: how a pod answers in any cluster.
+func TestRunListensOnBothFamilies(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		server.Open(t)
+		base := setEnv(t, server.URL)
+		t.Setenv("HOST", "::")
+
+		ctx, stop := context.WithCancel(t.Context())
+		ended := make(chan error, 1)
+
+		go func() { ended <- run(ctx, io.Discard) }()
+
+		for _, address := range []string{base, strings.Replace(base, "127.0.0.1", "[::1]", 1)} {
+			assert.Eventually(t, func() bool {
+				status, err := get(t, address+"/health")
+
+				return err == nil && status == http.StatusOK
+			}, time.Minute, 50*time.Millisecond, address)
+		}
+
+		stop()
+		require.NoError(t, <-ended)
+	})
+}
+
 func TestRunRefusesToStart(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
 		setEnv(t, server.Empty(t))

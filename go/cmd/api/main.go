@@ -89,6 +89,11 @@ func run(ctx context.Context, output io.Writer) (err error) {
 
 	address := net.JoinHostPort(settings.Host, strconv.Itoa(settings.Port))
 
+	// Every address, IPv4 and IPv6. Go does it with "::" too, but only where there is IPv6.
+	if settings.Host == "::" {
+		address = net.JoinHostPort("", strconv.Itoa(settings.Port))
+	}
+
 	listener, err := (&net.ListenConfig{}).Listen(ctx, "tcp", address)
 	if err != nil {
 		return fmt.Errorf("cannot listen on %s: %w", address, err)

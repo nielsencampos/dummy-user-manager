@@ -1,13 +1,23 @@
 name: Network policy check
 
 # Runs scripts/k8s_netpol_check.sh: a kind cluster made by infra/local/ (Terraform), the Helm chart
-# in charts/ installed on it in both database modes (local, then external with a PostgreSQL
-# container outside the cluster), and the NetworkPolicies tested from inside the cluster (what they
-# allow, what they block, and a negative control without them). Manual only: it takes a few minutes
-# and reaches the internet (api.pwnedpasswords.com), so it is not part of every push. Run it before
-# a release and after changing charts/ or infra/.
+# in charts/ installed on it for each choice (API, database, and the database in the cluster or
+# outside it over TLS), and the NetworkPolicies tested from inside the cluster (what they allow, what
+# they block, and a negative control without them). Manual only: the 8 combinations took 17 minutes
+# on a laptop, and it reaches the internet (api.pwnedpasswords.com), so it is not part of every push.
+# Run it before a release and after changing charts/ or infra/.
 on:
   workflow_dispatch:
+    inputs:
+      ip_family:
+        description: "Addresses of the cluster (IPv6 alone needs an IPv6 connection, which these runners do not have)"
+        type: choice
+        options: [ipv4, dual]
+        default: ipv4
+      combinations:
+        description: "Empty for the 8, or some: python-postgresql-local go-mysql-external"
+        type: string
+        default: ""
 
 permissions:
   contents: read
@@ -23,7 +33,7 @@ env:
 jobs:
   netpol:
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - name: Checkout repository
@@ -54,4 +64,9 @@ jobs:
           kubectl version --client
 
       - name: Run the network policy check
-        run: scripts/k8s_netpol_check.sh
+        env:
+          IP_FAMILY: ${{ inputs.ip_family }}
+          COMBINATIONS: ${{ inputs.combinations }}
+        run: |
+          read -ra combinations <<< "$COMBINATIONS"
+          scripts/k8s_netpol_check.sh --ip-family "$IP_FAMILY" "${combinations[@]}"

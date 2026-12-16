@@ -41,6 +41,9 @@ all = [
     # the transaction mode, the init containers and the Kubernetes kinds that hold the database.
     "PostgreSQL", "psycopg", "Alembic", "SQLAlchemy", "testcontainers", "autocommit", "init",
     "StatefulSet", "PersistentVolumeClaim",
+    # Kubernetes and AWS, in the guide for EKS and RDS: resource kinds, and names of products.
+    "Ingress", "Service", "Pod", "kubeconfig", "EKS", "RDS", "EBS", "CSI", "ALB", "VPC", "IAM", "WAF", "NAT",
+    "Fargate", "Application", "Load", "Balancer", "Controller", "controller", "External", "Proxy",
     # The data dictionary: PostgreSQL's command line client, and the plural of UUID.
     "psql", "UUIDs",
     # MySQL: the driver, and its long-term support line.
@@ -84,7 +87,10 @@ pt-BR = [
     "socket", "dict", "runners", "actions", "refreshes",
     # Helm jargon kept in English: the chart, its values, the labels on objects, the Secrets, and
     # the commands and states around a release (rollout, uninstall, a node drain).
-    "chart", "Chart", "value", "values", "labels", "Secrets", "rollout", "uninstall", "drain",
+    "chart", "Chart", "value", "Value", "values", "labels", "Secrets", "rollout", "rollback", "uninstall",
+    "drain", "limits",
+    # A link between two networks of a cloud.
+    "peering",
     # GitHub settings as code (infra/github): the repository features and rulesets as the GitHub
     # UI names them, Terraform's apply and drift, and the git command.
     "ruleset", "rulesets", "topics", "projects", "discussions", "apply", "drift", "git",
@@ -111,9 +117,11 @@ es-419 = [
     # the limits table's fields, the chart and its values, and the states around a release.
     "pod", "pods", "container", "claim", "labels", "kind", "Secrets", "root", "digest",
     "hardening", "capabilities", "ingress", "gateway", "proxy", "failover", "rollout", "drain",
-    "Request", "Limit", "chart", "Chart", "value", "values", "Argo",
+    "Request", "Limit", "limits", "chart", "Chart", "value", "Value", "values", "Argo", "rollback",
+    # A link between two networks of a cloud, and the first user of an RDS instance.
+    "peering", "master",
     # Kubernetes quantities, in the limits table and the volume's size.
-    "1Gi", "128Mi", "256Mi",
+    "1Gi", "128Mi", "256Mi", "512Mi",
     # Terraform jargon kept in English.
     "provider", "providers", "stacks", "state", "apply",
     # PostgreSQL's advisory lock.
@@ -140,8 +148,14 @@ pt-BR = [
     { text = "v1.0", rule = "MORFOLOGIK_RULE_PT_BR" },
     # "o CI publica": the verb, not the adjective "pública".
     { text = "o CI publica", rule = "PARONYM_PUBLICA_535" },
-    # GitHub Sponsors is a product name.
+    # GitHub Sponsors is a product name, and so is AWS Secrets Manager.
     { text = "Sponsors", rule = "PT_BARBARISMS_REPLACE_SPONSORS" },
+    { text = "Manager", rule = "PT_BARBARISMS_REPLACE_MANAGER" },
+    # "os nós": the nodes of a cluster, not the pronoun.
+    { text = "nós baixam", rule = "GENERAL_VERB_AGREEMENT_ERRORS" },
+    { text = "nós não têm", rule = "GENERAL_VERB_AGREEMENT_ERRORS" },
+    # A version of PostgreSQL, not a decimal number.
+    { text = "18.7", rule = "DECIMAL_COMMA" },
 ]
 es-419 = [
     # The version number in the QA section.
@@ -153,6 +167,7 @@ es-419 = [
     # CPU quantities in Kubernetes are written with no space: 100m is 100 millicores, not metres.
     { text = "100m", rule = "SPACE_UNITIES" },
     { text = "500m", rule = "SPACE_UNITIES" },
+    { text = "50m", rule = "SPACE_UNITIES" },
     # Two list items read as one sentence: "estado" ends the first, "Validación" starts the next.
     { text = "estado\n- **Validación", rule = "AGREEMENT_PARTICIPLE_NOUN" },
     # loguru and uv are product names written in lowercase, here after a question used as a title.

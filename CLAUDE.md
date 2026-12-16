@@ -36,10 +36,13 @@ uv run pytest qa --api go           # the same on the Go API (also with --engine
 uv run pytest qa --tls              # the same with the database over TLS (any --api and --engine)
 uv run pytest qa --api both         # both APIs at once on one database, and nothing else
 uv run pytest qa --image dummy-user-manager:local   # on the images (also -go and -mcp, same tag)
+uv run pytest qa --url http://...   # on an API that already runs, such as one in a cluster
 uv run pytest tests/test_mcp_server.py tests/test_mcp_write_tools.py tests/test_mcp_http.py --api go
 uv run python scripts/export_openapi.py   # write api/openapi.yaml and Go's copy again, after a route changes
 uv run pytest tests/test_contract.py --record-cases   # write the answers in api/cases/ again
-scripts/k8s_netpol_check.sh         # NetworkPolicy check on a throwaway kind cluster, both DB modes
+uv run pytest tests/test_chart.py   # what the chart renders for each choice (needs Helm, no cluster)
+scripts/k8s_netpol_check.sh         # the chart on a throwaway kind cluster, 8 combinations (17 minutes)
+scripts/k8s_netpol_check.sh --ip-family ipv6 go-mysql-local   # some of them, on another kind of cluster
 helm lint charts/dummy-user-manager --set image.repository=ghcr.io/example/dummy-user-manager
 
 scripts/go_test.sh                  # Go tests, both databases, -race and coverage (fails under 95%)
@@ -70,8 +73,8 @@ coverage. `go-lint` (golangci-lint, `go vet`, `go mod tidy -diff`, govulncheck, 
 server's tests with `--api go`) check the Go API. `qa` runs the QA for each API on each database (a matrix of four),
 with and without `--tls`, and `--api both` in the Go ones; it keeps the report of a run that failed. `images`
 builds the three images, never pushed, and runs the QA with `--image` on the four combinations. A `helm` job (Helm and kubeconform pinned by version and checksum)
-runs `helm lint --strict` and `helm template` for both database modes (external with dummy
-Secret names) and `kubeconform -strict` on the output. `ci-ok` (`if: always()`) needs every other
+runs `tests/test_chart.py` (`helm lint --strict` and `helm template` on every choice; the `test` job leaves it out) and
+`kubeconform -strict` on each choice and on a copy between databases. `ci-ok` (`if: always()`) needs every other
 check job and fails unless all of them succeeded: it is the one check the `main` ruleset requires,
 so the required name never depends on the matrix. A new check job goes in its `needs` and in
 `build-and-push`'s. CI builds and pushes the three images to GHCR (`<repo>`, `<repo>-go` and `<repo>-mcp`) only
@@ -90,8 +93,8 @@ deployed by version. The PostgreSQL image (`postgres:19.0-alpine3.25@sha256:...`
 `tag` and `digest`), `ci.yml`, `tests/conftest.py`, `qa/conftest.py` and
 `go/internal/dbtest/dbtest.go`; `tests/test_pins.py`
 fails until all six match (Dependabot bumps only the first two). The MySQL image
-(`mysql:9.7.4@sha256:...`) is pinned in `docker/docker-compose.db-mysql.yml`, `ci.yml`, `tests/conftest.py`,
-`qa/conftest.py` and `go/internal/dbtest/dbtest.go`, and the same test compares them; Dependabot bumps only the first. The
+(`mysql:9.7.4@sha256:...`) is pinned in the same places, with `docker/docker-compose.db-mysql.yml`, and the same test compares
+them. MySQL stays on 9.7 LTS: Dependabot ignores a new major. The
 version of Go is in `go/go.mod`, patch included, and `setup-go` reads it there; Dependabot bumps the `golang` image in
 `docker/go.Dockerfile`, and the test fails until `go.mod` follows. uv is pinned twice, in
 `docker/Dockerfile` and in `ci.yml` (`UV_VERSION`, used by every `setup-uv` step), and the same test
@@ -209,7 +212,8 @@ Each layer talks only to its direct neighbor:
 - **`core/config.py`**: every environment setting, each raising `ConfigurationError` when wrong:
   `load_database_url()` (`DATABASE_URL`, `postgresql://` or `postgres://`, parsed by libpq on startup, or
   `mysql://`, parsed by `parse_mysql_url()`, which takes no options; never logged nor quoted in the error),
-  `load_mysql_ca()` (`MYSQL_SSL_CA`), `load_port()` (`PORT`, 1 to 65535; also the MCP service's `DUM_MCP_PORT`),
+  `load_mysql_ca()` (`MYSQL_SSL_CA`), `load_host()` (`HOST`; `::` is every address of both families, which uvicorn alone would take as IPv6 only) and
+  `load_port()` (`PORT`, 1 to 65535; both also for the MCP service's `DUM_MCP_HOST` and `DUM_MCP_PORT`),
   `load_max_login_attempts()` (`MAX_LOGIN_ATTEMPTS`, checked on startup), `load_auth_settings()` (the JWT key and token lifetimes,
   checked on startup), `load_breach_check_mode()` (`BreachCheckMode`, from `BREACHED_PASSWORD_CHECK`, checked
   on startup), `load_log_level()` (`LOG_LEVEL`, any case, normalized by `check_log_level()`) and
@@ -271,8 +275,8 @@ Each layer talks only to its direct neighbor:
 
 ### The Go API
 
-`go/` is the same API in Go, with every route (phase 2 of [docs/plan-4.0.md](docs/plan-4.0.md)). It has an image and
-Compose starts it; the chart does not have it until phase 4b. `docs/contract.md` and `api/cases/` say what it must do, and the Python code is
+`go/` is the same API in Go, with every route (phase 2 of [docs/plan-4.0.md](docs/plan-4.0.md)). It has an image, and
+Compose and the chart start it. `docs/contract.md` and `api/cases/` say what it must do, and the Python code is
 right when they disagree. The layers and most names are the Python ones:
 
 ```text
@@ -645,7 +649,7 @@ All configuration comes from environment variables: `LOGS_PATH`, `LOG_LEVEL`, `H
 characters), `MYSQL_SSL_CA` (optional, MySQL only), `SOURCE_DATABASE_URL` (only for
 `migrate-db`) and the optional `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. The pool sizes are
 constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_API`, `DUM_DATABASE`,
-`COMPOSE_PROFILES` and `MYSQL_PASSWORD`. Until phase 4b of 4.0.0, the chart knows Python and PostgreSQL only.
+`COMPOSE_PROFILES` and `MYSQL_PASSWORD`. The README has a table with the chart's value for each one.
 
 - Locally, `uv run serve` reads a `.env` file when there is one, its own `HOST`, `PORT`,
   `LOG_LEVEL` and `RELOAD` included (a variable already set wins); the other scripts read it through
@@ -658,14 +662,14 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   `../.env`, and needs `--env-file .env` to put the password into `DATABASE_URL`. **A `.env` of 3.x must keep giving the
   3.x stack**: `tests/test_compose.py` checks it, and every choice.
 - Kubernetes (the Helm chart): plain settings in the `config` values (the chart's ConfigMap; the
-  chart sets `HOST` and `LOGS_PATH`). `JWT_SECRET_KEY` (and the optional `ADMIN_*`) in
+  chart sets `HOST`, in the pod and not in the ConfigMap, and `LOGS_PATH`). `JWT_SECRET_KEY` (and the optional `ADMIN_*`) in
   `auth.existingSecret`, or a Secret the chart generates once. `DATABASE_URL`: in local mode the
-  chart builds it from `POSTGRES_PASSWORD` (`$(POSTGRES_PASSWORD)` dependent env var, the password
-  from `postgresql.auth.existingSecret` or generated once); in external mode it comes from
-  `externalDatabase.existingSecret`. The PostgreSQL password goes into a URL unencoded, so it is
+  chart builds it from `POSTGRES_PASSWORD` or `MYSQL_PASSWORD` (a `$(POSTGRES_PASSWORD)` dependent env var, the password
+  from `postgresql.auth.existingSecret` or `mysql.auth.existingSecret`, or generated once); in external mode it comes from
+  `externalDatabase.existingSecret`. The password goes into a URL unencoded, so it is
   letters and digits only. No secret is ever a value.
 - `HOST` defaults to `127.0.0.1`, so `uv run serve` is reachable only from the machine; the
-  Docker image (`ENV HOST=0.0.0.0`), the compose file and the chart set `0.0.0.0`.
+  Docker images (`ENV HOST=0.0.0.0`) and the compose files set `0.0.0.0`, and the chart `::`.
 - When you add a variable, update the README (all three languages), `.env.example`, the Compose
   files and the chart (`config` in `values.yaml` and `values.schema.json`; a secret goes through a
   Secret, never a value).
@@ -676,8 +680,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   MCP host passes, not from `.env`. The service (`load_service_settings()`) reads the first two,
   `DUM_MCP_STATE_KEY` (required), `DUM_MCP_HOST`, `DUM_MCP_PORT`, `DUM_MCP_ALLOWED_HOSTS` and
   `LOG_LEVEL`, and refuses `DUM_API_TOKEN`. The 3.x `DUM_API_EMAIL` and `DUM_API_PASSWORD` stop it with an
-  error that names the new variable, even when the token is set too. Compose sets the
-  service's, and the chart does not have it until phase 4b of 4.0.0; `.env.example` lists them commented out, and the
+  error that names the new variable, even when the token is set too. Compose and the chart set the
+  service's; `.env.example` lists them commented out, and the
   README's MCP section documents them.
 
 ## Docker and Kubernetes
@@ -713,40 +717,37 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   no value. `tests/test_switch_database.py` makes each call to `docker` fail, with one that pretends; a new step that calls
   it moves the numbers there. After changing the script, also run it for real, both ways.
 - `charts/dummy-user-manager/` is the Helm chart and the only Kubernetes source (`k8s/` is gone).
-  `values.yaml` is fully commented and `values.schema.json` validates it (`additionalProperties:
-  false`, `database.mode` enum, `externalDatabase.existingSecret` required in external mode);
-  templates fail fast with `required`/`fail` (no `image.repository`, a `latest` tag, external mode
-  without the Secret or, with the NetworkPolicy on, without `externalDatabase.cidrs`). Helpers in
-  `_helpers.tpl` (`dum.*`), standard `app.kubernetes.io/*` labels with `component` `api` or
-  `database` (the selectors). With the release named `dummy-user-manager`, objects keep the old
-  names. It renders: the API Deployment (`replicaCount: 2`, `RollingUpdate` with `maxSurge: 1` and
-  `maxUnavailable: 0`, a soft topology spread over nodes, a `migrate` init container on the same
-  image, `resources` 100m/500m CPU and 128Mi/256Mi memory, liveness on `/health` and readiness on `/health/ready`, logs on an `emptyDir`, a
-  `checksum/config` annotation), a ClusterIP Service on port 80 → 8000, the ConfigMap, a
-  PodDisruptionBudget (`minAvailable: 1`), the API's Secret unless `auth.existingSecret`, and the
-  API's NetworkPolicy (ingress only on 8000; egress to the database on 5432, DNS to the
-  `networkPolicy.dns` pods, and, unless `networkPolicy.allowHttpsEgress` is false or the check is
-  `off`, TCP 443 to `0.0.0.0/0` except `networkPolicy.httpsExcept`: the private ranges and
-  `169.254.0.0/16`). A vanilla NetworkPolicy cannot filter by FQDN; the README has a Cilium example.
-  A new outbound call needs its own egress rule. The chart never creates the namespace: its Pod
-  Security labels are the installer's (README, `infra/local/app`).
-  - `database.mode: local` (default) adds `postgresql.yaml`: a headless Service
-    (`<fullname>-postgres`, the host in `DATABASE_URL`), a one-replica StatefulSet of the official
-    image pinned by tag and digest (`postgresql.image`, a 1Gi `ReadWriteOnce` claim template on
-    `/var/lib/postgresql`, `pg_isready` probes) and its NetworkPolicy (ingress 5432 only from the
-    API pods, no egress: `Egress` in `policyTypes` with no rules, never `egress: []`, which the API
-    server drops). Its password comes from `postgresql.auth.existingSecret` or a Secret generated
-    once, read back with `lookup` and kept on uninstall (`helm.sh/resource-policy: keep`), since
-    the volume outlives the release. `lookup` returns nothing under `helm template` and Argo CD:
-    the README says to use the existingSecret values there. CloudNativePG is the documented
-    production path for an in-cluster database, through external mode; it is not in the chart.
-  - `database.mode: external` renders no PostgreSQL object. `DATABASE_URL` comes from
-    `externalDatabase.existingSecret` (key `existingSecretKey`, default `database-url`); with
-    `externalDatabase.tls.existingSecret`, its CA (`caKey`, default `ca.crt`) is mounted read-only
-    and `PGSSLMODE=verify-full` and `PGSSLROOTCERT` are set for the API and the init container. The
-    API's egress allows `externalDatabase.port` only to `externalDatabase.cidrs`.
-  - The image is `image.repository` (no default: the repo is a template, no owner in it),
-    `image.tag` (default `appVersion`) and an optional `image.digest`.
+  - **The choices:** `api.implementation` (`python`, `go`), `database.engine` (`postgresql`, `mysql`), `database.mode` (`local`,
+    `external`), `mcp.enabled`, and `copyFrom.mode` during a move. **The values of 3.x, untouched, give what 3.x gave**: selectors,
+    `serviceName` and the claim templates never change (`tests/test_chart.py` has them written down).
+  - **`values.yaml`** is fully commented and `values.schema.json` validates it (`additionalProperties: false`). What two values say
+    together is next to the object that needs it (`required`, `fail`), or in `templates/checks.yaml`, which renders nothing: the scheme of
+    an external URL against the engine, an engine that changes without `copyFrom`, a copy that did not end. Those read the cluster
+    with `lookup`, which finds nothing under `helm template` and Argo CD.
+  - **`_helpers.tpl`:** `dum.database` and `dum.sourceDatabase` describe a database in the same way, and `dum.databaseEnv`,
+    `dum.databaseEgress` and `dum.databaseCaVolume` take one. So an engine's port, variables and labels are in one place. `dum.imageOf` builds the three
+    images from `image` (`-go` and `-mcp` after the name), which is all that `chart-release` sets. `dum.generatedOnce` is the only
+    way to generate a secret.
+  - **The API** (`deployment.yaml`): `replicaCount: 2`, `RollingUpdate` with `maxSurge: 1` and `maxUnavailable: 0`, a soft spread over nodes, a
+    `migrate` init container that is always the Python image, liveness on `/health` and readiness on `/health/ready`, a PodDisruptionBudget.
+    The Go image has no `command`, no volume for logs nor `/tmp`, and gets `GOMEMLIMIT`. `preStop` sleeps 5 seconds, so that a pod that leaves
+    refuses nobody (measured: without it, requests were lost in every rollout).
+  - **The databases** (`postgresql.yaml`, `mysql.yaml`): a headless Service (`<fullname>-postgres` or `-mysql`), a one-replica StatefulSet of the
+    official image, a 1Gi claim. The pod template has only the selector's labels: the chart's version there would restart the
+    database on every upgrade. PostgreSQL's `component` is `database`, from when it was the only one. MySQL keeps its data in a subdirectory of the
+    volume (a new disk has a `lost+found`), and its first boot has 10 minutes before liveness counts. CloudNativePG
+    is the documented production path for an in-cluster PostgreSQL, through external mode; it is not in the chart.
+  - **External mode** renders no database. With `externalDatabase.tls.existingSecret`, the CA is mounted read-only and
+    `PGSSLMODE=verify-full` and `PGSSLROOTCERT`, or `MYSQL_SSL_CA`, are set. `externalDatabase.port` is empty for the engine's.
+  - **The generated passwords** are kept on uninstall (`helm.sh/resource-policy: keep`), since the volume outlives the release.
+  - **`mcp.yaml`:** a Deployment of two replicas, its Service (80 to 8001), its Secret. **`copy.yaml`:** a Job per revision with
+    `migrate` and `migrate-db`, only with the API at zero replicas. `docs/switch-database-kubernetes.md` has the steps.
+  - **NetworkPolicies:** one for each pod, always both directions, and each rule with its ports. The API: in on 8000; out to DNS, its database and
+    HTTPS on public addresses (`0.0.0.0/0` except `httpsExcept`, `::/0` except `httpsExceptIPv6`; two lists, since 3.x installs may
+    have changed the first). A database: in from the API and, during a copy, its Job; nothing out. The MCP server: in on 8001, out to DNS and
+    the API, on the pod's port and on the Service's, which Amazon EKS asks for. A vanilla NetworkPolicy cannot filter by FQDN; the README has a
+    Cilium example. A new outbound call needs its own egress rule.
+  - The chart never creates the namespace: its Pod Security labels are the installer's (README, `infra/local/app`).
 - `infra/` is the Terraform (HashiCorp, not OpenTofu), one directory per environment.
   `infra/github/` manages the repository itself (`integrations/github` pinned): settings, topics,
   features, merge methods, Dependabot alerts and security updates, secret scanning and push
@@ -762,36 +763,32 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   in two stacks: `cluster/` (the kind CLI through `terraform_data`, plus `kind load docker-image`;
   kindnet enforces NetworkPolicy) and `app/`, which installs the chart with `helm_release`
   (`hashicorp/helm` pinned, like the other providers) after creating the namespace (Pod Security
-  labels) and the Secrets: a generated test `JWT_SECRET_KEY` and test admin, and, by
-  `database_mode` (`local` or `external`), a generated PostgreSQL password or the sensitive
-  `external_database_url` (with `external_database_cidrs` for the NetworkPolicy). The image is the
-  local one (`pullPolicy: Never`). Providers are pinned and `.terraform.lock.hcl` is committed;
+  labels) and the labels) and the Secrets: a generated test `JWT_SECRET_KEY` and test admin, and, by
+  `database_mode` (`local` or `external`), a generated password or the sensitive
+  `external_database_url` (with `external_database_ca` and `external_database_cidrs`). The images are the
+  local ones (`pullPolicy: Never`). `ip_family` chooses the cluster's addresses. Providers are pinned and `.terraform.lock.hcl` is committed;
   state, `.terraform/` and the kubeconfig are ignored. A new outbound call or port needs the
   NetworkPolicy and `scripts/k8s_netpol_check.sh` updated together.
-- `scripts/k8s_netpol_check.sh [local|external]` (both by default) builds the image, creates the
-  cluster in its own Terraform workspace, starts two PostgreSQL containers on kind's Docker network
-  (the external database and another one), then for each mode installs the chart and checks
-  ingress (readiness included), egress (the database included, the other 5432 blocked), PostgreSQL's policy in local
-  mode (only the API pods reach 5432; a probe pod in the namespace and one outside are blocked;
-  from the PostgreSQL pod, DNS and the internet are blocked), that external mode renders no
-  PostgreSQL object, the PDB, and the breached password flow end to end (in external mode, the
-  users land in the outside database), then deletes the NetworkPolicies as a negative control and
-  uninstalls; a trap always deletes the cluster, the workspace, the containers and the image. It
+- `scripts/k8s_netpol_check.sh [--ip-family ipv4|ipv6|dual] [API-ENGINE-MODE ...]` (the 8 combinations by default) builds the three
+  images, creates the cluster in its own Terraform workspace and starts, on kind's Docker network, a PostgreSQL and a MySQL that only
+  take TLS, and a server on the same ports that nothing may reach. For each combination it installs the chart with the MCP server and checks
+  what each policy allows and blocks, the breached password flow and six changes through the MCP server, then deletes the
+  NetworkPolicies as a negative control. `scripts/k8s_probe.py` is what runs inside: an ephemeral container in the pod itself, with its network, since the
+  Go image and the databases' have nothing to probe with. A trap always deletes the cluster, the workspace, the containers and the images. It
   needs the internet, so CI runs it only on demand (`.github/workflows/netpol.yml`,
-  `workflow_dispatch`, tools pinned by version and checksum).
-- The deployment follows the Pod Security "restricted" profile: UID/GID 1000 (the image's
-  `appuser`), `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `seccompProfile:
+  `workflow_dispatch`, tools pinned by version and checksum); GitHub's runners have no IPv6, so `ipv6` is run by hand.
+- Every pod follows the Pod Security "restricted" profile, through `dum.podSecurity` and `dum.containerSecurityContext`:
+  UID/GID 1000 (this project's images), `allowPrivilegeEscalation: false`, `capabilities.drop: [ALL]`, `seccompProfile:
   RuntimeDefault`, `readOnlyRootFilesystem: true` with the logs and `/tmp` `emptyDir`s as the only
-  writable paths, `automountServiceAccountToken: false`, and
-  `command: ["/app/.venv/bin/serve"]`. A new path the app writes to needs a volume.
-  PostgreSQL runs under the same profile with no exception: UID/GID 70 (the alpine image's
-  `postgres` user, whose entrypoint then needs no root), `fsGroup: 70`, read-only root, and
-  `emptyDir`s on `/var/run/postgresql` and `/tmp`.
+  writable paths, and `automountServiceAccountToken: false`. A new path the app writes to needs a volume.
+  The databases too, with no exception: UID/GID 70 for PostgreSQL and 999 for MySQL (each image's own
+  user, whose entrypoint then needs no root), the same `fsGroup`, read-only root, and
+  `emptyDir`s on the socket's directory and `/tmp`.
   The chart's `version` and `appVersion` follow the app's version (`tests/test_pins.py` checks
   `appVersion`), and `appVersion` is the default image tag: each release bumps both.
-- The API runs `replicas: 2`: it keeps no state (users and tokens in PostgreSQL, access tokens
+- The API runs `replicas: 2`: it keeps no state (users and tokens in the database, access tokens
   checked with the shared key), so the second pod buys a zero-downtime rolling update and survives
-  one pod's loss. PostgreSQL stays a single instance; replicas, failover and backups belong to a
+  one pod's loss. The database stays a single instance; replicas, failover and backups belong to a
   managed service or an operator, out of scope here.
 
 ## Tests
@@ -842,7 +839,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   `input`/`getpass`), `test_config.py` the settings and `setup_logger()`, `test_contract.py` the frozen contract (every case runs on the rows of `api/cases/setup.json`, in a
   transaction that is rolled back), `test_properties.py` the
   Hypothesis properties of the validators and `_to_response()`, `test_compose.py` what Compose makes
-  of each `.env` (only `config`: nothing starts), `test_switch_database.py` the script that moves an install, and
+  of each `.env` (only `config`: nothing starts), `test_switch_database.py` the script that moves an install,
+  `test_chart.py` what the Helm chart renders for each choice, the fields of 3.x that cannot change and the messages for wrong values, and
   `test_pins.py` the database image and uv pins, the chart's version and the jobs the image waits for.
 - Hypothesis profiles live in `tests/conftest.py`: `dev` (50 examples) locally, `ci` (200) when
   `CI` is set, both without a deadline. A strategy that must cross a boundary (the 72-byte cap)
@@ -872,6 +870,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
     the startup, and what is printed has no secret.
   - `--image NAME:TAG` runs the images (that one, and `-go` and `-mcp` with the same tag), with a read-only root and no
     capability. `test_image_qa.py` runs only then: no root, and the MCP image over stdio and as a service.
+  - `--url http://...` tests an API that already runs, such as the chart in a cluster, with its admin in `QA_ADMIN_EMAIL` and
+    `QA_ADMIN_PASSWORD`. It must be a throwaway one, with `BREACHED_PASSWORD_CHECK=off`.
   - `--api both` runs only `test_both_qa.py`: the Python and the Go API on one database, as in a deploy that changes
     from one to the other. What one makes works in the other, and each race runs with each API arriving late. The
     trigger that makes the first write slow is what proves the locks: the Go API is faster, so without it the Go side
@@ -899,7 +899,7 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   descriptions are in **English**.
 - The docs are **trilingual**, English, Brazilian Portuguese and Latin American Spanish, side by
   side: `README.md`, `README.pt-BR.md` and `README.es-419.md`, and the same for `CONTRIBUTING`,
-  `CODE_OF_CONDUCT`, `SECURITY` and `docs/SESSION_PROMPT`. Each file links to the other two
+  `CODE_OF_CONDUCT`, `SECURITY`, `docs/SESSION_PROMPT`, `docs/switch-database-kubernetes` and `docs/eks-rds`. Each file links to the other two
   languages at the top, and its other links go to docs in its own language and to its own heading
   anchors. The release notes of v2.0.0 stay in the two languages they were written in.
 - **Every change to a translated doc updates all three versions in the same PR.** The translations
@@ -939,8 +939,8 @@ code. When the stack changes, update them too.
 - Release checklist: `uv run pre-commit run --all-files`, `uv run pytest`, the Playwright QA
   (`uv run pytest qa --qa-report docs/qa-vX.Y.Z.png`, and once more with `--engine mysql`) and the network
   check
-  (`scripts/k8s_netpol_check.sh`, both modes, or the **Network policy check** workflow), `helm lint`
-  and `helm template | kubeconform -strict` for both modes, all passing; then bump the version
+  (`scripts/k8s_netpol_check.sh`, the 8 combinations, or the **Network policy check** workflow), `tests/test_chart.py`
+  and `kubeconform -strict`, all passing; then bump the version
   (next item). The tag `vX.Y.Z` publishes the image and then the chart.
 - Versions follow SemVer and live in four places: `pyproject.toml`, the `version=` of the FastAPI
   app in `main.py`, and the chart's `version` and `appVersion` in
@@ -955,9 +955,9 @@ code. When the stack changes, update them too.
 - microservices
 - an ORM for queries: SQLAlchemy is there because Alembic runs on it, and as the MySQL pool
 - MariaDB: neither tested nor promised
-- database replicas, failover or backups in the chart: one PostgreSQL pod; use a managed service
+- database replicas, failover or backups in the chart: one database pod; use a managed service
   or an operator (CloudNativePG) with `database.mode: external` for more
-- a Bitnami (or any) PostgreSQL subchart: the chart's own StatefulSet on the official image
+- a Bitnami (or any) database subchart: the chart's own StatefulSets on the official images
 - public sign-up: only an admin creates users
 - an access token denylist: logout revokes the refresh token, and access tokens are short-lived
 - a manual block endpoint (`POST /users/{id}/block`): blocking only happens through login

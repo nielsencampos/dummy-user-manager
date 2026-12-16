@@ -1,3 +1,10 @@
+{{- /*
+The API: the Python one or the Go one (api.implementation), on either database. Changing from one to
+the other is a rolling update like any other: both use the same tables, keys and settings.
+*/ -}}
+{{- $go := eq .Values.api.implementation "go" }}
+{{- $db := include "dum.database" . | fromYaml }}
+{{- $context := dict "root" . "db" $db }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -27,20 +34,14 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
-      # The app never calls the Kubernetes API, so the Pod gets no service account token.
-      automountServiceAccountToken: false
+      # 1000 is the user of every image of this project.
+      {{- include "dum.podSecurity" (dict "root" . "user" 1000) | nindent 6 }}
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
       {{- end }}
-      # What the Pod Security "restricted" profile asks for. 1000 is appuser in docker/Dockerfile.
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 1000
-        runAsGroup: 1000
-        fsGroup: 1000
-        seccompProfile:
-          type: RuntimeDefault
+      # The 5 seconds of preStop, the 25 that the API gives to the requests in progress, and some more.
+      terminationGracePeriodSeconds: 35
       # Prefer the replicas on different nodes (a single-node cluster still runs them all).
       topologySpreadConstraints:
         - maxSkew: 1
@@ -50,7 +51,8 @@ spec:
             matchLabels:
               {{- include "dum.api.selectorLabels" . | nindent 14 }}
       # Brings the schema up to date before the API starts (alembic upgrade head, which waits up
-      # to 60s for the database). Replicas starting together take turns through an advisory lock.
+      # to 60s for the database). Replicas starting together take turns through a lock. Always the
+      # Python image, whatever the API: the schema has one owner.
       initContainers:
         - name: migrate
           image: {{ include "dum.image" . | quote }}
@@ -59,22 +61,24 @@ spec:
           securityContext:
             {{- include "dum.containerSecurityContext" . | nindent 12 }}
           env:
-            {{- include "dum.databaseEnv" . | trim | nindent 12 }}
+            {{- include "dum.databaseEnv" $context | trim | nindent 12 }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
             - name: tmp
               mountPath: /tmp
-            {{- with include "dum.databaseCaMount" . | trim }}
+            {{- with include "dum.databaseCaMount" $db | trim }}
             {{- . | nindent 12 }}
             {{- end }}
       containers:
         - name: api
-          image: {{ include "dum.image" . | quote }}
+          image: {{ include "dum.api.image" . | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
+          {{- if not $go }}
           # Straight from the virtual environment: `uv run` may write at startup, and the root
           # filesystem is read-only.
           command: ["/app/.venv/bin/serve"]
+          {{- end }}
           securityContext:
             {{- include "dum.containerSecurityContext" . | nindent 12 }}
           ports:
@@ -86,9 +90,20 @@ spec:
             - secretRef:
                 name: {{ include "dum.secretName" . }}
           env:
-            {{- include "dum.databaseEnv" . | trim | nindent 12 }}
+            # Every address, IPv4 and IPv6. Here and not in the ConfigMap, which a pod of 3.x reads
+            # again if it restarts during the upgrade: it would take this as IPv6 only.
+            - name: HOST
+              value: "::"
+            {{- if $go }}
+            # Collects garbage sooner near this amount, instead of being killed at the limit.
+            - name: GOMEMLIMIT
+              value: {{ .Values.api.goMemLimit | quote }}
+            {{- end }}
+            {{- include "dum.databaseEnv" $context | trim | nindent 12 }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
+          lifecycle:
+            {{- include "dum.leaveSlowly" . | nindent 12 }}
           livenessProbe:
             httpGet:
               path: /health
@@ -107,14 +122,19 @@ spec:
             periodSeconds: 10
             timeoutSeconds: 3
             failureThreshold: 3
+          {{- $mounts := include "dum.databaseCaMount" $db | trim }}
+          {{- if or (not $go) $mounts }}
           volumeMounts:
+            {{- if not $go }}
             - name: logs
               mountPath: /app/logs
             - name: tmp
               mountPath: /tmp
-            {{- with include "dum.databaseCaMount" . | trim }}
+            {{- end }}
+            {{- with $mounts }}
             {{- . | nindent 12 }}
             {{- end }}
+          {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector:
         {{- toYaml . | nindent 8 }}
@@ -128,18 +148,15 @@ spec:
         {{- toYaml . | nindent 8 }}
       {{- end }}
       volumes:
+        {{- if not $go }}
         # Per pod and gone with it: the logs that matter are on stdout (kubectl logs).
         - name: logs
           emptyDir:
             sizeLimit: 128Mi
+        {{- end }}
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi
-        {{- if and (not (include "dum.localDatabase" .)) .Values.externalDatabase.tls.existingSecret }}
-        - name: database-ca
-          secret:
-            secretName: {{ .Values.externalDatabase.tls.existingSecret }}
-            items:
-              - key: {{ .Values.externalDatabase.tls.caKey }}
-                path: {{ .Values.externalDatabase.tls.caKey }}
+        {{- with include "dum.databaseCaVolume" $db | trim }}
+        {{- . | nindent 8 }}
         {{- end }}

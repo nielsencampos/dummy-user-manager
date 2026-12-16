@@ -121,39 +121,42 @@ jobs:
           tar -xzf kubeconform.tar.gz -C bin kubeconform
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
 
-      - name: Lint the chart
-        run: |
-          helm lint --strict charts/dummy-user-manager \
-            --set image.repository=ghcr.io/example/dummy-user-manager
-          helm lint --strict charts/dummy-user-manager \
-            --set image.repository=ghcr.io/example/dummy-user-manager \
-            --set database.mode=external \
-            --set externalDatabase.existingSecret=dummy-database-url \
-            --set externalDatabase.tls.existingSecret=dummy-database-ca \
-            --set 'externalDatabase.cidrs={10.0.0.5/32}'
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
 
-      - name: Render both database modes and validate them
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      # helm lint --strict on every choice, what each one renders, and the messages for the wrong ones.
+      - name: Run the chart's tests
+        run: uv run pytest tests/test_chart.py
+
+      # Each API, database and place, with everything that is off by default, then the two copies.
+      - name: Validate every choice against the schemas of Kubernetes
         run: |
           mkdir -p rendered
-          helm template dummy-user-manager charts/dummy-user-manager \
-            --namespace dummy-user-manager \
-            --set image.repository=ghcr.io/example/dummy-user-manager \
-            > rendered/local.yaml
-          helm template dummy-user-manager charts/dummy-user-manager \
-            --namespace dummy-user-manager \
-            --set image.repository=ghcr.io/example/dummy-user-manager \
-            --set database.mode=external \
-            --set externalDatabase.existingSecret=dummy-database-url \
-            --set externalDatabase.tls.existingSecret=dummy-database-ca \
-            --set 'externalDatabase.cidrs={10.0.0.5/32}' \
-            > rendered/external.yaml
-          # External mode renders no PostgreSQL object.
-          if grep -q 'kind: StatefulSet' rendered/external.yaml; then
-            echo "::error::external mode rendered a StatefulSet"
-            exit 1
-          fi
-          kubeconform -strict -summary -kubernetes-version "$KUBERNETES_SCHEMA_VERSION" \
-            rendered/local.yaml rendered/external.yaml
+          render() {
+            helm template dummy-user-manager charts/dummy-user-manager --namespace dummy-user-manager \
+              --set image.repository=ghcr.io/example/dummy-user-manager \
+              --set mcp.enabled=true --set serviceAccount.create=true "${@:2}" > "rendered/$1.yaml"
+          }
+          external=(
+            --set database.mode=external --set externalDatabase.existingSecret=dummy-url
+            --set externalDatabase.tls.existingSecret=dummy-ca
+            --set 'externalDatabase.cidrs={10.0.0.5/32,fd00::5/128}'
+          )
+          for api in python go; do
+            for engine in postgresql mysql; do
+              choice=(--set "api.implementation=$api" --set "database.engine=$engine")
+              render "$api-$engine-local" "${choice[@]}"
+              render "$api-$engine-external" "${choice[@]}" "${external[@]}"
+            done
+          done
+          render copy-to-mysql --set database.engine=mysql --set replicaCount=0 --set copyFrom.mode=local
+          render copy-to-external "${external[@]}" --set replicaCount=0 --set copyFrom.mode=local
+          kubeconform -strict -summary -kubernetes-version "$KUBERNETES_SCHEMA_VERSION" rendered/*.yaml
 
   test:
     needs: python-versions
@@ -218,8 +221,9 @@ jobs:
         run: uv run python --version
 
       # Branch coverage, per file in the log; fails under [tool.coverage.report] fail_under.
+      # The chart's tests run in the `helm` job, which has the pinned Helm.
       - name: Run tests with coverage
-        run: uv run pytest --cov
+        run: uv run pytest --cov --ignore=tests/test_chart.py
 
   # The Go API: format, linters, known vulnerabilities, and go.mod with nothing missing nor left over. The
   # version of Go comes from go/go.mod.

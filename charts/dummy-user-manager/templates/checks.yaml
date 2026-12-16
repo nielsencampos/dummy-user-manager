@@ -1,0 +1,39 @@
+{{- /*
+Renders nothing: it stops an install or an upgrade whose values contradict each other or what is in
+the cluster, before anything changes. What one value says alone is in values.schema.json, and what
+each object needs is next to it. `lookup` finds nothing under `helm template` and Argo CD, where the
+checks that use it are skipped.
+*/ -}}
+{{- $name := include "dum.fullname" . }}
+{{- if and .Values.serviceAccount.annotations (not .Values.serviceAccount.create) }}
+{{- fail "serviceAccount.annotations only goes on an account that the chart creates: set serviceAccount.create=true, or annotate yours" }}
+{{- end }}
+{{- /* A MySQL URL with database.engine=postgresql would have the wrong port open and no CA checked. */}}
+{{- range list (include "dum.database" . | fromYaml) (include "dum.sourceDatabase" . | fromYaml) }}
+{{- if and (not .local) .values.existingSecret }}
+{{- $secret := lookup "v1" "Secret" $.Release.Namespace .values.existingSecret }}
+{{- $url := index ($secret.data | default dict) .values.existingSecretKey | default "" | b64dec }}
+{{- $scheme := eq .engine "mysql" | ternary "(?i)^\\s*mysql://" "(?i)^\\s*postgres(ql)?://" }}
+{{- if and $url (not (regexMatch $scheme $url)) }}
+{{- fail (printf "the URL in the Secret %s is not of %s: check database.engine (%s) and %s.existingSecret" .values.existingSecret .engine $.Values.database.engine .key) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- /* The API would start on a database without its data. */}}
+{{- if not .Values.copyFrom.mode }}
+{{- range (lookup "batch/v1" "Job" .Release.Namespace "").items }}
+{{- $labels := .metadata.labels | default dict }}
+{{- if and (eq (index $labels "app.kubernetes.io/component" | default "") "copy") (eq (index $labels "app.kubernetes.io/instance" | default "") $.Release.Name) (not .status.succeeded) }}
+{{- fail (printf "the Job %s has not copied the data: read its log, then wait for it, upgrade again with copyFrom, or go back with helm rollback" .metadata.name) }}
+{{- end }}
+{{- end }}
+{{- end }}
+{{- /* The other engine in the cluster starts empty, and this one would be removed. */}}
+{{- if and (eq .Values.database.mode "local") (not .Values.copyFrom.mode) }}
+{{- $old := eq .Values.database.engine "mysql" | ternary "postgresql" "mysql" }}
+{{- $oldName := include (printf "dum.%s.fullname" $old) . }}
+{{- $newName := include (printf "dum.%s.fullname" .Values.database.engine) . }}
+{{- if and (lookup "apps/v1" "StatefulSet" .Release.Namespace $oldName) (not (lookup "apps/v1" "StatefulSet" .Release.Namespace $newName)) }}
+{{- fail (printf "database.engine=%s would start on an empty database, without the data in %s: move it first with copyFrom (docs/switch-database-kubernetes.md), or delete that StatefulSet to start empty" .Values.database.engine $oldName) }}
+{{- end }}
+{{- end }}

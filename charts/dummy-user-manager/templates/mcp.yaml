@@ -1,0 +1,152 @@
+{{- /*
+The MCP server as a service (mcp.enabled), for people who use it from an MCP host such as Claude Code.
+It is a client of the API and has no token of its own: each request brings its caller's. It keeps
+nothing between requests, so it needs no sticky sessions, only the same DUM_MCP_STATE_KEY in every
+replica.
+
+TLS and the rate limit belong to the ingress, which must keep the original Host header: the service
+refuses the names that are not in mcp.allowedHosts.
+*/ -}}
+{{- if (.Values.mcp).enabled }}
+{{- $name := include "dum.mcp.fullname" . }}
+{{- $namespace := .Release.Namespace }}
+{{- $service := printf "%s.%s.svc" $name $namespace }}
+{{- $hosts := concat (list $name (printf "%s.%s" $name $namespace) $service (printf "%s.cluster.local" $service)) .Values.mcp.allowedHosts }}
+{{- if not .Values.mcp.existingSecret }}
+apiVersion: v1
+kind: Secret
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "dum.mcp.labels" . | nindent 4 }}
+type: Opaque
+data:
+  DUM_MCP_STATE_KEY: {{ include "dum.generatedOnce" (dict "root" . "name" $name "key" "DUM_MCP_STATE_KEY" "length" 64) | quote }}
+---
+{{- end }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "dum.mcp.labels" . | nindent 4 }}
+spec:
+  selector:
+    {{- include "dum.mcp.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: http
+      protocol: TCP
+      port: 80
+      targetPort: http
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "dum.mcp.labels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.mcp.replicaCount }}
+  selector:
+    matchLabels:
+      {{- include "dum.mcp.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "dum.mcp.labels" . | nindent 8 }}
+    spec:
+      {{- include "dum.podSecurity" (dict "root" . "user" 1000) | nindent 6 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              {{- include "dum.mcp.selectorLabels" . | nindent 14 }}
+      containers:
+        - name: mcp
+          image: {{ include "dum.mcp.image" . | quote }}
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          command: ["/app/.venv/bin/mcp-server-http"]
+          securityContext:
+            {{- include "dum.containerSecurityContext" . | nindent 12 }}
+          ports:
+            - name: http
+              containerPort: 8001
+          env:
+            # Inside the cluster the API speaks plain http, which the server takes only for private
+            # names such as this one.
+            - name: DUM_API_URL
+              value: {{ printf "http://%s.%s.svc:%v" (include "dum.fullname" .) $namespace .Values.service.port | quote }}
+            - name: DUM_API_ALLOW_PRIVATE_HTTP
+              value: "true"
+            - name: DUM_MCP_HOST
+              value: "::" # every address, IPv4 and IPv6
+            - name: DUM_MCP_PORT
+              value: "8001"
+            - name: DUM_MCP_ALLOWED_HOSTS
+              value: {{ join "," $hosts | quote }}
+            - name: DUM_MCP_STATE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "dum.mcp.secretName" . }}
+                  key: DUM_MCP_STATE_KEY
+            - name: LOG_LEVEL
+              value: {{ .Values.config.LOG_LEVEL | default "INFO" | quote }}
+          resources:
+            {{- toYaml .Values.mcp.resources | nindent 12 }}
+          lifecycle:
+            {{- include "dum.leaveSlowly" . | nindent 12 }}
+          # Neither asks the API: if it is down, restarting this service does not help.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 30
+            timeoutSeconds: 5
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 3
+{{- if .Values.networkPolicy.enabled }}
+---
+# In only on its port, out only to the API's pods and DNS: no database and no internet.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "dum.mcp.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "dum.mcp.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - ports:
+        - protocol: TCP
+          port: 8001
+  egress:
+    {{- include "dum.dnsEgress" . | nindent 4 }}
+    - to:
+        - podSelector:
+            matchLabels:
+              {{- include "dum.api.selectorLabels" . | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 8000
+        # The Service's port, for a network plugin that looks at it before the pod's, as Amazon EKS's
+        # says it does. The API's pods have nothing there.
+        - protocol: TCP
+          port: {{ .Values.service.port }}
+{{- end }}
+{{- end }}
