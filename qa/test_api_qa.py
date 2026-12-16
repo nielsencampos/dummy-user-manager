@@ -249,7 +249,7 @@ def test_create_users(api: APIRequestContext, server: Server, report: QaReport) 
             "POST",
             f"{person['name']} — {person['email']}",
             created.status,
-            201,
+            201 if created.json().get("role") == "user" else 0,
             f"role: {created.json().get('role')}",
         )
         STATE[key] = created.json()["id"]
@@ -258,7 +258,11 @@ def test_create_users(api: APIRequestContext, server: Server, report: QaReport) 
         "/users", data={**PEOPLE["dora"], "role": "admin"}, headers=headers
     )
     report.check(
-        "POST", "Dora Lima — role admin", dora.status, 201, f"role: {dora.json().get('role')}"
+        "POST",
+        "Dora Lima — role admin",
+        dora.status,
+        201 if dora.json().get("role") == "admin" else 0,
+        f"role: {dora.json().get('role')}",
     )
     STATE["dora"] = dora.json()["id"]
 
@@ -344,8 +348,8 @@ def test_list_and_fetch(api: APIRequestContext, server: Server, report: QaReport
         "GET",
         "/users/{id} — fetch by ID",
         fetched.status,
-        200,
-        "no password in the response" if "password" not in fetched.json() else "",
+        200 if "password" not in fetched.json() else 0,
+        "no password in the response",
     )
 
     missing: APIResponse = api.get(f"/users/{MISSING_ID}", headers=headers)
@@ -371,7 +375,7 @@ def test_update(api: APIRequestContext, server: Server, report: QaReport) -> Non
         "PUT",
         'Update name → "Alice Souza"',
         renamed.status,
-        200,
+        200 if renamed.json().get("name") == "Alice Souza" else 0,
         f"name: {renamed.json().get('name')}",
     )
 
@@ -458,7 +462,7 @@ def test_me(api: APIRequestContext, report: QaReport) -> None:
         "PUT",
         '/users/me — name → "Alice Lima"',
         renamed.status,
-        200,
+        200 if renamed.json().get("name") == "Alice Lima" else 0,
         f"name: {renamed.json().get('name')}",
     )
 
@@ -745,7 +749,7 @@ def test_manage_state(api: APIRequestContext, server: Server, report: QaReport) 
         "PATCH",
         "/users/{id}/inactivate",
         inactive.status,
-        200,
+        200 if inactive.json().get("is_active") is False else 0,
         f"is_active: {str(inactive.json().get('is_active')).lower()}",
     )
 
@@ -781,7 +785,7 @@ def test_manage_state(api: APIRequestContext, server: Server, report: QaReport) 
         "PATCH",
         "/users/{id}/reactivate",
         active.status,
-        200,
+        200 if active.json().get("is_active") is True else 0,
         f"is_active: {str(active.json().get('is_active')).lower()}",
     )
 
@@ -859,7 +863,7 @@ def test_last_admin(api: APIRequestContext, server: Server, report: QaReport) ->
         "PUT",
         "Demote Dora (another admin exists)",
         demoted.status,
-        200,
+        200 if demoted.json().get("role") == "user" else 0,
         f"role: {demoted.json().get('role')}",
     )
 
@@ -869,7 +873,11 @@ def test_last_admin(api: APIRequestContext, server: Server, report: QaReport) ->
         headers=headers,
     )
     report.check(
-        "POST", "Create a pending admin, who does not count", pending.status, 201, "no password yet"
+        "POST",
+        "Create a pending admin, who does not count",
+        pending.status,
+        201 if pending.json().get("is_pending") is True else 0,
+        "no password yet",
     )
 
     for method, path, label in [
