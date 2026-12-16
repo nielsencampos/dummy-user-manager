@@ -32,7 +32,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 3b | Comments on every table and column | 3 |
 | [x] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
 | [x] | 4a | Images, Compose, and the script that switches the database | 3b, B4 |
-| [ ] | 4b | Helm chart, NetworkPolicy, kind, and the EKS and RDS guide | 4a |
+| [x] | 4b | Helm chart, NetworkPolicy, kind, and the EKS and RDS guide | 4a |
 | [ ] | 5a | Architecture doc, ADRs, the map of the project and the XOK document | 4b |
 | [ ] | 5b | The site, and the GitHub settings in Terraform | 5a |
 | [ ] | 6 | New README | 5b |
@@ -1086,6 +1086,71 @@ wants a small image has the Go one, with 18 MB.
 
 **MySQL changed its version numbers.** After 9.7 LTS come 26.7 and 26.10, year and month, which are Innovation releases; Oracle announced the
 next LTS as 28.4, in April 2028. Only 9.7 LTS is tested here, so Dependabot ignores a new major of MySQL and still proposes 9.7.x.
+
+### 4b: a cluster
+
+Decided while building it (2026-12-16), for the phases that document and release it:
+
+- **The choices:** `api.implementation`, `database.engine`, `database.mode` and `mcp.enabled`. One repository and one tag give the three images
+  (`-go` and `-mcp` after the name), so `chart-release` did not change and the published chart needs no extra value. With the values of 3.x, the
+  chart renders what 3.0.0 did, but for the new egress over IPv6, `HOST`, the probe that 4.0 already had, the way a pod leaves and the labels
+  of the database's pod. `tests/test_chart.py` has the fields that cannot change written down.
+- **The move to the other database is a value, `copyFrom`** (the maintainer's decision): the old database keeps running, a Job makes the tables and
+  copies, and the policies let only it reach both. The chart refuses each step taken too early: an engine that changes without
+  it, the API still running, a pod still finishing, a copy that did not end. 55 seconds in all with 27 users and 503 sessions. Five
+  of the eight moves were tried (both ways in the cluster, PostgreSQL in the cluster to an external MySQL, that one to an external PostgreSQL, and from
+  there to MySQL in the cluster), and a refused copy followed by `helm rollback`.
+- **The scheme of an external URL is compared with `database.engine`,** through `lookup`. Without it, a MySQL URL under the default engine would open the
+  wrong port, and no certificate would be checked. With Argo CD or `helm template` there is no `lookup`, and only the port is left to stop it.
+- **`--reuse-values` is refused** with a message: it leaves out the values that 3.x did not have. `--reset-then-reuse-values` needs Helm 3.14.
+- **IPv6:** uvicorn takes `HOST=::` as IPv6 only, and Go as both. Now both APIs and the MCP service take it as every address, and the chart uses it.
+  It is in the pod and not in the ConfigMap: a 3.x container that restarts during the upgrade reads the ConfigMap again.
+  `httpsExceptIPv6` also has the private IPv4 ranges as a NAT64 gateway writes them (`64:ff9b::a00:0/104` and so on), another way into the private
+  network.
+- **A pod that leaves sleeps 5 seconds first** (`preStop`, Kubernetes' own sleep, since the Go image has no shell). Without it every rollout lost requests, in
+  3.x too.
+- **The database's pod no longer has the chart's version in its labels,** which restarted it on every upgrade. The upgrade from 3.0.0 still
+  restarts it once, because the labels change.
+- **MySQL under "restricted":** no exception needed. Its data is in a subdirectory of the volume, since a new disk has a `lost+found`, and the first boot
+  has 10 minutes before the liveness probe counts: killed halfway, it leaves files that never start again.
+- **The service account** is off, as in 3.x, and is the same for every pod.
+- **The check:** 53 checks for a combination in the cluster and 44 for an external one, with the negative control in them; 8 combinations in 1,008
+  seconds. It probes from an ephemeral container in the pod itself, because the Go image has no shell. The manual workflow runs the 8 on IPv4, or on a dual
+  cluster. IPv6 alone needs a machine with an IPv6 connection, which GitHub's runners are not.
+- **The QA has `--url`,** for an API that already runs. 17 of 17 in the 8 combinations on kind.
+
+Measured on kind, one node, with requests all the time, each on a new connection:
+
+| | Time | What was lost |
+|---|---|---|
+| 3.0.0 to 4.0, PostgreSQL in the cluster | 34 s | The database's pod restarts: 7 s with no login and no user. And about 13 requests of each kind, refused by 3.0.0 pods that were leaving |
+| 3.0.0 to 4.0, external database | 31 s | Only those refused requests |
+| Python to Go, Go to Python, or another setting | 31 s | Nothing |
+| `helm rollback` to 3.0.0 alone | Never ends | Nothing: the 4.0 pods go on answering |
+| Downgrade to 0001 and then `helm rollback` | 37 s | 20 s without the database's routes |
+
+What AWS's documentation changed here, read on 2026-12-16:
+
+- **The VPC CNI wants a Service's port to be the container's.** Ours are 80 and 8000, so the MCP server's policy names both.
+- **RDS has MySQL 9.7.4, the version tested here, and no PostgreSQL 19:** 18.7 is its newest. The whole suites of both APIs passed on 18.7, once, by hand.
+- **An ALB does not keep the `Host` header** by default, and the MCP service refuses the ones it does not know.
+
+For 5a:
+
+- The order in which the way to the database fails, as seen from the log of `migrate`: `Database not ready yet` every 6 seconds is nobody answering
+  (a policy, a security group, a route), and every second is a server that refuses (the certificate, the password, the name). The log does not say
+  which one: a message of our own for each would save whoever installs it the guess.
+- The steps are in `docs/eks-rds.md` and `docs/switch-database-kubernetes.md`, in the three languages. Link them, do not repeat them.
+
+For 5b: the two guides are pages of the site, and the links to AWS in them need a check now and then.
+
+For the release:
+
+- The chart's `description` and keywords still say FastAPI and PostgreSQL, and so do `main.py` and `pyproject.toml`.
+- The upgrade guide is in the README, for Docker and for Helm. The notes link to it, and say that 4.0.0 asks for Helm 3.14.
+- Run the workflow **Network policy check** on GitHub once before the tag: its new shape never ran there. 60 minutes is its limit.
+- After the tag, install the published chart with no `image` value and with `api.implementation=go` and `mcp.enabled=true`: only then is it proven that
+  the three images are found.
 
 ## Phase 5: architecture doc and site
 

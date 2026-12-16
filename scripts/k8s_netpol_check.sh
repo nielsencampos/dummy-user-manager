@@ -353,6 +353,8 @@ check_combination() {
     same "chart: one StatefulSet and its volume" 2 "$objects"
   fi
 
+  same "chart: PodDisruptionBudget, minAvailable" 1 "$(k -n "$NS" get pdb "$RELEASE" -o jsonpath='{.spec.minAvailable}')"
+
   log "[$combination] With the NetworkPolicies"
   {
     echo "reach|dns|api.pwnedpasswords.com|API -> DNS"

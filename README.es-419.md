@@ -35,8 +35,8 @@ El código en sí sigue siendo pequeño y fácil de leer. Las rutas llaman a los
 llaman a los repositorios y los repositorios ejecutan SQL parametrizado en PostgreSQL. Sin ORM, sin
 abstracciones ocultas.
 
-Una segunda versión de la API, en Go y con el mismo comportamiento, está en [`go/`](go). Ya tiene todas las rutas,
-pero todavía no hay una imagen para instalarla.
+Una segunda versión de la API, en Go y con el mismo comportamiento, está en [`go/`](go). Quien instala elige una, con
+[Docker](#cómo-elegir) o en [Kubernetes](#las-opciones-en-kubernetes).
 
 También es una plantilla de GitHub: [Usar esta plantilla](#usar-esta-plantilla) enumera lo que hay
 que cambiar en un repositorio creado a partir de ella.
@@ -73,8 +73,8 @@ que cambiar en un repositorio creado a partir de ella.
 - **Swagger UI**: documentación interactiva de la API en `/docs`, sin configuración adicional
 - **Docker, a tu manera**: Compose levanta la API en Python o en Go, con PostgreSQL o MySQL, en un contenedor o ya en ejecución en otro lugar, con un solo comando; tres imágenes, ninguna corre como root, con las imágenes base fijadas por digest; y un script que pasa todo a la otra base de datos
 - **PostgreSQL con migraciones**: un pool de conexiones, SQL directo y parametrizado, una clave foránea con cascada, bloqueos de fila donde dos solicitudes compiten, y migraciones de Alembic (`uv run migrate`)
-- **Chart de Helm**: un deployment con hardening y dos réplicas (Pod Security `restricted`) que migra en un init container, un PodDisruptionBudget, NetworkPolicies y, a elección, un StatefulSet de PostgreSQL en el clúster o una base de datos externa (URL y CA desde Secrets, `sslmode=verify-full`); se publica en GHCR como chart OCI en cada release
-- **Terraform y una red probada**: un clúster de kind desechable en `infra/local/` y un script que demuestra que las NetworkPolicies bloquean lo que deben, en los dos modos de base de datos
+- **Chart de Helm**: cualquiera de las dos API con cualquiera de las dos bases de datos, en el clúster o fuera de él (URL y CA desde Secrets, certificado verificado), con el servidor MCP si lo quieres; dos réplicas con Pod Security `restricted` que migran en un init container, un PodDisruptionBudget y NetworkPolicies, en IPv4 e IPv6; se publica en GHCR como chart OCI en cada release
+- **Terraform y una red probada**: un clúster de kind desechable en `infra/local/` y un script que demuestra que las NetworkPolicies bloquean lo que deben, para cada API, base de datos y lugar
 - **Configuración de GitHub como código**: la configuración del repositorio, las funciones de seguridad y el ruleset que protege `main` están en `infra/github/`, importados de lo que GitHub ya tiene y aplicados solo por la persona que mantiene el proyecto
 - **Pruebas**: pytest contra un PostgreSQL real (testcontainers), propiedades con Hypothesis, condiciones de carrera comprobadas con bloqueos de fila reales, un mínimo de 97% de cobertura de ramas y una suite de QA con Playwright para los releases
 - **CI/CD**: pipeline de GitHub Actions en Python 3.13 y en el Python de la imagen, con lint, formato, ortografía, verificación de tipos, pruebas, lint y validación de esquemas de Helm, verificaciones de Terraform, revisión gramatical de la documentación y las tres imágenes construidas, probadas y enviadas a GHCR (el SHA del commit desde `main`; la versión desde los tags `v*`; nunca `latest`)
@@ -201,6 +201,7 @@ tests/
   test_migrate_from_duckdb.py
   test_compose.py            # lo que levanta Compose para cada opción de .env
   test_switch_database.py    # scripts/switch_database.sh, con un fallo en cada paso
+  test_chart.py              # lo que renderiza el chart de Helm para cada opción
   test_pins.py               # imágenes de las bases de datos y uv fijados igual en todas partes, y la versión del chart
 qa/
   conftest.py                # base de datos desechable, migrate y luego la API; escribe el reporte
@@ -223,15 +224,16 @@ charts/
     Chart.yaml
     values.yaml              # todos los ajustes, comentados
     values.schema.json       # valida los values
-    templates/               # API, PostgreSQL (modo local), NetworkPolicies, PDB, NOTES
+    templates/               # la API, las bases de datos, el servidor MCP, la copia, NetworkPolicies, NOTES
 infra/
   local/
     cluster/                 # clúster de kind para probar el chart (Terraform)
-    app/                     # instala el chart en él, en cualquier modo de base de datos (Terraform)
+    app/                     # instala el chart en él, en cualquier combinación (Terraform)
   github/                    # la configuración del repositorio y el ruleset de main (Terraform)
 scripts/
   switch_database.sh         # pasa una instalación con Compose a la otra base de datos
-  k8s_netpol_check.sh        # prueba las NetworkPolicies en un clúster de kind, en ambos modos
+  k8s_netpol_check.sh        # prueba el chart y sus NetworkPolicies en un clúster de kind
+  k8s_probe.py               # lo que ejecuta dentro del clúster
   languagetool.sh            # servidor local de LanguageTool para revisar la documentación
   check_text.py              # gramática y ortografía de la documentación (en, pt-BR y es-419)
   check_docs.py              # enlaces, anclas y la misma estructura en todos los idiomas
@@ -239,6 +241,8 @@ scripts/
 alembic.ini                  # para `uv run alembic revision` durante el desarrollo
 docs/
   SESSION_PROMPT.md          # prompt para iniciar una sesión con un asistente de IA
+  switch-database-kubernetes.md  # los pasos hacia la otra base de datos, con el chart
+  eks-rds.md                 # el chart en AWS, con una base de datos administrada
   releases/                  # notas de los releases
   qa-v*.png                  # reportes de QA de releases anteriores
 .github/
@@ -440,9 +444,9 @@ scripts/switch_database.sh external   # a una que se ejecuta en otro lugar: te p
 
 ### Ejecutar en Kubernetes
 
-El chart de Helm en `charts/dummy-user-manager` es la única fuente para Kubernetes (reemplazó a los
-manifiestos de `k8s/`). Cada value está comentado en su `values.yaml`, y `values.schema.json` rechaza
-un error de escritura o un tipo incorrecto. Requiere Helm 3.8 o posterior.
+El chart de Helm en `charts/dummy-user-manager` instala cualquier combinación, con las mismas opciones que Docker
+Compose. Cada value está comentado en su `values.yaml`, y un error de escritura, un tipo incorrecto o dos
+opciones que no combinan detienen la instalación con un mensaje. Requiere Helm 3.14 y Kubernetes 1.29, o posteriores.
 
 ```bash
 # El namespace, con los labels que exigen el perfil "restricted" de Pod Security (un chart no es
@@ -451,54 +455,104 @@ kubectl create namespace dummy-user-manager
 kubectl label namespace dummy-user-manager \
   pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/warn=restricted
 
-# Desde el chart que cada release publica en GHCR (ya apunta a la imagen de ese repositorio)
+# La clave de la API y el primer admin, en un archivo, para que ningún secreto quede en un comando
+umask 077
+cat > api.env <<EOF
+JWT_SECRET_KEY=$(openssl rand -hex 32)
+ADMIN_NAME=Ana Admin
+ADMIN_EMAIL=ana@example.com
+ADMIN_PASSWORD=$(openssl rand -hex 12)Aa!1
+EOF
+grep ADMIN_PASSWORD api.env   # guárdala: con ella inicias sesión
+kubectl -n dummy-user-manager create secret generic dum-api --from-env-file=api.env && rm api.env
+
+# Desde el chart que cada release publica en GHCR (ya apunta a las imágenes de ese repositorio)
 helm install dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
-  --version <version> --namespace dummy-user-manager
+  --version <version> --namespace dummy-user-manager --set auth.existingSecret=dum-api --wait
 
-# O desde este repositorio: image.repository no tiene valor por defecto, así que un proyecto creado
-# a partir de la plantilla nunca descarga la imagen de otra persona
-helm install dummy-user-manager charts/dummy-user-manager --namespace dummy-user-manager \
-  --set image.repository=ghcr.io/<owner>/dummy-user-manager
-
-# Los siguientes pasos (rollout, port-forward, primer admin) aparecen en las NOTES del chart
+# Abre http://127.0.0.1:8000/docs e inicia sesión
 kubectl -n dummy-user-manager port-forward svc/dummy-user-manager 8000:80
 ```
 
-El tag de la imagen es, por defecto, el `appVersion` del chart (`image.tag` para cambiarlo,
-`image.digest` para fijarla también por contenido); el chart rechaza `latest`. El init container de
-cada pod ejecuta las migraciones antes de que arranque la API, las dos réplicas se reemplazan de a
-una (`maxUnavailable: 0`) y un PodDisruptionBudget (`minAvailable: 1`) mantiene una en pie durante el
-drain de un nodo. Los pods de la API no guardan nada: sus archivos de log son de cada pod, y los logs
-que importan salen por stdout (`kubectl -n dummy-user-manager logs deploy/dummy-user-manager`).
+Esa es la API en Python con PostgreSQL, dentro del clúster. Para instalar desde este repositorio en lugar de GHCR,
+usa la carpeta `charts/dummy-user-manager` y agrega `--set image.repository=ghcr.io/<owner>/<repo>`: no
+tiene valor por defecto, así que un proyecto creado a partir de la plantilla nunca descarga la imagen de otra persona.
 
-**El primer admin:** pon `ADMIN_NAME`, `ADMIN_EMAIL` y `ADMIN_PASSWORD` en el Secret que indica
-`auth.existingSecret` (junto a `JWT_SECRET_KEY`), y la API lo crea al arrancar; o ejecuta
-`create-admin` en un pod, como muestran las NOTES.
+#### Las opciones en Kubernetes
+
+Agrégalas a la instalación, o a una actualización más adelante:
+
+| Value | En Compose | Valores |
+|---|---|---|
+| `api.implementation` | `DUM_API` | `python` (por defecto), `go` |
+| `database.engine` | `DUM_DATABASE` | `postgresql` (por defecto), `mysql`. Para una base de datos externa, lo que dice su URL |
+| `database.mode` | `DUM_DATABASE=external` | `local` (por defecto), en el clúster; `external`, una que ya funciona en otro lugar |
+| `mcp.enabled` | `COMPOSE_PROFILES=mcp` | `false` (por defecto), `true`: ejecuta también el [servidor MCP](#ejecutarlo-como-servicio) |
+| `auth.existingSecret` | `JWT_SECRET_KEY` y `ADMIN_*` | El Secret creado arriba. Vacío: el chart genera la clave |
+| `postgresql.auth.existingSecret`, `mysql.auth.existingSecret` | `POSTGRES_PASSWORD`, `MYSQL_PASSWORD` | Un Secret con la contraseña. Vacío: el chart la genera |
+| `externalDatabase.existingSecret` | `DATABASE_URL` | Un Secret con la URL completa |
+| `externalDatabase.tls.existingSecret` | `PGSSLROOTCERT`, `MYSQL_SSL_CA` | Un Secret con la CA del servidor |
+| `mcp.allowedHosts` | `DUM_MCP_ALLOWED_HOSTS` | Los nombres públicos del servidor MCP |
+| `config` | las variables del mismo nombre | `LOG_LEVEL`, `MAX_LOGIN_ATTEMPTS` y las demás de [Configuración](#configuración) |
+
+Por ejemplo, la API en Go con MySQL y el servidor MCP:
+
+```bash
+helm install dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
+  --version <version> --namespace dummy-user-manager --set auth.existingSecret=dum-api --wait \
+  --set api.implementation=go --set database.engine=mysql --set mcp.enabled=true
+```
+
+- **Para cambiar una más adelante**, actualiza con ella, y el resto queda como estaba. De una API a la otra no se
+  pierde ninguna solicitud:
+
+  ```bash
+  helm upgrade dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
+    --version <version> --namespace dummy-user-manager --wait \
+    --reset-then-reuse-values --set api.implementation=go
+  ```
+
+  La otra base de datos empieza vacía, así que el chart se niega a pasar a ella sin los datos:
+  [Pasar a la otra base de datos en Kubernetes](docs/switch-database-kubernetes.es-419.md) tiene los pasos.
+- **Las imágenes** son `image.repository`, la misma con `-go` y la misma con `-mcp`, y el tag es el `appVersion` del
+  chart. `image`, `api.goImage` y `mcp.image` cambian cada una, o la fijan por digest. El chart
+  rechaza `latest`.
+- **Cada pod ejecuta antes las migraciones**, en un init container que siempre es la imagen de Python, y las dos réplicas se
+  reemplazan de a una. Un PodDisruptionBudget mantiene una en pie durante el drain de un nodo. Si un pod se queda en `Init:Error`, el motivo
+  está en `kubectl -n dummy-user-manager logs deploy/dummy-user-manager -c migrate`.
+- **El primer admin**, cuando no estaba en el Secret: las notas que muestra la instalación dicen cómo crearlo.
+  Cuando ya exista, quita las claves `ADMIN_*` del Secret.
+- **El servidor MCP** está en el Service `dummy-user-manager-mcp`, puerto 80, ruta `/mcp`. Para quienes están afuera, pon delante un
+  ingress con `https`, que conserve el encabezado `Host`, y su nombre en `mcp.allowedHosts`.
+- **Una service account:** los pods usan la del namespace por defecto, sin su token. Con `serviceAccount.create=true`
+  el chart crea una para ellos, y con `serviceAccount.name` usa la tuya.
+- **IPv4, IPv6 o ambos:** los mismos values funcionan en cualquier clúster.
 
 #### Base de datos en el clúster (`database.mode=local`, el valor por defecto)
 
-El chart ejecuta PostgreSQL como un StatefulSet de una réplica con la imagen oficial (fijada por tag
+El chart ejecuta PostgreSQL o MySQL como un StatefulSet de una réplica con la imagen oficial (fijada por tag
 y digest), un PersistentVolumeClaim de 1Gi en la StorageClass por defecto del clúster
-(`postgresql.persistence`), un headless Service y su propia NetworkPolicy. En un clúster sin
+(`postgresql.persistence` o `mysql.persistence`), un headless Service y su propia NetworkPolicy. En un clúster sin
 StorageClass por defecto, el claim se queda en `Pending`. El claim sobrevive a `helm uninstall`;
 borrar el namespace lo borra, y los datos con él.
 
-Su contraseña y la `JWT_SECRET_KEY` de la API se generan en la primera instalación y se vuelven a
-leer con `lookup` en cada actualización, así que nunca cambian. El Secret de PostgreSQL también se
+Los secretos que no indiques se generan en la primera instalación y se vuelven a
+leer con `lookup` en cada actualización, así que nunca cambian. El Secret de la base de datos también se
 conserva al desinstalar, porque el volumen de datos se inicializó con esa contraseña. **`lookup` no
 funciona con `helm template` ni con Argo CD**, que renderizan sin un clúster: ahí, cada renderizado
-generaría secretos nuevos. Créalos tú y pasa sus nombres:
+generaría secretos nuevos. Créalos todos tú y pasa sus nombres:
 
 ```bash
-kubectl -n dummy-user-manager create secret generic dum-postgres \
-  --from-literal=postgres-password="$(uv run python -c 'import secrets; print(secrets.token_hex(24))')"
-kubectl -n dummy-user-manager create secret generic dum-api \
-  --from-literal=JWT_SECRET_KEY="$(uv run python -c 'import secrets; print(secrets.token_urlsafe(48))')"
+umask 077
+echo "postgres-password=$(openssl rand -hex 24)" > database.env   # o mysql-password=
+kubectl -n dummy-user-manager create secret generic dum-password --from-env-file=database.env
+echo "DUM_MCP_STATE_KEY=$(openssl rand -hex 32)" > mcp.env        # solo con mcp.enabled
+kubectl -n dummy-user-manager create secret generic dum-mcp --from-env-file=mcp.env
+rm database.env mcp.env
 
-helm install dummy-user-manager charts/dummy-user-manager --namespace dummy-user-manager \
-  --set image.repository=ghcr.io/<owner>/dummy-user-manager \
-  --set postgresql.auth.existingSecret=dum-postgres \
-  --set auth.existingSecret=dum-api
+# y después, junto a auth.existingSecret=dum-api:
+#   --set postgresql.auth.existingSecret=dum-password   (o mysql.auth.existingSecret)
+#   --set mcp.existingSecret=dum-mcp
 ```
 
 La contraseña entra en `DATABASE_URL` tal cual, así que usa solo letras y dígitos. Una instancia, sin
@@ -508,36 +562,37 @@ respaldos, TLS) y conéctate a él con `database.mode=external`; el chart no lo 
 
 #### Base de datos externa (`database.mode=external`)
 
-Para un PostgreSQL administrado, CloudNativePG o cualquier base de datos fuera del chart. No se
-renderiza ningún objeto de PostgreSQL; la URL viene de un Secret (nunca de los values) y, si falta,
-el chart falla de inmediato:
+Para un PostgreSQL o MySQL administrado, un operador o cualquier base de datos fuera del chart. No se
+renderiza ninguna base de datos; la URL viene de un Secret (nunca de los values) y, si falta, el chart falla de inmediato. En AWS,
+sigue [EKS y RDS](docs/eks-rds.es-419.md).
 
 ```bash
-# La URL completa, en un Secret (clave database-url por defecto: externalDatabase.existingSecretKey)
-kubectl -n dummy-user-manager create secret generic dum-database \
-  --from-literal=database-url='postgresql://dum:<contraseña>@db.example.com:5432/dummy_user_manager'
-# La CA que firmó el certificado del servidor (clave ca.crt por defecto: externalDatabase.tls.caKey)
+# La URL completa, en un archivo con esta única línea:
+#   database-url=postgresql://dum:<contraseña>@db.example.com:5432/dummy_user_manager
+# o, para MySQL:
+#   database-url=mysql://dum:<contraseña>@db.example.com:3306/dummy_user_manager
+kubectl -n dummy-user-manager create secret generic dum-database --from-env-file=url.env && rm url.env
+# La CA que firmó el certificado del servidor
 kubectl -n dummy-user-manager create secret generic dum-database-ca --from-file=ca.crt=./ca.pem
 
-helm install dummy-user-manager charts/dummy-user-manager --namespace dummy-user-manager \
-  --set image.repository=ghcr.io/<owner>/dummy-user-manager \
+helm install dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
+  --version <version> --namespace dummy-user-manager --set auth.existingSecret=dum-api --wait \
   --set database.mode=external \
+  --set database.engine=postgresql \
   --set externalDatabase.existingSecret=dum-database \
   --set externalDatabase.tls.existingSecret=dum-database-ca \
   --set 'externalDatabase.cidrs={10.20.0.5/32}'
 ```
 
-- **TLS:** con `externalDatabase.tls.existingSecret`, la CA se monta en modo de solo lectura y libpq
-  se conecta con `sslmode=verify-full` (`PGSSLMODE` y `PGSSLROOTCERT`, para la API y las
-  migraciones): la conexión va cifrada y el nombre de host de la URL debe coincidir con el
-  certificado del servidor. No pongas `sslmode` en la URL, porque tendría prioridad. Sin una CA, vale
-  el `sslmode` de la propia URL, que quizás no verifique el servidor: sirve para una prueba, no para
-  producción.
-- **Red:** la NetworkPolicy de la API permite TCP 5432 (`externalDatabase.port`) solo hacia
-  `externalDatabase.cidrs`, obligatorio mientras `networkPolicy.enabled` esté activo. Una
-  NetworkPolicy filtra por IP, nunca por nombre de host: para una base de datos administrada cuya
-  dirección puede cambiar, indica su subred o usa un plugin de red con políticas por FQDN (consulta
-  [Seguridad](#seguridad)).
+- **TLS:** con `externalDatabase.tls.existingSecret`, la CA se monta en modo de solo lectura, y la API y las migraciones
+  verifican el certificado y el nombre del servidor (`PGSSLMODE=verify-full` y
+  `PGSSLROOTCERT`, o `MYSQL_SSL_CA`). No pongas `sslmode` en una URL de PostgreSQL, donde tendría prioridad; una
+  de MySQL no acepta opciones. Sin una CA, nada prueba que el servidor sea el correcto: sirve para una
+  prueba, no para producción.
+- **Red:** la NetworkPolicy de la API permite el puerto de la base de datos, 5432 o 3306 (`externalDatabase.port` para
+  otro), solo hacia `externalDatabase.cidrs`, obligatorio mientras `networkPolicy.enabled` esté activo. Una NetworkPolicy filtra por IP,
+  nunca por nombre de host: para una base de datos administrada cuya dirección puede cambiar, indica sus subredes o usa un
+  plugin de red con políticas por FQDN (consulta [Seguridad](#seguridad)).
 
 #### Actualizar desde los manifiestos sueltos (`k8s/`)
 
@@ -599,6 +654,42 @@ elegir la API en Go o MySQL, como en [Cómo elegir](#cómo-elegir).
     python -c "from dummy_user_manager.db import downgrade; downgrade(revision='0001')"
   git checkout v3.0.0
   docker compose --env-file .env -f docker/docker-compose.yml up --build
+  ```
+
+### Actualizar desde 3.x con Helm
+
+Tus values quedan como están: sin ninguno de los nuevos, sigue siendo la API en Python con PostgreSQL. Requiere Helm
+3.14 o posterior:
+
+```bash
+helm upgrade dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
+  --version <version> --namespace dummy-user-manager --reset-then-reuse-values --wait
+```
+
+Los usuarios, las contraseñas, las sesiones, los Secrets generados y el volumen de PostgreSQL siguen como estaban. Después
+puedes elegir la API en Go, MySQL o el servidor MCP, como en
+[Las opciones en Kubernetes](#las-opciones-en-kubernetes).
+
+- **Cuánto tarda:** unos 35 segundos en un clúster de prueba. Con PostgreSQL en el clúster, su pod se reinicia una vez, y durante
+  unos 7 de esos segundos nadie puede iniciar sesión ni ser consultado. Además, los pods de 3.x rechazan algunas solicitudes mientras se van. Las
+  actualizaciones siguientes no hacen ninguna de las dos cosas: la base de datos solo se reinicia por una imagen nueva suya.
+- **No uses `--reuse-values`:** deja afuera los values que 3.x no tenía, y el chart lo avisa y se detiene.
+- **Si un pod se queda en `Init:Error`**, lo más probable es que una tabla esté en uso: termina la transacción que alguien dejó abierta en
+  la base de datos, y el pod lo intenta de nuevo por su cuenta. El log de su contenedor `migrate` tiene el motivo, y los pods viejos
+  siguen respondiendo.
+- **Hasta que todos los pods sean nuevos**, no crees usuarios sin contraseña: un pod de 3.x no sabe qué es eso.
+- **Lo nuevo para quien llama a la API, y para el servidor MCP**, es lo mismo que
+  [con Docker](#actualizar-desde-3x-con-docker).
+- **Para volver a 3.x** hay un paso antes de `helm rollback`, que por sí solo nunca termina: la versión anterior no conoce las tablas
+  nuevas, sus pods se quedan en `Init:Error` y los nuevos siguen respondiendo. Si pasaste a MySQL, vuelve antes, y si
+  elegiste Go, vuelve a Python. Después deshaz las tablas, lo que borra los tokens personales y las invitaciones, y haz el
+  rollback enseguida. La API queda detenida unos 20 segundos:
+
+  ```bash
+  kubectl -n dummy-user-manager exec deploy/dummy-user-manager -c api -- /app/.venv/bin/python \
+    -c "from dummy_user_manager.db import downgrade; downgrade(revision='0001')"
+  helm history dummy-user-manager --namespace dummy-user-manager    # la última revisión con 3.x
+  helm rollback dummy-user-manager <revision> --namespace dummy-user-manager --wait
   ```
 
 ### Actualizar desde 2.x
@@ -1071,7 +1162,7 @@ Las variables del servidor MCP están en [Servidor MCP](#configuración-1).
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | — | Opcionales: crean este admin al arrancar cuando no existe ninguno |
 | `LOGS_PATH` | se resuelve con `__file__` a `<project-root>/logs` | Directorio de los archivos de log |
 | `LOG_LEVEL` | `INFO` | Nivel de log: `DEBUG`, `INFO` o `WARNING` |
-| `HOST` | `127.0.0.1` | Host del servidor. `uv run serve` escucha solo en esta máquina; la imagen de Docker, Compose y el chart de Helm definen `0.0.0.0` |
+| `HOST` | `127.0.0.1` | Host del servidor. `uv run serve` escucha solo en esta máquina; las imágenes de Docker y Compose definen `0.0.0.0`. El chart de Helm define `::`, que son todas las direcciones, IPv4 e IPv6 |
 | `PORT` | `8000` | Puerto del servidor, de 1 a 65535 |
 | `RELOAD` | `false` | Activa el hot reload (solo para desarrollo) |
 | `MAX_LOGIN_ATTEMPTS` | `5` | Intentos fallidos antes de bloquear a un usuario (nunca al último admin que puede iniciar sesión) |
@@ -1473,15 +1564,17 @@ API en `DUM_API_URL`.
 
 ## Límites de recursos en Kubernetes
 
-Los pods de la API, su init container de migración y el pod de PostgreSQL tienen los mismos, en
-`resources` y `postgresql.resources` del chart:
+Los requests y los limits de cada pod, en los values `resources` (la API y su init container de migración),
+`mcp.resources`, `postgresql.resources` y `mysql.resources` del chart:
 
-| Recurso | Request | Limit |
-|----------|---------|-------|
-| CPU | 100m | 500m |
-| Memoria | 128Mi | 256Mi |
+| Pod | CPU | Memoria | En reposo ocupa |
+|-----|-----|---------|-----------------|
+| API | 100m a 500m | 128Mi a 256Mi | 140 MB en Python, 6 MB en Go |
+| Servidor MCP | 50m a 500m | 128Mi a 256Mi | 73 MB |
+| PostgreSQL | 100m a 500m | 128Mi a 256Mi | 35 MB |
+| MySQL | 100m a 1 | 512Mi a 1Gi | 450 MB |
 
-> La API ejecuta dos réplicas: no guarda ningún estado propio, así que el segundo pod permite una actualización gradual sin interrupciones y sobrevive a la pérdida de un pod. PostgreSQL es una sola instancia; para réplicas, failover y respaldos, usa un servicio administrado o un operador.
+> La API ejecuta dos réplicas: no guarda ningún estado propio, así que el segundo pod permite una actualización gradual sin interrupciones y sobrevive a la pérdida de un pod. La base de datos es una sola instancia; para réplicas, failover y respaldos, usa un servicio administrado o un operador.
 
 ## Infraestructura como código
 
@@ -1491,16 +1584,17 @@ repositorio en `infra/github/` ([más abajo](#configuración-de-github-infragith
 sus NetworkPolicies. Está dividido en dos stacks, porque los providers de Kubernetes y de Helm se
 conectan al clúster durante el plan, así que el clúster debe existir antes:
 
-- `infra/local/cluster/`: crea el clúster de kind y carga en él una imagen construida localmente,
-  mediante la CLI de kind (`terraform_data`, sin providers de terceros: cargar la imagen necesita la
+- `infra/local/cluster/`: crea el clúster de kind y carga en él las imágenes construidas localmente,
+  mediante la CLI de kind (`terraform_data`, sin providers de terceros: cargar una imagen necesita la
   CLI de todos modos). El plugin de red por defecto de kind, kindnet, aplica las NetworkPolicies, así
   que no hace falta Calico.
 - `infra/local/app/`: instala `charts/dummy-user-manager` con `helm_release`, así que el chart sigue
   siendo la única fuente de verdad. Crea el namespace (Pod Security `restricted`) y los Secrets que
   lee el chart: una `JWT_SECRET_KEY` de prueba generada y un admin de prueba con una contraseña
-  generada y, según `database_mode`, una contraseña de PostgreSQL generada (`local`, el StatefulSet
-  del chart) o la variable sensible `external_database_url` (`external`, con
-  `external_database_cidrs` para la NetworkPolicy). La imagen es la local y nunca se descarga.
+  generada y, según `database_mode`, una contraseña de la base de datos generada (`local`, el StatefulSet
+  del chart) o la variable sensible `external_database_url` (`external`, con `external_database_ca` y
+  `external_database_cidrs`). `api_implementation`, `database_engine` y `mcp_enabled` eligen el resto. Las
+  imágenes son las locales y nunca se descargan.
 
 Las versiones de los providers están fijadas y los archivos `.terraform.lock.hcl` están en el
 repositorio; el state no (contiene los secretos generados). El CI ejecuta `terraform fmt -check` y
@@ -1553,40 +1647,36 @@ ejecuta `terraform fmt -check` y `terraform validate`: sin plan, sin token.
 
 ### Verificación de las políticas de red
 
-`scripts/k8s_netpol_check.sh` (requiere Docker, kind, kubectl y Terraform) construye la imagen, crea
-el clúster con `infra/local/`, inicia dos contenedores de PostgreSQL fuera de él (en la red de Docker
-de kind: la base de datos "externa" y otra a la que nada debe llegar), luego instala el chart en cada
-modo de base de datos, uno a la vez, y prueba las NetworkPolicies desde adentro del clúster, con PASS
-o FAIL para cada verificación:
+`scripts/k8s_netpol_check.sh` (requiere Docker, kind, kubectl, Terraform y OpenSSL) construye las tres imágenes, crea
+el clúster con `infra/local/` e inicia un PostgreSQL y un MySQL fuera de él, que solo aceptan TLS. Después instala el chart
+una vez por cada API, base de datos y lugar, siempre con el servidor MCP, y lo prueba desde adentro del clúster, con
+PASS o FAIL para cada verificación:
 
-- **Entrada:** desde un pod en otro namespace, `/health` y `/health/ready` responden en el
-  puerto 8000, y otro puerto del pod de la API no.
-- **Salida** desde el pod de la API: el DNS resuelve, la base de datos responde en el 5432 y el HTTPS
-  llega a `api.pwnedpasswords.com`; están bloqueados el TCP 80 hacia internet, `169.254.169.254`
-  (metadatos de la nube), otro pod, la API de Kubernetes y el otro PostgreSQL fuera del clúster.
-- **PostgreSQL (modo local):** solo los pods de la API llegan a él. Un pod en otro namespace y un pod
-  en el mismo namespace sin los labels de la API están bloqueados en el 5432, y desde el pod de
-  PostgreSQL están bloqueados el DNS e internet.
-- **Modo externo:** el chart no renderizó ningún objeto de PostgreSQL, y la API llega a la dirección
-  de la base de datos externa (permitida por `externalDatabase.cidrs`) y a ningún otro 5432.
-- **Chart:** el PodDisruptionBudget está presente (`minAvailable: 1`).
+- **API:** responde en el puerto 8000 y en ningún otro. Llega al DNS, a su base de datos y a HTTPS en direcciones públicas. Están
+  bloqueados el puerto 80 de internet, otro servidor DNS, otros pods, el servidor MCP, la API de Kubernetes, los metadatos de la nube y
+  otro servidor en el puerto de la base de datos.
+- **Base de datos (modo local):** solo los pods de la API llegan a ella. Están bloqueados un pod en el mismo namespace, el servidor MCP y un pod
+  en otro namespace con los mismos labels de la API. La base de datos en sí no llega a nada.
+- **Servidor MCP:** responde en el puerto 8001, y solo llega al DNS y a la API.
+- **Modo externo:** por TLS, con el certificado y el nombre del servidor verificados, y ninguna base de datos en el clúster.
 - **De punta a punta:** el admin de prueba inicia sesión, y crear un usuario con `Password1!` (una
   contraseña filtrada) da 422 y con una aleatoria y fuerte da 201, así que la verificación de
-  contraseñas filtradas pasa a través de la política; en modo externo, los usuarios están en la base
-  de datos de afuera del clúster.
+  contraseñas filtradas pasa a través de la política. Después se cambia un usuario seis veces a través del servidor MCP, con una pregunta cada vez, y
+  cualquiera de sus réplicas recibe la respuesta.
 - **Control negativo:** se borran las NetworkPolicies y el tráfico bloqueado ahora pasa, lo que
   demuestra que son las políticas las que lo bloquean. Ahí se omite la dirección de metadatos: en un
   host local de kind nada responde en ella, con o sin la política.
 
 ```bash
-scripts/k8s_netpol_check.sh            # ambos modos
-scripts/k8s_netpol_check.sh external   # o uno solo
+scripts/k8s_netpol_check.sh                        # las 8 combinaciones, en unos 17 minutos
+scripts/k8s_netpol_check.sh go-mysql-external      # o solo algunas
+scripts/k8s_netpol_check.sh --ip-family dual       # en un clúster con IPv4 e IPv6, o ipv6 solo
 ```
 
-El clúster, el state de Terraform, los contenedores y la imagen se eliminan al final, también cuando
-falla una verificación. Necesita acceso a internet y tarda unos minutos, así que no forma parte de
+Todo lo que creó se elimina al final, también cuando
+falla una verificación, y nunca toca tu kubeconfig. Necesita acceso a internet, así que no forma parte de
 cada push: ejecútalo antes de un release y después de cambiar `charts/` o `infra/`, en tu máquina o
-con el workflow **Network policy check** (manual, `workflow_dispatch`).
+con el workflow **Network policy check** (manual, `workflow_dispatch`). Con `ipv6`, la máquina necesita una conexión IPv6.
 
 ---
 
@@ -1624,15 +1714,15 @@ Lo que el repo ya hace:
 - **Kubernetes:** el namespace exige el perfil `restricted` de Pod Security. El contenedor corre sin
   root, sin escalamiento de privilegios, sin capabilities de Linux, con el perfil seccomp
   `RuntimeDefault` y un sistema de archivos raíz de solo lectura (solo se puede escribir en `logs` y
-  `/tmp`), y sin token de service account. PostgreSQL corre con el mismo perfil, sin excepciones (UID
-  70, el usuario `postgres` de la imagen; solo se puede escribir en su volumen de datos, el
-  directorio de su socket y `/tmp`). La NetworkPolicy del chart permite la entrada solo en el puerto
-  8000, y la salida solo hacia la base de datos (TCP 5432: los pods de PostgreSQL o
+  `/tmp`), y sin token de service account. El servidor MCP, PostgreSQL y MySQL corren con el mismo perfil, sin excepciones (UID
+  70 y 999 para las bases de datos, el usuario de cada imagen; solo se puede escribir en el volumen de datos, el
+  directorio del socket y `/tmp`). La NetworkPolicy de la API permite la entrada solo en el puerto
+  8000, y la salida solo hacia la base de datos (su puerto, en su pod o en
   `externalDatabase.cidrs`) y para la verificación de contraseñas filtradas: DNS hacia los pods
   `kube-dns` del clúster y HTTPS (TCP 443) hacia direcciones públicas, sin los rangos privados ni
-  `169.254.0.0/16` (metadatos de la nube), que quedan excluidos (`networkPolicy.httpsExcept`); con
-  `BREACHED_PASSWORD_CHECK=off`, la regla del 443 no se incluye. La política de PostgreSQL solo deja
-  entrar a los pods de la API en el 5432 y no permite ninguna salida. Una NetworkPolicy común no puede
+  `169.254.0.0/16` (metadatos de la nube), que quedan excluidos (`networkPolicy.httpsExcept`, y
+  `httpsExceptIPv6` para IPv6); con `BREACHED_PASSWORD_CHECK=off`, la regla del 443 no se incluye. La política de la base de datos solo deja
+  entrar a los pods de la API y no permite ninguna salida, y la del servidor MCP solo lo deja llegar a la API. Una NetworkPolicy común no puede
   filtrar por nombre de host; para limitar la salida a `api.pwnedpasswords.com` (o al nombre de host
   de una base de datos administrada), usa un plugin de red con políticas por FQDN, como Cilium, o un
   proxy de salida (el cliente respeta `HTTPS_PROXY`), y define
