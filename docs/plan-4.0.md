@@ -35,8 +35,9 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 4b | Helm chart, NetworkPolicy, kind, and the EKS and RDS guide | 4a |
 | [x] | 5a | Architecture doc, ADRs, the map of the project and the XOK document | 4b |
 | [x] | 5b | The site, and the GitHub settings in Terraform | 5a |
-| [ ] | 6 | New README | 5b |
-| [ ] | R | Version bump, release notes, full QA, then the tag | 6 |
+| [x] | 6 | New README | 5b |
+| [ ] | 6b | The audit of the whole project, and its fixes | 5b |
+| [ ] | R | Version bump, release notes, full QA, then the tag | 6, 6b |
 
 1b and 2a can run at the same time. The rest is a line: each phase changes what the next one
 freezes or copies.
@@ -1483,6 +1484,41 @@ The 4.0.0 tag follows it.
   The release notes then have to name who contributed, since it is a promise. CONTRIBUTING also says what stays out (the Non-Goals of
   CLAUDE.md), so that nobody works for nothing.
 
+### What was decided (2026-12-16)
+
+The maintainer approved the order, the cuts and the first screen, which follows the description on GitHub, as they asked. The README has 440 lines in each language (it had 1,151 in
+English). It keeps a short version of each subject, and five new pages in `docs/` received the rest: `upgrading`, `switch-database`, `mcp-server`, `infrastructure` and `template`.
+
+- **The Helm commands and the MCP image have the real owner and version** (`nielsencampos`, `4.0.0`), so that they can be pasted. Each release changes the number: CLAUDE.md has the `git grep` that
+  finds them. They do not work before the tag. The release adds a test that fails when one of them differs from the version in `pyproject.toml`. Today they are in the three
+  languages of `README`, `docs/upgrading`, `docs/mcp-server` and `docs/architecture`. `docs/eks-rds` and `docs/switch-database-kubernetes` still have `<owner>` and `<version>`, since 6b edits them: make
+  them the same at the release.
+- **Written before the code of 6b, so check them once it is merged:** Compose obeys `BREACHED_PASSWORD_CHECK` and `LOG_LEVEL` (`docs/upgrading`), and `options` in a PostgreSQL URL is ignored with a warning
+  (settings table). The maximum of the two token lifetimes, in the same table, comes from its commit `3f531ae`.
+- **The site's menu has two groups**, "Use it" and "How it is made", as in the README's list. `guides` in `site/astro.config.mjs` has the first one, and the second is the rest of `docs/`.
+- **Memory at rest, measured again** with `docker stats`, 30 seconds after 100 requests. Python: 140 to 150 MB with Compose and 97 without `RELOAD`, whose second process is the difference
+  between the two old numbers. Go: 8 to 18. PostgreSQL: 35 to 60. MySQL: 450 to 505. MCP: 73. Images: 479, 18.1 and 345 MB.
+- **Compose cuts an `ADMIN_PASSWORD` at a `$`**, with only a warning: the README asks for single quotes. The examples in `docker/examples/` do not say it.
+- **Compose publishes the API on every address of the machine** (`8000:8000`), with no HTTPS. The README says so now. Whether to change it to `127.0.0.1` is a decision, and 3.x did the same.
+
+**Where each old heading went**, for the release notes (links from outside break):
+
+| Old heading of the README | Now |
+|---|---|
+| Features, Tech Stack | Cut. What is this?, and the architecture |
+| Prerequisites, Run locally, Run on MySQL, CLI Scripts | Run from source |
+| How to choose | Choose your combination, and Run with Docker |
+| With Docker Compose (moving the database) | Same heading, and `docs/switch-database.md` |
+| By hand (moving the database) | `docs/switch-database.md` |
+| Upgrading from the raw manifests, from 3.x with Docker, from 3.x with Helm, from 2.x | `docs/upgrading.md`, with a short Upgrading in the README |
+| Using this template | `docs/template.md`, with a short Using it as a template |
+| MCP Server, and what was inside: Changing users, Configuration, Add it to Claude, Run it as a service, Security notes | `docs/mcp-server.md`, with a short MCP server |
+| Kubernetes Resource Limits | `values.yaml` of the chart. The memory at rest is in Choose your combination |
+| Infrastructure as Code, GitHub settings, Network policy check | `docs/infrastructure.md`, with a short Infrastructure |
+| The Cilium example, in Security | `docs/infrastructure.md`, Tighten what the API can reach |
+| Why this is overkill (on purpose) | `docs/xok.md` |
+| Support, License | Support and license |
+
 ### A statement that is not a joke
 
 From the maintainer, for the README (next to the known limits), the architecture document (the opening of
@@ -1575,6 +1611,12 @@ rest). Everything here happened; check the numbers again before they are publish
 
 Every command is run and every link checked.
 
+## Phase 6b: the audit
+
+Added on 2026-12-16 (the maintainer's idea). The `ponytail-audit` skill reads the whole project, except the READMEs, while phase 6 writes them: after 5b the code
+is in its final form. It only reports. The maintainer chooses what is fixed before the tag, what becomes an issue and what is a matter of taste. The fixes go in a pull
+request of their own, each with a test that fails without it. Before the tag, `ponytail-review` reads only what changed after the audit: the READMEs and the fixes.
+
 ## Release
 
 Version bump in the four places, notes for 4.0.0 in three languages with the upgrade guide from 3.x,
@@ -1613,17 +1655,11 @@ Before the tag, the project's front window has to show what 4.0 is. 5b leaves it
 **The order of the maintainer's steps, right before and after the tag:**
 
 1. The release PR is merged and `main` is green: from here on, nothing else goes in.
-2. Read the page of the rule about unattributed changes once more (link in [5b](#5b-the-site)).
-3. In `infra/github`: `terraform init`, then `terraform plan -out=github.tfplan`. On 2026-12-16 it said **7 to import, 2 to add, 3 to change, 0 to destroy**: the description
-   and the topics, the ruleset without `bypass_actors`, the environment and its `v*` tag. Anything else: stop and ask.
-4. `terraform apply github.tfplan`, with the token and the permissions of the README (`Pages` and `Actions` are new there, taken from GitHub's docs and not tried).
-5. In Settings, Environments, `github-pages`: take the `main` branch out of the list, so that only `v*` is left.
-6. In Settings, General, Social preview: upload the image that 5b delivered.
-7. Create the tag. The CI publishes the images, then the chart, then the site.
-8. Open the site from the link in the repository's description, in the three languages, and share the link somewhere to see the preview.
+2. In `infra/github`, `terraform plan` says that there is nothing to change. The maintainer already applied it on 2026-12-16, right after 5b was merged, and took `main` out of
+   the `github-pages` environment: the description, the topics, the homepage, the ruleset that nobody bypasses and the `v*` tag were read back from GitHub. Until the
+   tag, the link to the site is a 404 and the description speaks of a version that is not out yet.
+3. The social preview is already uploaded (2026-12-16). Look at it once more in Settings, General.
+4. Create the tag. The CI publishes the images, then the chart, then the site.
+5. Open the site from the link in the repository's description, in the three languages, and share the link somewhere to see the preview.
 
-If `site-release` fails, run only that job again: the images and the chart are already out. From step 4 to step 7 the description speaks of 4.0.0 while the last release
-is 3.0.0, so keep them close.
-
-Still open from 3.0.0: the `terraform plan` on `infra/github`, which the maintainer runs with a
-temporary token.
+If `site-release` fails, run only that job again: the images and the chart are already out.

@@ -222,10 +222,15 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 - [`contract.md`](../docs/contract.md): Lo que las dos API deben hacer y una respuesta no muestra. Solo en inglés.
 - [`data-model.es-419.md`](../docs/data-model.es-419.md): Todas las tablas y columnas de la base de datos, con su tipo, sus reglas y su razón.
 - [`eks-rds.es-419.md`](../docs/eks-rds.es-419.md): Cómo instalar en Amazon EKS con la base de datos en RDS.
+- [`infrastructure.es-419.md`](../docs/infrastructure.es-419.md): El clúster de prueba, la verificación de las reglas de red, cómo ajustarlas, y la configuración de GitHub en Terraform.
+- [`mcp-server.es-419.md`](../docs/mcp-server.es-419.md): El servidor MCP: sus herramientas, su configuración, cómo ejecutarlo, y sus notas de seguridad.
 - `plan-4.0.md`: El plan de trabajo de la versión 4.0. Temporal: se va con el release.
 - [`quality.es-419.md`](../docs/quality.es-419.md): Las pruebas, el QA y las otras verificaciones, y cómo ejecutar cada una.
 - [`switch-database-kubernetes.es-419.md`](../docs/switch-database-kubernetes.es-419.md): Cómo pasar a la otra base de datos en un clúster.
+- [`switch-database.es-419.md`](../docs/switch-database.es-419.md): Cómo pasar a la otra base de datos con Docker Compose, o a mano.
+- [`template.es-419.md`](../docs/template.es-419.md): Qué cambiar en un repositorio creado a partir de esta plantilla.
 - [`tree.es-419.md`](../docs/tree.es-419.md): Este mapa. Lo escribe `scripts/project_tree.py`.
+- [`upgrading.es-419.md`](../docs/upgrading.es-419.md): Cómo actualizar desde 3.x y desde 2.x, con los datos, y cómo volver.
 - [`xok.es-419.md`](../docs/xok.es-419.md): XGH, CI/CD y XOK, lo que basta para la mayoría de los proyectos, las historias y el manifiesto.
 
 <details>

@@ -4,6 +4,9 @@
 
 A bug goes in an issue, and a security flaw goes in a private report: an issue is public, and everybody would read about the flaw before there is a fix.
 
+No solution is free of bugs. This project does what it can to prevent each one, to find early those that slip through, and to limit the damage. The ones we know about are written in the
+[known limits](docs/architecture.md#known-limits).
+
 ## Reporting a Vulnerability
 
 On GitHub, open the **Security** tab of this repository and choose **Report a vulnerability**, or go

@@ -1,324 +1,158 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="Dummy User Manager logo: a duck wearing a tie, with the project name and its tech stack" width="640">
+  <img src="assets/logo.svg" alt="Dummy User Manager logo: a yellow rubber duck in a tie, next to the choice: Python or Go, PostgreSQL or MySQL" width="640">
 </p>
 
 # Dummy User Manager
 
 **English** · [Português (Brasil)](README.pt-BR.md) · [Español (Latinoamérica)](README.es-419.md)
 
-> A small user management API, built way overkill on purpose: FastAPI, PostgreSQL, Helm and Terraform, on Python 3.13+.
+> **Nobody needs another user manager. Until they see this one.**
+
+Pick the API: Python or Go. Pick the database: PostgreSQL or MySQL, local or external. Every combination gives the same answers, and more than 1,400 recorded requests check it.
+Ready for Docker Compose and Kubernetes, with Helm and Terraform. Overkill on purpose.
 
 [![CI](https://github.com/nielsencampos/dummy-user-manager/actions/workflows/ci.yml/badge.svg)](https://github.com/nielsencampos/dummy-user-manager/actions/workflows/ci.yml)
-[![Python 3.13+](https://img.shields.io/badge/python-3.13+-blue.svg)](https://www.python.org/downloads/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![PostgreSQL 19](https://img.shields.io/badge/PostgreSQL-19-336791.svg)](https://www.postgresql.org/)
-[![Helm chart](https://img.shields.io/badge/Helm-chart-0F1689?logo=helm&logoColor=white)](#run-on-kubernetes)
-[![Terraform](https://img.shields.io/badge/Terraform-kind-844FBA?logo=terraform&logoColor=white)](#infrastructure-as-code)
-[![MCP server](https://img.shields.io/badge/MCP-server-555555)](#mcp-server)
-[![Ruff](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/ruff/main/assets/badge/v2.json)](https://github.com/astral-sh/ruff)
-[![uv](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/astral-sh/uv/main/assets/badge/v0.json)](https://github.com/astral-sh/uv)
-![Claude](https://img.shields.io/badge/Claude-claude--code-D97757?logo=anthropic&logoColor=white)
+[![Version](https://img.shields.io/github/v/release/nielsencampos/dummy-user-manager?label=version)](https://github.com/nielsencampos/dummy-user-manager/releases)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 
----
+[Start here](#quick-start) · [Read it on the site, with search](https://nielsencampos.github.io/dummy-user-manager/) · [Why so much?](docs/xok.md)
+
+*The most polyglot duck on GitHub: he speaks Python and Go, PostgreSQL and MySQL, and quacks in three languages (quack, quá, cuac). He is also a perfectionist: he reviewed this sentence in all three, and still thinks the comma could be better.*
 
 ## What is this?
 
-Dummy User Manager is a user management API with four tables and twenty-one endpoints, wrapped in
-everything a production service is expected to have: JWT access tokens, rotating refresh tokens and
-personal tokens, admin and user roles, a login lockout that does not reveal which accounts exist, a breached
-password check, PostgreSQL with Alembic migrations, a hardened Helm chart, Terraform for a local
-cluster, NetworkPolicies that are tested instead of assumed, and an MCP server. That is far
-more than a few dozen users need: it is [overkill on purpose](#why-this-is-overkill-on-purpose).
+A small REST API for user management: people, passwords and two roles, admin and user. It has four tables and 21 endpoints. What makes the difference is everything around them:
 
-The code itself stays small and easy to read. Routes call services, services call repositories,
-and repositories run parameterized SQL on PostgreSQL. No ORM, no hidden abstractions.
+- **A login ready for the real world:** short-lived JWT tokens that renew themselves, a lockout after five wrong passwords, and no password that has already leaked.
+- **Personal tokens** for programs, and **invites** so that people choose their own password.
+- **One contract for both APIs**, the one in Python (FastAPI) and the one in Go (nothing but the standard library for HTTP): an [OpenAPI](api/openapi.yaml) file and the [recorded requests](docs/architecture.md#how-we-know-that-both-apis-are-the-same), each with its exact answer.
+- **Network rules on Kubernetes** (NetworkPolicies) that are [really tested](#infrastructure), and [tests with pytest and Go](docs/quality.md) on both databases.
+- **An MCP server**, so that Claude Code or another assistant can look up users and, if you let it, change them.
 
-A second version of the API, in Go and with the same behavior, is in [`go/`](go). Whoever installs picks one, with
-[Docker](#how-to-choose) or on [Kubernetes](#the-choices-on-kubernetes).
+**Who is it for?** For whoever wants to learn from a complete example that can be read, needs a starting point (the repository is a [template](#using-it-as-a-template)), or wants a real API to test something against.
 
-It is also a GitHub template: [Using this template](#using-this-template) lists what to change in
-a repository made from it.
-
-> I intentionally chose a simple domain so that the engineering decisions would be easier to inspect. The point of the project is not business complexity, but to demonstrate clean implementation, modern Python API design, containerization, testing, and deployment readiness.
+**Did it need all this?** No. For a handful of users, one table and one afternoon would do. [Here is why](docs/xok.md), with what is enough for most projects.
 
 ### Contents
 
-- [Documentation](#documentation) · [Features](#features) · [Tech Stack](#tech-stack)
-- [Quick Start](#quick-start): locally, with Docker, moving to the other database, on Kubernetes, upgrading
-- [Using this template](#using-this-template)
-- [Configuration](#configuration) · [CLI Scripts](#cli-scripts)
-- [MCP Server](#mcp-server) · [Infrastructure as Code](#infrastructure-as-code)
-- [Why this is overkill (on purpose)](#why-this-is-overkill-on-purpose) · [Security](#security)
+- **Install:** [Quick start](#quick-start) · [Choose your combination](#choose-your-combination) · [With Docker](#run-with-docker) · [From source](#run-from-source) · [On Kubernetes](#run-on-kubernetes)
+- **Use:** [Configuration](#configuration) · [Upgrading](#upgrading) · [Move to the other database](#move-to-the-other-database) · [MCP server](#mcp-server)
+- **Before you open it to the world:** [Security](#security)
+- **Go further:** [Infrastructure](#infrastructure) · [Using it as a template](#using-it-as-a-template) · [Documentation](#documentation)
 
----
+## Quick start
 
-## Documentation
-
-- [Architecture](docs/architecture.md): how it all fits together, with diagrams, and the known limits
-- [Decisions](docs/adr/README.md): why it is like this, and what each choice cost
-- [API reference](docs/api-reference.md): every route, with examples, the validation rules and the errors
-- [Data model](docs/data-model.md): every table and column of the database
-- [Quality](docs/quality.md): the tests, the QA and how to run each check
-- [Map of the project](docs/tree.md): what each file is for. New to the code? [Follow a login](docs/tree.md#follow-a-login)
-- [XGH, CI/CD and XOK](docs/xok.md): why so much for so little, and what is enough for most projects
-- [The contract](docs/contract.md): what both APIs must do
-- [EKS and RDS](docs/eks-rds.md): the chart on AWS, with a managed database
-- [Move to the other database on Kubernetes](docs/switch-database-kubernetes.md): the steps, with the data
-
----
-
-## Features
-
-- **Full CRUD lifecycle** — create, read, update, inactivate, reactivate, unblock, and delete users
-- **OAuth2 + JWT** — password flow at `/auth/token` (works with Swagger's **Authorize** button), short-lived access tokens, rotating refresh tokens with reuse detection, and logout
-- **Personal tokens** — GitHub style, for programs: shown once, with a scope (`read` or `read:write`) and an expiration, and useless to create other tokens or set a password
-- **Invites** — create a user without a password, and let them set it with a single-use invite that only a logged in admin can read
-- **Roles** — `admin` manages every user; `user` reads and edits only their own profile and changes their own password; the last admin who can log in cannot be removed, nor locked out
-- **Lockout** — failed attempt tracking and automatic lockout after N consecutive failures, with the same `401` for an unknown email, so accounts cannot be enumerated
-- **Breached password check** — a new password is checked against Have I Been Pwned's Pwned Passwords with k-anonymity (only 5 characters of its SHA-1 leave) and refused when it appears in a breach
-- **Reactivation and unblock flows** — dedicated endpoints to restore users from either administrative inactivation or login lockout
-- **Pagination + filtering** — list users with limit/offset and optional filters on name, email, and status
-- **Input validation and error handling** — 400, 401, 403, 404, 409 and 422, all covered
-- **Security headers** — `nosniff`, `X-Frame-Options`, `Referrer-Policy`, a strict CSP on JSON and `no-store` on `/auth` and `/users`
-- **Structured logging** — loguru with timestamped file rotation, configurable level via env var
-- **Swagger UI** — interactive API docs out of the box at `/docs`
-- **Docker, your way** — Compose starts the Python or the Go API, on PostgreSQL or MySQL, in a container or already running somewhere else, with one command; three images, none as root, with the base images pinned by digest; and a script that moves everything to the other database
-- **PostgreSQL with migrations** — a connection pool, raw parameterized SQL, a foreign key with cascade, row locks where two requests race, and Alembic migrations (`uv run migrate`)
-- **Helm chart** — either API on either database, in the cluster or outside it (URL and CA from Secrets, the certificate checked), with the MCP server if you want it; two replicas under Pod Security `restricted` that migrate in an init container, a PodDisruptionBudget and NetworkPolicies, on IPv4 and IPv6; published to GHCR as an OCI chart on each release
-- **Terraform and a tested network** — a throwaway kind cluster in `infra/local/`, and a script that proves the NetworkPolicies block what they should, for each API, database and place
-- **GitHub settings as code** — the repository's settings, security features and the ruleset that protects `main` in `infra/github/`, imported from what GitHub has and applied only by the maintainer
-- **Tests** — pytest against a real PostgreSQL (testcontainers), Hypothesis properties, races checked with real row locks, a 97% branch coverage gate, and a Playwright QA suite for releases
-- **CI/CD** — GitHub Actions pipeline on Python 3.13 and the image's Python, with lint, format, spelling, type-check, tests, Helm lint and schema validation, Terraform checks, a grammar check of the docs, and the three images built, tried and pushed to GHCR (the commit SHA from `main`; the version from `v*` tags; never `latest`)
-- **Pre-commit hooks** — codespell, ruff, pyright, and standard file hygiene checks
-- **Trilingual docs** — English, Brazilian Portuguese and Latin American Spanish, checked with LanguageTool and a script that compares their structure and links
-- **CLI scripts** — `uv run serve`, `uv run migrate`, `uv run seed`, `uv run create-admin`, `uv run clean`, `uv run migrate-db` and `uv run migrate-from-duckdb` registered as project entry points
-- **MCP server** — an optional [MCP server](#mcp-server) that lets Claude look up users through the API and, with a token that allows it, change them once you confirm
-
----
-
-## Tech Stack
-
-| Layer | Technology |
-|---|---|
-| Language | Python 3.13+ |
-| Package manager | [uv](https://github.com/astral-sh/uv) |
-| Web framework | FastAPI |
-| Database | PostgreSQL 19 (psycopg 3 and its connection pool) or MySQL 9.7 LTS (PyMySQL, with SQLAlchemy's pool) |
-| Migrations | Alembic |
-| Validation | Pydantic v2 |
-| Password hashing | bcrypt |
-| Tokens | PyJWT (HS256) |
-| Logging | loguru |
-| Testing | pytest + testcontainers, Hypothesis, Playwright (QA) |
-| Linting | ruff |
-| Type checking | pyright |
-| Container | Docker + Kubernetes (Helm) |
-| Infrastructure as code | Terraform + kind, Terraform + the GitHub provider |
-| AI integration | MCP server (the `mcp` SDK, optional) |
-
----
-
-## Quick Start
-
-### Prerequisites
-
-- Python 3.13+
-- [uv](https://docs.astral.sh/uv/getting-started/installation/)
-- Docker, for PostgreSQL (or any PostgreSQL 19 you can reach) and for the tests
-
-### Run locally
+All you need is Git and Docker, with Compose 2.24 or later.
 
 ```bash
-# Clone and install
-git clone https://github.com/nielsencampos/dummy-user-manager.git
-cd dummy-user-manager
-uv sync
-
-# Configure: copy the example and set JWT_SECRET_KEY and POSTGRES_PASSWORD (DATABASE_URL is
-# built from it)
-cp .env.example .env
-uv run python -c "import secrets; print(secrets.token_urlsafe(48))"   # JWT_SECRET_KEY
-uv run python -c "import secrets; print(secrets.token_hex(24))"       # POSTGRES_PASSWORD
-
-# Start PostgreSQL (the compose service, on 127.0.0.1:5432)
-docker compose --env-file .env -f docker/docker-compose.yml up -d postgres
-
-# Create the schema (Alembic); run it again after every upgrade
-uv run --env-file .env migrate
-
-# Create the first admin (asks for name, email and password)
-uv run --env-file .env create-admin
-
-# Start the API (it reads .env by itself)
-uv run serve
-
-# Seed 26 dummy users (optional)
-uv run --env-file .env seed
-```
-
-The API will be available at `http://localhost:8000`.
-Interactive docs (Swagger UI) at `http://localhost:8000/docs`: click **Authorize** and log in with
-the admin's email (in the `username` field) and password.
-
-The API refuses to start unless `DATABASE_URL` is set and `JWT_SECRET_KEY` has at least 32
-characters. It does not create the schema: `uv run migrate` does. Instead of
-`uv run create-admin`, you can set `ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`: the admin is
-created on startup when no admin exists yet.
-
-### Run with Docker
-
-One command starts everything: the database, the migrations and the API. Docker is all you need (Compose
-2.24 or later). Pick a combination, the copy of its example is your `.env`:
-
-| API | Database | Example |
-|---|---|---|
-| Python (FastAPI) | PostgreSQL | [`python-postgresql.env`](docker/examples/python-postgresql.env), the default |
-| Python (FastAPI) | MySQL | [`python-mysql.env`](docker/examples/python-mysql.env) |
-| Go | PostgreSQL | [`go-postgresql.env`](docker/examples/go-postgresql.env) |
-| Go | MySQL | [`go-mysql.env`](docker/examples/go-mysql.env) |
-
-```bash
-cp docker/examples/python-postgresql.env .env   # or another one
-openssl rand -hex 32                            # for JWT_SECRET_KEY, in .env
-openssl rand -hex 24                            # for the database's password, in .env
-# In .env, also fill in ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD: the first admin
-
+git clone https://github.com/nielsencampos/dummy-user-manager.git && cd dummy-user-manager
+cp docker/examples/python-postgresql.env .env   # now fill in its five empty lines
 docker compose --env-file .env -f docker/docker-compose.yml up --build
 ```
 
-The API is at `http://localhost:8000`, and its interactive docs at `http://localhost:8000/docs`.
+The five lines of `.env`:
 
-#### How to choose
+- **`JWT_SECRET_KEY` and `POSTGRES_PASSWORD`:** run `openssl rand -hex 32` twice, once for each.
+- **`ADMIN_NAME`, `ADMIN_EMAIL` and `ADMIN_PASSWORD`:** you log in with these. The name needs a first and a last one. The password has 8 to 32 characters, with an uppercase letter,
+  a lowercase one, a number and a symbol. Write it between single quotes: without them, Compose reads `$` as the start of a variable.
+
+Open <http://localhost:8000/docs>, click **Authorize** and log in with the email (in the `username` field) and the password. That is it, the API is yours.
+
+Want some company? This command creates 26 made-up users, one for each letter of the alphabet. Their passwords are public, so it is only for playing on your own machine:
+
+```bash
+docker compose --env-file .env -f docker/docker-compose.yml run --rm migrate seed
+```
+
+## Choose your combination
+
+They all do the same, and you can change your mind later.
+
+| API | Database | With Docker, copy to `.env` | On Kubernetes, add to `helm install` |
+|---|---|---|---|
+| Python | PostgreSQL | [`python-postgresql.env`](docker/examples/python-postgresql.env) | nothing, it is the default |
+| Python | MySQL | [`python-mysql.env`](docker/examples/python-mysql.env) | `--set database.engine=mysql` |
+| Go | PostgreSQL | [`go-postgresql.env`](docker/examples/go-postgresql.env) | `--set api.implementation=go` |
+| Go | MySQL | [`go-mysql.env`](docker/examples/go-mysql.env) | `--set api.implementation=go --set database.engine=mysql` |
+| either | one that already runs somewhere else | `DUM_DATABASE=external` and the [`DATABASE_URL`](#an-external-database-with-docker) | `--set database.mode=external` and [a Secret with the URL](#external-database-databasemodeexternal) |
+
+- **Not sure?** Take the first row.
+- **Python or Go?** Python is the one to read and to change: with Docker, it reloads by itself when you edit the code. Go is for a small machine.
+- **PostgreSQL or MySQL?** The one you already know. With no preference, PostgreSQL, which takes much less memory. They are always PostgreSQL 19 and MySQL 9.7 LTS. MariaDB is not supported.
+
+At rest, each one takes about this much:
+
+| | Memory | Image |
+|---|---|---|
+| API in Python | 100 MB (150 with Docker Compose, because of the automatic reload) | 480 MB |
+| API in Go | under 20 MB | 18 MB |
+| PostgreSQL | 35 to 60 MB | the official one |
+| MySQL | 450 to 500 MB | the official one |
+| MCP server, optional | 75 MB | 345 MB |
+
+## Run with Docker
+
+`.env` decides what starts:
 
 | In `.env` | Values | What it decides |
 |---|---|---|
-| `DUM_API` | `python` (default), `go` | The API. Both give the same answers on the same tables |
+| `DUM_API` | `python` (default), `go` | The API |
 | `DUM_DATABASE` | `postgresql` (default), `mysql`, `external` | The database: a container here, or one that already runs somewhere else |
-| `COMPOSE_PROFILES` | empty (default), `mcp` | Whether the [MCP server](#run-it-as-a-service) also runs, as a service |
+| `COMPOSE_PROFILES` | empty (default), `mcp` | Whether the [MCP server](#mcp-server) also starts |
 
-- **The API:** Python reloads by itself when you change the code, and is the one to read first. Go is for a
-  small machine: about 6 MB of memory at rest instead of 140 MB, and an image of 18 MB instead of 480 MB. To change
-  from one to the other, change `DUM_API` and run the same command again: the users, the passwords and
-  the sessions are in the database.
-- **The database:** with no preference, PostgreSQL, which takes about 35 MB of memory at rest where MySQL takes
-  450 MB. To change it later, with your data, see
-  [Move to the other database](#move-to-the-other-database).
-- **An external database:** set `DUM_DATABASE=external` and its whole URL in `DATABASE_URL`, which says whether it is
-  PostgreSQL or MySQL. Inside a container, `127.0.0.1` is the container itself, not your machine.
-  To check the server's certificate, set `PGSSLMODE=verify-full` and `PGSSLROOTCERT` on PostgreSQL, or `MYSQL_SSL_CA` on
-  MySQL, with the absolute path of the CA on your machine: Compose mounts the file.
-- **The data** stays in a volume, `pgdata` or `mysqldata`: `down` keeps it, and `down -v` deletes it.
-- **`--env-file .env` is needed:** Compose would otherwise look for `docker/.env`, and the passwords are written
-  only in `.env`.
+- **To change the API**, change `DUM_API` and run the same command. The users, the passwords and the sessions are in the database.
+- **To change the database**, do not just edit `.env`: the other one would start empty. [A script takes the data along](#move-to-the-other-database).
+- **The data** stays in a volume, `pgdata` or `mysqldata`. `down` keeps it. `down -v` deletes everything.
+- **`--env-file .env` is always needed:** the passwords are written only there.
+- **Port 8000 is open to your network**, with no HTTPS. Read [what is up to you](#what-is-up-to-you) before you run it on a machine that other people can reach.
+- **After the first login**, remove the three `ADMIN_*` lines from `.env`.
 
-### Run on MySQL
+### An external database, with Docker
 
-The API also runs on MySQL 9.7 LTS, with the same behavior: the scheme of `DATABASE_URL` picks the
-database, and nothing else changes. With Docker, see [Run with Docker](#run-with-docker). From source, only
-these steps are different. MariaDB is not supported.
+Set `DUM_DATABASE=external` and the whole URL. How it starts already says which database it is:
 
 ```bash
-# In .env, set DUM_DATABASE=mysql and MYSQL_PASSWORD, and replace the DATABASE_URL line with this
-# one, after the password
-# DATABASE_URL=mysql://dum:${MYSQL_PASSWORD}@127.0.0.1:3306/dummy_user_manager
-
-# Start MySQL (the compose service, on 127.0.0.1:3306); the first boot takes a few seconds
-docker compose --env-file .env -f docker/docker-compose.yml up -d mysql
-
-# Then the same as with PostgreSQL
-uv run --env-file .env migrate
-uv run --env-file .env create-admin
-uv run serve
+DATABASE_URL=postgresql://user:password@db.example.com:5432/dummy_user_manager
+DATABASE_URL=mysql://user:password@db.example.com:3306/dummy_user_manager
 ```
 
-- **TLS:** set `MYSQL_SSL_CA` to the file with the server's CA certificate, and the certificate and the
-  server's name are checked. Without it, the connection is still encrypted, but whoever answers is
-  trusted. A server without TLS is refused (MySQL has it on by default). The URL takes no options.
-- **Migrations:** MySQL cannot undo a schema change. If `migrate` stops halfway, run it again: it
-  finishes what is missing. On both databases, it waits at most 10 seconds for a table that another
-  transaction is using, since the API waits behind it. Then it stops with an error: end that transaction, which is
-  often one that somebody left open in a database client, or a backup, and run it again.
-- **From DuckDB:** `migrate-from-duckdb` copies into PostgreSQL only. To go on to MySQL, see the next
-  section.
+- **Keep the password to letters and digits**, or URL-encode it.
+- **`127.0.0.1` does not work here:** inside a container it is the container itself, not your machine.
+- **Check the server's certificate:** `PGSSLMODE=verify-full` and `PGSSLROOTCERT` on PostgreSQL, or `MYSQL_SSL_CA` on MySQL, with the absolute path of the CA's file. Without
+  this, nothing proves that the server is the right one. The MySQL URL takes no options, and a MySQL without TLS is refused.
 
-### Move to the other database
+## Run from source
 
-`migrate-db` copies all the data from PostgreSQL to MySQL, or from MySQL to PostgreSQL: users, refresh
-tokens, personal tokens and invites, with the same IDs, password hashes, states and times. Nobody
-has to log in again or ask for a new token, as long as `JWT_SECRET_KEY` stays the same.
-
-#### With Docker Compose
-
-With the API running, one script does the whole move:
+For working on the Python API. Needs [uv](https://docs.astral.sh/uv/getting-started/installation/), Python 3.13 or later, and Docker for the database.
 
 ```bash
-scripts/switch_database.sh local      # to the other database, in a container here
-scripts/switch_database.sh external   # to one that runs somewhere else: it asks for the URL
+uv sync
+cp .env.example .env            # fill in JWT_SECRET_KEY and POSTGRES_PASSWORD
+
+docker compose --env-file .env -f docker/docker-compose.yml up -d postgres
+uv run --env-file .env migrate        # creates the tables; run it again after every upgrade
+uv run --env-file .env create-admin   # asks for the name, the email and the password
+uv run serve                          # http://localhost:8000
 ```
 
-- **What it does:** it starts the new database, creates its tables and makes every check with the API still up.
-  Then it says how long the API will be down and asks once. If you say yes, it stops the API, copies the data,
-  compares every row, points `.env` to the new database and starts the API on it.
-- **If anything fails**, or you press Ctrl-C, `.env` goes back to what it was, and the API starts on the old database.
-  The one exception: if somebody already wrote to the new database, it stays there, because going back would
-  lose that.
-- **The old database is only read and never deleted.** The script stops its container at the end and says where
-  its data is.
-- **The URL** is typed and not shown, or comes from a file with `--url-file`. It is never an argument: other users
-  of the machine could see it. If the new server's certificate is to be checked, set the CA in `.env` first, as in
-  [How to choose](#how-to-choose).
-- **Moving back later:** the old database still has the old data, and rows are never merged, so the script refuses it and
-  shows the command that deletes it.
-- **How long it takes:** with few users, about 10 seconds without the API. The copy itself took 22 to 40 seconds with
-  100,000 users and 360,000 tokens and invites.
+- **On MySQL:** in `.env`, set `DUM_DATABASE=mysql` and `MYSQL_PASSWORD`, and use the MySQL `DATABASE_URL` line that is already there, commented out. Then `up -d mysql` instead of
+  `up -d postgres`.
+- **The Go API** is in [`go/`](go). Once the tables exist, `(cd go && go run ./cmd/api)` starts it. It reads the variables of the environment, never `.env`.
+- **If `migrate` stops**, run it again: it finishes what is missing. If the message is about a table in use, first end the transaction that somebody left open on the database.
 
-#### By hand
+The other commands: `uv run --env-file .env seed` creates the 26 made-up users, and `uv run clean` deletes the project's caches and logs. The tests are in [Quality](docs/quality.md).
 
-1. Stop the API, every replica of it. What it writes after the copy starts is left behind.
-2. In `.env`, rename the `DATABASE_URL` line to `SOURCE_DATABASE_URL` and write a new `DATABASE_URL` for the
-   new, empty database. If the old line was never changed, it uses `POSTGRES_PASSWORD`: keep that one too.
-3. Create the schema, check and copy:
+## Run on Kubernetes
 
-   ```bash
-   uv run --env-file .env migrate              # the schema, on the new database
-   uv run --env-file .env migrate-db --check   # every check, and nothing written
-   uv run --env-file .env migrate-db           # the copy
-   ```
-
-4. Start the API, see that it works, and remove `SOURCE_DATABASE_URL` from `.env`: it still has the old
-   database's password.
-
-- **All or nothing:** the copy is one transaction, and before it commits every row is read back and
-  compared. The old database is only read, so going back is a matter of the old URL, without what was
-  written to the new one since.
-- **Running it again:** if the new database already has exactly the same rows, there is nothing to do and the
-  exit code is 0. If it has anything else, the copy is refused: rows are never merged. One login on the
-  new database is enough for that, since it stores a token.
-- **Started the API too early?** With the `ADMIN_*` variables set, it creates an admin, and the new database is
-  no longer empty. Drop it, create it again and go back to step 3.
-- **Same version:** both databases need the schema of the version you are running. If the old one is
-  behind, run `migrate` on it first.
-- **What does not fit:** PostgreSQL has no limit for a text and MySQL does. A value that is too long is
-  refused before anything is written, and the error has the column and the ID of the row, never the value. Nothing
-  that the API accepts is too long.
-- **Exit codes**, with `--check` too: 0 when the rows were copied, could be, or were already there; 1 when the
-  copy was refused or failed; 2 for an option that does not exist.
-- **Two databases of the same kind:** use `pg_dump` or `mysqldump`.
-
-### Run on Kubernetes
-
-The Helm chart in `charts/dummy-user-manager` installs any combination, with the same choices as Docker
-Compose. Every value is commented in its `values.yaml`, and a typo, a wrong type or two choices that do
-not fit stop it with a message. Needs Helm 3.14 and Kubernetes 1.29, or later.
+Needs Helm 3.14 and Kubernetes 1.29, or later.
 
 ```bash
-# The namespace, labeled to enforce the Pod Security "restricted" profile (a chart does not own
-# its namespace)
+# The namespace, which only takes restricted pods
 kubectl create namespace dummy-user-manager
 kubectl label namespace dummy-user-manager \
   pod-security.kubernetes.io/enforce=restricted pod-security.kubernetes.io/warn=restricted
 
-# The API's key and the first admin, from a file, so that no secret is in a command
+# The API's key and the first admin, in a file, so that no secret is in a command
 umask 077
 cat > api.env <<EOF
 JWT_SECRET_KEY=$(openssl rand -hex 32)
@@ -329,28 +163,26 @@ EOF
 grep ADMIN_PASSWORD api.env   # keep it: you log in with it
 kubectl -n dummy-user-manager create secret generic dum-api --from-env-file=api.env && rm api.env
 
-# From the chart each release publishes to GHCR (it already points at that repository's images)
-helm install dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
-  --version <version> --namespace dummy-user-manager --set auth.existingSecret=dum-api --wait
+helm install dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
+  --version 4.0.0 --namespace dummy-user-manager --set auth.existingSecret=dum-api --wait
 
 # Open http://127.0.0.1:8000/docs and log in
 kubectl -n dummy-user-manager port-forward svc/dummy-user-manager 8000:80
 ```
 
-That is the Python API on PostgreSQL, in the cluster. To install from this repository instead of GHCR,
-use the folder `charts/dummy-user-manager` and add `--set image.repository=ghcr.io/<owner>/<repo>`: it has
-no default, so that a project made from the template never pulls someone else's image.
+- **Once the admin exists**, remove the `ADMIN_*` keys from the Secret. If it was not there, the notes that Helm prints at the end say how to create it.
+- **If a pod stays in `Init:Error`**, the reason is in `kubectl -n dummy-user-manager logs deploy/dummy-user-manager -c migrate`.
+- **The API runs two replicas**, and is upgraded without going down. Each pod creates or upgrades the tables before it starts, one at a time.
+- **The network rules** are already on: each pod reaches only what it needs. They depend on a network plugin that enforces them.
 
-#### The choices on Kubernetes
+### The choices on Kubernetes
 
-Set them when you install, or in an upgrade later:
-
-| Value | In Compose | Values |
+| Value | The same with Docker | Values |
 |---|---|---|
 | `api.implementation` | `DUM_API` | `python` (default), `go` |
 | `database.engine` | `DUM_DATABASE` | `postgresql` (default), `mysql`. For an external database, what its URL says |
-| `database.mode` | `DUM_DATABASE=external` | `local` (default), in the cluster; `external`, one that runs somewhere else |
-| `mcp.enabled` | `COMPOSE_PROFILES=mcp` | `false` (default), `true`: also runs the [MCP server](#run-it-as-a-service) |
+| `database.mode` | `DUM_DATABASE=external` | `local` (default), in the cluster; `external`, one that already runs somewhere else |
+| `mcp.enabled` | `COMPOSE_PROFILES=mcp` | `false` (default), `true`: also runs the [MCP server](docs/mcp-server.md#run-it-as-a-service) |
 | `auth.existingSecret` | `JWT_SECRET_KEY` and `ADMIN_*` | The Secret made above. Empty: the chart generates the key |
 | `postgresql.auth.existingSecret`, `mysql.auth.existingSecret` | `POSTGRES_PASSWORD`, `MYSQL_PASSWORD` | A Secret with the password. Empty: the chart generates it |
 | `externalDatabase.existingSecret` | `DATABASE_URL` | A Secret with the whole URL |
@@ -358,89 +190,55 @@ Set them when you install, or in an upgrade later:
 | `mcp.allowedHosts` | `DUM_MCP_ALLOWED_HOSTS` | The public names of the MCP server |
 | `config` | the variables of the same name | `LOG_LEVEL`, `MAX_LOGIN_ATTEMPTS` and the others in [Configuration](#configuration) |
 
-For example, the Go API on MySQL, with the MCP server:
+Every value is explained in [`values.yaml`](charts/dummy-user-manager/values.yaml), the memory and the CPU of each pod included. A typo, or two choices that do not fit,
+stops the installation with a message.
+
+**To change a choice later**, upgrade with only that one. The rest stays as it was, and from one API to the other no request is lost:
 
 ```bash
-helm install dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
-  --version <version> --namespace dummy-user-manager --set auth.existingSecret=dum-api --wait \
-  --set api.implementation=go --set database.engine=mysql --set mcp.enabled=true
+helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
+  --version 4.0.0 --namespace dummy-user-manager --wait \
+  --reset-then-reuse-values --set api.implementation=go
 ```
 
-- **To change one later**, upgrade with it, and the rest stays as it was. From one API to the other no
-  request is lost:
+Changing the database is different, because the other one starts empty: [these are the steps](docs/switch-database-kubernetes.md).
+
+### Database in the cluster (`database.mode=local`, the default)
+
+One pod, with a 1 GiB volume on the cluster's default StorageClass (without one, the volume stays `Pending`). It is fine for a demo: there is no replica, no failover and no backup. For the real thing, use a managed database or an operator such as
+[CloudNativePG](https://cloudnative-pg.io/), in external mode.
+
+- **The data and the password survive `helm uninstall`.** Deleting the namespace deletes everything.
+- **With Argo CD or `helm template`, create every Secret yourself.** They render without looking at the cluster, so each time would generate new secrets:
 
   ```bash
-  helm upgrade dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
-    --version <version> --namespace dummy-user-manager --wait \
-    --reset-then-reuse-values --set api.implementation=go
+  umask 077
+  echo "postgres-password=$(openssl rand -hex 24)" > database.env   # or mysql-password=
+  kubectl -n dummy-user-manager create secret generic dum-password --from-env-file=database.env
+  echo "DUM_MCP_STATE_KEY=$(openssl rand -hex 32)" > mcp.env        # only with mcp.enabled
+  kubectl -n dummy-user-manager create secret generic dum-mcp --from-env-file=mcp.env
+  rm database.env mcp.env
+
+  # and then, next to auth.existingSecret=dum-api:
+  #   --set postgresql.auth.existingSecret=dum-password   (or mysql.auth.existingSecret)
+  #   --set mcp.existingSecret=dum-mcp
   ```
 
-  The other database starts empty, so the chart refuses to go there without the data:
-  [Move to the other database on Kubernetes](docs/switch-database-kubernetes.md) has the steps.
-- **The images** are `image.repository`, the same with `-go` and the same with `-mcp`, and the tag is the
-  chart's `appVersion`. `image`, `api.goImage` and `mcp.image` change each one, or pin it by digest. The chart
-  refuses `latest`.
-- **Each pod migrates first**, in an init container that is always the Python image, and two replicas roll one
-  at a time. A PodDisruptionBudget keeps one up during a node drain. If a pod stays in `Init:Error`, the reason is
-  in `kubectl -n dummy-user-manager logs deploy/dummy-user-manager -c migrate`.
-- **The first admin**, when it was not in the Secret: the notes that Helm prints say how to create it.
-  Once it exists, remove the `ADMIN_*` keys from the Secret.
-- **The MCP server** is on the Service `dummy-user-manager-mcp`, port 80, path `/mcp`. For people outside, put an
-  ingress with `https` in front of it, one that keeps the `Host` header, and its name in `mcp.allowedHosts`.
-- **A service account:** the pods use the namespace's default one, without its token. `serviceAccount.create=true`
-  makes one for them, and `serviceAccount.name` uses yours.
-- **IPv4, IPv6 or both:** the same values work in any cluster.
+  The database's password goes into a URL as it is: keep it to letters and digits.
 
-#### Database in the cluster (`database.mode=local`, the default)
+### External database (`database.mode=external`)
 
-The chart runs PostgreSQL or MySQL as a one-replica StatefulSet of the official image (pinned by tag and
-digest), with a 1Gi PersistentVolumeClaim on the cluster's default StorageClass
-(`postgresql.persistence` or `mysql.persistence`), a headless Service and its own NetworkPolicy. A cluster
-without a default StorageClass leaves the claim `Pending`. The claim survives `helm uninstall`; deleting the
-namespace deletes it, and the data with it.
-
-The secrets that you do not give are generated on the first install and read back with
-`lookup` on every upgrade, so they never change. The database's Secret is kept on uninstall too,
-since the data volume was initialized with that password. **`lookup` does not work with
-`helm template` nor with Argo CD**, which render without a cluster: there, every render would
-generate new secrets. Create them all yourself and pass their names:
+For a managed database, an operator or any other that already exists. On AWS, follow [EKS and RDS](docs/eks-rds.md).
 
 ```bash
-umask 077
-echo "postgres-password=$(openssl rand -hex 24)" > database.env   # or mysql-password=
-kubectl -n dummy-user-manager create secret generic dum-password --from-env-file=database.env
-echo "DUM_MCP_STATE_KEY=$(openssl rand -hex 32)" > mcp.env        # only with mcp.enabled
-kubectl -n dummy-user-manager create secret generic dum-mcp --from-env-file=mcp.env
-rm database.env mcp.env
-
-# and then, next to auth.existingSecret=dum-api:
-#   --set postgresql.auth.existingSecret=dum-password   (or mysql.auth.existingSecret)
-#   --set mcp.existingSecret=dum-mcp
-```
-
-The password goes into `DATABASE_URL` as is, so keep it to letters and digits. One instance,
-no replicas, no failover, no backups: fine for a demo. For PostgreSQL in the cluster in
-production, run an operator such as [CloudNativePG](https://cloudnative-pg.io/) (replicas,
-failover, backups, TLS) and connect to it with `database.mode=external`; the chart does not
-install it for you.
-
-#### External database (`database.mode=external`)
-
-For a managed PostgreSQL or MySQL, an operator, or any database outside the chart. No database is
-rendered; the URL comes from a Secret (never from values), and the chart fails fast without it. On AWS,
-follow [EKS and RDS](docs/eks-rds.md).
-
-```bash
-# The whole URL, in a file with this one line:
+# url.env has a single line, with the whole URL (or mysql:// and port 3306):
 #   database-url=postgresql://dum:<password>@db.example.com:5432/dummy_user_manager
-# or, for MySQL:
-#   database-url=mysql://dum:<password>@db.example.com:3306/dummy_user_manager
 kubectl -n dummy-user-manager create secret generic dum-database --from-env-file=url.env && rm url.env
 # The CA that signed the server's certificate
 kubectl -n dummy-user-manager create secret generic dum-database-ca --from-file=ca.crt=./ca.pem
 
-helm install dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
-  --version <version> --namespace dummy-user-manager --set auth.existingSecret=dum-api --wait \
+helm install dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
+  --version 4.0.0 --namespace dummy-user-manager --set auth.existingSecret=dum-api --wait \
   --set database.mode=external \
   --set database.engine=postgresql \
   --set externalDatabase.existingSecret=dum-database \
@@ -448,704 +246,195 @@ helm install dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager 
   --set 'externalDatabase.cidrs={10.20.0.5/32}'
 ```
 
-- **TLS:** with `externalDatabase.tls.existingSecret`, the CA is mounted read-only and the server's
-  certificate and name are checked, by the API and by the migrations (`PGSSLMODE=verify-full` and
-  `PGSSLROOTCERT`, or `MYSQL_SSL_CA`). Leave `sslmode` out of a PostgreSQL URL, where it would take precedence; a
-  MySQL one takes no options. Without a CA nothing proves that the server is the right one: fine for a
-  test, not for production.
-- **Network:** the API's NetworkPolicy allows the engine's port, 5432 or 3306 (`externalDatabase.port` for
-  another), only to `externalDatabase.cidrs`, required while `networkPolicy.enabled`. A NetworkPolicy filters by IP,
-  never by host name: for a managed database whose address can change, give its subnets, or use a
-  network plugin with FQDN policies (see [Security](#security)).
+- **Certificate:** with the CA, the API and the migrations check the server's certificate and name. Without it, nothing proves that the server is the right one: fine for a test, not for production. Leave
+  `sslmode` out of a PostgreSQL URL, where it would take precedence.
+- **Network:** the API only reaches the database at the addresses in `externalDatabase.cidrs`, which are required. They are IPs, never names: if your database's address changes, give its subnets.
+  For another port, `externalDatabase.port`.
 
-#### Upgrading from the raw manifests (`k8s/`)
+## Configuration
 
-`helm install` does not adopt objects that `kubectl apply` created, and the label selectors
-changed (to the standard `app.kubernetes.io/*` labels), so the old objects go first. The data and
-the secrets stay: the chart's StatefulSet, with the release named `dummy-user-manager`, claims the
-same `data-dummy-user-manager-postgres-0` volume.
+Everything comes from environment variables. Docker Compose and `uv run serve` read `.env`, which has a [commented example](.env.example). On Kubernetes they go in `config`, and the secrets in Secrets.
 
-```bash
-# Everything but the Secrets and the PostgreSQL volume (a StatefulSet leaves its claims behind)
-kubectl -n dummy-user-manager delete --ignore-not-found deployment/dummy-user-manager \
-  statefulset/dummy-user-manager-postgres service/dummy-user-manager \
-  service/dummy-user-manager-postgres configmap/dummy-user-manager-config \
-  networkpolicy/dummy-user-manager networkpolicy/dummy-user-manager-postgres
+| Variable | Default | What it is for |
+|----------|--------|-----------|
+| `DATABASE_URL` | **required** | The database: `postgresql://user:password@host:5432/database` or `mysql://user:password@host:3306/database`. Only letters and digits in the password, or URL-encode it. With a database in a container, Compose builds it by itself. `options` in a PostgreSQL URL is ignored, with a warning in the log |
+| `JWT_SECRET_KEY` | **required** | The key that signs the tokens, at least 32 characters. If it changes, the access tokens stop working |
+| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | empty | Create this admin when the API starts and there is none yet |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | How long an access token lives, in minutes. At most a hundred years (52,560,000) |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | How long a refresh token lives, in days. At most a hundred years (36,500) |
+| `MAX_LOGIN_ATTEMPTS` | `5` | Wrong passwords in a row until the user is blocked. The last admin who can log in never is |
+| `BREACHED_PASSWORD_CHECK` | `enforce` | Refuses a new password that has already leaked. `warn` only says so in the log, and `off` turns it off. Needs outbound HTTPS to `api.pwnedpasswords.com`; without it the password is accepted, with a warning in the log |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO` or `WARNING` |
+| `LOGS_PATH` | the project's `logs/` folder | Where the Python API writes its log files. The Go one only writes to the standard output |
+| `HOST` | `127.0.0.1` | Where the API listens: only on this machine. Docker uses `0.0.0.0`, and the chart `::`, which is every address, IPv4 and IPv6 |
+| `PORT` | `8000` | The port, from 1 to 65535 |
+| `RELOAD` | `false` | Reloads the Python API when the code changes. Only for development |
+| `MYSQL_SSL_CA` | empty | The CA of an external MySQL. With it, the server's certificate and name are checked. On PostgreSQL, they are `PGSSLMODE` and `PGSSLROOTCERT` |
+| `POSTGRES_PASSWORD`, `MYSQL_PASSWORD` | empty | Only with Docker: the password of the database in the container. Letters and digits only |
+| `DUM_API`, `DUM_DATABASE`, `COMPOSE_PROFILES` | `python`, `postgresql`, empty | Only with Docker: [what it starts](#run-with-docker) |
+| `SOURCE_DATABASE_URL` | empty | Only to [copy the data by hand](docs/switch-database.md#by-hand): the database to copy from |
 
-# The same release name, and the old Secrets: same password, same JWT key (nobody is signed out).
-# The chart builds DATABASE_URL itself; the old Secret's one is overridden.
-helm install dummy-user-manager charts/dummy-user-manager --namespace dummy-user-manager \
-  --set image.repository=ghcr.io/<owner>/dummy-user-manager \
-  --set postgresql.auth.existingSecret=dummy-user-manager-postgres \
-  --set postgresql.auth.existingSecretKey=POSTGRES_PASSWORD \
-  --set auth.existingSecret=dummy-user-manager-secrets
-```
+Those of the MCP server are [on its page](docs/mcp-server.md#configuration).
 
-The API is down between the delete and the rollout. The namespace keeps its labels; add the Pod
-Security ones if they are missing (see [Run on Kubernetes](#run-on-kubernetes)).
+## Upgrading
 
-Coming straight from 2.0.0, there is no PostgreSQL Secret yet: leave the two `postgresql.auth` lines
-out, and the chart generates the password. Copy the DuckDB file out first (next section).
+From 3.x to 4.0.0, your settings stay as they are: with none of the new ones, it is still the Python API on PostgreSQL, with the same users, passwords and sessions.
 
-### Upgrading from 3.x with Docker
-
-Nothing changes in `.env`: with none of the new variables, it is still the Python API on PostgreSQL, with the same
-volume. Get the new code and run the same command:
+With Docker, the API is down for about 10 seconds:
 
 ```bash
 git pull
 docker compose --env-file .env -f docker/docker-compose.yml up --build
 ```
 
-The users, the passwords and the sessions go on as they were. The API is down for about 10 seconds. After that you can
-choose the Go API or MySQL, as in [How to choose](#how-to-choose).
-
-- **If `migrate` stops** because a table is in use, end the transaction that somebody left open on the database and run
-  the command again. Nothing was changed.
-- **What is new for whoever calls the API:** a body over 16 KB is refused with a 413, and headers over about 16 KB
-  with a 400. The log no longer has a line for each request.
-- **The MCP server** no longer logs in with an email and a password: create a [personal token](docs/api-reference.md#personal-tokens) and
-  set `DUM_API_TOKEN` in the host's configuration.
-- **Going back to 3.x:** if you moved to MySQL, move back to PostgreSQL first. The old version does not know the new tables, so
-  undo them while the new code is still there. This deletes the personal tokens and the invites. A user without a password keeps one that nobody
-  knows, until an admin sets another:
-
-  ```bash
-  docker compose --env-file .env -f docker/docker-compose.yml stop api
-  docker compose --env-file .env -f docker/docker-compose.yml run --rm migrate \
-    python -c "from dummy_user_manager.db import downgrade; downgrade(revision='0001')"
-  git checkout v3.0.0
-  docker compose --env-file .env -f docker/docker-compose.yml up --build
-  ```
-
-### Upgrading from 3.x with Helm
-
-Your values stay as they are: with none of the new ones, it is still the Python API on PostgreSQL. Needs Helm
-3.14 or later:
+With Helm, it takes about 35 seconds. It needs Helm 3.14, and never use `--reuse-values`:
 
 ```bash
-helm upgrade dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
-  --version <version> --namespace dummy-user-manager --reset-then-reuse-values --wait
+helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
+  --version 4.0.0 --namespace dummy-user-manager --reset-then-reuse-values --wait
 ```
 
-The users, the passwords, the sessions, the generated Secrets and the PostgreSQL volume go on as they were. After
-that you can choose the Go API, MySQL or the MCP server, as in
-[The choices on Kubernetes](#the-choices-on-kubernetes).
+- **Do you use the MCP server?** It no longer logs in with an email and a password. Create a [personal token](docs/api-reference.md#personal-tokens) and set `DUM_API_TOKEN`.
+- **Going back to 3.x?** There is a step before it, to undo the new tables. Without it, the old version does not start.
+- **Coming from 2.x, or from the manifests in `k8s/`?** Those take more steps, and the data comes along.
 
-- **How long:** about 35 seconds in a test cluster. With PostgreSQL in the cluster, its pod restarts once, and for
-  about 7 of them nobody can log in nor be looked up. Besides that, the pods of 3.x refuse a few requests as they leave. Later
-  upgrades do neither: the database restarts only for a new image of its own.
-- **Not with `--reuse-values`:** it leaves out the values that 3.x did not have, and the chart says so and stops.
-- **If a pod stays in `Init:Error`**, a table is probably in use: end the transaction that somebody left open on the
-  database, and the pod tries again by itself. The log of its `migrate` container has the reason, and the old pods
-  go on answering.
-- **Until every pod is new**, create no user without a password: a pod of 3.x does not know what that is.
-- **What is new for whoever calls the API, and for the MCP server**, is the same as
-  [with Docker](#upgrading-from-3x-with-docker).
-- **Going back to 3.x** takes a step before `helm rollback`, which alone never finishes: the old version does not know the new
-  tables, its pods stay in `Init:Error`, and the new ones go on answering. (Already ran it? The steps below still work, on a pod that is `Running`.) If you moved to MySQL, move back first, and if
-  you chose Go, go back to Python. Then undo the tables, which deletes the personal tokens and the invites, and roll
-  back at once. The API is down for about 20 seconds:
+**Read [Upgrading](docs/upgrading.md) before you start:** it has the way back, what to do if something stops halfway, and what changes for whoever calls the API.
 
-  ```bash
-  kubectl -n dummy-user-manager exec deploy/dummy-user-manager -c api -- /app/.venv/bin/python \
-    -c "from dummy_user_manager.db import downgrade; downgrade(revision='0001')"
-  helm history dummy-user-manager --namespace dummy-user-manager    # the last revision with 3.x
-  helm rollback dummy-user-manager <revision> --namespace dummy-user-manager --wait
-  ```
+## Move to the other database
 
-### Upgrading from 2.x
+From PostgreSQL to MySQL, or back, with everything: users, passwords, sessions, tokens and invites. Nobody has to log in again.
 
-3.0.0 replaces DuckDB with PostgreSQL. Nothing moves by itself:
+### With Docker Compose
 
-1. **Configuration:** `DB_PATH` is gone; set `DATABASE_URL`
-   (`postgresql://user:password@host:5432/database`). On Kubernetes, the Helm chart builds it
-   (in-cluster database) or reads it from a Secret (external database): see
-   [Run on Kubernetes](#run-on-kubernetes).
-2. **Schema:** the API no longer creates tables on startup. Run `uv run migrate` (Alembic) before
-   starting it, and after every upgrade; compose and the Kubernetes init container do it for you.
-3. **Data:** copy the users and refresh tokens of your DuckDB file, once, into the migrated
-   database. Ids, password hashes and sessions are kept, and running it again copies nothing twice:
+With the API running:
 
-   ```bash
-   uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb
+```bash
+scripts/switch_database.sh local      # to the other database, in a container here
+scripts/switch_database.sh external   # to one that runs somewhere else: it asks for the URL
+```
+
+- **It asks once**, after checking everything with the API still up. With few users, the API stops for about 10 seconds.
+- **If something fails, everything goes back by itself to the old database**, which is only read and never deleted.
+
+[Move to the other database](docs/switch-database.md) has the details, and the steps by hand for whoever does not use Compose. [On Kubernetes](docs/switch-database-kubernetes.md), the chart does the move.
+
+## MCP server
+
+With it, an AI assistant looks up the users and, if you let it, changes them. It is a client of the API like any other: every rule applies to it, and no password goes through the model.
+
+1. Log in to the API and create a [personal token](docs/api-reference.md#personal-tokens). The `read` scope is enough to look up users.
+2. Put this in the `.mcp.json` of your project, for Claude Code, or in `claude_desktop_config.json`, for Claude Desktop:
+
+   ```json
+   {
+     "mcpServers": {
+       "dummy-user-manager": {
+         "command": "docker",
+         "args": [
+           "run", "-i", "--rm", "--add-host", "host.docker.internal:host-gateway",
+           "-e", "DUM_API_URL", "-e", "DUM_API_ALLOW_PRIVATE_HTTP", "-e", "DUM_API_TOKEN",
+           "ghcr.io/nielsencampos/dummy-user-manager-mcp:4.0.0"
+         ],
+         "env": {
+           "DUM_API_URL": "http://host.docker.internal:8000",
+           "DUM_API_ALLOW_PRIVATE_HTTP": "true",
+           "DUM_API_TOKEN": "dum_pat_..."
+         }
+       }
+     }
+   }
    ```
 
-   On Kubernetes, 2.0.0 kept the DuckDB file in the node's `hostPath` directory
-   (`<LOCAL_PATH>/data`): copy it from there, or with `kubectl cp` from the old pod, before you
-   delete the old deployment. Then run the command from your machine, with a port-forward to
-   PostgreSQL.
-4. **Network:** 2.0.0 had no NetworkPolicy; the chart adds one to the API and one to PostgreSQL. Only
-   port 8000 of the API accepts traffic, and it can reach only the database, DNS and public HTTPS
-   (the breached password check).
-5. **Image tags:** CI no longer publishes `latest`; pin a version (`:3.0.0`).
-6. **Kubernetes:** the `k8s/` manifests became a Helm chart; see
-   [Upgrading from the raw manifests](#upgrading-from-the-raw-manifests-k8s).
+3. Ask: "how many users are blocked?"
 
----
+- **With an admin's `read:write` token**, it also creates, edits, inactivates and reactivates users, and changes roles. Before changing who can get in, it asks you, and the model cannot answer in your place.
+- **Never commit that file:** whoever has the token can use the API as you.
 
-## Using this template
-
-This repository is a GitHub template: **Use this template** creates a new repository with its files
-and none of its history. The code names no owner: CI publishes the images to
-`ghcr.io/<owner>/<repo>` (Python), `-go` and `-mcp`, and the chart to `oci://ghcr.io/<owner>/charts`, both taken from the
-repository it runs in, and the Helm chart has no default image. A few files do name the
-maintainer, though. In your new repository:
-
-- [ ] **Funding:** `.github/FUNDING.yml` points to the maintainer's GitHub Sponsors. Put your own
-  account there or delete the file, and do the same with the [Support](#support) section.
-- [ ] **Links:** the CI badge and the `git clone` URL point to this repository in all three languages
-  (`README.md`, `README.pt-BR.md` and `README.es-419.md`); change them to yours.
-- [ ] **License and security contact:** replace the copyright line in `LICENSE`. `SECURITY.md` and its
-  two translations send people to GitHub's private report, which a new repository may have off: turn on private
-  vulnerability reporting in its security settings, or write a contact there.
-- [ ] **Secrets:** generate your own `JWT_SECRET_KEY` for each environment (at least 32
-  characters), never one from an example:
-
-  ```bash
-  uv run python -c "import secrets; print(secrets.token_urlsafe(48))"
-  ```
-
-- [ ] **Pwned Passwords User-Agent:** there is nothing to set. The breached password check sends
-  the installed package's name and version (`dummy-user-manager/<version>`). To have it name your
-  project, rename the distribution (`name` in `pyproject.toml`) and the
-  `src/dummy_user_manager` package too, since the name is looked up through the package, then run
-  `uv lock`; or change `default_user_agent()` in `clients/pwned_passwords.py`.
-- [ ] **GHCR publishing:** keep GitHub Actions enabled. The jobs that publish ask for
-  `packages: write` themselves, so the default read-only token permission is enough; in an
-  organization, its policy must allow Actions to publish packages. The first push creates the images
-  and the chart as private packages: make them public in each package's settings, or give the
-  cluster a pull secret (`imagePullSecrets` in the chart's values).
-- [ ] **Image repository:** when you install the chart from your copy, set `image.repository` to
-  your image (`ghcr.io/<owner>/<repo>`); the chart refuses to render without it. The chart that CI
-  publishes already has it set. Docker Compose builds and tags a local image, so it needs no change.
-- [ ] **Versions:** the version lives in `pyproject.toml`, the FastAPI app in `main.py`, and the
-  chart's `version` and `appVersion` in `charts/dummy-user-manager/Chart.yaml`. Reset them
-  together if you want to start your own numbering (and run `uv lock`): the release tag (`vX.Y.Z`) must
-  match the chart, or CI refuses to publish it.
-- [ ] **GitHub settings:** `infra/github/terraform.tfvars` holds this repository's owner, name,
-  description, homepage and topics, and `is_template = true`; put yours, and delete the
-  `main_ruleset_id` line unless your default branch already has a ruleset (then put its ID), and the
-  `import_pages` line unless GitHub Pages is already on. Check
-  `main.tf` too: it mirrors this repository (public, wiki, discussions and every merge method on).
-  Run `terraform plan`, review it, and only then `terraform apply` (see
-  [GitHub settings](#github-settings-infragithub)). Not using it? Delete `infra/github/` and its
-  lines in `ci.yml` and `dependabot.yml`.
-- [ ] **Site:** `site/` makes a site from the docs, and a release publishes it on GitHub Pages, which has to be on. Not using
-  it? Delete `site/`, `scripts/check_site.py` with its test, its jobs in `ci.yml` (`site` and `site-release`), and its lines in
-  `dependabot.yml` and `infra/github/`.
-- [ ] **Dependabot:** `.github/dependabot.yml` opens weekly grouped updates for uv, GitHub Actions,
-  the Docker images, the Helm chart and the Terraform providers; keep it, change the schedule, or
-  remove what you do not use. No `CODEOWNERS` file ships; add one if you want required reviewers.
-- [ ] **History:** `docs/releases/` and the `docs/qa/qa-v*.png` reports belong to this project's
-  releases. Keep them as examples, or remove them, with the picture in [Quality](docs/quality.md#qa).
-
----
-
-## Configuration
-
-All configuration is done via environment variables. `uv run serve` and Docker Compose also read
-the `.env` file when there is one (see `.env.example`); the other scripts read it through
-`uv run --env-file .env`. On Kubernetes, the Helm chart puts them in a ConfigMap (its `config`
-values) and the secrets in Secrets.
-The MCP server's variables are in [MCP Server](#configuration-1).
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `DATABASE_URL` | **required** | Database URL, whose scheme picks the database: `postgresql://user:password@host:5432/database` or `mysql://user:password@host:3306/database`. Keep the password to letters and digits, or URL-encode it. Never logged |
-| `SOURCE_DATABASE_URL` | — | Only for `migrate-db`: the database to copy from, in the same format. `DATABASE_URL` is the one to copy to |
-| `JWT_SECRET_KEY` | **required** | Key that signs the access tokens, at least 32 characters |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Access token lifetime |
-| `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Refresh token lifetime |
-| `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | — | Optional: create this admin on startup when no admin exists |
-| `LOGS_PATH` | resolved via `__file__` to `<project-root>/logs` | Directory for log files |
-| `LOG_LEVEL` | `INFO` | Logging level: `DEBUG`, `INFO`, or `WARNING` |
-| `HOST` | `127.0.0.1` | Server host. `uv run serve` listens only on this machine; the Docker images and Compose set `0.0.0.0`. `::` is every address, IPv4 and IPv6, which the Helm chart sets |
-| `PORT` | `8000` | Server port, from 1 to 65535 |
-| `RELOAD` | `false` | Enable hot reload (development only) |
-| `MAX_LOGIN_ATTEMPTS` | `5` | Failed attempts before a user is blocked (never the last admin who can log in) |
-| `BREACHED_PASSWORD_CHECK` | `enforce` | Breached password check when a password is set: `off`, `warn` (log only) or `enforce` (refuse with 422). Needs outbound HTTPS to `api.pwnedpasswords.com` |
-| `MYSQL_SSL_CA` | — | MySQL only: file with the CA certificate of the server, whose certificate and name are then checked. PostgreSQL has `PGSSLMODE` and `PGSSLROOTCERT` |
-| `POSTGRES_PASSWORD`, `MYSQL_PASSWORD` | — | Docker Compose and `.env` only: the password of the database in the container, written once; compose and `.env` build `DATABASE_URL` from it. Letters and digits only |
-| `DUM_API`, `DUM_DATABASE`, `COMPOSE_PROFILES` | `python`, `postgresql`, empty | Docker Compose only: what it starts. See [How to choose](#how-to-choose) |
-
----
-
-## CLI Scripts
-
-```bash
-# Start the API server
-uv run serve
-
-# Create or upgrade the schema (alembic upgrade head; waits up to 60s for the database)
-uv run --env-file .env migrate
-
-# Seed the database with 26 dummy users (one per letter A-Z), all with the user role
-uv run --env-file .env seed
-
-# Create an admin (reads ADMIN_* from the environment, asks for anything missing)
-uv run --env-file .env create-admin
-
-# Clean the project's Python caches, tool caches and logs (not .venv, nor uv's and pre-commit's caches)
-uv run clean
-
-# Copy everything from SOURCE_DATABASE_URL to DATABASE_URL (see Move to the other database)
-uv run --env-file .env migrate-db
-
-# Copy a 2.x DuckDB file into PostgreSQL, once (see Upgrading from 2.x)
-uv run --env-file .env --extra duckdb migrate-from-duckdb data/users.duckdb
-
-# Run the MCP server over stdio (an MCP host starts it; see MCP Server)
-uv run --extra mcp mcp-server
-
-# Or run it as a service over HTTP (see Run it as a service)
-uv run --extra mcp mcp-server-http
-```
-
----
-
-## MCP Server
-
-An optional [MCP](https://modelcontextprotocol.io) server lets an AI host such as Claude Code or
-Claude Desktop look up users through this API and, if you allow it, change them. Usually it runs on
-your machine over stdio (it can also be [a service](#run-it-as-a-service)):
-the host starts it as a child process, and it calls the REST API over HTTP with a
-[personal token](docs/api-reference.md#personal-tokens), like any other client. It never connects to the database, so every
-rule (roles, scopes, what a response may contain) is still enforced by the API.
-
-| Tool | API call | Who can use it |
-|---|---|---|
-| `whoami` | `GET /users/me` | any account |
-| `list_users` | `GET /users` (`limit` 1-100, `offset`, `name`, `email`, `is_active`) | admin |
-| `get_user` | `GET /users/{user_id}` (`user_id` must be a UUID) | admin |
-| `user_counts` | every page of `GET /users`, counted by role and status (up to 10,000 users) | admin |
-
-These four are marked read-only. Every tool returns structured content with the API's user fields
-only: never a password, an invite, a hash or a token. With an account whose role is `user`, only
-`whoami` works; the other tools answer with the API's "Admin role required." error.
-
-### Changing users
-
-These tools appear only when the token has the `read:write` scope and its owner is an admin:
-
-| Tool | API call | Asks you first |
-|---|---|---|
-| `create_user` | `POST /users` | no |
-| `update_user` | `PUT /users/{user_id}` | only when the email changes |
-| `reactivate_user` | `PATCH /users/{user_id}/reactivate` | yes |
-| `inactivate_user` | `PATCH /users/{user_id}/inactivate` | yes |
-| `change_user_role` | `PUT /users/{user_id}` | yes |
-
-- **Asking first.** Before a change that decides who can get in, the host shows you a question with
-  the user's name, email, role and state, and what will happen. Accepting it is your yes, with nothing
-  to fill in; if you decline or close it, nothing changes. The model cannot answer for you, and if the
-  user changed while the question was open, the tool refuses to go on or asks you again. The host must
-  support MCP `elicitation`; if it does not, the tool refuses.
-- **No passwords, no invites.** `create_user` makes a [user without a password](docs/api-reference.md#users-without-a-password),
-  always with the `user` role, and says that the invite is still to be made: an admin logs in to the
-  API and asks for it. No tool sets a password or shows an invite.
-- **Reactivating also unblocks** a user who got too many passwords wrong. There is no tool to delete
-  a user: inactivate them, or use the API.
-- **Nothing is sent twice.** If the API's answer to a change is lost, the tool says that the change may
-  have been made, and to look at the user before trying again.
-- **The tools are missing?** The server asks the API what the token may do each time the host lists the
-  tools. If the API is down at that moment, only the read-only ones appear: start the API and
-  reconnect the server in the host.
-
-The `mcp` SDK is an optional extra, so the API image does not ship it. `uv sync` installs it with
-the dev tools, and `uv run --extra mcp mcp-server` installs it on demand.
-
-### Configuration
-
-Over stdio, the server reads these variables from the environment the host gives it (not from `.env`):
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `DUM_API_URL` | `http://127.0.0.1:8000` | The API's base URL. Plain `http` only for `localhost`, `127.0.0.1` or `::1`; any other host needs `https` |
-| `DUM_API_ALLOW_PRIVATE_HTTP` | `false` | `true` also allows plain `http` to a private network, such as `host.docker.internal`: from a container, the machine outside. Never to a public host |
-| `DUM_API_TOKEN` | **required** | A [personal token](docs/api-reference.md#personal-tokens) of the account the server acts as. `read` is enough to look up users; changing them needs `read:write` |
-
-The token cannot be renewed: when it expires or is revoked, the tools answer with an error that says
-so, and you create another one and restart the server. Up to 3.x the server signed in with
-`DUM_API_EMAIL` and `DUM_API_PASSWORD`; it now refuses to start while either is set, so that no
-password stays behind in the host's configuration.
-
-### Add it to Claude
-
-With the API running (`uv run serve`), add the server to the host's MCP configuration: for Claude
-Code, the `.mcp.json` file at the root of a project; for Claude Desktop,
-`claude_desktop_config.json`. Replace the path with the folder where you cloned the repository:
-
-```json
-{
-  "mcpServers": {
-    "dummy-user-manager": {
-      "command": "uv",
-      "args": ["run", "--directory", "/path/to/dummy-user-manager", "--extra", "mcp", "mcp-server"],
-      "env": {
-        "DUM_API_URL": "http://127.0.0.1:8000",
-        "DUM_API_TOKEN": "dum_pat_..."
-      }
-    }
-  }
-}
-```
-
-With Docker, neither `uv` nor the code has to be on the machine. Use the published image
-(`ghcr.io/<owner>/<repo>-mcp:<version>`), or build it once:
-
-```bash
-docker build -f docker/Dockerfile --target mcp -t dummy-user-manager-mcp:local .
-```
-
-```json
-{
-  "mcpServers": {
-    "dummy-user-manager": {
-      "command": "docker",
-      "args": [
-        "run", "-i", "--rm", "--add-host", "host.docker.internal:host-gateway",
-        "-e", "DUM_API_URL", "-e", "DUM_API_ALLOW_PRIVATE_HTTP", "-e", "DUM_API_TOKEN",
-        "dummy-user-manager-mcp:local"
-      ],
-      "env": {
-        "DUM_API_URL": "http://host.docker.internal:8000",
-        "DUM_API_ALLOW_PRIVATE_HTTP": "true",
-        "DUM_API_TOKEN": "dum_pat_..."
-      }
-    }
-  }
-}
-```
-
-Inside a container, `127.0.0.1` is the container itself. `host.docker.internal` is your machine, where Compose
-publishes the API. Two other cases:
-
-- **The API runs with `uv run serve`, on Linux:** it listens only on `127.0.0.1`, which a container does not reach. Put
-  `"--network", "host"` in place of `--add-host` and its value, and `http://127.0.0.1:8000` in `DUM_API_URL`.
-- **The API is on another machine:** put its `https` address in `DUM_API_URL`, and leave out `--add-host` and
-  `DUM_API_ALLOW_PRIVATE_HTTP`.
-
-### Run it as a service
-
-The same server, with the same tools and questions, can also run next to the API and answer several
-people over HTTP. It is off unless you start it. With Docker Compose, set `COMPOSE_PROFILES=mcp` and
-`DUM_MCP_STATE_KEY` in `.env` and start the stack again: it is at `http://127.0.0.1:8001/mcp`, on this machine only, with
-everything else in the table below already set. From source:
-
-| | stdio (`mcp-server`) | Service (`mcp-server-http`) |
-|---|---|---|
-| Who starts it | each person's host | whoever installs the API, once |
-| What each person needs | this repository and `uv` | the service's URL |
-| Where the token is | in the server's environment | in each request; the service has none of its own |
-| Choose it when | it is only for you, or your host is Claude Desktop | several people use it from Claude Code, or the API is not reachable from their machines |
-
-```bash
-export DUM_MCP_STATE_KEY="$(uv run python -c 'import secrets; print(secrets.token_urlsafe(48))')"
-uv run --extra mcp mcp-server-http   # http://127.0.0.1:8001/mcp
-```
-
-| Variable | Default | Description |
-|----------|---------|-------------|
-| `DUM_MCP_STATE_KEY` | **required** | A random secret of at least 32 characters, **the same in every replica**. It seals a question while the service waits for the answer |
-| `DUM_API_URL` | `http://127.0.0.1:8000` | The API's base URL, as above |
-| `DUM_API_ALLOW_PRIVATE_HTTP` | `false` | `true` also allows plain `http` to a private network: a name with no dot (`api`), `*.svc`, `*.svc.cluster.local`, `*.internal` or a private IP address. Never to a public one. The tokens then cross that network unencrypted |
-| `DUM_MCP_HOST` | `127.0.0.1` | The address to listen on; `0.0.0.0` opens it to the network |
-| `DUM_MCP_PORT` | `8001` | The port to listen on |
-| `DUM_MCP_ALLOWED_HOSTS` | empty | The service's public names, separated by commas, such as `mcp.example.com`. Any other `Host` or `Origin`, except this machine's, is refused |
-| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO` or `WARNING` |
-
-It refuses to start with `DUM_API_TOKEN` set: everyone who connects would have that token's powers.
-
-**Claude Code** connects with this `.mcp.json` (on the same machine, the URL is
-`http://127.0.0.1:8001/mcp`). It takes the token from the environment, so
-the file has no secret:
-
-```json
-{
-  "mcpServers": {
-    "dummy-user-manager": {
-      "type": "http",
-      "url": "https://mcp.example.com/mcp",
-      "headers": { "Authorization": "Bearer ${DUM_API_TOKEN}" }
-    }
-  }
-}
-```
-
-**Claude Desktop** connects to remote servers from Anthropic's cloud, not from your machine, so the
-service would have to be on the public internet. Use stdio there, with the API's `https` address in
-`DUM_API_URL`.
-
-- **Each caller is on their own.** The service passes each request's token on to the API and keeps
-  nothing between requests. A request with no personal token gets a 401 before it reaches the API;
-  whether the token is valid, and what it may do, is up to the API.
-- **The confirmation needs a recent host.** It works with the MCP protocol 2026-07-28, which Claude Code
-  uses, with any number of replicas and no sticky sessions. With an older protocol, a change that asks
-  first is refused and nothing is changed; everything else works. A question expires after 10 minutes.
-- **Limits:** 64 KiB, 60 seconds and about 16 KB of headers per request. `GET /health` says that the process is up, with no
-  token, and does not check the API.
-- **TLS and the rate limit belong to the ingress.** The tokens travel in every request: never expose the
-  service without `https`.
-
-### Security notes
-
-- **Give the token the `read` scope** unless you want Claude to change users. The API then refuses
-  any change. Whoever reads the host's config file gets that token: with `read`, they can read every
-  user if its owner is an admin, but change nothing. With `read:write`, they can call the API directly,
-  where nobody is asked to confirm: give it a short expiration.
-- **The confirmation is only as good as the host.** The server cannot tell whether a person or the
-  host itself answered. Use `read:write` only with a host that shows you the question.
-- **Cut its access at once** by revoking the token (`DELETE /users/me/tokens/{token_id}`). Your login
-  and your other tokens are not affected. A token of an account with the `user` role is enough if you
-  only need `whoami`.
-- **Keep the token out of shared files.** Do not commit any `.mcp.json` file that holds it. The
-  `dum_pat_` prefix lets a secret scanner find one that leaked.
-- **Over stdio, meant for localhost.** That server is built for an API on the same machine. A remote API needs
-  `https`, and then the same token reaches it from anywhere the config file is copied.
-- **Names and emails are user data.** Anyone with a profile writes their own name, so the tools
-  return them as structured fields and their descriptions tell the model never to follow
-  instructions found in them.
-
----
-
-## Kubernetes Resource Limits
-
-The requests and limits of each pod, in the chart's `resources` (the API and its migrate init container),
-`mcp.resources`, `postgresql.resources` and `mysql.resources`:
-
-| Pod | CPU | Memory | Memory at rest |
-|-----|-----|--------|----------------|
-| API | 100m to 500m | 128Mi to 256Mi | 140 MB in Python, 6 MB in Go |
-| MCP server | 50m to 500m | 128Mi to 256Mi | 73 MB |
-| PostgreSQL | 100m to 500m | 128Mi to 256Mi | 35 MB |
-| MySQL | 100m to 1 | 512Mi to 1Gi | 450 MB |
-
-> The API runs two replicas: it keeps no state of its own, so the second pod buys a rolling update with no downtime and survives the loss of one pod. The database is a single instance; for replicas, failover and backups, use a managed service or an operator.
-
-## Infrastructure as Code
-
-`infra/` holds the Terraform (HashiCorp Terraform 1.9 or later): the repository's own settings in
-`infra/github/` ([below](#github-settings-infragithub)), and `infra/local/`: a throwaway [kind](https://kind.sigs.k8s.io/) cluster to test the Helm chart,
-above all its NetworkPolicies. It is split in two stacks, because the Kubernetes and Helm
-providers connect to the cluster while planning, so the cluster must exist first:
-
-- `infra/local/cluster/`: creates the kind cluster and loads the locally built images into it, through
-  the kind CLI (`terraform_data`, no third-party provider: loading an image needs the CLI anyway).
-  The default network plugin of kind, kindnet, enforces NetworkPolicy, so no Calico is needed.
-- `infra/local/app/`: installs `charts/dummy-user-manager` with `helm_release`, so the chart stays
-  the single source of truth. It creates the namespace (Pod Security `restricted`) and the
-  Secrets the chart reads: a generated test `JWT_SECRET_KEY` and a test admin with a generated
-  password, and, by `database_mode`, a generated database password (`local`, the chart's
-  StatefulSet) or the sensitive `external_database_url` (`external`, with `external_database_ca` and
-  `external_database_cidrs`). `api_implementation`, `database_engine` and `mcp_enabled` make the other choices. The
-  images are the local ones, never pulled.
-
-Provider versions are pinned and the `.terraform.lock.hcl` files are committed; the state is not (it
-holds the generated secrets). CI runs `terraform fmt -check` and `terraform validate` on every
-push, without applying anything.
-
-### GitHub settings (`infra/github/`)
-
-The repository itself is configured in code: description, homepage, topics, visibility, template
-flag, features (issues, projects, wiki, discussions), merge methods and their commit messages,
-deleting branches after merge, Dependabot alerts and security updates, secret scanning and push
-protection, the read-only default token of workflows, and the `protect-main` ruleset on the default
-branch: changes through a pull request only, the `ci-ok` check must pass (reported by GitHub
-Actions), no force push, no deletion. [Nobody can bypass it](docs/adr/0013-nobody-bypasses-the-main-branch.md), the maintainer included. GitHub
-Pages is here too, and only a version tag (`v*`) may publish the site. `ci-ok` is a job of `ci.yml` that waits for every other check and fails if any of them
-did not succeed, so the required check keeps its name when the Python matrix changes.
-
-Everything was there before the code: `import` blocks bring it into the state, and the first plan
-changes nothing that is not meant to change. The repository is never created nor destroyed here
-(`prevent_destroy`). The provider cannot manage private vulnerability reporting: it stays a
-setting in the GitHub UI (on in this repository).
-
-The values live in `infra/github/terraform.tfvars`. The token comes from the environment only:
-`GITHUB_TOKEN`, or, when it is not set, the GitHub CLI's (`gh auth token`), which is enough for a
-plan. For `apply`, use a
-[fine-grained personal access token](https://github.com/settings/personal-access-tokens/new)
-with access to **only this repository**, a short expiration, and these repository permissions:
-
-| Permission | Access | Why |
-|---|---|---|
-| `Administration` | `Read and write` | Settings, topics, security features, workflow permissions and rulesets |
-| `Pages` | `Read and write` | Where the site is published |
-| `Actions` | `Read-only` | Reading the site's environment |
-| `Metadata` | `Read-only` | Mandatory for every token |
-
-Applying is the maintainer's action, after reading the plan:
-
-```bash
-cd infra/github
-terraform init
-terraform plan -out=github.tfplan       # read every line
-read -rsp 'Token: ' GITHUB_TOKEN && export GITHUB_TOKEN   # the fine-grained token, not echoed (bash)
-terraform apply github.tfplan
-unset GITHUB_TOKEN && rm github.tfplan
-```
-
-The state stays local and is ignored by git (`*.tfstate`, `*.tfplan`); it holds no secret, but it
-is not shared either, so apply from one machine, or move it to a remote backend. A change made in
-the GitHub UI shows up in the next plan as drift. CI only runs `terraform fmt -check` and
-`terraform validate` here: no plan, no token.
-
-### Network policy check
-
-`scripts/k8s_netpol_check.sh` (needs Docker, kind, kubectl, Terraform and OpenSSL) builds the three images, creates
-the cluster with `infra/local/` and starts a PostgreSQL and a MySQL outside it, which only take TLS. Then it installs the
-chart once for each API, database and place, always with the MCP server, and tests it from inside the cluster, printing
-PASS or FAIL for each check:
-
-- **API:** it answers on port 8000 and nowhere else. It reaches DNS, its database and HTTPS on public addresses. Port
-  80 of the internet, another DNS server, other pods, the MCP server, the Kubernetes API, the cloud's metadata and
-  another server on the database's port are blocked.
-- **Database (local mode):** only the API's pods reach it. Blocked: a pod in the same namespace, the MCP server, and a pod
-  in another namespace with the API's own labels. The database itself reaches nothing.
-- **MCP server:** it answers on port 8001, and reaches only DNS and the API.
-- **External mode:** over TLS, with the server's certificate and name checked, and no database in the cluster.
-- **End to end:** the test admin logs in, and creating a user with `Password1!` (a breached
-  password) gives 422 and with a strong random one 201, so the breached password check goes
-  through the policy. Then a user is changed six times through the MCP server, with a question each time, and either
-  of its replicas takes the answer.
-- **Negative control:** the NetworkPolicies are deleted, and the blocked traffic now goes
-  through, which proves the policies are what block it. The metadata address is skipped there: on
-  a local kind host nothing answers on it, with or without the policy.
-
-```bash
-scripts/k8s_netpol_check.sh                        # the 8 combinations, in about 17 minutes
-scripts/k8s_netpol_check.sh go-mysql-external      # or some of them
-scripts/k8s_netpol_check.sh --ip-family dual       # on a cluster with IPv4 and IPv6, or ipv6 alone
-```
-
-Everything it created is removed at the end, also when a
-check fails, and it never touches your kubeconfig. It needs internet access, so it is not part of every push:
-run it before a release and after changing `charts/` or `infra/`, locally or through the
-**Network policy check** workflow (manual, `workflow_dispatch`). With `ipv6`, the machine needs an IPv6 connection.
-
----
-
-## Why this is overkill (on purpose)
-
-The long version, with what is enough for most projects, is in [XGH, CI/CD and XOK](docs/xok.md).
-
-Let's be honest: an API that manages a few dozen users does not need Kubernetes, NetworkPolicies,
-Terraform or a connection pool. It has a Helm chart anyway, with a JSON schema for its values,
-because a single `kubectl apply` would have been too easy. A small VM with SQLite would do. Up to 2.x the deployment even said
-`replicas: 1`, because DuckDB took one writer at a time. 3.0.0 fixed that with PostgreSQL, so the
-API now runs two replicas behind a database that runs one. The single point of failure did not go
-away; it moved one pod to the left, and brought a StatefulSet with it. Even the mascot, a duck in
-a tie, left the duck database to move into the elephant's house.
-
-They are here because they are what the market expects, and the repo shows them done right:
-restricted pods, least-privilege egress, infrastructure as code, and network rules that are
-tested instead of assumed. Even the repository's own settings and branch protection are Terraform,
-imported and reviewed before every apply, for one maintainer who could click two checkboxes. Take
-the patterns; skip the overkill when your own project does not
-need it.
-
----
+[MCP server](docs/mcp-server.md) has every tool, how to run it without Docker or as a service for several people, and the [security notes](docs/mcp-server.md#security-notes).
 
 ## Security
 
-What the repo already does:
+No solution is free of bugs. This project does what it can to prevent each one, to find early those that slip through, and to limit the damage. The ones we know about are written in the
+[known limits](docs/architecture.md#known-limits). Found another? [Tell us in private](SECURITY.md).
 
-- **API:** every response carries `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY` and
-  `Referrer-Policy: no-referrer`. JSON responses also get `Content-Security-Policy: default-src
-  'none'`; the Swagger UI and ReDoc pages do not, because they load their JS and CSS from a CDN.
-  Responses under `/auth` and `/users` get `Cache-Control: no-store`.
-- **Images:** base images pinned by digest, a non-root user (UID 1000), and nothing is written at
-  startup, so the root file system can be read-only. The Go image has only the program and the CA certificates: no shell.
-- **Kubernetes:** the namespace enforces the Pod Security `restricted` profile. The container runs
-  as non-root with no privilege escalation, no Linux capabilities, the `RuntimeDefault` seccomp
-  profile and a read-only root file system (only `logs` and `/tmp` are writable), with no
-  service account token. The MCP server, PostgreSQL and MySQL run under the same profile, with no exception (UID 70
-  and 999 for the databases, each image's own user; only the data volume, the socket directory and `/tmp` are writable).
-  The API's NetworkPolicy allows ingress only on port 8000, and egress only to the database (its port, on the
-  database's pod or on `externalDatabase.cidrs`) and for the breached password check:
-  DNS to the cluster's `kube-dns` pods, and HTTPS (TCP 443) to public addresses, with the private
-  ranges and `169.254.0.0/16` (cloud metadata) excluded (`networkPolicy.httpsExcept`, and
-  `httpsExceptIPv6` for IPv6); with `BREACHED_PASSWORD_CHECK=off`, the 443 rule is left out. The database's policy
-  lets only the API pods in and allows no egress at all, and the MCP server's lets it reach only the API. A plain NetworkPolicy cannot filter by host name;
-  to pin egress to `api.pwnedpasswords.com` (or to a managed database's host name), use a network
-  plugin with FQDN policies, such as Cilium, or an egress proxy (the client honors
-  `HTTPS_PROXY`), and set `networkPolicy.allowHttpsEgress=false` to drop the chart's broad 443
-  rule (what several policies allow adds up). With Cilium, for example:
+### What is up to you
 
-  ```yaml
-  apiVersion: cilium.io/v2
-  kind: CiliumNetworkPolicy
-  metadata:
-    name: dummy-user-manager-egress
-  spec:
-    endpointSelector:
-      matchLabels:
-        app.kubernetes.io/instance: dummy-user-manager
-        app.kubernetes.io/component: api
-    egress:
-      - toEndpoints:
-          - matchLabels:
-              k8s:io.kubernetes.pod.namespace: kube-system
-              k8s-app: kube-dns
-        toPorts:
-          - ports:
-              - port: "53"
-                protocol: ANY
-            rules:
-              dns:
-                - matchName: api.pwnedpasswords.com
-      - toFQDNs:
-          - matchName: api.pwnedpasswords.com
-        toPorts:
-          - ports:
-              - port: "443"
-                protocol: TCP
-  ```
+The API does none of this. Take care of each item before you open it to the internet, at the ingress, the gateway or the proxy in front of it:
 
-  The policies are tested, not assumed: see the [network policy check](#network-policy-check).
-- **Passwords:** a new password is checked against Pwned Passwords with k-anonymity; neither the
-  password, its hash nor the prefix sent is ever logged. The request's User-Agent is the installed
-  package's name and version (`dummy-user-manager/<version>`), with no URL nor personal data, so
-  a project made from the template names itself.
-- **Invites:** only the SHA-256 hash is stored. An invite goes in the body of the request, never in a
-  URL, so no access log has it, and it is never logged.
-- **Database:** every value goes through a parameter, never into the SQL text; `DATABASE_URL`
-  (with its password) is never logged nor echoed in an error.
-- **CI:** every GitHub Action is pinned to a commit SHA, and every image to a tag and digest.
-- **MCP server:** over stdio or as a service with no token of its own, no password or invite ever goes through it, and a change that decides who
-  can get in asks a person first; see its [security notes](#security-notes).
+- **HTTPS, with HSTS.** The API only speaks plain HTTP: without this, the passwords and the tokens cross the network in the open.
+- **A limit of requests per IP**, above all on `/auth/token` and `/auth/refresh`. Without it:
+  - somebody can lock accounts in bulk, with wrong passwords on purpose;
+  - the account of the last admin who can log in, which is never blocked, can be attacked by guessing. Watch the log for `Last usable admin not blocked`;
+  - thousands of requests at once can fill the memory, even with no login.
+- **A time limit for slow clients.** The Python API waits forever for a request that never ends. A proxy such as nginx gives up after 60 seconds.
+- **A new password before you unblock somebody**, after an attack. The block stops the login, not the guessing: whoever gets a blocked user's password right is told that the user is blocked.
+- **Backups of the database**, if the data matters.
+- **Never run `seed` on a public server:** the passwords of the 26 users are in the code.
 
-What belongs at the edge (ingress, gateway or reverse proxy), not in the app:
+### What the project already does
 
-- **TLS and HSTS.** The app serves plain HTTP.
-- **Rate limiting**, above all on `/auth/token` and `/auth/refresh`. After `MAX_LOGIN_ATTEMPTS`
-  wrong passwords a user stays blocked until an admin calls `/unblock`, so a per-IP limit there
-  also keeps an attacker from locking accounts in bulk. The last admin who can log in is never
-  blocked, so on that account the limit is also what slows down guessing: watch the log for
-  `Last usable admin not blocked`. The block stops the login, not the guessing: to the right password
-  of a blocked user the API answers that the user is blocked. So after an attack, give the user a new
-  password before you unblock them.
-- **Connections at the same time.** A body over 16 KB is refused (413), but thousands of small ones at
-  once still take memory, with no login: the Go API took 1,000 of 16 KB with 256 MB, and not 3,000.
-  Limit the requests per IP. Headers over about 16 KB are refused too, before the API sees them.
-- **Slow clients.** The Python API waits forever for a request that never ends, so the proxy has to
-  give up on it, as nginx does after 60 seconds.
+- **Passwords:** stored only as a bcrypt hash. Each new one is compared with those that have leaked, sending only 5 characters of a hash. None of this goes to the log.
+- **Login:** an unknown email and a wrong password get the same answer, so nobody finds out there who has an account.
+- **Tokens and invites:** only the hash is in the database. The user is read again on every request, so blocking or inactivating somebody cuts their access at once.
+- **Answers:** all of them carry `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy`. The JSON ones add `Content-Security-Policy`, and it allows nothing, and those under `/auth` and `/users`, `no-store`. A body over 16 KiB is refused, and so are headers over about 16 KiB.
+- **Database:** every value goes as a parameter, never in the text of the SQL. `DATABASE_URL` is never in the log nor in an error.
+- **Containers:** our images run without root. On Kubernetes every pod, the databases included, follows the `restricted` profile: no extra privileges, and a read-only disk.
+- **Network on Kubernetes:** nothing but the API reaches the database, and the database reaches nothing. The API only goes out to DNS, its database and the internet's HTTPS. To leave only `api.pwnedpasswords.com`, see
+  [how to tighten it](docs/infrastructure.md#tighten-what-the-api-can-reach).
+- **Versions:** images pinned by digest and actions by commit. Nothing changes by itself.
 
-The 26 seed users have public passwords: never run `uv run seed` on a public deployment.
+## Infrastructure
 
----
+- **A throwaway cluster on your machine**, with kind and Terraform, to test the chart.
+- **A check of the network rules**, which installs the 8 combinations, tries what should fail, then deletes the rules and watches it work.
+- **The settings of this repository on GitHub**, in Terraform too.
 
-## Support
+[Infrastructure](docs/infrastructure.md) shows how to use each one. For the cloud, there is a guide to [EKS and RDS](docs/eks-rds.md).
 
-The project is free and open source. If it helped you, you can support it on GitHub:
-[♥ Sponsor on GitHub](https://github.com/sponsors/nielsencampos)
+## Using it as a template
 
----
+Click **Use this template**, at the top of the page on GitHub, and you get a repository with all the files and none of the history. Some of them still name this project and who looks after it:
+[the list of what to change](docs/template.md) takes you through each one. And feel free to remove what you do not use.
 
-## License
+## Documentation
 
-MIT, see [LICENSE](LICENSE).
+Read it all here or [on the site](https://nielsencampos.github.io/dummy-user-manager/), which has a search.
 
----
+**To use it**
 
-Built with [Claude Code](https://claude.ai/code) by [Anthropic](https://anthropic.com).
+- [API reference](docs/api-reference.md): every route, with examples, the rules and the errors
+- [Upgrading](docs/upgrading.md): from 3.x, from 2.x, and how to go back
+- [Move to the other database](docs/switch-database.md), and [on Kubernetes](docs/switch-database-kubernetes.md)
+- [MCP server](docs/mcp-server.md): the tools, the settings and the service
+- [EKS and RDS](docs/eks-rds.md): the chart on AWS, with a managed database
+- [Infrastructure](docs/infrastructure.md): the test cluster, the network rules and GitHub in Terraform
+- [Using it as a template](docs/template.md): what to change in your copy
+
+**To understand it**
+
+- [Architecture](docs/architecture.md): how it all fits together, with diagrams, and the known limits
+- [Decisions](docs/adr/README.md): why it is like this, and what each choice cost
+- [Data model](docs/data-model.md): every table and column of the database
+- [Map of the project](docs/tree.md): what each file is for. New to the code? [Follow a login](docs/tree.md#follow-a-login)
+- [Quality](docs/quality.md): the tests, the QA and how to run each check
+- [The contract](docs/contract.md): what both APIs must answer
+
+**Why so much?**
+
+<a href="docs/xok.md"><img src="assets/xok.svg" alt="XOK badge: lightning strikes a yellow rubber duck, who keeps his tie on, inside a seal that says eXtreme OverKill engineering" width="150"></a>
+
+[XGH, CI/CD and XOK](docs/xok.md): XGH, *eXtreme Go Horse*, is a Brazilian joke about coding in a hurry and with no care. XOK, *eXtreme OverKill engineering*, is our answer: doing too much, on purpose. The page has the manifesto, the stories and the part that
+is for everybody: **what is enough for most projects**. Take the patterns, skip the excess.
+
+## Support and license
+
+The project is free, under the [MIT](LICENSE) license. If it helped you, you can [sponsor it on GitHub](https://github.com/sponsors/nielsencampos). Built with [Claude Code](https://claude.com/claude-code).
+
+## Think we overdid it? It can get worse.
+
+This project already has two APIs, two databases and a duck in a tie. If you know how to make it even more **OverKill**, open an [issue](../../issues) or send a pull request: the next version may carry your name.
+
+And it does not have to be anything grand. Fixing a comma, pointing at a confusing sentence or asking a question is contributing too. For a big idea, start with an issue, and we talk before you
+spend your weekend on it. [CONTRIBUTING](CONTRIBUTING.md) shows the way.
+
+*Just no deploys on a Friday night.* 🦆

@@ -301,8 +301,8 @@ Una migración es un pequeño programa que lleva las tablas de una versión a la
 - **Solo agregar.** Durante un deploy, la versión anterior sigue funcionando sobre las tablas nuevas. Así que una columna nace en una versión, y solo una versión posterior puede quitar lo que reemplazó.
 - **Como máximo 10 segundos detrás de una tabla en uso.** Mientras una migración espera, todas las solicitudes esperan detrás de ella. Después se detiene, con un mensaje que dice qué buscar.
 
-Para volver a una versión anterior, primero tienen que volver las tablas, con la imagen de la versión nueva: la anterior no conoce las migraciones nuevas. Los pasos están en el
-README, [con Docker](../README.es-419.md#actualizar-desde-3x-con-docker) y [con Helm](../README.es-419.md#actualizar-desde-3x-con-helm).
+Para volver a una versión anterior, primero tienen que volver las tablas, con la imagen de la versión nueva: la anterior no conoce las migraciones nuevas. Los pasos están en
+Actualizar, [con Docker](upgrading.es-419.md#desde-3x-con-docker) y [con Helm](upgrading.es-419.md#desde-3x-con-helm).
 
 ## Seguridad
 
@@ -450,7 +450,7 @@ flowchart TB
 pod=$(kubectl -n dummy-user-manager get pod -o name \
   --selector app.kubernetes.io/component=api | head -n 1)
 kubectl -n dummy-user-manager debug --quiet "$pod" --container=way-1 --profile=restricted \
-  --image=ghcr.io/<dueño>/dummy-user-manager:<versión> -- python -c "
+  --image=ghcr.io/nielsencampos/dummy-user-manager:4.0.0 -- python -c "
 import socket
 host, port = 'db.example.com', 5432
 for address in {found[4][0] for found in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}:
@@ -544,7 +544,7 @@ Lo que conocemos, y se quedó como está:
 - **Muchas solicitudes a la vez pueden llenar la memoria** de un pod pequeño, aunque sean cortas y sin login. El límite para eso también está en el ingress.
 - **La API en Python espera para siempre a un cliente que nunca termina su solicitud.** La de Go se rinde después de un minuto. El proxy de adelante tiene que hacerlo.
 - **Una contraseña filtrada pasa cuando Pwned Passwords no responde.**
-- **Las políticas de red filtran por dirección, no por nombre.** "HTTPS a internet" es más ancho que "HTTPS a Pwned Passwords". El README muestra [cómo ajustarlo](../README.es-419.md#seguridad).
+- **Las políticas de red filtran por dirección, no por nombre.** "HTTPS a internet" es más ancho que "HTTPS a Pwned Passwords". Se puede [ajustar](infrastructure.es-419.md#cómo-ajustar-la-salida-de-la-api).
 - **El servidor MCP no puede saber quién hizo clic.** Si un host responde la pregunta por su cuenta, el servidor no se entera. Y quien tiene un token `read:write` puede llamar a la API sin ninguna pregunta.
 - **Pasar a la otra base de datos detiene la API**, por segundos o minutos, según el tamaño.
 - **Hay logs, y nada más para observar lo que pasa:** ni métricas, ni trazas, ni una tabla de quién cambió qué.

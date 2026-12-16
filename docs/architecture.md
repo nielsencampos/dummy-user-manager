@@ -302,7 +302,7 @@ A migration is a small program that changes the tables from one version to the n
 - **At most 10 seconds behind a table in use.** While a migration waits, every request waits behind it. After that, it stops with a message that says what to look for.
 
 Going back to an old version needs the tables to go back first, with the new version's image: the old one does not know the new migrations. The
-README has the steps, [with Docker](../README.md#upgrading-from-3x-with-docker) and [with Helm](../README.md#upgrading-from-3x-with-helm).
+page about upgrading has the steps, [with Docker](upgrading.md#from-3x-with-docker) and [with Helm](upgrading.md#from-3x-with-helm).
 
 ## Security
 
@@ -450,7 +450,7 @@ flowchart TB
 pod=$(kubectl -n dummy-user-manager get pod -o name \
   --selector app.kubernetes.io/component=api | head -n 1)
 kubectl -n dummy-user-manager debug --quiet "$pod" --container=way-1 --profile=restricted \
-  --image=ghcr.io/<owner>/dummy-user-manager:<version> -- python -c "
+  --image=ghcr.io/nielsencampos/dummy-user-manager:4.0.0 -- python -c "
 import socket
 host, port = 'db.example.com', 5432
 for address in {found[4][0] for found in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}:
@@ -544,7 +544,7 @@ What we know, and left as it is:
 - **Many requests at once can exhaust the memory** of a small pod, even small ones and with no login. The limit for that is also at the ingress.
 - **The Python API waits forever for a client that never finishes its request.** The Go one gives up after a minute. The proxy in front has to.
 - **A leaked password gets through when Pwned Passwords does not answer.**
-- **The network policies filter by address and not by name.** "HTTPS to the internet" is wider than "HTTPS to Pwned Passwords". The README shows [how to narrow it](../README.md#security).
+- **The network policies filter by address and not by name.** "HTTPS to the internet" is wider than "HTTPS to Pwned Passwords". It can be [narrowed](infrastructure.md#tighten-what-the-api-can-reach).
 - **The MCP server cannot know who clicked.** If a host answers the question by itself, the server cannot tell. And whoever has a token with `read:write` can call the API with no question at all.
 - **Moving to the other database stops the API**, for seconds or minutes, depending on the size.
 - **There are logs, and nothing else to watch it with:** no metrics, no traces, and no table of who changed what.

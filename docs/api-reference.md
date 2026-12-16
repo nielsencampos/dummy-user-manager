@@ -82,7 +82,7 @@ access token stays valid until it expires, so keep its lifetime short.
 
 ## Personal tokens
 
-A program, such as the [MCP server](../README.md#mcp-server), should not hold your password. Log in and create a
+A program, such as the [MCP server](mcp-server.md), should not hold your password. Log in and create a
 personal token for it instead:
 
 ```bash

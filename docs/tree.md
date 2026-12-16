@@ -222,10 +222,15 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 - [`contract.md`](../docs/contract.md): What both APIs must do, and an answer does not show. English only.
 - [`data-model.md`](../docs/data-model.md): Every table and column of the database, with its type, its rules and its reason.
 - [`eks-rds.md`](../docs/eks-rds.md): How to install on Amazon EKS with the database on RDS.
+- [`infrastructure.md`](../docs/infrastructure.md): The test cluster, the check of the network rules, how to tighten them, and GitHub's settings in Terraform.
+- [`mcp-server.md`](../docs/mcp-server.md): The MCP server: its tools, its settings, how to run it, and its security notes.
 - `plan-4.0.md`: The working plan of version 4.0. Temporary: it leaves with the release.
 - [`quality.md`](../docs/quality.md): The tests, the QA and the other checks, and how to run each one.
 - [`switch-database-kubernetes.md`](../docs/switch-database-kubernetes.md): How to move to the other database in a cluster.
+- [`switch-database.md`](../docs/switch-database.md): How to move to the other database with Docker Compose, or by hand.
+- [`template.md`](../docs/template.md): What to change in a repository made from this template.
 - [`tree.md`](../docs/tree.md): This map. Written by `scripts/project_tree.py`.
+- [`upgrading.md`](../docs/upgrading.md): How to upgrade from 3.x and from 2.x, with the data, and how to go back.
 - [`xok.md`](../docs/xok.md): XGH, CI/CD and XOK, what is enough for most projects, the stories and the manifesto.
 
 <details>

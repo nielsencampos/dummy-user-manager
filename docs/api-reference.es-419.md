@@ -82,7 +82,7 @@ access token sigue siendo válido hasta que vence, así que dale una duración c
 
 ## Tokens personales
 
-Un programa, como el [servidor MCP](../README.es-419.md#servidor-mcp), no debería guardar tu contraseña. Inicia sesión y
+Un programa, como el [servidor MCP](mcp-server.es-419.md), no debería guardar tu contraseña. Inicia sesión y
 crea un token personal para él:
 
 ```bash

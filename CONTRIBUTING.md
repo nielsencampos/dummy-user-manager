@@ -91,3 +91,26 @@ this service.
 
 Use the issue templates (Bug report or Feature request) when opening an issue. A security
 flaw never goes in an issue, which everybody can read: [SECURITY.md](SECURITY.md) shows how to send it in private.
+
+## What stays out
+
+Before you spend your time, these are the ideas that we would refuse, however good the code:
+
+- a frontend, sending email, and a public sign-up: only an admin creates users
+- microservices, or more tables than users, tokens and invites need
+- an ORM for the queries
+- MariaDB, or any other database
+- replicas, failover or backups of the database in the chart, or somebody else's database chart: for that there is the external mode
+- a list of revoked access tokens: they live for 15 minutes
+- a route to block a user by hand: only wrong passwords block, and inactivating already cuts the access
+
+The [decisions](docs/adr/README.md) say why. If you think that one of them is wrong, open an issue before the code.
+
+## Think we overdid it? It can get worse.
+
+This project already has two APIs, two databases and a duck in a tie. If you know how to make it even more **OverKill**, open an [issue](../../issues) or send a pull request: the next version may carry your name.
+
+And it does not have to be anything grand. Fixing a comma, pointing at a confusing sentence or asking a question is contributing too. For a big idea, start with an issue, and we talk before you
+spend your weekend on it.
+
+*Just no deploys on a Friday night.* 🦆

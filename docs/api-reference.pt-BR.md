@@ -82,7 +82,7 @@ token continua válido até expirar, por isso a vida dele é curta.
 
 ## Tokens pessoais
 
-Um programa, como o [servidor MCP](../README.pt-BR.md#servidor-mcp), não deveria guardar a sua senha. Faça login e crie
+Um programa, como o [servidor MCP](mcp-server.pt-BR.md), não deveria guardar a sua senha. Faça login e crie
 um token pessoal para ele:
 
 ```bash

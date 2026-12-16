@@ -222,10 +222,15 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 - [`contract.md`](../docs/contract.md): O que as duas APIs devem fazer e uma resposta não mostra. Só em inglês.
 - [`data-model.pt-BR.md`](../docs/data-model.pt-BR.md): Todas as tabelas e colunas do banco, com o tipo, as regras e o motivo.
 - [`eks-rds.pt-BR.md`](../docs/eks-rds.pt-BR.md): Como instalar no Amazon EKS com o banco no RDS.
+- [`infrastructure.pt-BR.md`](../docs/infrastructure.pt-BR.md): O cluster de teste, a checagem das regras de rede, como apertá-las, e as configurações do GitHub em Terraform.
+- [`mcp-server.pt-BR.md`](../docs/mcp-server.pt-BR.md): O servidor MCP: as ferramentas, as configurações, como rodar, e as notas de segurança.
 - `plan-4.0.md`: O plano de trabalho da versão 4.0. Temporário: sai com a release.
 - [`quality.pt-BR.md`](../docs/quality.pt-BR.md): Os testes, o QA e as outras checagens, e como rodar cada uma.
 - [`switch-database-kubernetes.pt-BR.md`](../docs/switch-database-kubernetes.pt-BR.md): Como mudar para o outro banco num cluster.
+- [`switch-database.pt-BR.md`](../docs/switch-database.pt-BR.md): Como mudar para o outro banco com o Docker Compose, ou à mão.
+- [`template.pt-BR.md`](../docs/template.pt-BR.md): O que mudar num repositório criado a partir deste template.
 - [`tree.pt-BR.md`](../docs/tree.pt-BR.md): Este mapa. Quem escreve é o `scripts/project_tree.py`.
+- [`upgrading.pt-BR.md`](../docs/upgrading.pt-BR.md): Como atualizar a partir da 3.x e da 2.x, com os dados, e como voltar.
 - [`xok.pt-BR.md`](../docs/xok.pt-BR.md): XGH, CI/CD e XOK, o que basta para a maioria dos projetos, as histórias e o manifesto.
 
 <details>

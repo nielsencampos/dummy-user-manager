@@ -22,7 +22,7 @@ scripts/go_test.sh            # the tests, on both databases, with coverage (fai
 ```
 
 The Helm chart has its tests too, `uv run pytest tests/test_chart.py`, which need Helm and no cluster. The network policies are tried in a real one:
-see [Network policy check](../README.md#network-policy-check).
+see [Network policy check](infrastructure.md#network-policy-check).
 
 ## The tests
 
