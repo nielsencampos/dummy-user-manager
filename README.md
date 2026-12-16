@@ -678,7 +678,7 @@ that you can choose the Go API, MySQL or the MCP server, as in
 - **What is new for whoever calls the API, and for the MCP server**, is the same as
   [with Docker](#upgrading-from-3x-with-docker).
 - **Going back to 3.x** takes a step before `helm rollback`, which alone never finishes: the old version does not know the new
-  tables, its pods stay in `Init:Error`, and the new ones go on answering. If you moved to MySQL, move back first, and if
+  tables, its pods stay in `Init:Error`, and the new ones go on answering. (Already ran it? The steps below still work, on a pod that is `Running`.) If you moved to MySQL, move back first, and if
   you chose Go, go back to Python. Then undo the tables, which deletes the personal tokens and the invites, and roll
   back at once. The API is down for about 20 seconds:
 

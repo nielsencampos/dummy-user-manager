@@ -30,8 +30,8 @@ anything failed, `helm rollback` goes back to it. See docs/switch-database-kuber
    API created it on startup (remove them from the Secret afterwards). Otherwise, create it:
 
 {{- if eq .Values.api.implementation "go" }}
-   # The Go image has no create-admin: write the three in a file, as they are in admin.yaml below,
-   # give them to the API, and delete the file once you log in
+   # The Go image has no create-admin: write admin.yaml like this, run the two commands, and delete
+   # the file
    #   stringData:
    #     ADMIN_NAME: Ana Admin
    #     ADMIN_EMAIL: ana@example.com

@@ -682,7 +682,7 @@ disso, você pode escolher a API em Go, o MySQL ou o servidor MCP, como em
 - **O que é novo para quem chama a API, e para o servidor MCP**, é o mesmo que
   [com Docker](#atualizando-a-partir-da-3x-com-docker).
 - **Para voltar à 3.x**, há um passo antes do `helm rollback`, que sozinho nunca termina: a versão antiga não conhece as tabelas
-  novas, os pods dela ficam em `Init:Error`, e os novos continuam atendendo. Se você mudou para o MySQL, volte antes, e, se
+  novas, os pods dela ficam em `Init:Error`, e os novos continuam atendendo. (Já rodou? Os passos abaixo ainda funcionam, num pod que esteja `Running`.) Se você mudou para o MySQL, volte antes, e, se
   escolheu o Go, volte para o Python. Depois desfaça as tabelas, o que apaga os tokens pessoais e os convites, e faça o
   rollback em seguida. A API fica parada por cerca de 20 segundos:
 
