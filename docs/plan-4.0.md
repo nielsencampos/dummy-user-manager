@@ -33,8 +33,9 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
 | [ ] | 4a | Images, Compose, and the script that switches the database | 3b, B4 |
 | [ ] | 4b | Helm chart, NetworkPolicy, kind, and the EKS and RDS guide | 4a |
-| [ ] | 5 | Architecture doc, ADRs and site | 4b |
-| [ ] | 6 | New README | 5 |
+| [ ] | 5a | Architecture doc, ADRs, the map of the project and the XOK document | 4b |
+| [ ] | 5b | The site, and the GitHub settings in Terraform | 5a |
+| [ ] | 6 | New README | 5b |
 | [ ] | R | Version bump, release notes, full QA, then the tag | 6 |
 
 1b and 2a can run at the same time. The rest is a line: each phase changes what the next one
@@ -1026,6 +1027,14 @@ GHCR sees for the first time may be born private: after the first merge the main
   - It says clearly that the chart was tested on kind, not on EKS, unless someone runs it there first.
 
 ## Phase 5: architecture doc and site
+
+Split in two on 2026-12-16 (the maintainer agreed), one PR each:
+
+- **5a, the texts:** `docs/architecture.md`, `docs/adr/`, `docs/XOK.md` and, at the end, `docs/TREE.md` with its check, all in the three
+  languages. They have to read well on GitHub, with no site.
+- **5b, the site:** the generator, chosen with the maintainer, which shows the texts of 5a and has no copy of its own; the home page; the
+  build in CI; and the Terraform of Pages, the description, the topics and the admin bypass, which the maintainer applies. It adds its own
+  files to the map.
 
 - `docs/architecture.md` in the three languages: goals, C4 diagrams in Mermaid, sequences (login,
   refresh, password change, MCP tool call), data model, migrations, security, deployment, parity, known
