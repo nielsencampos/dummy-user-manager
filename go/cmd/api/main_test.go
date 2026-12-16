@@ -6,6 +6,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/http/httptest"
 	"net/url"
 	"strconv"
 	"strings"
@@ -222,3 +223,26 @@ type brokenListener struct{}
 func (brokenListener) Accept() (net.Conn, error) { return nil, errBroken }
 func (brokenListener) Close() error              { return nil }
 func (brokenListener) Addr() net.Addr            { return &net.TCPAddr{} }
+
+// What Docker runs in the image: it is fine only when the API of the same container answers 200.
+func TestHealthcheck(t *testing.T) {
+	status := http.StatusOK
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/health" {
+			w.WriteHeader(status)
+		} else {
+			w.WriteHeader(http.StatusNotFound)
+		}
+	}))
+	_, port, err := net.SplitHostPort(server.Listener.Addr().String())
+	require.NoError(t, err)
+	t.Setenv("PORT", port)
+
+	require.NoError(t, healthcheck(t.Context(), io.Discard))
+
+	status = http.StatusServiceUnavailable
+	require.EqualError(t, healthcheck(t.Context(), io.Discard), "/health answered 503")
+
+	server.Close()
+	require.Error(t, healthcheck(t.Context(), io.Discard))
+}

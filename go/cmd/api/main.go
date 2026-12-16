@@ -39,11 +39,19 @@ const (
 	maxHeaderBytes = 16 * 1024
 	// Below the 30 seconds that Kubernetes waits before it kills a pod.
 	shutdownTimeout = 25 * time.Second
+	healthTimeout   = 3 * time.Second
 )
 
 func main() {
+	command := run
+
+	// The image has no shell and no curl, so Docker's health check is this same program: `/api healthcheck`.
+	if len(os.Args) == 2 && os.Args[1] == "healthcheck" {
+		command = healthcheck
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGINT, syscall.SIGTERM)
-	err := run(ctx, os.Stdout)
+	err := command(ctx, os.Stdout)
 
 	stop()
 
@@ -87,6 +95,35 @@ func run(ctx context.Context, output io.Writer) (err error) {
 	}
 
 	return serve(ctx, listener, handler, log)
+}
+
+// healthcheck asks the API of this same container if it is up. It prints nothing when it is.
+func healthcheck(ctx context.Context, _ io.Writer) error {
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8000"
+	}
+
+	ctx, cancel := context.WithTimeout(ctx, healthTimeout)
+	defer cancel()
+
+	address := "http://" + net.JoinHostPort("127.0.0.1", port) + "/health"
+
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
+	if err != nil {
+		return err
+	}
+
+	response, err := http.DefaultClient.Do(request)
+	if err != nil {
+		return err
+	}
+
+	if response.StatusCode != http.StatusOK {
+		err = fmt.Errorf("/health answered %d", response.StatusCode)
+	}
+
+	return errors.Join(err, response.Body.Close())
 }
 
 // build puts the layers together and creates the first admin.
