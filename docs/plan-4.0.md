@@ -1287,6 +1287,9 @@ Split in two on 2026-12-16 (the maintainer agreed), one PR each:
   today, and with its 20 topics, the ones that leave and the ones that come in. The maintainer picks one, or mixes them, **before** anything is written in
   Terraform, in the code or in the chart, since all of them say the same thing. A first idea for the topics: `go`, `golang`, `mysql` and `openapi` in, and `python3`,
   `psycopg`, `pydantic` and `hypothesis` out.
+- **The logo first, then the social preview** (the maintainer, 2026-12-16). The logo is made again for 4.0, the same duck, and the maintainer approves it. From the approved
+  one comes the version for GitHub's social preview: 1280 by 640, under 1 MB, square corners, and fewer and larger words, since people see it small, in a link. It does
+  **not** go into the repository: it is given to the maintainer as a file, and they upload it in the settings page.
 - Pages, `homepage`, the description and the topics are Terraform in `infra/github`. The maintainer applies
   it.
 - The same apply removes the admin bypass: delete the `bypass_actors` block in `infra/github/main.tf`
