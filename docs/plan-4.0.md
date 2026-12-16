@@ -35,7 +35,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 4b | Helm chart, NetworkPolicy, kind, and the EKS and RDS guide | 4a |
 | [x] | 5a | Architecture doc, ADRs, the map of the project and the XOK document | 4b |
 | [x] | 5b | The site, and the GitHub settings in Terraform | 5a |
-| [ ] | 6 | New README | 5b |
+| [x] | 6 | New README | 5b |
 | [ ] | 6b | The audit of the whole project, and its fixes | 5b |
 | [ ] | R | Version bump, release notes, full QA, then the tag | 6, 6b |
 
@@ -1483,6 +1483,36 @@ The 4.0.0 tag follows it.
 
   The release notes then have to name who contributed, since it is a promise. CONTRIBUTING also says what stays out (the Non-Goals of
   CLAUDE.md), so that nobody works for nothing.
+
+### What was decided (2026-12-16)
+
+The maintainer approved the order, the cuts and the first screen, which follows the description on GitHub, as they asked. The README has 440 lines in each language (it had 1,151 in
+English). It keeps a short version of each subject, and five new pages in `docs/` received the rest: `upgrading`, `switch-database`, `mcp-server`, `infrastructure` and `template`.
+
+- **The Helm commands and the MCP image have the real owner and version** (`nielsencampos`, `4.0.0`), so that they can be pasted. Each release changes the number: CLAUDE.md has the `git grep` that
+  finds them. They do not work before the tag.
+- **Memory at rest, measured again** with `docker stats`, 30 seconds after 100 requests. Python: 140 to 150 MB with Compose and 97 without `RELOAD`, whose second process is the difference
+  between the two old numbers. Go: 8 to 18. PostgreSQL: 35 to 60. MySQL: 450 to 505. MCP: 73. Images: 479, 18.1 and 345 MB.
+- **Compose cuts an `ADMIN_PASSWORD` at a `$`**, with only a warning: the README asks for single quotes. The examples in `docker/examples/` do not say it.
+- **Compose publishes the API on every address of the machine** (`8000:8000`), with no HTTPS. The README says so now. Whether to change it to `127.0.0.1` is a decision, and 3.x did the same.
+
+**Where each old heading went**, for the release notes (links from outside break):
+
+| Old heading of the README | Now |
+|---|---|
+| Features, Tech Stack | Cut. What is this?, and the architecture |
+| Prerequisites, Run locally, Run on MySQL, CLI Scripts | Run from source |
+| How to choose | Choose your combination, and Run with Docker |
+| With Docker Compose (moving the database) | Same heading, and `docs/switch-database.md` |
+| By hand (moving the database) | `docs/switch-database.md` |
+| Upgrading from the raw manifests, from 3.x with Docker, from 3.x with Helm, from 2.x | `docs/upgrading.md`, with a short Upgrading in the README |
+| Using this template | `docs/template.md`, with a short Using it as a template |
+| MCP Server, and what was inside: Changing users, Configuration, Add it to Claude, Run it as a service, Security notes | `docs/mcp-server.md`, with a short MCP server |
+| Kubernetes Resource Limits | `values.yaml` of the chart. The memory at rest is in Choose your combination |
+| Infrastructure as Code, GitHub settings, Network policy check | `docs/infrastructure.md`, with a short Infrastructure |
+| The Cilium example, in Security | `docs/infrastructure.md`, Tighten what the API can reach |
+| Why this is overkill (on purpose) | `docs/xok.md` |
+| Support, License | Support and license |
 
 ### A statement that is not a joke
 
