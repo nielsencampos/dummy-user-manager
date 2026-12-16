@@ -34,7 +34,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 4a | Images, Compose, and the script that switches the database | 3b, B4 |
 | [x] | 4b | Helm chart, NetworkPolicy, kind, and the EKS and RDS guide | 4a |
 | [x] | 5a | Architecture doc, ADRs, the map of the project and the XOK document | 4b |
-| [ ] | 5b | The site, and the GitHub settings in Terraform | 5a |
+| [x] | 5b | The site, and the GitHub settings in Terraform | 5a |
 | [ ] | 6 | New README | 5b |
 | [ ] | R | Version bump, release notes, full QA, then the tag | 6 |
 
@@ -1223,6 +1223,9 @@ Decided while making it (2026-12-16):
 - **The bypass only leaves with the apply.** The ADR 13, the READMEs and CLAUDE.md already speak of 4.0.0. Until then an admin can still pass over the rule.
 - **`npm audit` gives 6 moderate alerts**, all from one library (`css-what`, through `svgo`) that only runs in the build, on our own files. There was no fix
   without going back to an old Astro. Dependabot may open an alert for it.
+
+- **The logo** is the same duck, with the choice in large letters and seven badges. `assets/duck.svg` is the duck alone, for the site. The social preview was
+  made from it and given to the maintainer as a file. It is not in the repository.
 
 For 6: the README needs the link to the site, and the site shows the README as "Install and use", so its first screen is seen there too, badges included.
 The description, for the first line: "Nobody needs another user manager. Until they see this one." and the choice.
