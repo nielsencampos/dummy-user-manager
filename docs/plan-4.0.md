@@ -991,9 +991,16 @@ session prompt in the three languages, comments, and the rest of this plan. Sear
     step, from a push to the image. This one is serious, and correct.
   - **XOK:** ours, made in this project as the answer to XGH. It says so, and never passes for a known term.
 
-  Then how the three meet: the same change made the XGH way, with CI/CD, and the XOK way. The maintainer gives the
-  pages to start from for XGH and CI/CD. They are linked as sources, and told in our own words: nothing is copied, the
-  XGH manifesto included.
+  Then how the three meet: the same change made the XGH way, with CI/CD, and the XOK way. The maintainer chose the
+  pages to start from. They are linked as sources and told in our own words: nothing is copied.
+  - XGH: <https://gohorse.com.br/extreme-go-horse-xgh.html>, its 22 axioms, in Portuguese only. It does not say who wrote them or
+    when, so the document does not either, unless a better source does. Its humor has insults, and one axiom has a
+    homophobic slur: none of it comes over, and the link says that the language is rude. Ideas enough to laugh at: the first idea is the
+    one, each fix brings new problems, an error exists only once somebody sees it, a test is for the weak, the `TODO` that
+    ends the guilt.
+  - CI/CD: <https://github.com/resources/articles/ci-cd>, by GitHub. The "CD" has two meanings, and the document keeps them apart:
+    delivery leaves the version ready and a person says yes; deployment goes to production by itself. This
+    project does **delivery**: a tag publishes the image and the chart, and nothing is installed anywhere by itself.
 - Pages, `homepage`, the description and the topics are Terraform in `infra/github`. The maintainer applies
   it.
 - The same apply removes the admin bypass: delete the `bypass_actors` block in `infra/github/main.tf`
