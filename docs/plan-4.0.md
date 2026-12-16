@@ -999,9 +999,9 @@ it: this is the contract that both APIs follow, not an API; what is in it; and w
   - CI/CD: <https://github.com/resources/articles/ci-cd>, by GitHub. The "CD" has two meanings, and the document keeps them apart:
     delivery leaves the version ready and a person says yes; deployment goes to production by itself. This
     project does **delivery**: a tag publishes the image and the chart, and nothing is installed anywhere by itself.
-  - **How this project was made** (asked by the maintainer on 2026-12-16): a few paragraphs of the same document. Agile, Scrum,
-    Kanban and Waterfall are only mentioned, each with a link to a good source, and not explained. The text is about what was used
-    here, with examples from this plan: Waterfall on the outside (phases in order, a plan written first, one release at the end),
+  - **How this project was made** (asked by the maintainer on 2026-12-16): a few paragraphs of the same document. First how
+    Agile, Scrum, Kanban and Waterfall work, in one or two plain sentences each, with a link to a good source: enough for a reader who
+    never heard of them, and not a lesson for a project manager. Then, the longer part, what was used here, with examples from this plan: Waterfall on the outside (phases in order, a plan written first, one release at the end),
     iterative on the inside (each phase is built, tested, reviewed and merged, and the plan changes on the way), and a board like
     Kanban's in the middle (the Status table). No sprints, roles nor ceremonies, so not Scrum. And what a single release at the end costs.
 - Pages, `homepage`, the description and the topics are Terraform in `infra/github`. The maintainer applies
