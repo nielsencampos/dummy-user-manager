@@ -1271,6 +1271,10 @@ Split in two on 2026-12-16 (the maintainer agreed), one PR each:
     and where it hurts. Enough for a reader who never heard of them, and not a lesson for a project manager. Then, the longer part, what was used here, with examples from this plan: Waterfall on the outside (phases in order, a plan written first, one release at the end),
     iterative on the inside (each phase is built, tested, reviewed and merged, and the plan changes on the way), and a board like
     Kanban's in the middle (the Status table). No sprints, roles nor ceremonies, so not Scrum. And what a single release at the end costs.
+- **5b prepares the whole front window** (decided on 2026-12-16): besides the Terraform below, the logo with its new badges, the image for the social
+  preview, and the same description in `pyproject.toml`, `main.py` (then the contract is exported again) and the chart. The details are
+  under [Release](#release). **The maintainer applies it once, right before the tag,** and not when 5b is merged: until then the last release is 3.0.0, and
+  the site, which `homepage` points to, is only published with the tag.
 - Pages, `homepage`, the description and the topics are Terraform in `infra/github`. The maintainer applies
   it.
 - The same apply removes the admin bypass: delete the `bypass_actors` block in `infra/github/main.tf`
@@ -1484,7 +1488,7 @@ the session prompt, in the three languages.
 - **In each language** on its own, not against the English one: does it sound like someone wrote it there?
 - The maintainer reads the result last. Their OK on the texts is part of the OK for the tag.
 
-Before the tag, the project's front window has to show what 4.0 is:
+Before the tag, the project's front window has to show what 4.0 is. 5b leaves it ready, and here it is applied and looked at:
 
 - **Description and topics** in `infra/github/terraform.tfvars`: Go, MySQL, the choice of API and
   database, the MCP server. GitHub takes 20 topics at most and all 20 are in use, so `go`, `golang`, `mysql` and
