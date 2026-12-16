@@ -6,18 +6,19 @@ values, CI's service containers, and the testcontainers of the tests (Python and
 The MySQL image, in all but the first two, and in the READMEs. Dependabot bumps only some of them,
 so this test fails until every copy says the same thing, and never `latest`.
 The Helm chart's version and appVersion follow the app's, CI's uv is the image's, and Go has one
-version. No image is
-published unless every check passed.
+version. Every action is a commit, the QA runs on every combination, and no image is published
+unless every check passed.
 """
 
 from __future__ import annotations
 
 from pathlib import Path
-from re import MULTILINE, findall
+from re import MULTILINE, findall, fullmatch
 from tomllib import loads
-from typing import Final
+from typing import Any, Final
 
 from pytest import mark
+from yaml import safe_load
 
 from .conftest import MYSQL_IMAGE, POSTGRES_IMAGE
 
@@ -156,3 +157,32 @@ def test_the_image_needs_every_check() -> None:
     }
 
     assert needs["build-and-push"] == needs["ci-ok"] - {"python-versions"}
+
+    jobs: set[str] = set(safe_load(workflow)["jobs"])
+
+    # A check job left out of both lists would fail without stopping anything.
+    assert jobs - needs["ci-ok"] == {"ci-ok", "build-and-push", "chart-release"}
+
+
+def test_actions_are_pinned_by_commit() -> None:
+    """
+    Every action is a full commit SHA, with its version in a comment: a moved tag changes nothing.
+    """
+    for workflow in (ROOT / ".github/workflows").glob("*.yml"):
+        for line in findall(r"^\s*(?:- )?uses: (.+)$", workflow.read_text(), MULTILINE):
+            assert fullmatch(r"[\w./-]+@[0-9a-f]{40} # v\d+\.\d+\.\d+", line), (workflow.name, line)
+
+
+def test_the_qa_covers_every_combination() -> None:
+    """
+    CI runs the QA with each API on each database, with and without TLS, and once with both APIs.
+    """
+    qa: dict[str, Any] = safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]["qa"]
+    commands: str = " ".join(step.get("run", "") for step in qa["steps"])
+
+    assert qa["strategy"]["matrix"] == {"api": ["python", "go"], "engine": ["postgresql", "mysql"]}
+    assert findall(r"pytest qa (--tls --api|--api) (\S+)", commands) == [
+        ("--api", '"$API"'),
+        ("--tls --api", '"$API"'),
+        ("--api", "both"),
+    ]

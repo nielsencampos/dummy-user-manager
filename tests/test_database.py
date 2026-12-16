@@ -27,7 +27,10 @@ from typing import Any
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from loguru import logger
-from pytest import CaptureFixture, MonkeyPatch, fixture, mark, raises
+from psycopg import Error as PostgreSQLError
+from pymysql.err import MySQLError
+from pytest import CaptureFixture, LogCaptureFixture, MonkeyPatch, fixture, mark, raises
+from sqlalchemy.engine import URL, make_url
 
 from dummy_user_manager import main
 from dummy_user_manager._scripts import migrate
@@ -47,9 +50,11 @@ from dummy_user_manager.db import (
     wait_for_database,
 )
 from dummy_user_manager.db import connection as db_connection
+from dummy_user_manager.db.engines import mysql, postgresql
 from dummy_user_manager.main import app
 from dummy_user_manager.schemas import Role, UserCreate
 from dummy_user_manager.services import UserService
+from dummy_user_manager.utils import describe_error
 
 from .conftest import ADMIN_PASSWORD, TEST_SETTINGS, USER_PASSWORD
 
@@ -568,3 +573,81 @@ class TestLifespan:
             pass
 
         assert levels == ["INFO", "WARNING"]
+
+
+class TestStartupWithABrokenDatabase:
+    """
+    What stops the startup when the database fails: a reason in our words, and nothing of the
+    driver's text, which has the host, the user or both.
+    """
+
+    def test_wrong_password(
+        self,
+        app_env: None,
+        database_url: str,
+        monkeypatch: MonkeyPatch,
+        caplog: LogCaptureFixture,
+    ) -> None:
+        """
+        A login that the server refuses. psycopg's pool also writes a line for each attempt.
+
+        Args:
+            app_env (None): The lifespan's environment fixture.
+            database_url (str): The session's database URL.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            caplog (LogCaptureFixture): The lines of the standard library's logging.
+        """
+        address: URL = make_url(database_url).set(username="mallory", password="s3cret-wrong")
+        monkeypatch.setenv("DATABASE_URL", address.render_as_string(hide_password=False))
+        monkeypatch.setattr(postgresql, "POOL_TIMEOUT_SECONDS", 1)
+        monkeypatch.setattr(mysql, "POOL_TIMEOUT_SECONDS", 1)
+
+        with raises(ConfigurationError, match="^No connection to the database: ") as error:
+            with TestClient(app):
+                pass
+
+        told: str = str(error.value) + caplog.text
+
+        assert "wrong user or password" in told
+        assert error.value.__suppress_context__
+        assert not any(word in told for word in ("mallory", "s3cret", str(address.host)))
+
+    def test_no_schema(
+        self, app_env: None, empty_database_url: str, monkeypatch: MonkeyPatch
+    ) -> None:
+        """
+        A database that was never migrated: the error says what to run.
+
+        Args:
+            app_env (None): The lifespan's environment fixture.
+            empty_database_url (str): A database with no tables.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        """
+        monkeypatch.setenv("DATABASE_URL", empty_database_url)
+
+        with raises(ConfigurationError, match="run `uv run migrate` first"), TestClient(app):
+            pass
+
+
+@mark.parametrize(
+    ("error", "expected"),
+    [
+        (OSError(111, "Connection refused by db.internal"), "connection refused"),
+        (ValueError("db.internal"), "ValueError"),
+        (MySQLError(3819, "db.internal"), "MySQLError 3819"),
+        (
+            PostgreSQLError('certificate for "db.internal" does not match host name "x"'),
+            "the server's certificate is for another name",
+        ),
+        (PostgreSQLError("certificate verify failed"), "the server's certificate is not trusted"),
+    ],
+)
+def test_describe_error(error: Exception, expected: str) -> None:
+    """
+    An error is described with words of ours, or with its class.
+
+    Args:
+        error (Exception): The error.
+        expected (str): The description.
+    """
+    assert describe_error(error) == expected

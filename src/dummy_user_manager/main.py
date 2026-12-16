@@ -7,9 +7,9 @@ Initializes the FastAPI app, registers routers, and manages the database lifespa
 from __future__ import annotations
 
 from asyncio import get_running_loop
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from concurrent.futures import ThreadPoolExecutor
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, contextmanager
 from typing import Final
 
 from anyio import fail_after
@@ -24,7 +24,8 @@ from dummy_user_manager.api.dependencies import (
     get_breach_check_mode,
     get_pwned_passwords_client,
 )
-from dummy_user_manager.api.middleware import SecurityHeadersMiddleware, internal_server_error
+from dummy_user_manager.api.docs import add_docs
+from dummy_user_manager.api.middleware import BodyLimitMiddleware, SecurityHeadersMiddleware
 from dummy_user_manager.api.routes import (
     AUTH_ROUTER,
     INVITES_ROUTER,
@@ -41,7 +42,15 @@ from dummy_user_manager.core import (
     load_log_level,
     load_max_login_attempts,
 )
-from dummy_user_manager.db import Database, Pool, engine_for, open_pool
+from dummy_user_manager.db import (
+    DRIVER_ERRORS,
+    UNAVAILABLE_ERRORS,
+    Database,
+    Pool,
+    engine_for,
+    explain_error,
+    open_pool,
+)
 from dummy_user_manager.repositories import (
     InviteRepository,
     RefreshTokenRepository,
@@ -55,7 +64,7 @@ from dummy_user_manager.schemas import (
     ValidationErrorResponse,
 )
 from dummy_user_manager.services import UserService
-from dummy_user_manager.utils import setup_logger
+from dummy_user_manager.utils import describe_error, setup_logger
 
 # Below the readiness probe's timeoutSeconds (3), so the probe gets the 503 and not a timeout.
 READINESS_TIMEOUT_SECONDS: Final[float] = 2.0
@@ -130,6 +139,31 @@ def bootstrap_admin(database: Database) -> None:
     logger.info("First admin created from the environment — id='{}'.", admin.id)
 
 
+@contextmanager
+def without_driver_errors() -> Iterator[None]:
+    """
+    Turn an error of the database on startup into one of ours, since the server logs it whole: the
+    driver's text has the host and the user.
+
+    Yields:
+        None: Control.
+
+    Raises:
+        ConfigurationError: If the database failed.
+    """
+    try:
+        yield
+    except DRIVER_ERRORS as exception:
+        message: str = f"The database failed: {describe_error(exception)}."
+
+        if isinstance(exception, UNAVAILABLE_ERRORS):
+            message = f"No connection to the database: {describe_error(exception)}."
+        elif explanation := explain_error(exception):
+            message = explanation
+
+        raise ConfigurationError(message) from None
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     """
@@ -144,9 +178,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     Raises:
         ConfigurationError: If DATABASE_URL, JWT_SECRET_KEY or another setting is missing or
-            invalid.
-        psycopg_pool.PoolTimeout: If PostgreSQL cannot be reached.
-        pymysql.err.OperationalError: If MySQL cannot be reached.
+            invalid, or if the database cannot be reached or has no schema.
     """
     setup_logger(level=load_log_level())  # LOG_LEVEL in any case; fails fast on another value
 
@@ -156,12 +188,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     load_breach_check_mode()  # and on an unknown BREACHED_PASSWORD_CHECK
     load_max_login_attempts()  # and on a MAX_LOGIN_ATTEMPTS that is not a positive integer
     url: str = load_database_url()
-    pool: Pool = open_pool(url)
+
+    with without_driver_errors():
+        pool: Pool = open_pool(url)
+
     app.state.pool = pool
     app.state.database = Database(pool.connection, engine_for(url))
 
     try:
-        bootstrap_admin(app.state.database)
+        with without_driver_errors():
+            bootstrap_admin(app.state.database)
 
         yield
     finally:
@@ -183,10 +219,13 @@ app: FastAPI = FastAPI(
     ),
     version="3.0.0",
     lifespan=lifespan,
+    docs_url=None,  # see add_docs()
+    redoc_url=None,
 )
 
-app.add_middleware(SecurityHeadersMiddleware)
-app.add_exception_handler(Exception, internal_server_error)
+app.add_middleware(BodyLimitMiddleware)
+app.add_middleware(SecurityHeadersMiddleware)  # the last one added is the outermost
+add_docs(app)
 app.include_router(AUTH_ROUTER)
 app.include_router(INVITES_ROUTER)
 app.include_router(PERSONAL_TOKENS_ROUTER)

@@ -27,7 +27,6 @@ from typing import Any, Final, Literal
 
 from anyio import Event, create_task_group, move_on_after, run
 from anyio import sleep as sleep_async
-from fastapi.testclient import TestClient
 from httpx2 import (
     ASGITransport,
     AsyncBaseTransport,
@@ -61,11 +60,11 @@ from dummy_user_manager.mcp_server import (
 from dummy_user_manager.schemas import TokenScope, UserResponse, UserUpdate
 from dummy_user_manager.services import UserService
 
+from .conftest import RecordingTransport
 from .test_mcp_server import (
     API_URL,
     TOOLS,
     UNKNOWN_TOKEN,
-    RecordingTransport,
     error_text,
     make_api,
     make_token,
@@ -87,20 +86,6 @@ REFUSED_STATE: Final[str] = "Invalid or expired requestState"
 # The smallest request the older protocol takes without a handshake.
 PING: Final[dict[str, Any]] = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
 ACCEPT: Final[dict[str, str]] = {"Accept": "application/json, text/event-stream"}
-
-
-@fixture()
-def transport(client: TestClient) -> RecordingTransport:
-    """
-    A recording ASGI transport to the app, on the test database of `client`.
-
-    Args:
-        client (TestClient): Sets the app's database and settings overrides.
-
-    Returns:
-        RecordingTransport: The transport.
-    """
-    return RecordingTransport()
 
 
 def token_of(letter: str) -> str:
@@ -849,7 +834,7 @@ def test_a_host_that_cannot_ask_gets_the_usual_refusal(
     assert "does not support elicitation" in error_text(result)
 
 
-def test_the_api_judges_the_token(client: TestClient, transport: RecordingTransport) -> None:
+def test_the_api_judges_the_token(transport: RecordingTransport) -> None:
     """
     A token the API does not know lists only the read-only tools, and a call says what to do,
     which is not what the stdio server says.

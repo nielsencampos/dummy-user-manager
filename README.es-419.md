@@ -115,7 +115,8 @@ src/
     main.py                  # app FastAPI, lifespan (revisa la configuración, abre el pool, crea el primer admin)
     api/
       dependencies.py        # base de datos, servicios, usuario actual y control de admin
-      middleware.py          # encabezados de seguridad en las respuestas
+      middleware.py          # encabezados de seguridad, tamaño del cuerpo, errores inesperados
+      docs.py                # Swagger UI y ReDoc, desde pages/
       responses.py           # las respuestas de error que cada ruta declara en OpenAPI
       routes/
         users.py             # handlers HTTP de /users
@@ -173,6 +174,7 @@ src/
       tool_calls.py          # cómo una tool llama a la API: log, errores, schemas
 tests/
   conftest.py
+  tls.py                     # una CA de prueba y bases de datos que solo aceptan TLS
   test_schemas.py
   test_repository.py
   test_service.py
@@ -192,7 +194,7 @@ tests/
   test_scripts.py            # los puntos de entrada de línea de comandos
   test_properties.py         # propiedades de los validadores con Hypothesis
   test_database.py           # DATABASE_URL y el lifespan con un pool real
-  test_engines.py            # lo que pide código propio en cada base de datos, y los deadlocks
+  test_engines.py            # lo que pide código propio en cada base de datos, los deadlocks y TLS
   test_migrations.py         # ida y vuelta de Alembic y el esquema
   test_migrate_db.py         # la copia entre las dos bases de datos, en ambos sentidos
   test_migrate_from_duckdb.py
@@ -202,6 +204,8 @@ qa/
   report.py                  # genera el reporte de QA (HTML y PNG)
   test_api_qa.py             # verificaciones de punta a punta por HTTP
   test_swagger_qa.py         # el flujo de Authorize de Swagger UI en un navegador
+  test_tls_qa.py             # con --tls: un certificado incorrecto impide el arranque
+  test_both_qa.py            # con --api both: las API en Python y en Go en una misma base de datos
 docker/
   Dockerfile
   docker-compose.yml
@@ -962,8 +966,8 @@ uv run python scripts/check_docs.py
 
 ### QA
 
-Antes de un release, una suite de [Playwright](https://playwright.dev/python/) en `qa/` prueba la API
-en vivo de punta a punta: levanta una base de datos desechable, ejecuta `migrate`, arranca la API sobre
+Una suite de [Playwright](https://playwright.dev/python/) en `qa/` prueba la API en vivo de punta a
+punta, en el CI y antes de cada release: levanta una base de datos desechable, ejecuta `migrate`, arranca la API sobre
 ella con una clave y un admin aleatorios, recorre cada flujo por HTTP, inicia sesión con el botón
 **Authorize** de Swagger UI en un navegador headless y escribe un reporte. No forma parte de
 `uv run pytest`, que ejecuta solo `tests/`.
@@ -972,11 +976,14 @@ ella con una clave y un admin aleatorios, recorre cada flujo por HTTP, inicia se
 uv run playwright install chromium   # una vez; sin él, la suite usa el Google Chrome instalado
 uv run pytest qa                                     # en PostgreSQL, reporte en qa/output/
 uv run pytest qa --engine mysql                      # lo mismo en MySQL
+uv run pytest qa --api go                            # lo mismo en la API en Go (necesita Go)
+uv run pytest qa --tls                               # con la base de datos por TLS, verificado
+uv run pytest qa --api both                          # las dos API a la vez, en una sola base de datos
 uv run pytest qa --qa-report docs/qa-vX.Y.Z.png      # la captura para el release
 ```
 
-Swagger UI carga sus scripts desde una CDN, así que la verificación en el navegador necesita acceso a
-internet.
+El CI la ejecuta para cada API en cada base de datos, con y sin TLS. Swagger UI carga sus scripts desde
+una CDN, así que la verificación en el navegador necesita acceso a internet.
 
 ### Pre-commit
 
@@ -1491,10 +1498,15 @@ Lo que corresponde al borde (ingress, gateway o proxy inverso), no a la app:
   admin llame a `/unblock`, así que un límite por IP ahí también evita que un atacante bloquee
   cuentas en masa. El último admin que puede iniciar sesión nunca queda bloqueado, así que en esa
   cuenta el límite también es lo que frena a quien intenta adivinar la contraseña: revisa si aparece
-  `Last usable admin not blocked` en el log.
-- **Límite de tamaño del cuerpo de la solicitud.** La app no limita el tamaño del cuerpo; un límite
-  pequeño (unos pocos KB sobran para esta API) en el proxy rechaza las solicitudes demasiado grandes
-  antes de que lleguen a ella.
+  `Last usable admin not blocked` en el log. El bloqueo impide el inicio de sesión, no los intentos: a
+  la contraseña correcta de un usuario bloqueado, la API responde que está bloqueado. Por eso, después
+  de un ataque, dale una contraseña nueva antes de desbloquearlo.
+- **Conexiones simultáneas.** Un cuerpo de más de 16 KB se rechaza (413), pero miles de cuerpos pequeños
+  a la vez todavía ocupan memoria, sin iniciar sesión: con 256 MB, la API en Go soportó 1.000 de 16 KB, y
+  no soportó 3.000. Limita las solicitudes por IP. Los encabezados de más de unos 16 KB también se
+  rechazan, antes de que la API vea la solicitud.
+- **Clientes lentos.** La API en Python espera para siempre una solicitud que nunca termina, así que es el
+  proxy quien debe abandonarla, como hace nginx después de 60 segundos.
 
 Los 26 usuarios ficticios tienen contraseñas públicas: nunca ejecutes `uv run seed` en un deployment
 público.

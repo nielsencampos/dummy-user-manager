@@ -2,8 +2,8 @@
 Engine Tests
 
 What must hold on PostgreSQL and on MySQL alike, where the two need different code for it: filters
-in any case, the largest values, deadlocks, dead and slow servers. Then what is only MySQL's: its
-URL, its session, TLS and migrations that stop halfway.
+in any case, the largest values, deadlocks, dead and slow servers, TLS. Then what is only MySQL's:
+its URL, its session and migrations that stop halfway.
 """
 
 from __future__ import annotations
@@ -11,7 +11,7 @@ from __future__ import annotations
 import socket
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager, suppress
-from datetime import UTC, datetime, timedelta
+from datetime import datetime
 from pathlib import Path
 from threading import Barrier, Event
 from time import monotonic
@@ -19,25 +19,17 @@ from typing import Any, Final
 from uuid import UUID
 
 from alembic import command
-from cryptography import x509
-from cryptography.hazmat.primitives.asymmetric.ec import (
-    SECP256R1,
-    EllipticCurvePrivateKey,
-    generate_private_key,
-)
-from cryptography.hazmat.primitives.hashes import SHA256
-from cryptography.hazmat.primitives.serialization import Encoding, NoEncryption, PrivateFormat
-from cryptography.x509.oid import NameOID
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from loguru import logger
 from psycopg.errors import DeadlockDetected
 from psycopg_pool import PoolTimeout
 from pymysql import connect
-from pymysql.err import DataError, Error, OperationalError
+from pymysql.err import DataError, OperationalError
 from pytest import MonkeyPatch, TempPathFactory, fixture, mark, raises
 from sqlalchemy.exc import OperationalError as AlchemyOperationalError
 from testcontainers.community.mysql import MySqlContainer
+from testcontainers.community.postgres import PostgresContainer
 
 from dummy_user_manager._scripts import migrate
 from dummy_user_manager.core import (
@@ -70,6 +62,7 @@ from dummy_user_manager.services.token_service import hash_token
 from .conftest import (
     ADMIN_PASSWORD,
     MYSQL_IMAGE,
+    POSTGRES_IMAGE,
     USER_PASSWORD,
     database_on,
     limit_lock_wait,
@@ -78,6 +71,7 @@ from .conftest import (
 )
 from .test_concurrency import Attempt
 from .test_migrations import TABLES, columns, tables
+from .tls import checked_by, issue_certificates, require_tls
 
 # A capital letter and the one it becomes. MySQL's LOWER() leaves the second as it is and turns the
 # third into nothing; PostgreSQL's does not know the fourth. The last two need care in Python.
@@ -996,50 +990,6 @@ class TestMySQLMigrations:
             upgrade(empty_database_url)
 
 
-def issue_certificate(
-    directory: Path, name: str, issuer: tuple[x509.Certificate, EllipticCurvePrivateKey] | None
-) -> tuple[x509.Certificate, EllipticCurvePrivateKey]:
-    """
-    Write a certificate and its key.
-
-    Args:
-        directory (Path): Where to write `{name}.pem` and `{name}-key.pem`.
-        name (str): The file name, and the name in the certificate.
-        issuer (tuple[x509.Certificate, EllipticCurvePrivateKey] | None): The CA that signs it; None
-            for a CA of its own.
-
-    Returns:
-        tuple[x509.Certificate, EllipticCurvePrivateKey]: The certificate and the key.
-    """
-    key: EllipticCurvePrivateKey = generate_private_key(SECP256R1())
-    subject: x509.Name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, name)])
-    now: datetime = datetime.now(UTC)
-    builder: x509.CertificateBuilder = (
-        x509.CertificateBuilder()
-        .subject_name(subject)
-        .issuer_name(issuer[0].subject if issuer else subject)
-        .public_key(key.public_key())
-        .serial_number(x509.random_serial_number())
-        .not_valid_before(now - timedelta(days=1))
-        .not_valid_after(now + timedelta(days=1))
-        .add_extension(x509.BasicConstraints(ca=issuer is None, path_length=None), critical=True)
-    )
-
-    if issuer is not None:
-        builder = builder.add_extension(
-            x509.SubjectAlternativeName([x509.DNSName("localhost")]), critical=False
-        )
-
-    certificate: x509.Certificate = builder.sign(issuer[1] if issuer else key, SHA256())
-
-    (directory / f"{name}.pem").write_bytes(certificate.public_bytes(Encoding.PEM))
-    (directory / f"{name}-key.pem").write_bytes(
-        key.private_bytes(Encoding.PEM, PrivateFormat.PKCS8, NoEncryption())
-    )
-
-    return certificate, key
-
-
 @fixture(scope="module")
 def certificates(tmp_path_factory: TempPathFactory) -> Path:
     """
@@ -1053,9 +1003,7 @@ def certificates(tmp_path_factory: TempPathFactory) -> Path:
     """
     directory: Path = tmp_path_factory.mktemp("tls")
 
-    issue_certificate(directory, "server", issue_certificate(directory, "ca", None))
-    issue_certificate(directory, "other", None)
-    directory.chmod(0o755)  # the server is another user in its container
+    issue_certificates(directory)
 
     return directory
 
@@ -1066,35 +1014,41 @@ def server_url(engine: str, certificates: Path) -> Iterator[str]:
     A server with the test certificate, which refuses a connection without TLS.
 
     Args:
-        engine (str): The engine, so that these tests run for MySQL only.
+        engine (str): The engine.
         certificates (Path): The certificates.
 
     Yields:
         str: Its URL, on `localhost`.
     """
-    container: MySqlContainer = MySqlContainer(MYSQL_IMAGE, username="root")
-
-    container.with_volume_mapping(str(certificates), "/tls", "ro")
-    container.with_command(
-        "--ssl-ca=/tls/ca.pem --ssl-cert=/tls/server.pem --ssl-key=/tls/server-key.pem "
-        "--require-secure-transport=ON"
+    container: MySqlContainer | PostgresContainer = (
+        MySqlContainer(MYSQL_IMAGE, username="root")
+        if engine == "mysql"
+        else PostgresContainer(POSTGRES_IMAGE, driver=None)
     )
 
+    require_tls(container, certificates)
+
     with container:
-        yield f"mysql://root:test@localhost:{container.get_exposed_port(3306)}/test"
+        port: int = container.get_exposed_port(container.port)
+
+        yield f"{engine}://{container.username}:test@localhost:{port}/test"
 
 
-@mark.only_on("mysql")
-class TestMySQLTls:
+class TestTls:
     """
-    Tests for MYSQL_SSL_CA, on a server whose certificate a test CA signed for `localhost`.
+    Tests for PGSSLMODE and PGSSLROOTCERT, and for MYSQL_SSL_CA, on a server whose certificate a
+    test CA signed for `localhost`.
     """
 
-    def test_checked(self, server_url: str, certificates: Path, monkeypatch: MonkeyPatch) -> None:
+    def test_checked(
+        self, engine: str, server_url: str, certificates: Path, monkeypatch: MonkeyPatch
+    ) -> None:
         """
         The right CA and the right name connect, through the pool and the migrations too.
         """
-        monkeypatch.setenv("MYSQL_SSL_CA", str(certificates / "ca.pem"))
+        for name, value in checked_by(engine, certificates / "ca.pem").items():
+            monkeypatch.setenv(name, value)
+
         upgrade(server_url)
 
         pool: Pool = open_pool(server_url)
@@ -1102,6 +1056,8 @@ class TestMySQLTls:
         with pool.connection() as connection:
             cipher: tuple[Any, ...] = connection.execute(
                 "SHOW SESSION STATUS LIKE 'Ssl_cipher'"
+                if engine == "mysql"
+                else "SELECT pid, cipher FROM pg_stat_ssl WHERE pid = pg_backend_pid()"
             ).fetchone()
 
         pool.close()
@@ -1110,21 +1066,39 @@ class TestMySQLTls:
 
     def test_not_checked(self, server_url: str) -> None:
         """
-        Without the variable the connection is encrypted, and whoever answers is trusted.
+        Without the variables the connection is encrypted, and whoever answers is trusted.
         """
         open_connection(server_url).close()
 
     @mark.parametrize(("ca", "host"), [("other", "localhost"), ("ca", "127.0.0.1")])
     def test_refused(
-        self, server_url: str, certificates: Path, monkeypatch: MonkeyPatch, ca: str, host: str
+        self,
+        engine: str,
+        server_url: str,
+        certificates: Path,
+        monkeypatch: MonkeyPatch,
+        ca: str,
+        host: str,
     ) -> None:
         """
         Another CA, or a name that is not in the certificate, is refused.
         """
-        monkeypatch.setenv("MYSQL_SSL_CA", str(certificates / f"{ca}.pem"))
+        for name, value in checked_by(engine, certificates / f"{ca}.pem").items():
+            monkeypatch.setenv(name, value)
 
-        with raises(Error, match="CERTIFICATE_VERIFY_FAILED"):
+        with raises(UNAVAILABLE_ERRORS, match=r"(?i)certificate.verify.failed|does not match host"):
             open_connection(server_url.replace("@localhost:", f"@{host}:"))
+
+
+@mark.only_on("postgresql")
+def test_postgresql_without_tls(server_url: str, monkeypatch: MonkeyPatch) -> None:
+    """
+    The server of these tests really refuses a connection without TLS, so the ones above had it.
+    """
+    monkeypatch.setenv("PGSSLMODE", "disable")
+
+    with raises(UNAVAILABLE_ERRORS, match="no encryption"):
+        open_connection(server_url)
 
 
 @mark.only_on("mysql")

@@ -18,7 +18,7 @@ from hashlib import sha256
 from importlib.util import module_from_spec, spec_from_file_location
 from json import dumps, loads
 from pathlib import Path
-from re import Pattern, compile, escape, sub
+from re import Pattern, compile, escape, findall, sub
 from types import ModuleType
 from typing import Any, Final
 from uuid import UUID
@@ -34,6 +34,7 @@ from dummy_user_manager.api.dependencies import (
     get_db,
     get_pwned_passwords_client,
 )
+from dummy_user_manager.api.docs import PAGES, ROUTES
 from dummy_user_manager.clients import PwnedPasswordsClient
 from dummy_user_manager.core import BreachCheckMode
 from dummy_user_manager.db import Connection
@@ -49,7 +50,7 @@ PLACEHOLDERS: Final[dict[str, Pattern[str]]] = {
 }
 BASE_URL: Final[str] = "http://testserver"
 # Each server writes these its own way.
-IGNORED_HEADERS: Final[set[str]] = {"content-length", "date", "server"}
+IGNORED_HEADERS: Final[set[str]] = {"connection", "content-length", "date", "server"}
 ANY_BODY: Final[str] = "<any>"
 
 # Declared answers no single request can produce. 503 has its own tests (test_errors.py). FastAPI
@@ -170,8 +171,6 @@ def answer(response: Response) -> dict[str, Any]:
 
     if "allow" in headers:  # a set in Starlette, in no particular order
         headers["allow"] = ", ".join(sorted(response.headers["allow"].split(", ")))
-    if "location" in headers:
-        headers["location"] = response.headers["location"].replace(BASE_URL, "<base>")
 
     different: dict[str, str | None] = {
         name: value for name, value in headers.items() if SETUP["headers"].get(name) != value
@@ -208,7 +207,7 @@ def send(client: TestClient, request: dict[str, Any]) -> Response:
         headers["Content-Type"] = "application/json"
         content = dumps(request["json"]).encode()
     elif "body" in request:
-        content = request["body"].encode()
+        content = request["body"].encode() * request.get("times", 1)
     elif "base64" in request:
         content = b64decode(request["base64"])
 
@@ -510,3 +509,21 @@ def test_openapi_is_the_contract() -> None:
     assert safe_load(committed) == exporter.contract(), HOW_TO_EXPORT
     assert committed == exporter.render(exporter.contract()), HOW_TO_EXPORT
     assert committed_json == exporter.render_json(exporter.contract()), HOW_TO_EXPORT
+
+
+def test_both_apis_have_the_same_pages() -> None:
+    """
+    The pages of the documentation are the same files in both APIs. Every script has an exact
+    version and a hash, since people type their password there.
+    """
+    exporter: ModuleType = load_exporter()
+    pages: dict[str, str] = {path.name: path.read_text() for path in PAGES.glob("*.html")}
+
+    assert pages == {path.name: path.read_text() for path in exporter.GO_PAGES.glob("*.html")}
+    assert set(pages) == set(ROUTES.values())
+
+    for page in pages.values():
+        scripts: list[str] = findall(r'="https://\S+@\d+\.\d+\.\d+/\S+"\s+integrity="sha384-', page)
+
+        assert scripts
+        assert len(scripts) == page.count("https://")

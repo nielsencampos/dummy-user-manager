@@ -3,9 +3,9 @@ MCP Server Tests
 
 The MCP server and its read-only tools, driven by the SDK's in-process client. Its HTTP calls go to
 the app through an ASGI transport, on the same test database as the other tests, so no network is
-used: each tool, a token that is refused, a non-admin account, clean API errors, and that no
-password, hash or token appears in what a tool returns. The tools that change users are in
-test_mcp_write_tools.py.
+used. With `--api go` they go to the Go API instead, on this machine. Covered: each tool, a token
+that is refused, a non-admin account, clean API errors, and that no password, hash or token appears
+in what a tool returns. The tools that change users are in test_mcp_write_tools.py.
 """
 
 from __future__ import annotations
@@ -16,8 +16,7 @@ from json import dumps
 from typing import Any, Final
 
 from anyio import run
-from fastapi.testclient import TestClient
-from httpx2 import ASGITransport, AsyncBaseTransport, ConnectError, MockTransport, Request, Response
+from httpx2 import AsyncBaseTransport, ConnectError, MockTransport, Request, Response
 from loguru import logger
 from mcp import Client
 from mcp.types import CallToolResult
@@ -25,7 +24,6 @@ from pytest import MonkeyPatch, fixture, mark, raises
 
 from dummy_user_manager.core import ConfigurationError
 from dummy_user_manager.db import Connection, Database
-from dummy_user_manager.main import app
 from dummy_user_manager.mcp_server import (
     ApiClient,
     McpSettings,
@@ -38,53 +36,12 @@ from dummy_user_manager.repositories import PersonalTokenRepository, UserReposit
 from dummy_user_manager.schemas import PersonalTokenCreate, TokenScope, UserCreate, UserResponse
 from dummy_user_manager.services import PersonalTokenService, UserService
 
-from .conftest import ADMIN_PASSWORD, USER_PASSWORD
+from .conftest import ADMIN_PASSWORD, USER_PASSWORD, RecordingTransport
 
 API_URL: Final[str] = "http://127.0.0.1:8000"
 USER_FIELDS: Final[set[str]] = set(UserResponse.model_fields)
 UNKNOWN_TOKEN: Final[str] = "dum_pat_" + "x" * 43
 TOOLS: Final[set[str]] = {"whoami", "list_users", "get_user", "user_counts"}
-
-
-class RecordingTransport(AsyncBaseTransport):
-    """
-    Sends requests to the app through ASGI and records their method and path.
-    """
-
-    def __init__(self) -> None:
-        """
-        Initialize the transport with an empty record.
-        """
-        self.inner: ASGITransport = ASGITransport(app=app)
-        self.calls: list[str] = []
-
-    async def handle_async_request(self, request: Request) -> Response:
-        """
-        Record the request and pass it to the app.
-
-        Args:
-            request (Request): The outgoing request.
-
-        Returns:
-            Response: The app's response.
-        """
-        self.calls.append(f"{request.method} {request.url.path}")
-
-        return await self.inner.handle_async_request(request)
-
-
-@fixture()
-def transport(client: TestClient) -> RecordingTransport:
-    """
-    A recording ASGI transport to the app, on the test database of `client`.
-
-    Args:
-        client (TestClient): Sets the app's database and settings overrides.
-
-    Returns:
-        RecordingTransport: The transport.
-    """
-    return RecordingTransport()
 
 
 def make_api(token: str, transport: AsyncBaseTransport) -> ApiClient:

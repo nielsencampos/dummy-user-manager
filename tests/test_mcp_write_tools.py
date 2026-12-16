@@ -14,7 +14,6 @@ from json import dumps
 from typing import Any, Final, Literal
 
 from anyio import run
-from fastapi.testclient import TestClient
 from httpx2 import ConnectError, MockTransport, ReadTimeout, Request, Response
 from loguru import logger
 from mcp import Client
@@ -26,12 +25,11 @@ from dummy_user_manager.mcp_server import ApiClient, build_server
 from dummy_user_manager.schemas import Role, TokenScope, UserResponse, UserUpdate
 from dummy_user_manager.services import UserService
 
-from .conftest import ADMIN_PASSWORD, USER_PASSWORD
+from .conftest import ADMIN_PASSWORD, USER_PASSWORD, RecordingTransport
 from .test_mcp_server import (
     TOOLS,
     UNKNOWN_TOKEN,
     USER_FIELDS,
-    RecordingTransport,
     error_text,
     make_api,
     make_token,
@@ -222,20 +220,6 @@ def arguments_for(tool: str, user: UserResponse) -> dict[str, Any]:
         return dict(NEW_USER)
 
     return {"user_id": user.id, **ASKING[tool][0]}
-
-
-@fixture()
-def transport(client: TestClient) -> RecordingTransport:
-    """
-    A recording ASGI transport to the app, on the test database of `client`.
-
-    Args:
-        client (TestClient): Sets the app's database and settings overrides.
-
-    Returns:
-        RecordingTransport: The transport.
-    """
-    return RecordingTransport()
 
 
 @fixture()
