@@ -29,7 +29,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 2a | Go: foundation, auth and health | 1a |
 | [x] | 2b | Go: users, tokens and invites | 2a |
 | [x] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
-| [ ] | 3b | Comments on every table and column | 3 |
+| [x] | 3b | Comments on every table and column | 3 |
 | [x] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
 | [ ] | 4 | Images, Helm, Compose | 3b, B4 |
 | [ ] | 5 | Architecture doc, ADRs and site | 4 |
@@ -905,6 +905,38 @@ code. Revision `0004` puts a comment in English on each of the four tables and o
   the obvious ones too, with its type on PostgreSQL and on MySQL, whether it may be empty and what empty means, its default, its
   rules, and what it is for. Then the indexes and the foreign keys, each with its reason. A test compares the names, the types and the
   English sentences with the real database, so the dictionary cannot get old in silence.
+
+Decided while building it:
+
+- **The same text on both engines, mark included.** A table's comment is `dummy-user-manager: ` and a sentence, on PostgreSQL too,
+  where nothing looks for the mark. `create_table()` takes the mark alone or followed by `: `, so `dummy-user-manager-old` is
+  still somebody else's table.
+- **MySQL checks the definitions too.** Each `MODIFY COLUMN` asks for `ALGORITHM = INSTANT`, and MySQL refuses it when the type, the
+  size, the collation or `NULL` is not the column's. It takes another default or an `ON UPDATE`, which the test catches. Seven
+  wrong definitions were tried: MySQL refused five, the test the other two. The comment of a table has no `INSTANT`: it asks for `INPLACE, LOCK = NONE`.
+- **Two statements per table**, 8 on MySQL. The tests stop the run before each one, up and down, and the next run finishes it.
+- **A comment that somebody wrote by hand is replaced**, and `downgrade()` does not bring it back: it leaves the database as
+  revision 0003 did.
+- **The test of the dictionary** also compares the defaults, `NULL`, the indexes and the foreign keys. The English sentence is
+  compared word by word; the translations, only the names, types and values.
+- `is_pending` is the last column of `users` in the database, so it is the last one in the dictionary too.
+
+How it locks, measured with 300,000 users, 300,000 refresh tokens and 8 clients reading and writing without a pause, on one machine:
+
+| | PostgreSQL | MySQL |
+|---|---|---|
+| The revision | 0.05 s | 0.1 s. The first run, right after the load, took 2.3 s |
+| The slowest request meanwhile | 24 ms | 26 ms. In the first run, 0.8 s |
+| With a transaction on `users` left open for 8 s | The same: it does not wait | It waits the 8 s, and so does every request that comes after it |
+| The tables | Not rebuilt | Not rebuilt |
+
+No request failed. For the upgrade notes:
+
+- A 3.x install is on PostgreSQL, and there this revision blocks nobody. Its upgrade also runs 0002 and 0003, which were not measured here.
+  They alter `users` and refer to it, so they wait for the transactions open on it, in the same transaction as 0004.
+- On MySQL any migration waits for a transaction left open, for up to a year (`lock_wait_timeout`), with the API behind it. The README
+  says it. **For phase 4:** with the init container this would look like a pod that never starts; consider a short
+  `lock_wait_timeout` in the migrations' connection, so that it fails with a message and tries again.
 
 **`api/` keeps its name** (the maintainer's decision, 2026-12-16, after thinking of `contract/`). Many projects, above all in Go,
 keep the OpenAPI file in an `api/` at the root. But next to `src/dummy_user_manager/api/` and `go/internal/api/`, which are the
