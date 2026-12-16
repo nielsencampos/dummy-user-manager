@@ -529,7 +529,7 @@ path of `migrate-from-duckdb`; git ignores `*.duckdb`, and the image's build ign
 
 Public:
 
-- `GET /health`: liveness, the process is up; never touches the database
+- `GET /health`: liveness, the process is up; never touches the database, nor waits for a thread (`async`, as `get_db()` is)
 - `GET /health/ready`: readiness, a query with a 2-second deadline kept by the app (it also holds for
   a database that accepts connections and never answers); 503 when it fails. One query at a time, on
   its own thread: the route is public, so a hung query must not cost one thread per check

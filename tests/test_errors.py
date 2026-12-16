@@ -13,8 +13,10 @@ from threading import Event
 from time import monotonic
 from typing import Any, Final
 
+from anyio import create_task_group, fail_after, run, sleep, to_thread
+from anyio.to_thread import current_default_thread_limiter
 from fastapi.testclient import TestClient
-from httpx2 import Response
+from httpx2 import ASGITransport, AsyncClient, Response
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from loguru import logger
@@ -249,6 +251,47 @@ class TestReadiness:
         assert response.json() == {"detail": "Database unavailable."}
         assert messages == ["Not ready — reason='OperationalError'.\n"]
         assert client.get("/health").status_code == 200
+
+    def test_health_needs_no_thread(self, monkeypatch: MonkeyPatch) -> None:
+        """
+        With every thread of the server taken, as by logins on a frozen database, both checks still
+        answer: `/health` at once, and `/health/ready` by its own time limit. Otherwise Kubernetes
+        restarts pods that are fine.
+
+        Args:
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        """
+        release: Event = Event()
+        answers: dict[str, int] = {}
+
+        monkeypatch.setattr(app.state, "database", Database(lambda: None, None), raising=False)  # type: ignore[arg-type]
+        monkeypatch.setattr(Database, "ping", lambda _: None)
+
+        async def check() -> None:
+            """
+            Take the only thread, then ask for both checks.
+            """
+            current_default_thread_limiter().total_tokens = 1
+
+            async with (
+                AsyncClient(transport=ASGITransport(app), base_url="http://test") as http,
+                create_task_group() as tasks,
+            ):
+                tasks.start_soon(to_thread.run_sync, release.wait, 10)
+
+                while not current_default_thread_limiter().borrowed_tokens:
+                    await sleep(0.01)
+
+                try:
+                    with fail_after(2):
+                        for path in ("/health", "/health/ready"):
+                            answers[path] = (await http.get(path)).status_code
+                finally:
+                    release.set()
+
+        run(check)
+
+        assert answers == {"/health": 200, "/health/ready": 200}
 
     def test_database_that_never_answers(
         self, client: TestClient, monkeypatch: MonkeyPatch

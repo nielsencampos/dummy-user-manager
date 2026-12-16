@@ -47,10 +47,12 @@ BEARER_CHALLENGE: Final[dict[str, str]] = {"WWW-Authenticate": "Bearer"}
 OAUTH2_SCHEME: Final[OAuth2PasswordBearer] = OAuth2PasswordBearer(tokenUrl="/auth/token")
 
 
-def get_db(request: Request) -> Database:
+async def get_db(request: Request) -> Database:
     """
     Return the database the lifespan opened. A request holds no connection of its own: the
     repositories borrow one from the pool per unit of work.
+
+    Async, so that the readiness check waits for no thread before its time limit starts.
 
     Args:
         request (Request): The current request, whose app holds the database.
