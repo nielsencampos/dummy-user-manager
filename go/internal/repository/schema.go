@@ -12,7 +12,7 @@ import (
 
 // SchemaRevision is the newest migration this code was written for. The migrations belong to the Python
 // package (db/migrations/versions), and a test compares the two.
-const SchemaRevision = "0003"
+const SchemaRevision = "0004"
 
 // The revisions are four digits, in order.
 var revisionFormat = regexp.MustCompile(`^\d{4}$`)

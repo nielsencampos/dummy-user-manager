@@ -7,13 +7,14 @@ migrated schema against what the repositories and the business rules expect.
 
 from __future__ import annotations
 
+import re
 from os import environ
 from subprocess import PIPE, STDOUT, Popen
 from sys import executable
 from typing import Any, Final
 from uuid import uuid4
 
-from alembic import command
+from alembic import command, op
 from alembic.script import ScriptDirectory
 from psycopg.errors import CheckViolation, UniqueViolation
 from pymysql.err import IntegrityError, OperationalError
@@ -134,6 +135,97 @@ def columns(connection: Connection, table: str) -> dict[str, tuple[str, str]]:
     ).fetchall()
 
     return {row[0]: (MYSQL_TYPES.get(str(row[1]), str(row[1])), row[2]) for row in rows}
+
+
+def comments(connection: Connection) -> dict[str, str | None]:
+    """
+    Return the comment of every table of the application and of every column.
+
+    Args:
+        connection (Connection): A connection to the database.
+
+    Returns:
+        dict[str, str | None]: `table` or `table.column` to its comment, None or empty without one.
+    """
+    if isinstance(connection, MySQLConnection):
+        query: str = (
+            "SELECT table_name, table_comment FROM information_schema.tables "
+            "WHERE table_schema = DATABASE() "
+            "UNION ALL SELECT CONCAT(table_name, '.', column_name), column_comment "
+            "FROM information_schema.columns WHERE table_schema = DATABASE()"
+        )
+    else:
+        query = (
+            "SELECT relname, obj_description(oid, 'pg_class') FROM pg_class "
+            "WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' "
+            "UNION ALL SELECT attrelid::regclass || '.' || attname, "
+            "col_description(attrelid, attnum) FROM pg_attribute JOIN pg_class ON oid = attrelid "
+            "WHERE relnamespace = 'public'::regnamespace AND relkind = 'r' "
+            "AND attnum > 0 AND NOT attisdropped"
+        )
+
+    return {
+        name: comment
+        for name, comment in connection.execute(query).fetchall()
+        if not name.startswith("alembic_version")
+    }
+
+
+def catalog(connection: Connection) -> dict[str, list[tuple[Any, ...]]]:
+    """
+    Return all that the database says about the tables, without the comments: types, sizes,
+    collations, defaults, NULL, extras, positions, indexes, keys, foreign keys and checks.
+
+    Args:
+        connection (Connection): A connection to the database.
+
+    Returns:
+        dict[str, list[tuple[Any, ...]]]: What is described to its rows, in a fixed order.
+    """
+    found: dict[str, list[tuple[Any, ...]]] = {}
+
+    if not isinstance(connection, MySQLConnection):
+        for query in (
+            "SELECT * FROM information_schema.columns WHERE table_schema = 'public'",
+            "SELECT * FROM pg_indexes WHERE schemaname = 'public'",
+            "SELECT conrelid::regclass::text, conname, pg_get_constraintdef(oid) "
+            "FROM pg_constraint WHERE connamespace = 'public'::regnamespace",
+        ):
+            found[query] = sorted(connection.execute(query).fetchall(), key=repr)
+
+        return found
+
+    for view, schema in (
+        ("COLUMNS", "table_schema"),
+        ("STATISTICS", "table_schema"),
+        ("TABLE_CONSTRAINTS", "table_schema"),
+        ("KEY_COLUMN_USAGE", "table_schema"),
+        ("REFERENTIAL_CONSTRAINTS", "constraint_schema"),
+        ("CHECK_CONSTRAINTS", "constraint_schema"),
+    ):
+        names: list[str] = sorted(
+            row[0]
+            for row in connection.execute(
+                "SELECT column_name FROM information_schema.columns "
+                "WHERE table_schema = 'information_schema' AND table_name = %s",
+                [view],
+            ).fetchall()
+            # The second is an estimate of how many values an index has.
+            if row[0].upper() not in {"COLUMN_COMMENT", "CARDINALITY"}
+        )
+        rows: list[tuple[Any, ...]] = connection.execute(
+            f"SELECT {', '.join(names)} FROM information_schema.{view} WHERE {schema} = DATABASE()"
+        ).fetchall()
+        found[view] = sorted(rows, key=repr)
+
+    # What MySQL itself would write to make each table again, table options included.
+    found["create"] = [
+        (re.sub(r" COMMENT[ =]'[^']*'", "", row[1]),)
+        for table in sorted(tables(connection))
+        for row in connection.execute(f"SHOW CREATE TABLE {table}").fetchall()
+    ]
+
+    return found
 
 
 class TestRevisions:
@@ -285,6 +377,153 @@ class TestRoundTrip:
             assert tables(connection) == TABLES - {"personal_access_tokens", "user_invites"}
             assert [columns(connection, t) for t in old] == before
             assert connection.execute("SELECT COUNT(1) FROM users").fetchone() == (2,)
+
+
+class TestComments:
+    """
+    Tests for the comments of revision 0004.
+    """
+
+    def test_every_table_and_column(self, db: Connection) -> None:
+        """
+        Nothing is without a comment, so a migration that adds a column explains it too. A table's
+        has the mark and more.
+
+        Args:
+            db (Connection): The test database connection fixture.
+        """
+        found: dict[str, str | None] = comments(db)
+        names: set[str] = {
+            f"{table}.{column}" for table, columns in EXPECTED_COLUMNS.items() for column in columns
+        }
+
+        assert set(found) == names | set(EXPECTED_COLUMNS)
+        assert [name for name, comment in found.items() if not comment] == []
+
+        for table in EXPECTED_COLUMNS:
+            assert re.match(r"dummy-user-manager: \w", found[table] or "")
+
+    def test_the_same_on_both_engines(self, postgresql_url: str, mysql_url: str) -> None:
+        """
+        Both databases say the same.
+
+        Args:
+            postgresql_url (str): A migrated PostgreSQL database.
+            mysql_url (str): A migrated MySQL database.
+        """
+        with open_connection(postgresql_url) as one, open_connection(mysql_url) as other:
+            assert comments(one) == comments(other)
+
+    def test_nothing_else_changes(self, empty_database_url: str) -> None:
+        """
+        Adding the comments, adding them again and removing them change only the comments, with rows
+        in the tables. On MySQL each column is defined again, so anything could be lost.
+
+        Args:
+            empty_database_url (str): A new database with no schema.
+        """
+        command.upgrade(alembic_config(empty_database_url), "0003")
+
+        with open_connection(empty_database_url) as connection:
+            connection.execute(
+                "INSERT INTO users (id, name, email, password, role, is_pending) "
+                "VALUES (%s, 'Ana Lima', 'a@b.com', 'hash', 'admin', TRUE)",
+                [uuid4()],
+            )
+
+            before: dict[str, list[tuple[Any, ...]]] = catalog(connection)
+            old: dict[str, str | None] = comments(connection)
+            row: list[tuple[Any, ...]] = connection.execute("SELECT * FROM users").fetchall()
+
+        assert all(before.values())
+
+        command.upgrade(alembic_config(empty_database_url), "0004")
+
+        with open_connection(empty_database_url) as connection:
+            new: dict[str, str | None] = comments(connection)
+
+            assert catalog(connection) == before
+            assert all(new.values())
+
+            connection.execute("UPDATE alembic_version SET version_num = '0003'")
+
+        command.upgrade(alembic_config(empty_database_url), "0004")
+
+        with open_connection(empty_database_url) as connection:
+            assert catalog(connection) == before
+            assert comments(connection) == new
+
+        command.downgrade(alembic_config(empty_database_url), "0003")
+
+        with open_connection(empty_database_url) as connection:
+            assert catalog(connection) == before
+            assert comments(connection) == old
+            assert connection.execute("SELECT * FROM users").fetchall() == row
+
+    @mark.parametrize("done", range(8))
+    def test_interrupted(
+        self, empty_database_url: str, monkeypatch: MonkeyPatch, done: int
+    ) -> None:
+        """
+        A run that stops after any of its statements is finished by the next one, up and down. On
+        PostgreSQL it leaves nothing behind.
+
+        Args:
+            empty_database_url (str): A new database with no schema.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            done (int): How many statements work (on MySQL, 0004 has 8).
+        """
+        real: Any = op.execute
+        ran: list[str] = []
+
+        def stop(statement: str) -> None:
+            """
+            Run a statement, or fail when enough of them ran.
+
+            Args:
+                statement (str): The SQL.
+
+            Raises:
+                RuntimeError: On the one after the last.
+            """
+            if len(ran) == done:
+                raise RuntimeError("lost power")
+
+            real(statement)
+            ran.append(statement)
+
+        command.upgrade(alembic_config(empty_database_url), "0003")
+
+        with open_connection(empty_database_url) as connection:
+            before: dict[str, list[tuple[Any, ...]]] = catalog(connection)
+            old: dict[str, str | None] = comments(connection)
+
+        with monkeypatch.context() as patch, raises(RuntimeError, match="lost power"):
+            patch.setattr(op, "execute", stop)
+            upgrade(empty_database_url)
+
+        with open_connection(empty_database_url) as connection:
+            assert catalog(connection) == before
+            halfway: bool = isinstance(connection, MySQLConnection) and done > 0
+            assert (comments(connection) != old) == halfway
+
+        upgrade(empty_database_url)
+
+        with open_connection(empty_database_url) as connection:
+            assert catalog(connection) == before
+            assert all(comments(connection).values())
+
+        ran.clear()
+
+        with monkeypatch.context() as patch, raises(RuntimeError, match="lost power"):
+            patch.setattr(op, "execute", stop)
+            command.downgrade(alembic_config(empty_database_url), "0003")
+
+        command.downgrade(alembic_config(empty_database_url), "0003")
+
+        with open_connection(empty_database_url) as connection:
+            assert catalog(connection) == before
+            assert comments(connection) == old
 
 
 class TestSchema:

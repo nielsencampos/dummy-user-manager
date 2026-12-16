@@ -13,8 +13,9 @@ from typing import Any, Final
 from alembic import op
 from sqlalchemy import Connection, text
 
-# Put on every table by its revision. A table without it belongs to something else: it is never
-# taken for a leftover, and the CREATE TABLE fails.
+# Put on every table by its revision, as its whole comment. Revision 0004 adds ": " and what the
+# table keeps. A table without it belongs to something else: it is never taken for a leftover, and
+# the CREATE TABLE fails.
 TABLE_COMMENT: Final[str] = "dummy-user-manager"
 
 
@@ -54,9 +55,10 @@ def create_table(name: str, columns: str) -> None:
     """
     if _exists(
         "SELECT 1 FROM information_schema.tables WHERE table_schema = DATABASE() "
-        "AND table_name = :name AND table_comment = :comment",
+        "AND table_name = :name AND (table_comment = :comment OR table_comment LIKE :longer)",
         name=name,
         comment=TABLE_COMMENT,
+        longer=f"{TABLE_COMMENT}: %",
     ):
         return
 

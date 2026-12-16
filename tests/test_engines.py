@@ -966,6 +966,8 @@ class TestMySQLMigrations:
         with open_connection(empty_database_url) as connection:
             assert tables(connection) == TABLES
 
+            # What a downgrade from 0003 that stopped at the end leaves.
+            connection.execute("UPDATE alembic_version SET version_num = '0003'")
             connection.execute("DROP TABLE user_invites")
             connection.execute("ALTER TABLE users DROP COLUMN is_pending")
 
@@ -979,12 +981,15 @@ class TestMySQLMigrations:
         with open_connection(empty_database_url) as connection:
             assert tables(connection) == {"alembic_version"}
 
-    def test_a_table_of_something_else(self, empty_database_url: str) -> None:
+    @mark.parametrize(
+        "comment", ["", "The users", "dummy-user-manager-old", "a dummy-user-manager"]
+    )
+    def test_a_table_of_something_else(self, empty_database_url: str, comment: str) -> None:
         """
         A `users` table that the migrations did not make is not taken for theirs.
         """
         with open_connection(empty_database_url) as connection:
-            connection.execute("CREATE TABLE users (id INTEGER PRIMARY KEY)")
+            connection.execute(f"CREATE TABLE users (id INTEGER PRIMARY KEY) COMMENT '{comment}'")
 
         with raises(AlchemyOperationalError, match="already exists"):
             upgrade(empty_database_url)
