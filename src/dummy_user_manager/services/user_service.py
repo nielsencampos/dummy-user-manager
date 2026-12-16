@@ -10,6 +10,7 @@ from collections.abc import Callable
 from functools import cache
 from secrets import token_urlsafe
 from typing import Any
+from uuid import UUID
 
 from bcrypt import checkpw, gensalt, hashpw
 from loguru import logger
@@ -431,7 +432,7 @@ class UserService:
         """
         data: dict[str, Any] = self.repository.get_by_id(user_id)
 
-        logger.debug("Fetched user id='{}'.", user_id)
+        logger.debug("Fetched user id='{}'.", data["id"])
 
         return _to_response(data)
 
@@ -568,7 +569,7 @@ class UserService:
         changed: list[str]
         updated, changed = self.repository.run(write)
 
-        logger.info("User updated — id='{}', fields={}.", user_id, changed)
+        logger.info("User updated — id='{}', fields={}.", updated["id"], changed)
 
         return _to_response(updated)
 
@@ -666,7 +667,7 @@ class UserService:
 
         updated: dict[str, Any] = self.repository.run(write)
 
-        logger.info("User inactivated — id='{}'.", user_id)
+        logger.info("User inactivated — id='{}'.", updated["id"])
 
         return _to_response(updated)
 
@@ -685,7 +686,7 @@ class UserService:
         """
         data: dict[str, Any] = self.repository.reactivate(user_id)
 
-        logger.info("User reactivated — id='{}'.", user_id)
+        logger.info("User reactivated — id='{}'.", data["id"])
 
         return _to_response(data)
 
@@ -704,7 +705,7 @@ class UserService:
         """
         data: dict[str, Any] = self.repository.unblock(user_id)
 
-        logger.info("User unblocked — id='{}'.", user_id)
+        logger.info("User unblocked — id='{}'.", data["id"])
 
         return _to_response(data)
 
@@ -839,4 +840,4 @@ class UserService:
 
         self.repository.run(write)
 
-        logger.info("User deleted — id='{}'.", user_id)
+        logger.info("User deleted — id='{}'.", UUID(user_id))

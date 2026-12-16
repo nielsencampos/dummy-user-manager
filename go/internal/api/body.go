@@ -213,8 +213,32 @@ func unescape(text string) string {
 		}
 	}
 
-	return strings.ToValidUTF8(out.String(), string(utf8.RuneError))
+	return replaceInvalid(out.String())
 }
+
+// replaceInvalid puts a U+FFFD in place of what is not UTF-8, as Python does: one for each byte, but a single one
+// for a character that was cut. strings.ToValidUTF8 puts one for a whole run of bytes.
+func replaceInvalid(text string) string {
+	var out strings.Builder
+
+	for len(text) > 0 {
+		r, size := utf8.DecodeRuneInString(text)
+
+		if r == utf8.RuneError && size == 1 {
+			for size < len(text) && !utf8.FullRuneInString(text[:size+1]) {
+				size++
+			}
+		}
+
+		out.WriteRune(r)
+		text = text[size:]
+	}
+
+	return out.String()
+}
+
+// pathText gives a part of the path, such as user_id, as it was sent.
+func pathText(r *http.Request, name string) string { return replaceInvalid(r.PathValue(name)) }
 
 // uploadedFile is in place of the content of a file: no field of the login takes one.
 type uploadedFile struct{}

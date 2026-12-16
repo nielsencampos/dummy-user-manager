@@ -14,7 +14,10 @@ import (
 
 // Dependencies is what the API needs from outside.
 type Dependencies struct {
-	Auth *service.AuthService
+	Auth           *service.AuthService
+	Users          *service.UserService
+	PersonalTokens *service.PersonalTokenService
+	Invites        *service.InviteService
 	// Ping runs a query on the database, for the readiness check.
 	Ping    func(ctx context.Context) error
 	Version string // shown in /openapi.json
@@ -22,10 +25,13 @@ type Dependencies struct {
 }
 
 type api struct {
-	auth      *service.AuthService
-	readiness *readiness
-	contract  []byte
-	log       *slog.Logger
+	auth           *service.AuthService
+	users          *service.UserService
+	personalTokens *service.PersonalTokenService
+	invites        *service.InviteService
+	readiness      *readiness
+	contract       []byte
+	log            *slog.Logger
 	// authenticate is auth's. The tests of the access rules replace it.
 	authenticate authenticator
 }
@@ -50,11 +56,14 @@ func newAPI(dependencies Dependencies) (*api, error) {
 	}
 
 	return &api{
-		auth:         dependencies.Auth,
-		readiness:    newReadiness(dependencies.Ping),
-		contract:     contract,
-		log:          dependencies.Log,
-		authenticate: dependencies.Auth.Authenticate,
+		auth:           dependencies.Auth,
+		users:          dependencies.Users,
+		personalTokens: dependencies.PersonalTokens,
+		invites:        dependencies.Invites,
+		readiness:      newReadiness(dependencies.Ping),
+		contract:       contract,
+		log:            dependencies.Log,
+		authenticate:   dependencies.Auth.Authenticate,
 	}, nil
 }
 
@@ -72,7 +81,8 @@ type call struct {
 }
 
 // endpoint runs the checks of a route, in the order of the contract, and then its handler: the body as JSON,
-// the token, the owner, the scope, the role, and only then the fields of the body and of the query.
+// the token, the owner, the scope, the role, the fields of the body and of the query, and a password sent with a
+// personal token.
 func (a *api) endpoint(route route) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		answer, err := a.run(route, r)
@@ -113,6 +123,11 @@ func (a *api) run(route route, r *http.Request) (reply, error) {
 
 	if call.query, err = validateQuery(r, route.query); err != nil {
 		return reply{}, err
+	}
+
+	// On every route: a leaked token that sets a password could get a login, and outlive its revocation.
+	if call.identity.Scope != service.ScopeNone && call.body.text("password") != "" {
+		return reply{}, a.deny("Personal token denied", call.identity.User.ID, "A personal token cannot set a password.")
 	}
 
 	return route.handle(call)

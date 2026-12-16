@@ -29,9 +29,14 @@ type route struct {
 type handler func(call call) (reply, error)
 
 // routes is every route of the API, in the order of the Python one: the order decides the Allow of a 405.
-// What phase 2b still has to add is in pending_test.go.
 func (a *api) routes() []route {
-	public := access{public: true}
+	var (
+		public       = access{public: true}
+		user         = access{}
+		userOrToken  = access{orToken: true}
+		admin        = access{admin: true}
+		adminOrToken = access{admin: true, orToken: true}
+	)
 
 	return []route{
 		{method: http.MethodGet, path: "/openapi.json", access: public, alsoHead: true, handle: a.openAPI},
@@ -45,6 +50,52 @@ func (a *api) routes() []route {
 		{method: http.MethodPost, path: "/auth/token", access: public, handle: a.login},
 		{method: http.MethodPost, path: "/auth/refresh", access: public, body: refreshTokenRequest, handle: a.refresh},
 		{method: http.MethodPost, path: "/auth/logout", access: public, body: refreshTokenRequest, handle: a.logout},
+		{method: http.MethodPost, path: "/auth/accept-invite", access: public, body: inviteAccept, handle: a.acceptInvite},
+
+		{method: http.MethodGet, path: "/users/me/tokens", access: user, handle: a.listMyTokens},
+		{
+			method: http.MethodPost, path: "/users/me/tokens", access: user, body: personalTokenCreate,
+			handle: a.createMyToken,
+		},
+		{method: http.MethodDelete, path: "/users/me/tokens/{token_id}", access: user, handle: a.revokeMyToken},
+
+		{method: http.MethodGet, path: "/users/me", access: userOrToken, handle: a.getMe},
+		{method: http.MethodPut, path: "/users/me", access: userOrToken, body: profileUpdate, handle: a.updateMe},
+		{
+			method: http.MethodPut, path: "/users/me/password", access: user, body: passwordChange,
+			handle: a.changeMyPassword,
+		},
+
+		{method: http.MethodGet, path: "/users", access: adminOrToken, query: userListQuery, handle: a.listUsers},
+		{
+			method: http.MethodGet, path: "/users/{user_id}", access: adminOrToken,
+			handle: a.onUser("get", http.StatusOK, a.getUser),
+		},
+		{method: http.MethodPost, path: "/users", access: adminOrToken, body: userCreate, handle: a.createUser},
+		{
+			method: http.MethodPut, path: "/users/{user_id}", access: adminOrToken, body: userUpdate,
+			handle: a.onUser("update", http.StatusOK, a.updateUser),
+		},
+		{
+			method: http.MethodPost, path: "/users/{user_id}/invite", access: admin,
+			handle: a.onUser("invite", http.StatusCreated, a.createInvite),
+		},
+		{
+			method: http.MethodPatch, path: "/users/{user_id}/inactivate", access: adminOrToken,
+			handle: a.onUser("inactivate", http.StatusOK, a.inactivateUser),
+		},
+		{
+			method: http.MethodPatch, path: "/users/{user_id}/reactivate", access: adminOrToken,
+			handle: a.onUser("reactivate", http.StatusOK, a.reactivateUser),
+		},
+		{
+			method: http.MethodPatch, path: "/users/{user_id}/unblock", access: adminOrToken,
+			handle: a.onUser("unblock", http.StatusOK, a.unblockUser),
+		},
+		{
+			method: http.MethodDelete, path: "/users/{user_id}", access: adminOrToken,
+			handle: a.onUser("delete", http.StatusNoContent, a.deleteUser),
+		},
 
 		{method: http.MethodGet, path: "/health", access: public, handle: a.health},
 		{method: http.MethodGet, path: "/health/ready", access: public, handle: a.ready},

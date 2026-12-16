@@ -22,6 +22,10 @@ type made struct {
 	Password string    `json:"password"`
 	Access   string    `json:"access"`
 	Refresh  string    `json:"refresh"`
+	Personal string    `json:"personal"`
+	// The invite is for the user with this other email, who has no password yet.
+	InvitedEmail string `json:"invited_email"`
+	Invite       string `json:"invite"`
 }
 
 // python runs testdata/python_api.py, the same steps with the Python services.
@@ -39,8 +43,8 @@ func python(t *testing.T, server dbtest.Server, command string, given made) []by
 	return output
 }
 
-// A password hashed, an access token signed and a refresh token stored by one API work in the other, in both
-// directions, on the same database. The hashes have the real cost.
+// A password hashed, an access token signed, and a refresh token, a personal token and an invite stored by one API
+// work in the other, in both directions, on the same database. The hashes have the real cost.
 func TestWhatOneAPIMakesWorksInTheOther(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
 		database := server.Open(t)
@@ -50,10 +54,16 @@ func TestWhatOneAPIMakesWorksInTheOther(t *testing.T) {
 		}, dbtest.Quiet)
 		require.NoError(t, err)
 
-		auth := NewAuthService(database, users, NewTokenService(database, testAuth(), time.Now, dbtest.Quiet), dbtest.Quiet)
+		personalTokens := NewPersonalTokenService(database, time.Now, dbtest.Quiet)
+		invites := NewInviteService(database, users, time.Now, dbtest.Quiet)
+		auth := NewAuthService(
+			database, users, NewTokenService(database, testAuth(), time.Now, dbtest.Quiet), personalTokens, dbtest.Quiet,
+		)
 
 		t.Run("from Python to Go", func(t *testing.T) {
-			given := made{Email: "from.python@example.com", Password: "Sécret@123"}
+			given := made{
+				Email: "from.python@example.com", Password: "Sécret@123", InvitedEmail: "invited.by.python@example.com",
+			}
 
 			require.NoError(t, json.Unmarshal(python(t, server, "make", given), &given))
 
@@ -66,10 +76,22 @@ func TestWhatOneAPIMakesWorksInTheOther(t *testing.T) {
 
 			_, err = auth.Login(t.Context(), given.Email, given.Password)
 			require.NoError(t, err)
+
+			identity, err = auth.Authenticate(t.Context(), given.Personal)
+			require.NoError(t, err)
+			assert.Equal(t, given.ID, identity.User.ID)
+			assert.Equal(t, ScopeReadWrite, identity.Scope)
+
+			require.NoError(t, invites.Accept(t.Context(), config.Secret(given.Invite), newPassword))
+
+			_, err = auth.Login(t.Context(), given.InvitedEmail, newPassword)
+			require.NoError(t, err)
 		})
 
 		t.Run("from Go to Python", func(t *testing.T) {
-			given := made{Email: "from.go@example.com", Password: "Sécret@123"}
+			given := made{
+				Email: "from.go@example.com", Password: "Sécret@123", InvitedEmail: "invited.by.go@example.com",
+			}
 
 			user, err := users.CreateUser(t.Context(), UserCreate{
 				Name: "Go Pher", Email: given.Email, Password: config.Secret(given.Password), Role: RoleUser,
@@ -79,7 +101,22 @@ func TestWhatOneAPIMakesWorksInTheOther(t *testing.T) {
 			pair, err := auth.Login(t.Context(), given.Email, given.Password)
 			require.NoError(t, err)
 
+			_, personal, err := personalTokens.Create(
+				t.Context(), user.ID, PersonalTokenCreate{Name: "CI", Scope: ScopeReadWrite, Days: 1},
+			)
+			require.NoError(t, err)
+
+			invited, err := users.CreateUser(t.Context(), UserCreate{
+				Name: "Go Pher", Email: given.InvitedEmail, Role: RoleUser,
+			})
+			require.NoError(t, err)
+
+			invite, _, err := invites.Create(t.Context(), invited.ID)
+			require.NoError(t, err)
+
 			given.ID, given.Access, given.Refresh = user.ID, pair.AccessToken, pair.RefreshToken
+			given.Personal, given.Invite = personal.Reveal(), invite.Reveal()
+
 			assert.Equal(t, "ok", strings.TrimSpace(string(python(t, server, "check", given))))
 		})
 	})

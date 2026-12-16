@@ -63,6 +63,13 @@ func (postgreSQL) lockRow() string { return "FOR NO KEY UPDATE" }
 
 func (postgreSQL) id(id uuid.UUID) any { return id.String() }
 
+// contains uses ILIKE, which follows the locale of the database, and that one may know fewer letters than this
+// program: hence the pattern in lowercase. As typed is for a database whose locale is C, where ILIKE matches an
+// accented letter only in the same case.
+func (postgreSQL) contains(column, typed, lowered string) (condition string, patterns []any) {
+	return "(" + column + " ILIKE ? OR " + column + " ILIKE ?)", []any{typed, lowered}
+}
+
 func (postgreSQL) violates(err error, index string) bool {
 	var refused *pgconn.PgError
 

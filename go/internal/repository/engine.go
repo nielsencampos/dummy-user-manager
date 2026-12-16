@@ -19,6 +19,9 @@ type engine interface {
 	lockRow() string
 	// id gives an ID the form its column takes.
 	id(id uuid.UUID) any
+	// contains is the condition "this column matches this LIKE pattern, in any case", with its arguments. It
+	// gets the pattern as it was typed and in lowercase.
+	contains(column, typed, lowered string) (condition string, patterns []any)
 	// violates tells whether a unique index refused a write.
 	violates(err error, index string) bool
 	// isDeadlock tells whether the database ended the transaction because of a deadlock.

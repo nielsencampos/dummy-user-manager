@@ -45,6 +45,15 @@ func (v values) text(name string) string {
 	return text
 }
 
+// integer gives a number, or another one when it was not sent.
+func (v values) integer(name string, otherwise int) int {
+	if number, isSent := v[name].(int); isSent {
+		return number
+	}
+
+	return otherwise
+}
+
 // validate checks every field, in the order of the list, and reports every problem at once.
 func validate(input map[string]any, place string, fields []field) (values, []problem) {
 	accepted := values{}

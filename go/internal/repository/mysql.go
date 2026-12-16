@@ -106,6 +106,12 @@ func (mySQL) lockRow() string { return "FOR UPDATE" }
 
 func (mySQL) id(id uuid.UUID) any { return id[:] }
 
+// contains keeps the pattern out of LOWER(): MySQL's leaves some capitals as they are and turns others into
+// nothing. It is right for every letter that a name or an email may be stored with.
+func (mySQL) contains(column, _, lowered string) (condition string, patterns []any) {
+	return "LOWER(" + column + ") LIKE ?", []any{lowered}
+}
+
 func (mySQL) violates(err error, index string) bool {
 	var refused *mysql.MySQLError
 

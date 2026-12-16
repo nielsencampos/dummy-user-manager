@@ -6,8 +6,8 @@ start the API in a subprocess on it, give the tests Playwright's request context
 write the report (HTML and PNG) when the run ends.
 
 Run with `uv run pytest qa`, or `uv run pytest qa --engine mysql`. With `--api go` the API is the Go
-one, built from `go/` on the spot: it has only some of the routes so far, so only the flows in
-GO_TESTS run. The report goes to `qa/output/report.png` unless `--qa-report` says otherwise.
+one, built from `go/` on the spot. The report goes to `qa/output/report.png` unless `--qa-report`
+says otherwise.
 """
 
 from __future__ import annotations
@@ -29,14 +29,11 @@ from playwright.sync_api import APIRequestContext, Browser, Error, Playwright, s
 from pytest import (
     Config,
     FixtureRequest,
-    Function,
-    Item,
     Parser,
     Session,
     TempPathFactory,
     TestReport,
     fixture,
-    mark,
 )
 from testcontainers.community.mysql import MySqlContainer
 from testcontainers.community.postgres import PostgresContainer
@@ -55,14 +52,6 @@ MYSQL_IMAGE: Final[str] = (
     "mysql:9.7.4@sha256:2649e23cc0ddb47550b1d4159662390e43a2326a190ae40365479ef94bded9c0"
 )
 GO_MODULE: Final[Path] = Path(__file__).parents[1] / "go"
-# The flows whose routes the Go API already has. Phase 2b of 4.0.0 brings the others, and then this
-# goes away.
-GO_TESTS: Final[set[str]] = {
-    "test_health",
-    "test_login",
-    "test_tokens",
-    "test_swagger_authorize",
-}
 
 
 @dataclass(frozen=True)
@@ -100,22 +89,6 @@ def pytest_addoption(parser: Parser) -> None:
         default="python",
         help="The API to test. The Go one is built from go/, which needs Go installed.",
     )
-
-
-def pytest_collection_modifyitems(config: Config, items: list[Item]) -> None:
-    """
-    Skip the flows that need a route the Go API does not have yet.
-
-    Args:
-        config (Config): pytest's configuration.
-        items (list[Item]): The tests collected.
-    """
-    if config.getoption("--api") != "go":
-        return
-
-    for item in items:
-        if isinstance(item, Function) and item.name not in GO_TESTS:
-            item.add_marker(mark.skip(reason="The Go API does not have these routes yet"))
 
 
 def pytest_runtest_logreport(report: TestReport) -> None:

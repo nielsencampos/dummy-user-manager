@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from datetime import timedelta
 from typing import Any, Final
+from uuid import UUID
 
 from bcrypt import gensalt, hashpw
 from fastapi.testclient import TestClient
@@ -18,6 +19,7 @@ from jwt import encode
 from loguru import logger
 from pytest import mark
 
+from dummy_user_manager.db import Connection
 from dummy_user_manager.repositories import RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import UserCreate, UserResponse
 from dummy_user_manager.services import TokenService, UserService, utc_now
@@ -234,6 +236,102 @@ class TestLogin:
         assert len(failed) == 1
         assert "\\nINFO fake line" in failed[0]
         assert failed[0].count("\n") == 1  # only loguru's own line ending
+
+    def test_id_of_the_path_cannot_forge_log_lines(
+        self, client: TestClient, admin: UserResponse, user: UserResponse, db: Connection
+    ) -> None:
+        """
+        An ID is escaped and cut in the log, whether it belongs to nobody or is an odd spelling of
+        a real one: UUID() takes a line break in place of a leading zero. The answers show it as it
+        was sent.
+        """
+        admin_id: UUID = UUID("0a11ce00-0000-4000-8000-00000000ad01")
+        user_id: UUID = UUID("0c0ffee0-0000-4000-8000-00000000be02")
+
+        db.execute("UPDATE users SET id = %s WHERE id = %s", [admin_id, UUID(admin.id)])
+        db.execute("UPDATE users SET id = %s WHERE id = %s", [user_id, UUID(user.id)])
+
+        token: str = login(client, admin.email, ADMIN_PASSWORD).json()["access_token"]
+        headers: dict[str, str] = {"Authorization": f"Bearer {token}"}
+        fake: str = "x%0AFORGED%20LINE"
+        me: str = f"%0A{admin_id.hex[1:]}"
+        them: str = f"%0A{user_id.hex[1:]}"
+        long: str = "urn:" * 500
+        requests: list[tuple[str, str, int]] = [
+            ("GET", f"/users/{fake}", 404),
+            ("PUT", f"/users/{fake}", 404),
+            ("DELETE", f"/users/{fake}", 404),
+            ("POST", f"/users/{fake}/invite", 404),
+            ("DELETE", f"/users/me/tokens/{fake}", 404),
+            ("GET", f"/users/{'x' * 2000}", 404),
+            *(
+                ("PATCH", f"/users/{fake}/{do}", 404)
+                for do in ("inactivate", "reactivate", "unblock")
+            ),
+            ("POST", f"/users/{me}/invite", 409),
+            ("POST", f"/users/{long}{me}/invite", 409),
+            ("PATCH", f"/users/{me}/inactivate", 409),
+            ("DELETE", f"/users/{long}{me}", 409),
+            ("GET", f"/users/{them}", 200),
+            ("PUT", f"/users/{them}", 200),
+            *(
+                ("PATCH", f"/users/{them}/{do}", 200)
+                for do in ("inactivate", "reactivate", "unblock")
+            ),
+            ("DELETE", f"/users/{long}{them}", 204),
+        ]
+        messages: list[str] = []
+        sink_id: int = logger.add(messages.append, level="DEBUG", format="{message}")
+
+        try:
+            for method, path, status_code in requests:
+                before: int = len(messages)
+                body: dict[str, str] | None = {"name": "Bia Lima"} if method == "PUT" else None
+                response: Response = client.request(method, path, json=body, headers=headers)
+
+                assert response.status_code == status_code, path[:60]
+                assert len(messages) > before
+
+                if fake in path:
+                    assert "x\nFORGED LINE" in response.json()["detail"]
+        finally:
+            logger.remove(sink_id)
+
+        for message in messages:
+            assert message.count("\n") == 1, message  # only loguru's own line ending
+            assert len(message) < 600
+
+        assert sum("id='x\\nFORGED LINE'" in message for message in messages) == 7
+
+    def test_odd_spellings_of_personal_ids_are_logged_as_the_id(
+        self, client: TestClient, admin: UserResponse, db: Connection
+    ) -> None:
+        """
+        The log of a revoked token and of a new invite has the ID itself, however it was sent.
+        """
+        token: str = login(client, admin.email, ADMIN_PASSWORD).json()["access_token"]
+        headers: dict[str, str] = {"Authorization": f"Bearer {token}"}
+        new_id: UUID = UUID("0c0ffee0-0000-4000-8000-00000000be03")
+        spelling: str = f"%0A{new_id.hex[1:]}"
+
+        client.post("/users/me/tokens", json={"name": "CI"}, headers=headers)
+        client.post("/users", json={"name": "Pia Nunes", "email": "pia@b.com"}, headers=headers)
+        db.execute("UPDATE personal_access_tokens SET id = %s", [new_id])
+        db.execute("UPDATE users SET id = %s WHERE email = 'pia@b.com'", [new_id])
+
+        messages: list[str] = []
+        sink_id: int = logger.add(messages.append, level="INFO", format="{message}")
+
+        try:
+            assert client.delete(f"/users/me/tokens/{spelling}", headers=headers).is_success
+            assert client.post(f"/users/{spelling}/invite", headers=headers).is_success
+        finally:
+            logger.remove(sink_id)
+
+        assert messages == [
+            f"Personal token revoked — id='{admin.id}', token_id='{new_id}'.\n",
+            f"Invite created — id='{new_id}'.\n",
+        ]
 
     def test_json_body_is_rejected(self, client: TestClient, user: UserResponse) -> None:
         """

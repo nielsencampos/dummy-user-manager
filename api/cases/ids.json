@@ -223,5 +223,20 @@
     "name": "token id: expired",
     "request": {"method": "DELETE", "path": "/users/me/tokens/70c3a000-0000-4000-8000-000000000003", "as": "admin"},
     "response": {"status": 204}
+  },
+  {
+    "name": "id: the path of the profile, with a line feed",
+    "request": {"method": "DELETE", "path": "/users/me%0A", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id me\n not found."}}
+  },
+  {
+    "name": "id: a character that was cut",
+    "request": {"method": "GET", "path": "/users/%F0%9F%98", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id \ufffd not found."}}
+  },
+  {
+    "name": "id: bytes that are not UTF-8",
+    "request": {"method": "GET", "path": "/users/%FF%FF%ED%A0%80", "as": "admin"},
+    "response": {"status": 404, "body": {"detail": "User with id \ufffd\ufffd\ufffd\ufffd\ufffd not found."}}
   }
 ]

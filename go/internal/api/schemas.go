@@ -8,7 +8,7 @@ import (
 )
 
 // What each route takes, with the names of the Python models (schemas/). The order of the fields is the order
-// of the errors. Phase 2b adds the routes of the ones that only the tests use so far.
+// of the errors.
 var (
 	newPassword = textField(8, 32, passwordRule)
 	role        = oneOf(service.RoleAdmin, service.RoleUser)

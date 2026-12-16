@@ -50,8 +50,8 @@ func get(handler http.Handler, method, path, token string) *httptest.ResponseRec
 	return recorder
 }
 
-// Who gets in, by what a route says. A route that says nothing refuses a personal token, so phase 2b cannot
-// open one by forgetting something.
+// Who gets in, by what a route says. A route that says nothing refuses a personal token, so nobody opens
+// one by forgetting something.
 func TestAccess(t *testing.T) {
 	reached := func(call) (reply, error) { return jsonReply(http.StatusOK, nil) }
 	a := testAPI(dbtest.NewLog())
@@ -109,7 +109,7 @@ func TestAccess(t *testing.T) {
 func TestPublicRoutes(t *testing.T) {
 	var public []string
 
-	for _, route := range append((&api{}).routes(), pendingRoutes()...) {
+	for _, route := range (&api{}).routes() {
 		if route.access.public {
 			public = append(public, route.pattern())
 		}
@@ -256,23 +256,10 @@ func loginServer(t *testing.T, server dbtest.Server, log *dbtest.Log) (*reposito
 
 	database := server.Open(t)
 
-	users, err := service.NewUserService(database, nil, service.UserRules{
-		MaxLoginAttempts: 5, BreachCheck: config.BreachCheckOff, BcryptCost: bcrypt.MinCost,
-	}, log.Logger)
-	require.NoError(t, err)
+	a := testServices(t, database, breachedPasswords{"Password1!"}, config.Secret(strings.Repeat("k", 32)), log.Logger)
 
-	user, err := users.CreateUser(t.Context(), service.UserCreate{
+	user, err := a.users.CreateUser(t.Context(), service.UserCreate{
 		Name: "Bia Souza", Email: "bia@example.com", Password: "Secret@123", Role: service.RoleUser,
-	})
-	require.NoError(t, err)
-
-	tokens := service.NewTokenService(database, config.Auth{
-		SecretKey: config.Secret(strings.Repeat("k", 32)), AccessTokenMinutes: 15, RefreshTokenDays: 7,
-	}, time.Now, log.Logger)
-
-	a, err := newAPI(Dependencies{
-		Auth: service.NewAuthService(database, users, tokens, log.Logger), Ping: database.Ping, Version: "test",
-		Log: log.Logger,
 	})
 	require.NoError(t, err)
 
@@ -430,7 +417,7 @@ func TestFirstAdmin(t *testing.T) {
 		create := func(admin *config.Admin) (string, error) {
 			log := dbtest.NewLog()
 
-			users, err := service.NewUserService(database, breached{}, service.UserRules{
+			users, err := service.NewUserService(database, breachedPasswords{"Password1!"}, service.UserRules{
 				MaxLoginAttempts: 5, BreachCheck: config.BreachCheckEnforce, BcryptCost: bcrypt.MinCost,
 			}, log.Logger)
 			require.NoError(t, err)
@@ -500,11 +487,4 @@ func TestFirstAdmin(t *testing.T) {
 
 		assert.Equal(t, 1, strings.Count(strings.Join(logs[:], ""), "First admin created from the environment"))
 	})
-}
-
-// breached knows one breached password.
-type breached struct{}
-
-func (breached) IsBreached(_ context.Context, password string) (bool, error) {
-	return password == "Password1!", nil
 }

@@ -35,8 +35,8 @@ El código en sí sigue siendo pequeño y fácil de leer. Las rutas llaman a los
 llaman a los repositorios y los repositorios ejecutan SQL parametrizado en PostgreSQL. Sin ORM, sin
 abstracciones ocultas.
 
-Una segunda versión de la API, en Go y con el mismo comportamiento, está en construcción en [`go/`](go). Todavía
-no está lista para usarse.
+Una segunda versión de la API, en Go y con el mismo comportamiento, está en [`go/`](go). Ya tiene todas las rutas,
+pero todavía no hay una imagen para instalarla.
 
 También es una plantilla de GitHub: [Usar esta plantilla](#usar-esta-plantilla) enumera lo que hay
 que cambiar en un repositorio creado a partir de ella.

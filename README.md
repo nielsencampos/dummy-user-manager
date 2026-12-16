@@ -33,8 +33,8 @@ more than a few dozen users need: it is [overkill on purpose](#why-this-is-overk
 The code itself stays small and easy to read. Routes call services, services call repositories,
 and repositories run parameterized SQL on PostgreSQL. No ORM, no hidden abstractions.
 
-A second version of the API, in Go and with the same behavior, is in progress in [`go/`](go). It is not ready
-to use yet.
+A second version of the API, in Go and with the same behavior, is in [`go/`](go). It has every route, but there is
+no image to install it with yet.
 
 It is also a GitHub template: [Using this template](#using-this-template) lists what to change in
 a repository made from it.
