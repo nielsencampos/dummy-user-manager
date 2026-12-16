@@ -1119,6 +1119,13 @@ rest). Everything here happened; check the numbers again before they are publish
 - **Four badges** for one duck, before a single line of Go.
 - **5.0, codename "XOKzão":** 26 users split into 5 services that talk through a queue. It will not happen. Say
   so.
+- **The test that did not run** (2026-12-16, phase 3). Go repeats an old result when it thinks that nothing changed, and it does not see
+  the recorded answers in `api/`, outside its module. With an answer broken on purpose, the tests still said "passed". The session of
+  phase 3 noticed the word `(cached)` on the screen; the planning session had missed the same word twice, in its reviews of 2a and 2b,
+  and reported runs that never were. CI had run everything for real, so nothing wrong reached `main`. The fix is one flag,
+  `-count=1`. What it teaches: a test that lies is worse than none, and "passed" is not enough, look whether it ran.
+  Next to it, the maintainer's joke, from the days of Java: something is wrong? Close everything, clear the cache and run it again, just to
+  be sure. It is the oldest ritual of the trade, XGH in its method, and this time it was the right answer.
 
 Every command is run and every link checked.
 
