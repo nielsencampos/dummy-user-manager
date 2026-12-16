@@ -541,7 +541,7 @@ O que conhecemos, e ficou como está:
 - **Uma senha vazada passa quando o Pwned Passwords não responde.**
 - **As políticas de rede filtram por endereço, não por nome.** "HTTPS para a internet" é mais largo do que "HTTPS para o Pwned Passwords". O README mostra [como apertar](../README.pt-BR.md#segurança).
 - **O servidor MCP não tem como saber quem clicou.** Se um host responde à pergunta sozinho, o servidor não percebe. E quem tem um token `read:write` pode chamar a API sem pergunta nenhuma.
-- **Mudar para o outro banco para a API**, por segundos ou minutos, conforme o tamanho.
+- **Mudar para o outro banco exige parar a API**, por segundos ou minutos, conforme o tamanho.
 - **Há logs, e mais nada para acompanhar o que acontece:** nem métricas, nem traces, nem uma tabela de quem mudou o quê.
 - **Nunca testados:** a AWS e qualquer outra nuvem, MariaDB, MySQL 8.4 e anteriores. O PostgreSQL 18 passou nos testes uma vez, e só o 19 é testado a cada mudança.
 
