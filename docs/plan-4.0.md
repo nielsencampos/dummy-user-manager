@@ -1623,7 +1623,7 @@ Before the tag, the project's front window has to show what 4.0 is. 5b leaves it
 2. In `infra/github`, `terraform plan` says that there is nothing to change. The maintainer already applied it on 2026-12-16, right after 5b was merged, and took `main` out of
    the `github-pages` environment: the description, the topics, the homepage, the ruleset that nobody bypasses and the `v*` tag were read back from GitHub. Until the
    tag, the link to the site is a 404 and the description speaks of a version that is not out yet.
-3. In Settings, General, Social preview: upload the image that 5b delivered.
+3. The social preview is already uploaded (2026-12-16). Look at it once more in Settings, General.
 4. Create the tag. The CI publishes the images, then the chart, then the site.
 5. Open the site from the link in the repository's description, in the three languages, and share the link somewhere to see the preview.
 
