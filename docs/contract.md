@@ -83,8 +83,8 @@ until every status a route declares, and a 422 for each field, has a case.
 
 The cases in `access.json` prove it. The first that fails gives the answer:
 
-1. The size of the body: 413 for a `Content-Length` over 16 KB (16,384 bytes), whatever the route and even when it
-   reads no body. A body that does not say its size gets the same 413 in step 3, once too much of it was read.
+1. The size of the body: 413 when the request declares more than 16 KB (16,384 bytes), on any route, the ones that
+   ignore it too. When the size is not declared, the same 413 comes in step 3, once too much of it was read.
 2. The route: 404, 405, or 307 for a trailing slash.
 3. The body as JSON or as a form: 422 for malformed JSON, 400 for one that cannot be decoded. This
    comes **before** the token.
@@ -105,7 +105,7 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
 - A new password cannot have a line feed, not even at the end. One stored before 4.0 may end in one: the
   login and `current_password` take any text, so it still works.
 - An unknown email costs one bcrypt comparison with a fixed hash of the same cost, so the time of bcrypt does not
-  tell which emails exist. What is left is the write that counts a wrong password, 3 to 5 ms in about 200: who can
+  tell which emails exist. Counting a wrong password adds 3 to 5 ms to about 200: who can
   measure that, over many logins, still learns it. The rate limit of the ingress is what stops them. A pending user has the hash of a secret nobody keeps.
 - Neither a connection nor a transaction stays open during bcrypt or the breach check. What was read before is
   compared again under the row's lock. See `UserService.login()` and `change_password()`, and

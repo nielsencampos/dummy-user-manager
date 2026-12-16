@@ -377,23 +377,14 @@ func TestNothingSecretIsLogged(t *testing.T) {
 
 // What breaks a form in the middle, which no case has.
 func TestBrokenForms(t *testing.T) {
-	part := func(name, content string) string {
-		return "--XX\r\nContent-Disposition: form-data; " + name + "\r\n\r\n" + content + "\r\n"
-	}
+	_, err := readMultipart(strings.NewReader("--XX\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\nnever"), "XX")
 
-	for content, detail := range map[string]string{
-		part(`name="a"`, "never ends")[:60]:                      "Invalid multipart data.",
-	} {
-		_, err := readMultipart(strings.NewReader(content+"--XX--\r\n"), "XX")
+	var refused *httpError
 
-		var refused *httpError
+	require.ErrorAs(t, err, &refused)
+	assert.Equal(t, "Invalid multipart data.", refused.detail)
 
-		if assert.ErrorAs(t, err, &refused, detail) {
-			assert.Equal(t, detail, refused.detail)
-		}
-	}
-
-	_, err := readURLEncoded(errorReader{})
+	_, err = readURLEncoded(errorReader{})
 	assert.Error(t, err)
 }
 
@@ -409,7 +400,7 @@ func TestChunkedBodyIsLimited(t *testing.T) {
 	} {
 		// A reader that is not one of the standard ones, so that its size is unknown.
 		content := io.MultiReader(strings.NewReader(strings.Repeat("x", maxBodySize)), strings.NewReader("x"))
-		request := httptest.NewRequest(http.MethodPost, path, content)
+		request := httptest.NewRequestWithContext(t.Context(), http.MethodPost, path, content)
 		request.Header.Set("Content-Type", contentType)
 
 		answer := httptest.NewRecorder()
