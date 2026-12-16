@@ -94,12 +94,9 @@ Made by the maintainer:
     waits 25 seconds at most.
   - Left as they are, and written down: the 3 to 5 ms of a login that tell a known email, the 403 to the right
     password of a blocked user, and the odd tokens that only who has the key can sign.
+- The site is made with Starlight, with its default look (2026-12-16, for phase 5b).
 
-Waiting for the maintainer:
-
-| # | Question | Blocks | Recommendation |
-|---|---|---|---|
-| 6 | Site generator | 5 | Decide then; MkDocs Material is near its end of life |
+Nothing waits for the maintainer now.
 
 ### Decision 1: the last admin (decided)
 
@@ -1224,8 +1221,12 @@ Split in two on 2026-12-16 (the maintainer agreed), one PR each:
   | Zensical | 0.1.6, 2026-12-08 | Promising and too new |
   | MkDocs Material | 9.8.2, 2026-11-19 | Its end of life is announced |
 
-  Nothing was tried yet: the two first ones are the candidates. 5b starts with a small trial of both, with the same three real pages in the three
-  languages (the architecture with its diagrams, the map, the XOK page), and the maintainer chooses by looking at them.
+  **Starlight** (the maintainer's choice, 2026-12-16): it has the search, the menu, the languages and the dark theme from the start, and the site is not the place
+  for XOK. So no trial of two, as few plugins and as little code of ours as possible, and its default look with our logo and colors.
+  - It reads the texts where they are. If it needs a title or a folder per language, something small makes them while it builds, and
+    no copy of a text is ever in git. If that turns out to be hard, stop and ask: Hugo is the second choice.
+  - Exact versions and a lock file, Dependabot in one weekly group, and Node only for the site: nothing else in the project needs it.
+
 - CI builds the site on every PR and fails on a broken link or diagram. It publishes only on a `v*`
   tag, so the public site never describes an unreleased version. The `github-pages` environment must
   allow those tags.
