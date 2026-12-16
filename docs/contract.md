@@ -49,9 +49,9 @@ The other files are lists of cases:
 
 - **Request:** `path` goes out as it is written, query included. `as` is a key of `authorization` in the
   setup; without it there is no token. The body is `json` (sent with its content type), `body` (text) or
-  `base64` (bytes); `headers` come last and win.
+  `base64` (bytes); `headers` come last and win. With `times` the `body` is repeated that many times.
 - **Response:** `headers` has only what differs from the setup's, and `null` is a header that must be
-  missing. No other header may appear, except `Content-Length`, `Date` and `Server`. `Allow` is in
+  missing. No other header may appear, except `Connection`, `Content-Length`, `Date` and `Server`. `Allow` is in
   alphabetical order.
 - **Before:** a few cases have `before`, a list of requests to send first. Each must succeed, or answer exactly
   the `status` it has, when it has one: a login that must fail says 401.
@@ -81,14 +81,16 @@ until every status a route declares, and a 422 for each field, has a case.
 
 The cases in `access.json` prove it. The first that fails gives the answer:
 
-1. The route: 404, 405, or 307 for a trailing slash.
-2. The body as JSON or as a form: 422 for malformed JSON, 400 for one that cannot be decoded. This
+1. The size of the body: 413 for a `Content-Length` over 16 KB (16,384 bytes), whatever the route and even when it
+   reads no body. A body that does not say its size gets the same 413 in step 3, once too much of it was read.
+2. The route: 404, 405, or 307 for a trailing slash.
+3. The body as JSON or as a form: 422 for malformed JSON, 400 for one that cannot be decoded. This
    comes **before** the token.
-3. The bearer token (401), the owner's state (403), the `read` scope (403), a route that needs a login
+4. The bearer token (401), the owner's state (403), the `read` scope (403), a route that needs a login
    (403) and the admin role (403).
-4. Every error of the query and the body together, in the order of the fields in the schema (422).
-5. A password sent with a personal token (403).
-6. The service: 404, then the breach check (422), then 409.
+5. Every error of the query and the body together, in the order of the fields in the schema (422).
+6. A password sent with a personal token (403).
+7. The service: 404, then the breach check (422), then 409.
 
 See `get_identity()` and the dependencies after it in `api/dependencies.py`.
 
@@ -201,8 +203,7 @@ and a 307 has no `Content-Type`. Its `Location` is a path, with no scheme and no
 knows `http`, and a client that follows it there would send a password or a token in the clear.
 
 An unexpected error is a 500 with the text `Internal Server Error`, the same headers and nothing about
-what happened. There is no CORS, HSTS, rate limit or limit on the size of a body: those belong to the
-ingress.
+what happened. There is no CORS, HSTS nor rate limit: those belong to the ingress.
 
 Times are in UTC, end in `Z`, and have six decimals or, at a whole second, none.
 

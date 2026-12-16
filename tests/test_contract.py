@@ -49,7 +49,7 @@ PLACEHOLDERS: Final[dict[str, Pattern[str]]] = {
 }
 BASE_URL: Final[str] = "http://testserver"
 # Each server writes these its own way.
-IGNORED_HEADERS: Final[set[str]] = {"content-length", "date", "server"}
+IGNORED_HEADERS: Final[set[str]] = {"connection", "content-length", "date", "server"}
 ANY_BODY: Final[str] = "<any>"
 
 # Declared answers no single request can produce. 503 has its own tests (test_errors.py). FastAPI
@@ -206,7 +206,7 @@ def send(client: TestClient, request: dict[str, Any]) -> Response:
         headers["Content-Type"] = "application/json"
         content = dumps(request["json"]).encode()
     elif "body" in request:
-        content = request["body"].encode()
+        content = request["body"].encode() * request.get("times", 1)
     elif "base64" in request:
         content = b64decode(request["base64"])
 

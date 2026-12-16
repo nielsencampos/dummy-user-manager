@@ -87,6 +87,7 @@ type contractRequest struct {
 	JSON    json.RawMessage   `json:"json"`
 	Body    *string           `json:"body"`
 	Base64  *string           `json:"base64"`
+	Times   int               `json:"times"` // how many times the body is repeated, when it is a large one
 	Headers map[string]string `json:"headers"`
 	Status  int               `json:"status"` // of a request in `before`, when it must not succeed
 }
@@ -326,7 +327,7 @@ func (c *contractRunner) send(t *testing.T, request contractRequest) contractAns
 
 		headers.Set("Content-Type", "application/json")
 	case request.Body != nil:
-		content = []byte(*request.Body)
+		content = []byte(strings.Repeat(*request.Body, max(request.Times, 1)))
 	case request.Base64 != nil:
 		var err error
 
@@ -359,7 +360,7 @@ func (c *contractRunner) send(t *testing.T, request contractRequest) contractAns
 }
 
 // Each server writes these its own way.
-var ignoredHeaders = []string{"content-length", "date", "server"}
+var ignoredHeaders = []string{"connection", "content-length", "date", "server"}
 
 // describe writes an answer as the cases do: the status, the headers that differ from the setup's (null for
 // one that is missing) and the body.

@@ -375,16 +375,13 @@ func TestNothingSecretIsLogged(t *testing.T) {
 	})
 }
 
-// The limits of a multipart form, which no case has.
-func TestMultipartLimits(t *testing.T) {
+// What breaks a form in the middle, which no case has.
+func TestBrokenForms(t *testing.T) {
 	part := func(name, content string) string {
 		return "--XX\r\nContent-Disposition: form-data; " + name + "\r\n\r\n" + content + "\r\n"
 	}
 
 	for content, detail := range map[string]string{
-		strings.Repeat(part(`name="a"`, ""), 1001):               "Too many fields. Maximum number of fields is 1000.",
-		strings.Repeat(part(`name="a"; filename="b"`, ""), 1001): "Too many files. Maximum number of files is 1000.",
-		part(`name="a"`, strings.Repeat("x", 1024*1024+1)):       "Part exceeded maximum size of 1024KB.",
 		part(`name="a"`, "never ends")[:60]:                      "Invalid multipart data.",
 	} {
 		_, err := readMultipart(strings.NewReader(content+"--XX--\r\n"), "XX")
@@ -396,11 +393,31 @@ func TestMultipartLimits(t *testing.T) {
 		}
 	}
 
-	_, err := readURLEncoded(strings.NewReader("a=" + strings.Repeat("x", 1024*1024)))
+	_, err := readURLEncoded(errorReader{})
 	assert.Error(t, err)
+}
 
-	_, err = readURLEncoded(errorReader{})
-	assert.Error(t, err)
+// A body that does not say its size is counted as it is read, in JSON and in both forms. No case can say it.
+func TestChunkedBodyIsLimited(t *testing.T) {
+	handler, err := New(Dependencies{Auth: &service.AuthService{}, Log: dbtest.Quiet})
+	require.NoError(t, err)
+
+	for path, contentType := range map[string]string{
+		"/auth/refresh": contentJSON,
+		"/auth/token":   "application/x-www-form-urlencoded",
+		"/auth/token?":  "multipart/form-data; boundary=XX",
+	} {
+		// A reader that is not one of the standard ones, so that its size is unknown.
+		content := io.MultiReader(strings.NewReader(strings.Repeat("x", maxBodySize)), strings.NewReader("x"))
+		request := httptest.NewRequest(http.MethodPost, path, content)
+		request.Header.Set("Content-Type", contentType)
+
+		answer := httptest.NewRecorder()
+		handler.ServeHTTP(answer, request)
+
+		assert.Equal(t, http.StatusRequestEntityTooLarge, answer.Code, contentType)
+		assert.JSONEq(t, `{"detail": "The request body is over 16 KB."}`, answer.Body.String())
+	}
 }
 
 type errorReader struct{}

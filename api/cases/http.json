@@ -843,5 +843,30 @@
     "name": "trailing slash: characters that Starlette leaves alone",
     "request": {"method": "GET", "path": "/users/a%25b%3Fc%23d%20e%5B!/"},
     "response": {"status": 307, "headers": {"content-type": null, "location": "/users/a%b%3Fc%23d%20e[!"}}
+  },
+  {
+    "name": "a body of exactly 16 KB is read",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "a", "times": 16384},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 0], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "a body one byte over 16 KB",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "a", "times": 16385},
+    "response": {"status": 413, "body": {"detail": "The request body is over 16 KB."}}
+  },
+  {
+    "name": "a form over 16 KB",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "a", "times": 16385},
+    "response": {"status": 413, "body": {"detail": "The request body is over 16 KB."}}
+  },
+  {
+    "name": "a body over 16 KB on a route that reads none",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000002/inactivate", "as": "admin", "body": "a", "times": 16385},
+    "response": {"status": 413, "body": {"detail": "The request body is over 16 KB."}}
+  },
+  {
+    "name": "a body over 16 KB on a route that does not exist",
+    "request": {"method": "POST", "path": "/nope", "body": "a", "times": 16385},
+    "response": {"status": 413, "headers": {"cache-control": null}, "body": {"detail": "The request body is over 16 KB."}}
   }
 ]

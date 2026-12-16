@@ -2,21 +2,25 @@
 Middleware Tests
 
 The security headers on JSON responses, on token responses, on errors, and on the Swagger UI
-pages, which must still load their assets from the CDN.
+pages, which must still load their assets from the CDN. And the limit on the size of a body, whose
+other cases are in api/cases/http.json.
 """
 
 from __future__ import annotations
 
+from collections.abc import Iterator
 from typing import Final
 
 from fastapi.testclient import TestClient
 from httpx2 import Response
 from pytest import mark
 
-from dummy_user_manager.api.middleware import API_CONTENT_SECURITY_POLICY
+from dummy_user_manager.api.middleware import API_CONTENT_SECURITY_POLICY, MAX_BODY_BYTES
+from dummy_user_manager.repositories import UserRepository
 from dummy_user_manager.schemas import UserResponse
+from dummy_user_manager.services import TokenService
 
-from .conftest import USER_PASSWORD
+from .conftest import TEST_SETTINGS, USER_PASSWORD
 
 COMMON_HEADERS: Final[dict[str, str]] = {
     "x-content-type-options": "nosniff",
@@ -111,3 +115,56 @@ def test_openapi_schema_gets_headers(client: TestClient) -> None:
     assert response.status_code == 200
     assert_common_headers(response)
     assert response.headers["content-security-policy"] == API_CONTENT_SECURITY_POLICY
+
+
+@mark.parametrize(
+    ("path", "content_type"),
+    [
+        ("/auth/refresh", "application/json"),
+        ("/auth/token", "application/x-www-form-urlencoded"),
+        ("/auth/token", "multipart/form-data; boundary=XX"),
+    ],
+)
+def test_body_that_does_not_say_its_size(client: TestClient, path: str, content_type: str) -> None:
+    """
+    A chunked body is counted as it is read, in JSON and in both forms.
+    """
+
+    def parts() -> Iterator[bytes]:
+        """
+        Give the body in parts, so that the client cannot say its size.
+
+        Yields:
+            bytes: The limit, and then one byte more.
+        """
+        yield b"x" * MAX_BODY_BYTES
+        yield b"x"
+
+    response: Response = client.post(path, content=parts(), headers={"Content-Type": content_type})
+
+    assert response.status_code == 413
+    assert response.json() == {"detail": "The request body is over 16 KB."}
+    assert_common_headers(response)
+
+
+def test_refused_body_changes_nothing(
+    client: TestClient,
+    repository: UserRepository,
+    token_service: TokenService,
+    admin: UserResponse,
+    user: UserResponse,
+) -> None:
+    """
+    A route that reads no body is not run when one is too large: a 413 means that nothing was done.
+    """
+    token: str = (
+        TokenService(TEST_SETTINGS, token_service.repository).issue_pair(admin).access_token
+    )
+    response: Response = client.patch(
+        f"/users/{user.id}/inactivate",
+        content=b"x" * (MAX_BODY_BYTES + 1),
+        headers={"Authorization": f"Bearer {token}"},
+    )
+
+    assert response.status_code == 413
+    assert repository.get_by_id(user.id)["is_active"]

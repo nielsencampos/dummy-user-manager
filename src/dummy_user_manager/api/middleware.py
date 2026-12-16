@@ -1,17 +1,18 @@
 """
 API Middleware
 
-Adds security headers to every HTTP response, the 500 of an unhandled exception included, and keeps
-a redirect on the address the client used.
+Adds security headers to every HTTP response, the 500 of an unhandled exception included, keeps a
+redirect on the address the client used, and refuses a body that is too large.
 """
 
 from __future__ import annotations
 
 from typing import Final
 
-from starlette.datastructures import URL, MutableHeaders
+from starlette.datastructures import URL, Headers, MutableHeaders
+from starlette.exceptions import HTTPException
 from starlette.requests import Request
-from starlette.responses import PlainTextResponse, RedirectResponse, Response
+from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 SECURITY_HEADERS: Final[dict[str, str]] = {
@@ -24,6 +25,11 @@ SECURITY_HEADERS: Final[dict[str, str]] = {
 API_CONTENT_SECURITY_POLICY: Final[str] = "default-src 'none'; frame-ancestors 'none'"
 # Responses under these paths carry tokens or personal data: never keep them in a cache.
 NO_STORE_PREFIXES: Final[tuple[str, ...]] = ("/auth/", "/users")
+# A body is read before its token is checked, so anybody can send one, and JSON takes many times its
+# size in memory: five requests of 1 MB at once were enough to kill a pod of 256 MB. The largest
+# request of the contract has less than 5 KB.
+MAX_BODY_BYTES: Final[int] = 16 * 1024
+BODY_TOO_LARGE: Final[str] = "The request body is over 16 KB."
 
 
 def add_security_headers(headers: MutableHeaders, path: str) -> None:
@@ -141,3 +147,67 @@ class SecurityHeadersMiddleware:
             await send(message)
 
         await self.app(scope, receive, send_with_headers)
+
+
+class BodyLimitMiddleware:
+    """
+    Pure ASGI middleware that answers 413 to a body over MAX_BODY_BYTES.
+
+    One that says its size is refused before anything else, whatever the route. One that does not
+    (chunked) is refused once too much of it was read. FastAPI's own `max_body_size` is not used: a
+    route that does not read the body would run, write what it writes, and only then answer 413.
+    """
+
+    def __init__(self, app: ASGIApp) -> None:
+        """
+        Wrap an ASGI application.
+
+        Args:
+            app (ASGIApp): The application to wrap.
+        """
+        self.app: ASGIApp = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        """
+        Handle a request, counting its body.
+
+        Args:
+            scope (Scope): The ASGI connection scope.
+            receive (Receive): The ASGI receive channel.
+            send (Send): The ASGI send channel.
+        """
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+
+            return
+
+        declared: str = Headers(scope=scope).get("content-length", "")
+
+        if declared.isdecimal() and int(declared) > MAX_BODY_BYTES:
+            await JSONResponse({"detail": BODY_TOO_LARGE}, 413)(scope, receive, send)
+
+            return
+
+        received: int = 0
+
+        async def receive_counting() -> Message:
+            """
+            Receive the next part of the body.
+
+            Returns:
+                Message: The ASGI message.
+
+            Raises:
+                HTTPException: 413 when the parts so far are too much.
+            """
+            nonlocal received
+
+            message: Message = await receive()
+            received += len(message.get("body", b""))
+
+            if received > MAX_BODY_BYTES:
+                raise HTTPException(413, BODY_TOO_LARGE)
+
+            return message
+
+        await self.app(scope, receive_counting, send)
