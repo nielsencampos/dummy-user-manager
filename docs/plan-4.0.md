@@ -1257,6 +1257,12 @@ One about size, from the maintainer (2026-12-16). Size alone proves nothing, so 
 
 With a comment below it. pt-BR: "É grande? É. Mas cada pedaço tem um teste, um motivo e alguém que tentou derrubar."
 
+One about emergencies, from the maintainer (2026-12-16), about the admin bypass that goes away in phase 5b:
+
+- pt-BR: "Em caso de emergência, quebre o vidro. Atrás dele tem um bilhete: conserte o CI."
+- en: "In case of emergency, break the glass. Behind it there is a note: fix the CI."
+- es-419: "En caso de emergencia, rompe el vidrio. Detrás hay una nota: arregla el CI."
+
 And the golden rule, which closes the manifesto:
 
 - pt-BR: "Deploy na sexta à noite, nem com 1.404 testes verdes. O pato também tem fim de semana."
