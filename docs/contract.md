@@ -53,7 +53,8 @@ The other files are lists of cases:
 - **Response:** `headers` has only what differs from the setup's, and `null` is a header that must be
   missing. No other header may appear, except `Content-Length`, `Date` and `Server`. `Allow` is in
   alphabetical order, and `<base>` is the address of the server.
-- **Before:** a few cases have `before`, a list of requests to send first, which must succeed.
+- **Before:** a few cases have `before`, a list of requests to send first. Each must succeed, or answer exactly
+  the `status` it has, when it has one: a login that must fail says 401.
 - **Body:** compared as JSON, with `1`, `1.0` and `true` all different; the order of keys is free.
   A string such as `<uuid>` or `<time>` is a placeholder, whose pattern is in the setup. A body of
   `<any>` is not compared.
@@ -91,7 +92,7 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
 
 ## Passwords
 
-- bcrypt with cost 12. Python writes the `$2b$` prefix and Go `$2a$`; each reads the other's.
+- bcrypt with cost 12. Python writes the `$2b$` prefix and Go `$2a$`; each reads the other's (`go/internal/service/crossover_test.go`).
 - **More than 72 bytes is a wrong password, checked before bcrypt.** Go's bcrypt refuses to hash more,
   but compares only the first 72 bytes: without the check, a longer password logs in.
 - A new password cannot have a line feed, not even at the end. One stored before 4.0 may end in one: the
@@ -163,6 +164,9 @@ See `TokenService`, `PersonalTokenService` and `InviteService`, with `tests/test
 
 ## Locks and the last admin
 
+- **What starts, ends.** A client that leaves does not stop its request: the failed login it sent is counted,
+  and each write is a transaction, so nothing is left halfway. A server that cancels the work of a client that
+  is gone would let anyone guess passwords with no lockout.
 - The order is always the usable admins, by ID, then the user's row. Whoever already holds a user's
   row never asks for the admins. An invite or a token is touched only under its owner's lock.
 - An admin is usable when active, not blocked and not pending. The last one is never blocked, inactivated,
@@ -170,6 +174,9 @@ See `TokenService`, `PersonalTokenService` and `InviteService`, with `tests/test
   `UserService._lock_user()`.
 - A failed login counts in a statement of its own, which commits whatever happens next. The block that may
   follow is another transaction, which reads the state and the count again.
+- **`updated_at` moves with every write of a user but one:** a wrong password, which only counts. If it did,
+  anybody who knows an email could change a date that `GET /users` shows. The block that may follow moves it, and so
+  does a login, which clears the count. The cases about `updated_at` in `routes.json` prove it.
 - The unique index decides who gets an email, not a query before the insert.
 - Every connection is in `READ COMMITTED`: what is read after waiting for a lock is what is there now.
 - A deadlock runs the whole transaction again, up to 3 attempts, and only the outermost one: a nested one is
@@ -187,7 +194,7 @@ Each race has a test that fails without its lock, in `tests/test_concurrency.py`
 
 Every answer has the headers of `setup.json`, with three exceptions. An HTML page has no
 `Content-Security-Policy`, only paths that start with `/auth/` or `/users` have `Cache-Control: no-store`,
-and an empty answer has no `Content-Type`.
+and a 307 has no `Content-Type`.
 
 An unexpected error is a 500 with the text `Internal Server Error`, the same headers and nothing about
 what happened. There is no CORS, HSTS, rate limit or limit on the size of a body: those belong to the
@@ -229,6 +236,8 @@ Read from the environment on startup. A wrong one stops the API, with a message 
 
 - Set but empty is an error for the numbers, `LOG_LEVEL` and `BREACHED_PASSWORD_CHECK`.
 - The API never creates the schema. It waits up to 30 seconds for the first connection.
+- The Go API also refuses to start on a database with no schema, or with one older than it needs. It accepts a
+  newer one, with a warning: in a rolling update the new version migrates first, and migrations only add.
 - The first admin is created when no admin with a password exists, through the same validation and breach
   check as any user. When the email is taken, it changes nobody: it logs a warning, or an `INFO` line if
   another replica just created that admin.

@@ -29,9 +29,13 @@ from .base import (
 
 # Every connection is in autocommit: each statement commits on its own, so a failed login still
 # counts after the request ends with a 401. Code that needs several statements to be atomic opens a
-# transaction explicitly. TimeZone=UTC makes the TIMESTAMPTZ columns come back in UTC whatever the
-# server's default is.
-CONNECTION_KWARGS: Final[dict[str, Any]] = {"autocommit": True, "options": "-c TimeZone=UTC"}
+# transaction explicitly.
+#
+# Two settings do not come from the server, whose defaults may be others. TimeZone=UTC makes the
+# TIMESTAMPTZ columns come back in UTC. In READ COMMITTED, what is read after waiting for a lock is
+# what is there now: a stricter level would end that transaction with an error.
+SESSION_OPTIONS: Final[str] = r"-c TimeZone=UTC -c default_transaction_isolation=read\ committed"
+CONNECTION_KWARGS: Final[dict[str, Any]] = {"autocommit": True, "options": SESSION_OPTIONS}
 
 DEAD_PEER_KWARGS: Final[dict[str, int]] = {
     "keepalives_idle": KEEPALIVE_IDLE_SECONDS,

@@ -398,5 +398,23 @@
     "name": "invite an id that is not one",
     "request": {"method": "POST", "path": "/users/abc/invite", "as": "admin"},
     "response": {"status": 404, "body": {"detail": "User with id abc not found."}}
+  },
+  {
+    "name": "updated_at: a wrong password leaves it alone",
+    "before": [{"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=x", "status": 401}],
+    "request": {"method": "GET", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "2026-01-01T12:00:01.120000Z"}}
+  },
+  {
+    "name": "updated_at: a login moves it",
+    "before": [{"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=User%4012345"}],
+    "request": {"method": "GET", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": false, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
+  },
+  {
+    "name": "updated_at: the wrong password that blocks moves it",
+    "before": [{"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=x", "status": 401}, {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=x", "status": 401}, {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=x", "status": 401}, {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=x", "status": 401}, {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40example.com&password=x", "status": 401}],
+    "request": {"method": "GET", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin"},
+    "response": {"status": 200, "body": {"id": "00c0ffee-0000-4000-8000-00000000be02", "name": "Bia Souza", "email": "bia@example.com", "role": "user", "is_active": true, "is_blocked": true, "is_pending": false, "created_at": "2026-01-01T12:00:01.120000Z", "updated_at": "<time>"}}
   }
 ]

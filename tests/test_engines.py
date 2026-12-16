@@ -747,6 +747,93 @@ class TestMySQLUrl:
             load_database_url()
 
 
+@mark.only_on("postgresql")
+class TestPostgreSQLSession:
+    """
+    Tests for what a connection sets by itself, on a database whose defaults are the opposite.
+    """
+
+    @fixture()
+    def hostile_url(self, empty_database_url: str) -> str:
+        """
+        A migrated database of its own, with another isolation level and time zone by default.
+
+        Args:
+            empty_database_url (str): A new database, dropped after the test.
+
+        Returns:
+            str: Its URL.
+        """
+        upgrade(empty_database_url)
+
+        with open_connection(empty_database_url) as admin:
+            name: str = admin.execute("SELECT current_database()").fetchone()[0]
+
+            admin.execute(
+                f"ALTER DATABASE {name} SET default_transaction_isolation = 'repeatable read'"
+            )
+            admin.execute(f"ALTER DATABASE {name} SET TimeZone = 'Asia/Tokyo'")
+
+        return empty_database_url
+
+    def test_whatever_the_server_says(self, hostile_url: str) -> None:
+        """
+        The pool's connections and the scripts' are in READ COMMITTED and in UTC. A snapshot still
+        asks for its own level.
+        """
+        pool: Pool = open_pool(hostile_url)
+
+        try:
+            with pool.connection() as pooled, open_connection(hostile_url) as single:
+                for connection in (pooled, single):
+                    for setting, expected in (
+                        ("transaction_isolation", "read committed"),
+                        ("default_transaction_isolation", "read committed"),
+                        ("TimeZone", "UTC"),
+                    ):
+                        assert connection.execute(f"SHOW {setting}").fetchone() == (expected,)
+
+                database: Database = database_on(single)
+
+                with database.snapshot():
+                    level: dict[str, Any] | None = database.fetch_one("SHOW transaction_isolation")
+
+                assert level == {"transaction_isolation": "repeatable read"}
+        finally:
+            pool.close()
+
+    def test_a_request_that_waited_reads_the_new_row(self, hostile_url: str) -> None:
+        """
+        A transaction that waited for a lock goes on with the row as it is now. In REPEATABLE READ,
+        PostgreSQL would end it with an error, and the request with a 500.
+        """
+        with open_connection(hostile_url) as first, open_connection(hostile_url) as second:
+            users: UserRepository = UserRepository(database_on(first))
+            others: UserRepository = UserRepository(database_on(second))
+            user_id: str = users.create("Bia Souza", "bia@example.com", "hash")["id"]
+            states: list[bool] = []
+
+            def read_then_lock() -> None:
+                """
+                Read the user, as every request does, and then wait for their row.
+                """
+                others.get_by_id(user_id)
+                has_read.set()
+                states.append(others.lock(user_id)["is_blocked"])
+
+            has_read: Event = Event()
+
+            with users.transaction():
+                users.block(user_id)
+                waiting: Attempt = Attempt(lambda: others.run(read_then_lock))
+
+                assert has_read.wait(10)
+                assert waiting.is_waiting()
+
+            assert waiting.finish() == "ok"
+            assert states == [True]
+
+
 @mark.only_on("mysql")
 class TestMySQLSession:
     """
