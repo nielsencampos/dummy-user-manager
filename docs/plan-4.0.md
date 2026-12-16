@@ -1213,6 +1213,19 @@ Split in two on 2026-12-16 (the maintainer agreed), one PR each:
 - Site generator: the PyPI page of MkDocs Material 9.8.2 announces its end of life for 2027-05-05, and
   MkDocs itself has had no release since 2024. Its successor, Zensical, is at 0.1.6. Compare them when
   the phase starts, i18n and Mermaid first, and choose with the maintainer.
+  Looked at again on 2026-12-16 (npm, PyPI and GitHub, with the dates of the last stable release):
+
+  | Generator | Last release | For this project |
+  |---|---|---|
+  | Hugo | 0.172.3, 2026-12-14 | Takes translations by the file name, which is how ours are named (`architecture.pt-BR.md`), and mounts files from other folders. One binary and no npm. The theme is the work |
+  | Starlight (Astro) | 0.43.3, 2026-12-11 | Made for documentation and good-looking from the start. It wants a title in the front matter and a folder per language, so it needs a loader of ours, and it brings npm and many packages |
+  | Docusaurus | 3.10.2, 2026-07-10 | Complete and heavy. One folder per language, so copies of the texts |
+  | VitePress | 1.6.4, 2025-08-05 | No stable release for more than a year |
+  | Zensical | 0.1.6, 2026-12-08 | Promising and too new |
+  | MkDocs Material | 9.8.2, 2026-11-19 | Its end of life is announced |
+
+  Nothing was tried yet: the two first ones are the candidates. 5b starts with a small trial of both, with the same three real pages in the three
+  languages (the architecture with its diagrams, the map, the XOK page), and the maintainer chooses by looking at them.
 - CI builds the site on every PR and fails on a broken link or diagram. It publishes only on a `v*`
   tag, so the public site never describes an unreleased version. The `github-pages` environment must
   allow those tags.
