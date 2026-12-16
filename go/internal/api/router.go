@@ -28,42 +28,49 @@ func newRouter(a *api, routes []route) *router {
 // pattern is how ServeMux names the route.
 func (r route) pattern() string { return r.method + " " + r.path }
 
-// matches tells whether a route is the one that takes a method and a path.
-func (rt *router) matches(route route, method, path string) bool {
+// matches tells whether a route is the one that takes a method and a path, and gives the path to serve it with.
+//
+// A path whose end is fixed, such as /users/me, may have one line feed after it: Starlette ends its patterns in
+// `$`, which allows one. At the end of an ID it is part of the ID.
+func (rt *router) matches(route route, method, path string) (served string, isMatch bool) {
+	if !strings.HasSuffix(route.path, "}") {
+		path = strings.TrimSuffix(path, "\n")
+	}
+
 	_, pattern := rt.mux.Handler(&http.Request{Method: method, URL: &url.URL{Path: path}})
 
-	return pattern == route.pattern()
+	return path, pattern == route.pattern()
 }
 
-// find gives the route of a request. When only the method is wrong, it gives the methods that the first
+// find tells whether a route takes a request, and the path to serve it with. When only the method is wrong, it gives the methods that the first
 // route with that path takes. They are not every method of the path: GET for /users, which also takes POST.
 // The contract keeps that.
-func (rt *router) find(method, requestPath string) (found bool, allowed string) {
+func (rt *router) find(method, requestPath string) (served string, found bool, allowed string) {
 	// ServeMux would redirect a path such as /users//me to a clean one.
 	if !strings.HasPrefix(requestPath, "/") || path.Clean(requestPath) != requestPath {
-		return false, ""
+		return "", false, ""
 	}
 
 	for _, route := range rt.routes {
 		// For ServeMux a GET route takes HEAD. Here only a few do.
 		isHead := method == http.MethodHead
 
-		if rt.matches(route, method, requestPath) && (!isHead || route.alsoHead) {
-			return true, ""
+		if served, isMatch := rt.matches(route, method, requestPath); isMatch && (!isHead || route.alsoHead) {
+			return served, true, ""
 		}
 	}
 
 	for _, route := range rt.routes {
-		if rt.matches(route, route.method, requestPath) {
+		if _, isMatch := rt.matches(route, route.method, requestPath); isMatch {
 			if route.alsoHead {
-				return false, route.method + ", " + http.MethodHead
+				return "", false, route.method + ", " + http.MethodHead
 			}
 
-			return false, route.method
+			return "", false, route.method
 		}
 	}
 
-	return false, ""
+	return "", false, ""
 }
 
 // ServeHTTP implements http.Handler.
@@ -71,10 +78,11 @@ func (rt *router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// The path is matched once decoded, as Starlette does: %2F is a slash.
 	r.URL.RawPath = ""
 
-	found, allowed := rt.find(r.Method, r.URL.Path)
+	served, found, allowed := rt.find(r.Method, r.URL.Path)
 
 	switch {
 	case found:
+		r.URL.Path = served
 		rt.mux.ServeHTTP(w, r)
 	case allowed != "":
 		w.Header().Set("Allow", allowed)
@@ -93,7 +101,7 @@ func (rt *router) redirects(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 
-	if found, allowed := rt.find(r.Method, trimmed); !found && allowed == "" {
+	if _, found, allowed := rt.find(r.Method, trimmed); !found && allowed == "" {
 		return false
 	}
 

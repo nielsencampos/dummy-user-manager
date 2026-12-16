@@ -2,12 +2,13 @@ package api
 
 import (
 	"bytes"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
 	"errors"
-	"maps"
+	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -72,10 +73,11 @@ type contractSetup struct {
 		UserID    uuid.UUID `json:"user_id"`
 		ExpiresAt time.Time `json:"expires_at"`
 	} `json:"invites"`
-	Settings      map[string]string `json:"settings"`
-	Authorization map[string]string `json:"authorization"`
-	Headers       map[string]string `json:"headers"`
-	Placeholders  map[string]string `json:"placeholders"`
+	BreachedPasswords breachedPasswords `json:"breached_passwords"`
+	Settings          map[string]string `json:"settings"`
+	Authorization     map[string]string `json:"authorization"`
+	Headers           map[string]string `json:"headers"`
+	Placeholders      map[string]string `json:"placeholders"`
 }
 
 type contractRequest struct {
@@ -252,35 +254,58 @@ func (c *contractRunner) collect(value any) {
 	}
 }
 
-// services puts the real services on a database, with the settings of the setup.
-func (c *contractRunner) services(
-	t *testing.T, database *repository.Database,
-) (*service.UserService, *service.AuthService) {
-	t.Helper()
-
-	users, err := service.NewUserService(database, nil, service.UserRules{
-		MaxLoginAttempts: 5, BreachCheck: config.BreachCheckOff, BcryptCost: bcrypt.MinCost,
-	}, dbtest.Quiet)
-	require.NoError(t, err)
-
-	tokens := service.NewTokenService(database, config.Auth{
-		SecretKey:          config.Secret(c.setup.Settings["JWT_SECRET_KEY"]),
-		AccessTokenMinutes: 15,
-		RefreshTokenDays:   7,
-	}, time.Now, dbtest.Quiet)
-
-	return users, service.NewAuthService(database, users, tokens, dbtest.Quiet)
-}
-
+// api puts the real services on a database, with the settings of the setup.
 func (c *contractRunner) api(t *testing.T, database *repository.Database) *api {
 	t.Helper()
 
-	_, auth := c.services(t, database)
+	require.Equal(t, map[string]string{
+		"JWT_SECRET_KEY":              c.setup.Settings["JWT_SECRET_KEY"],
+		"ACCESS_TOKEN_EXPIRE_MINUTES": "15",
+		"REFRESH_TOKEN_EXPIRE_DAYS":   "7",
+		"MAX_LOGIN_ATTEMPTS":          "5",
+		"BREACHED_PASSWORD_CHECK":     "enforce",
+	}, c.setup.Settings, "the settings of testServices")
 
-	a, err := newAPI(Dependencies{Auth: auth, Ping: database.Ping, Version: "test", Log: dbtest.Quiet})
+	return testServices(
+		t, database, c.setup.BreachedPasswords, config.Secret(c.setup.Settings["JWT_SECRET_KEY"]), dbtest.Quiet,
+	)
+}
+
+// testServices makes the API as the program does, with passwords that are cheap to hash.
+func testServices(
+	t *testing.T, database *repository.Database, breaches service.BreachChecker, key config.Secret, log *slog.Logger,
+) *api {
+	t.Helper()
+
+	users, err := service.NewUserService(database, breaches, service.UserRules{
+		MaxLoginAttempts: 5, BreachCheck: config.BreachCheckEnforce, BcryptCost: bcrypt.MinCost,
+	}, log)
+	require.NoError(t, err)
+
+	tokens := service.NewTokenService(
+		database, config.Auth{SecretKey: key, AccessTokenMinutes: 15, RefreshTokenDays: 7}, time.Now, log,
+	)
+	personalTokens := service.NewPersonalTokenService(database, time.Now, log)
+
+	a, err := newAPI(Dependencies{
+		Auth:           service.NewAuthService(database, users, tokens, personalTokens, log),
+		Users:          users,
+		PersonalTokens: personalTokens,
+		Invites:        service.NewInviteService(database, users, time.Now, log),
+		Ping:           database.Ping,
+		Version:        "test",
+		Log:            log,
+	})
 	require.NoError(t, err)
 
 	return a
+}
+
+// breachedPasswords are the ones that the stand-in of Pwned Passwords knows.
+type breachedPasswords []string
+
+func (b breachedPasswords) IsBreached(_ context.Context, password string) (bool, error) {
+	return slices.Contains(b, password), nil
 }
 
 // send sends a request exactly as it is written, and describes the answer.
@@ -441,88 +466,36 @@ func assertAnswer(t *testing.T, expected, actual contractAnswer) {
 	assert.Equal(t, text(expected), text(actual))
 }
 
-// operation is a route of the contract, such as "GET /users/{user_id}".
-type operation struct {
-	name   string
-	method string
-	path   *regexp.Regexp
-}
-
-// contractOperations lists the routes of the contract, in its order.
-func contractOperations(t *testing.T) []operation {
-	t.Helper()
-
-	// A map has no order, so the paths are read one by one.
+// Every route of the contract exists, and every route is in the contract, but for the pages that show it.
+func TestRoutesOfTheContract(t *testing.T) {
 	var contract struct {
-		Paths json.RawMessage `json:"paths"`
+		Paths map[string]map[string]any `json:"paths"`
 	}
 
 	require.NoError(t, json.Unmarshal(contractFile, &contract))
 
-	decoder := json.NewDecoder(bytes.NewReader(contract.Paths))
-	_, err := decoder.Token() // the opening brace
-	require.NoError(t, err)
+	expected := []string{"GET /openapi.json", "GET /docs", "GET /docs/oauth2-redirect", "GET /redoc"}
 
-	var operations []operation
-
-	for decoder.More() {
-		path, err := decoder.Token()
-		require.NoError(t, err)
-
-		var methods map[string]json.RawMessage
-
-		require.NoError(t, decoder.Decode(&methods))
-
-		template, isText := path.(string)
-		require.True(t, isText)
-
-		pattern := regexp.MustCompile(`\\\{\w+\\\}`).ReplaceAllString(regexp.QuoteMeta(template), "[^/]+")
-
-		for _, method := range slices.Sorted(maps.Keys(methods)) {
-			method = strings.ToUpper(method)
-
-			operations = append(operations, operation{
-				method + " " + template, method, regexp.MustCompile("^" + pattern + "$"),
-			})
+	for path, methods := range contract.Paths {
+		for method := range methods {
+			expected = append(expected, strings.ToUpper(method)+" "+path)
 		}
 	}
 
-	require.Len(t, operations, 21)
+	var actual []string
 
-	return operations
-}
-
-// operationsOf finds the routes that decide the answer of a request: the one that takes it or, for a 405 or a
-// 307, every one with that path. None is a 404 of any router.
-func operationsOf(t *testing.T, request contractRequest, operations []operation) []string {
-	t.Helper()
-
-	raw, _, _ := strings.Cut(request.Path, "?")
-	path, err := url.PathUnescape(raw)
-	require.NoError(t, err)
-
-	var sharing []string
-
-	for _, operation := range operations {
-		if operation.path.MatchString(path) && operation.method == request.Method {
-			return []string{operation.name}
-		}
-
-		if operation.path.MatchString(path) || operation.path.MatchString(strings.TrimRight(path, "/")) {
-			sharing = append(sharing, operation.name)
-		}
+	for _, route := range (&api{}).routes() {
+		actual = append(actual, route.pattern())
 	}
 
-	return sharing
+	assert.ElementsMatch(t, expected, actual)
 }
 
 // errUndo makes Run undo what a case wrote.
 var errUndo = errors.New("undo the case")
 
-// TestContract runs every case whose route exists. The other ones are counted by route in pending_test.go,
-// which fails when a route that exists leaves a case out.
+// TestContract runs every case.
 func TestContract(t *testing.T) {
-	operations := contractOperations(t)
 	cases := loadCases(t)
 
 	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
@@ -530,22 +503,14 @@ func TestContract(t *testing.T) {
 		database := server.Open(t)
 		runner.setup.insert(t, database)
 
-		ran := 0
-
 		for _, current := range cases {
-			if firstPending(operationsOf(t, current.Request, operations)) != "" {
-				continue
-			}
-
-			ran++
-
 			t.Run(current.Name, func(t *testing.T) {
 				err := database.Run(t.Context(), func(tx *repository.Database) error {
 					a := runner.api(t, tx)
 					runner.handler = a.handler(a.routes())
 
 					for _, request := range current.Before {
-						runner.before(t, tx, request, operations)
+						runner.before(t, request)
 					}
 
 					assertAnswer(t, current.Response, runner.send(t, current.Request))
@@ -556,23 +521,13 @@ func TestContract(t *testing.T) {
 			})
 		}
 
-		t.Logf("%d of %d cases ran", ran, len(cases))
+		t.Logf("%d cases ran", len(cases))
 	})
 }
 
-// before sends a request that a case needs first. The ones of a route that does not exist yet are all
-// `POST /users`, and the service does what that route will do.
-func (c *contractRunner) before(
-	t *testing.T, tx *repository.Database, request contractRequest, operations []operation,
-) {
+// before sends a request that a case needs first.
+func (c *contractRunner) before(t *testing.T, request contractRequest) {
 	t.Helper()
-
-	if pending := firstPending(operationsOf(t, request, operations)); pending != "" {
-		require.Equal(t, "POST /users", pending)
-		c.createUser(t, tx, request)
-
-		return
-	}
 
 	status := c.send(t, request).Status
 
@@ -581,25 +536,6 @@ func (c *contractRunner) before(
 	} else {
 		require.Less(t, status, http.StatusMultipleChoices)
 	}
-}
-
-func (c *contractRunner) createUser(t *testing.T, tx *repository.Database, request contractRequest) {
-	t.Helper()
-
-	sent, err := parseJSON(request.JSON)
-	require.NoError(t, err)
-
-	accepted, err := body{value: sent}.validateJSON(userCreate)
-	require.NoError(t, err)
-
-	users, _ := c.services(t, tx)
-	_, err = users.CreateUser(t.Context(), service.UserCreate{
-		Name:     accepted.text("name"),
-		Email:    accepted.text("email"),
-		Password: config.Secret(accepted.text("password")),
-		Role:     service.RoleUser,
-	})
-	require.NoError(t, err)
 }
 
 // TestHashesOfTheSetup reads the hashes that Python made, at the real cost.

@@ -104,12 +104,16 @@ func build(
 	}
 
 	tokens := service.NewTokenService(database, settings.Auth, time.Now, log)
+	personalTokens := service.NewPersonalTokenService(database, time.Now, log)
 
 	return api.New(api.Dependencies{
-		Auth:    service.NewAuthService(database, users, tokens, log),
-		Ping:    database.Ping,
-		Version: version,
-		Log:     log,
+		Auth:           service.NewAuthService(database, users, tokens, personalTokens, log),
+		Users:          users,
+		PersonalTokens: personalTokens,
+		Invites:        service.NewInviteService(database, users, time.Now, log),
+		Ping:           database.Ping,
+		Version:        version,
+		Log:            log,
 	})
 }
 

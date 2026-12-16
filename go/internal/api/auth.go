@@ -56,5 +56,5 @@ func (a *api) refresh(call call) (reply, error) {
 func (a *api) logout(call call) (reply, error) {
 	err := a.auth.Logout(call.request.Context(), call.body.text("refresh_token"))
 
-	return reply{status: http.StatusNoContent, contentType: contentJSON}, err
+	return noContent(), err
 }

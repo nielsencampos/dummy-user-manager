@@ -2,6 +2,7 @@ package service
 
 import (
 	"context"
+	"crypto/rand"
 	"crypto/subtle"
 	"errors"
 	"log/slog"
@@ -104,20 +105,33 @@ func (s *UserService) HasAdmin(ctx context.Context) (bool, error) {
 type UserCreate struct {
 	Name     string
 	Email    string
-	Password config.Secret
+	Password config.Secret // empty for a pending user, who sets one with an invite
 	Role     string
 }
 
-// CreateUser creates a user with a password. It returns ErrBreachedPassword or
-// repository.ErrEmailAlreadyExists when it must not.
+// CreateUser creates a user. Without a password the user is pending: they cannot log in until they accept an
+// invite or an admin sets a password. It returns ErrBreachedPassword or repository.ErrEmailAlreadyExists when it
+// must not.
 func (s *UserService) CreateUser(ctx context.Context, payload UserCreate) (User, error) {
-	hash, err := s.hashNewPassword(ctx, payload.Password)
+	var (
+		isPending = payload.Password == ""
+		hash      string
+		err       error
+	)
+
+	if isPending {
+		// Nobody keeps this secret, so every login is a wrong password.
+		hash, err = s.hasher.hash(rand.Text())
+	} else {
+		hash, err = s.hashNewPassword(ctx, payload.Password)
+	}
+
 	if err != nil {
 		return User{}, err
 	}
 
 	row, err := s.database.Users().Create(ctx, repository.NewUser{
-		Name: payload.Name, Email: payload.Email, PasswordHash: hash, Role: payload.Role,
+		Name: payload.Name, Email: payload.Email, PasswordHash: hash, Role: payload.Role, IsPending: isPending,
 	})
 	if err != nil {
 		return User{}, err

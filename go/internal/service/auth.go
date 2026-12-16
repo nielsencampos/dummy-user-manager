@@ -10,9 +10,6 @@ import (
 	"dummy-user-manager/internal/repository"
 )
 
-// PersonalTokenPrefix tells a personal token from an access token.
-const PersonalTokenPrefix = "dum_pat_"
-
 // Scope is what a personal token may do.
 type Scope string
 
@@ -31,17 +28,19 @@ type Identity struct {
 
 // AuthService has the login, the refresh, the logout and the check of who sent a request.
 type AuthService struct {
-	database *repository.Database
-	users    *UserService
-	tokens   *TokenService
-	log      *slog.Logger
+	database       *repository.Database
+	users          *UserService
+	tokens         *TokenService
+	personalTokens *PersonalTokenService
+	log            *slog.Logger
 }
 
 // NewAuthService makes the service.
 func NewAuthService(
-	database *repository.Database, users *UserService, tokens *TokenService, log *slog.Logger,
+	database *repository.Database, users *UserService, tokens *TokenService, personalTokens *PersonalTokenService,
+	log *slog.Logger,
 ) *AuthService {
-	return &AuthService{database: database, users: users, tokens: tokens, log: log}
+	return &AuthService{database: database, users: users, tokens: tokens, personalTokens: personalTokens, log: log}
 }
 
 // Login checks the credentials, with the rules of the lockout, and issues a pair of tokens.
@@ -59,11 +58,11 @@ func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
 	return s.tokens.RevokeRefreshToken(ctx, refreshToken)
 }
 
-// Authenticate tells who is behind a bearer token, with the user read now from the database.
+// Authenticate tells who is behind a bearer token, an access or a personal one, with the user read now from the
+// database.
 func (s *AuthService) Authenticate(ctx context.Context, token string) (Identity, error) {
 	if strings.HasPrefix(token, PersonalTokenPrefix) {
-		// Phase 2b checks them here. Until then no route takes one, and an unknown one gets this answer.
-		return Identity{}, &InvalidTokenError{"unknown personal token"}
+		return s.authenticatePersonal(ctx, token)
 	}
 
 	userID, err := s.tokens.DecodeAccessToken(token)
@@ -74,6 +73,26 @@ func (s *AuthService) Authenticate(ctx context.Context, token string) (Identity,
 	user, err := s.allowedUser(ctx, s.database, userID)
 
 	return Identity{User: user, Scope: ScopeNone}, err
+}
+
+// authenticatePersonal records the use only once the owner is known to have access. Whether the scope allows the
+// request comes after that, and changes nothing.
+func (s *AuthService) authenticatePersonal(ctx context.Context, token string) (Identity, error) {
+	stored, err := s.personalTokens.check(ctx, token)
+	if err != nil {
+		return Identity{}, err
+	}
+
+	user, err := s.allowedUser(ctx, s.database, stored.UserID)
+	if err != nil {
+		return Identity{}, err
+	}
+
+	if err := s.personalTokens.recordUse(ctx, stored); err != nil {
+		return Identity{}, err
+	}
+
+	return Identity{User: user, Scope: Scope(stored.Scope)}, nil
 }
 
 // allowedUser is the LoadUser of this API.

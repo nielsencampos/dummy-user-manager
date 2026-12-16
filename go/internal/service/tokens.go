@@ -55,7 +55,15 @@ func NewTokenService(
 	return &TokenService{database: database, settings: settings, now: now, log: log}
 }
 
-// hashToken is the only form of a refresh token that is stored.
+// randomToken makes a secret of so many random bytes, in URL-safe characters.
+func randomToken(size int) string {
+	random := make([]byte, size)
+	_, _ = rand.Read(random) // never fails: see crypto/rand
+
+	return base64.RawURLEncoding.EncodeToString(random)
+}
+
+// hashToken is the only form in which a refresh token, a personal token or an invite is stored.
 func hashToken(token string) string {
 	sum := sha256.Sum256([]byte(token))
 
@@ -121,10 +129,7 @@ func (s *TokenService) DecodeAccessToken(token string) (uuid.UUID, error) {
 
 // issuePair makes an access token and a new refresh token. Call it under the lock of the user's row.
 func (s *TokenService) issuePair(ctx context.Context, tx *repository.Database, user User) (TokenPair, error) {
-	random := make([]byte, refreshTokenBytes)
-	_, _ = rand.Read(random) // never fails: see crypto/rand
-
-	refreshToken := base64.RawURLEncoding.EncodeToString(random)
+	refreshToken := randomToken(refreshTokenBytes)
 	// In UTC every day has 24 hours. In a local time zone, one that changes the clock has 23 or 25.
 	expiresAt := s.now().UTC().AddDate(0, 0, s.settings.RefreshTokenDays)
 
