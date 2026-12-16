@@ -36,11 +36,11 @@ resource "github_repository" "this" {
     }
   }
 
-  # Topics and alerts have their own resources below (the attributes here are deprecated);
+  # Topics, alerts and Pages have their own resources below (the attributes here are deprecated);
   # ignore_vulnerability_alerts_during_read is a deprecated provider-only flag, unset on import.
   lifecycle {
     prevent_destroy = true
-    ignore_changes  = [topics, vulnerability_alerts, ignore_vulnerability_alerts_during_read]
+    ignore_changes  = [pages, topics, vulnerability_alerts, ignore_vulnerability_alerts_during_read]
   }
 }
 
@@ -62,6 +62,31 @@ resource "github_repository_dependabot_security_updates" "this" {
   depends_on = [github_repository_vulnerability_alerts.this]
 }
 
+# The site: the CI builds it (site/) and publishes it, with no branch in between.
+resource "github_repository_pages" "this" {
+  repository = github_repository.this.name
+  build_type = "workflow"
+}
+
+# Only a v* tag may publish the site, so it never describes a version that is not released.
+resource "github_repository_environment" "pages" {
+  repository  = github_repository.this.name
+  environment = "github-pages"
+
+  deployment_branch_policy {
+    protected_branches     = false
+    custom_branch_policies = true
+  }
+
+  depends_on = [github_repository_pages.this]
+}
+
+resource "github_repository_environment_deployment_policy" "pages_tags" {
+  repository  = github_repository.this.name
+  environment = github_repository_environment.pages.environment
+  tag_pattern = "v*"
+}
+
 # The GITHUB_TOKEN of workflows is read-only unless a job asks for more, and cannot approve PRs.
 resource "github_workflow_repository_permissions" "this" {
   repository                       = github_repository.this.name
@@ -70,7 +95,8 @@ resource "github_workflow_repository_permissions" "this" {
 }
 
 # The default branch: changes only through a pull request whose required check passed, no force
-# push, no deletion. Repository admins may bypass it, so the maintainer is never locked out.
+# push, no deletion. Nobody bypasses it, the owner included (docs/adr/0013). In an emergency the owner
+# can still turn the whole ruleset off in the settings, which is a step that leaves a trace.
 resource "github_repository_ruleset" "main" {
   name        = "protect-main"
   repository  = github_repository.this.name
@@ -82,12 +108,6 @@ resource "github_repository_ruleset" "main" {
       include = ["~DEFAULT_BRANCH"]
       exclude = []
     }
-  }
-
-  bypass_actors {
-    actor_id    = 5 # the built-in Admin repository role
-    actor_type  = "RepositoryRole"
-    bypass_mode = "always"
   }
 
   rules {

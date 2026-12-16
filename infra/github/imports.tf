@@ -33,3 +33,10 @@ import {
   to       = github_repository_ruleset.main
   id       = "${var.repository}:${each.value}"
 }
+
+# Only when Pages is already on. Its environment needs no import: creating one that exists updates it.
+import {
+  for_each = var.import_pages ? toset([var.repository]) : toset([])
+  to       = github_repository_pages.this
+  id       = each.value
+}
