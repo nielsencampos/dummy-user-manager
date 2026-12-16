@@ -487,8 +487,8 @@ the previous version still runs while the new pods migrate, so a revision must n
 first, remove in a later release. `tests/test_migrations.py` round-trips every revision and checks
 the schema the repositories expect.
 
-`data/` only keeps `data/.gitkeep`, the default place of a 2.x DuckDB file for
-`migrate-from-duckdb`; `*.duckdb` is ignored by git.
+There is no `data/` in the repository. A 2.x checkout has its DuckDB file there, so it is still the default
+path of `migrate-from-duckdb`; git ignores `*.duckdb`, and the image's build ignores `data/`.
 
 ## Endpoints
 
