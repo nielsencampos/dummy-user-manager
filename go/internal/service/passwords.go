@@ -44,9 +44,13 @@ func (h *hasher) hash(password string) (string, error) {
 }
 
 // matches compares a password with a hash, in constant time. A password of more than 72 bytes is a wrong
-// one: none is stored.
+// one: none is stored. Its first bytes are compared all the same: without the time of a comparison, the write
+// that counts a wrong password would tell which emails exist.
 func (h *hasher) matches(password, hash string) bool {
-	return len(password) <= maxPasswordBytes && h.compare([]byte(hash), []byte(password)) == nil
+	start := password[:min(len(password), maxPasswordBytes)]
+	isSame := h.compare([]byte(hash), []byte(start)) == nil
+
+	return isSame && len(password) <= maxPasswordBytes
 }
 
 // IsStrongPassword tells whether a new password follows the rules: 8 to 32 characters, at most 72 bytes,

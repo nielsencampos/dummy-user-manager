@@ -79,7 +79,9 @@ def _verify_password(plain: str, hashed: bytes) -> bool:
     Check a plain-text password against a bcrypt hash.
 
     A password longer than MAX_PASSWORD_BYTES can never match, since no stored password is that
-    long, and bcrypt 5 refuses it; it counts as a wrong password instead of raising.
+    long, and bcrypt 5 refuses it; it counts as a wrong password instead of raising. Its first bytes
+    are checked all the same: without the time of a check, the write that counts a wrong password
+    would tell which emails exist.
 
     Args:
         plain (str): The plain-text password.
@@ -89,11 +91,9 @@ def _verify_password(plain: str, hashed: bytes) -> bool:
         bool: True when the password matches.
     """
     encoded: bytes = plain.encode()
+    matches: bool = checkpw(encoded[:MAX_PASSWORD_BYTES], hashed)
 
-    if len(encoded) > MAX_PASSWORD_BYTES:
-        return False
-
-    return checkpw(encoded, hashed)
+    return matches and len(encoded) <= MAX_PASSWORD_BYTES
 
 
 def _to_response(data: dict[str, Any]) -> UserResponse:

@@ -95,8 +95,9 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
 ## Passwords
 
 - bcrypt with cost 12. Python writes the `$2b$` prefix and Go `$2a$`; each reads the other's (`go/internal/service/crossover_test.go`).
-- **More than 72 bytes is a wrong password, checked before bcrypt.** Go's bcrypt refuses to hash more,
-  but compares only the first 72 bytes: without the check, a longer password logs in.
+- **More than 72 bytes is a wrong password, whatever bcrypt says.** Go's bcrypt refuses to hash more,
+  but compares only the first 72 bytes: without the check of the length, a longer password logs in. The first
+  72 bytes are compared all the same, for the time it takes: see the unknown email below.
 - A new password cannot have a line feed, not even at the end. One stored before 4.0 may end in one: the
   login and `current_password` take any text, so it still works.
 - An unknown email costs one bcrypt comparison with a fixed hash of the same cost, so the time taken
