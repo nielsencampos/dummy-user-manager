@@ -181,20 +181,22 @@ func TestUseDoesNotWaitForTheOwner(t *testing.T) {
 		user := w.create(t, userEmail, RoleUser)
 		token := w.personalToken(t, user.ID, ScopeRead)
 
+		var use *attempt
+
 		w.inTransaction(t, func(ctx context.Context, tx *repository.Database) {
 			_, err := tx.Execute(ctx, "UPDATE users SET name = 'A B' WHERE id = ?", user.ID)
 			require.NoError(t, err)
 
-			use := start(func() error {
+			use = start(func() error {
 				_, err := w.Authenticate(t.Context(), token)
 
 				return err
 			})
 
 			assert.True(t, use.endsByItself())
-			assert.NoError(t, use.end())
 		})
 
+		require.NoError(t, use.end())
 		assert.Equal(t, 1, w.count(t, "personal_access_tokens WHERE last_used_at IS NOT NULL"))
 	})
 }
