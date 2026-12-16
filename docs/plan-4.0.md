@@ -870,7 +870,10 @@ For phase 4:
   QA, so the chart can use the same Secret for either one.
 - The example of the ingress needs a rate limit and a timeout for a request that never ends. The limit of the body is
   in the APIs now.
-- The memory of the Go pod: 1,000 bodies of 16 KB at once took 169 MB of 256, and 3,000 killed it. Try `GOMEMLIMIT`.
+- The memory of the Go pod: 1,000 bodies of 16 KB at once took 169 MB of 256, and 3,000 killed it. The
+  Python one took the same 1,000 with 130 MB. `GOMEMLIMIT=200MiB`, for where the chart and Compose set the memory, kept
+  the Go pod alive with 200 requests of 64 KB before the limit of the body existed: it goes with that limit, not in its
+  place.
 - The Python image has a new folder, `api/pages`, which the wheel already includes.
 - The upgrade guide: a body over 16 KB is now a 413, and the access log of uvicorn is gone.
 - The job of the images can start from the `qa` one: `--api` would need a way to take an image.

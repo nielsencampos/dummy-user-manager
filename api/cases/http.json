@@ -845,6 +845,16 @@
     "response": {"status": 307, "headers": {"content-type": null, "location": "/users/a%b%3Fc%23d%20e[!"}}
   },
   {
+    "name": "a body one byte under 16 KB is read",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "a", "times": 16383},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 0], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "a form of exactly 16 KB is read",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "a", "times": 16384},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "username"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
     "name": "a body of exactly 16 KB is read",
     "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "a", "times": 16384},
     "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 0], "msg": "JSON decode error"}]}}
