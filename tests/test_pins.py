@@ -12,6 +12,7 @@ unless every check passed.
 
 from __future__ import annotations
 
+from json import loads as load_json
 from pathlib import Path
 from re import MULTILINE, findall, fullmatch
 from tomllib import loads
@@ -194,7 +195,33 @@ def test_the_image_needs_every_check() -> None:
     jobs: set[str] = set(safe_load(workflow)["jobs"])
 
     # A check job left out of both lists would fail without stopping anything.
-    assert jobs - needs["ci-ok"] == {"ci-ok", "build-and-push", "chart-release"}
+    assert jobs - needs["ci-ok"] == {"ci-ok", "build-and-push", "chart-release", "site-release"}
+
+
+def test_only_a_version_publishes_the_site() -> None:
+    """
+    The site goes out after the images and the chart of its version, with a tag and nothing else.
+    """
+    jobs: dict[str, Any] = safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
+    release: dict[str, Any] = jobs["site-release"]
+
+    assert release["needs"] == ["chart-release"]
+    assert release["if"] == jobs["chart-release"]["if"]
+    assert "startsWith(github.ref, 'refs/tags/v')" in release["if"]
+    assert release["permissions"] == {"pages": "write", "id-token": "write"}
+    assert [name for name, job in jobs.items() if "pages" in job.get("permissions", {})] == [
+        "site-release"
+    ]
+
+
+def test_site_packages_are_exact() -> None:
+    """
+    The site's packages and its Node are exact versions, as everything else.
+    """
+    package: dict[str, Any] = load_json((ROOT / "site/package.json").read_text())
+    versions: list[str] = [package["engines"]["node"], *package["dependencies"].values()]
+
+    assert all(fullmatch(r"\d+\.\d+\.\d+", version) for version in versions), versions
 
 
 def test_actions_are_pinned_by_commit() -> None:

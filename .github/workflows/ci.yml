@@ -500,12 +500,55 @@ jobs:
           scripts/languagetool.sh --background
           uv run python scripts/check_text.py
 
+  # The site (site/), built from the texts of docs/ on every push and checked as a visitor gets it: the links, the
+  # anchors, and each diagram drawn in a browser. On a v* tag, site-release publishes this same build.
+  site:
+    runs-on: ubuntu-24.04
+    env:
+      ASTRO_TELEMETRY_DISABLED: "1"
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Node
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: site/package.json
+          cache: npm
+          cache-dependency-path: site/package-lock.json
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install dependencies
+        run: |
+          uv sync --frozen
+          npm ci --prefix site
+
+      - name: Build the site
+        run: npm run build --prefix site
+
+      - name: Install the browser
+        run: uv run playwright install --only-shell chromium
+
+      - name: Check the links and the diagrams of the site
+        run: uv run python scripts/check_site.py
+
+      - name: Keep the site for site-release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
+        with:
+          path: site/dist
+
   # The one check the main branch's ruleset requires (infra/github). It waits for every check job
   # and fails if any of them failed, was cancelled or was skipped, so the required name never
   # depends on the matrix (test (Python X.Y) changes when Dependabot bumps the image's Python).
   # A new check job goes in needs here.
   ci-ok:
-    needs: [python-versions, lint, helm, test, go-lint, go-test, qa, images, text]
+    needs: [python-versions, lint, helm, test, go-lint, go-test, qa, images, text, site]
     if: always()
     runs-on: ubuntu-24.04
 
@@ -526,7 +569,7 @@ jobs:
   # SHA). Never a `latest` tag: deployments pin an exact version (flavor latest=false turns off
   # metadata-action's latest=auto on tags).
   build-and-push:
-    needs: [lint, helm, test, go-lint, go-test, qa, images, text]
+    needs: [lint, helm, test, go-lint, go-test, qa, images, text, site]
     runs-on: ubuntu-24.04
     if: >-
       github.event_name == 'push' &&
@@ -637,3 +680,21 @@ jobs:
           printf '%s' "$GITHUB_TOKEN" |
             helm registry login "$REGISTRY" --username "$GITHUB_ACTOR" --password-stdin
           helm push dist/dummy-user-manager-*.tgz "oci://${REGISTRY}/${OWNER,,}/charts"
+
+  # On a v* tag only, the last thing of a release: publishes the site on GitHub Pages, once the images and the
+  # chart that it describes can be downloaded. The github-pages environment (infra/github) refuses a branch.
+  site-release:
+    needs: [chart-release]
+    runs-on: ubuntu-24.04
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+
+    steps:
+      - name: Publish the site
+        id: deployment
+        uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
