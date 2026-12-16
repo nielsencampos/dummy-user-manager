@@ -932,7 +932,7 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
 - Every Mermaid diagram has to render on GitHub too. CI draws each one with the site's Mermaid, and GitHub's version may differ.
 - **`site/` shows the texts where they are** (ADR 14). `prepare.mjs` makes the pages while it builds, ignored by git: the title from
   the `#` heading, the folder of each language, the links, the images and the diagrams. A doc never gets front matter nor a tag for the
-  site: what does not work there is fixed in `prepare.mjs`. A new page in `docs/` shows up by itself, in the menu too. The home page
+  site: what does not work there is fixed in `prepare.mjs`. A new page in `docs/` shows up by itself, in the menu too, under "How it is made": a guide for who uses the project also goes in `guides`, in `astro.config.mjs`. The home page
   (`site/home.md`, in the three languages) is the only text of its own: its first paragraph goes below the title, and its first list
   becomes the buttons. Keep it small: the default look, no plugin, as little code as possible.
 - In code blocks, both translations translate the comments, the placeholders and the session

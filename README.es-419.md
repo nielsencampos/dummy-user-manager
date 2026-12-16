@@ -260,8 +260,8 @@ Todo viene de variables de entorno. Docker Compose y `uv run serve` leen `.env`,
 | `DATABASE_URL` | **obligatoria** | La base de datos: `postgresql://user:password@host:5432/database` o `mysql://user:password@host:3306/database`. Solo letras y números en la contraseña, o codifícala para URL. Con una base de datos en un contenedor, Compose la construye por su cuenta. `options` en una URL de PostgreSQL se ignora, con un aviso en el log |
 | `JWT_SECRET_KEY` | **obligatoria** | La clave que firma los tokens, con al menos 32 caracteres. Si cambia, los access tokens dejan de valer |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | vacío | Crean ese admin cuando la API arranca y todavía no existe ninguno |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Cuánto vive un access token |
-| `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Cuánto vive un refresh token |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Cuántos minutos vive un access token. Como máximo, cien años (52.560.000) |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | Cuántos días vive un refresh token. Como máximo, cien años (36.500) |
 | `MAX_LOGIN_ATTEMPTS` | `5` | Contraseñas incorrectas seguidas hasta bloquear al usuario. El último admin que puede entrar nunca se bloquea |
 | `BREACHED_PASSWORD_CHECK` | `enforce` | Rechaza una contraseña nueva que ya se filtró. `warn` solo avisa en el log, y `off` lo desactiva. Necesita salida por HTTPS a `api.pwnedpasswords.com`; sin ella, la contraseña pasa, con un aviso en el log |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO` o `WARNING` |

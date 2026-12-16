@@ -260,8 +260,8 @@ Everything comes from environment variables. Docker Compose and `uv run serve` r
 | `DATABASE_URL` | **required** | The database: `postgresql://user:password@host:5432/database` or `mysql://user:password@host:3306/database`. Only letters and digits in the password, or URL-encode it. With a database in a container, Compose builds it by itself. `options` in a PostgreSQL URL is ignored, with a warning in the log |
 | `JWT_SECRET_KEY` | **required** | The key that signs the tokens, at least 32 characters. If it changes, the access tokens stop working |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | empty | Create this admin when the API starts and there is none yet |
-| `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | How long an access token lives |
-| `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | How long a refresh token lives |
+| `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | How long an access token lives, in minutes. At most a hundred years (52,560,000) |
+| `REFRESH_TOKEN_EXPIRE_DAYS` | `7` | How long a refresh token lives, in days. At most a hundred years (36,500) |
 | `MAX_LOGIN_ATTEMPTS` | `5` | Wrong passwords in a row until the user is blocked. The last admin who can log in never is |
 | `BREACHED_PASSWORD_CHECK` | `enforce` | Refuses a new password that has already leaked. `warn` only says so in the log, and `off` turns it off. Needs outbound HTTPS to `api.pwnedpasswords.com`; without it the password is accepted, with a warning in the log |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO` or `WARNING` |

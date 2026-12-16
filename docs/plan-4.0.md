@@ -1494,7 +1494,8 @@ English). It keeps a short version of each subject, and five new pages in `docs/
   languages of `README`, `docs/upgrading`, `docs/mcp-server` and `docs/architecture`. `docs/eks-rds` and `docs/switch-database-kubernetes` still have `<owner>` and `<version>`, since 6b edits them: make
   them the same at the release.
 - **Written before the code of 6b, so check them once it is merged:** Compose obeys `BREACHED_PASSWORD_CHECK` and `LOG_LEVEL` (`docs/upgrading`), and `options` in a PostgreSQL URL is ignored with a warning
-  (settings table). Missing until 6b gives the numbers: the maximum of `ACCESS_TOKEN_EXPIRE_MINUTES` and `REFRESH_TOKEN_EXPIRE_DAYS`, in their rows of the same table.
+  (settings table). The maximum of the two token lifetimes, in the same table, comes from its commit `3f531ae`.
+- **The site's menu has two groups**, "Use it" and "How it is made", as in the README's list. `guides` in `site/astro.config.mjs` has the first one, and the second is the rest of `docs/`.
 - **Memory at rest, measured again** with `docker stats`, 30 seconds after 100 requests. Python: 140 to 150 MB with Compose and 97 without `RELOAD`, whose second process is the difference
   between the two old numbers. Go: 8 to 18. PostgreSQL: 35 to 60. MySQL: 450 to 505. MCP: 73. Images: 479, 18.1 and 345 MB.
 - **Compose cuts an `ADMIN_PASSWORD` at a `$`**, with only a warning: the README asks for single quotes. The examples in `docker/examples/` do not say it.
