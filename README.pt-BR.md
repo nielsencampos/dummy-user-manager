@@ -1261,56 +1261,29 @@ simulado.
 
 ### Decisões de design
 
-**Por que PostgreSQL (e por que não mais DuckDB)?**
-Até a 2.x, a API rodava no DuckDB, um banco embutido em um único arquivo: sem servidor, mas com um escritor por vez, então o deployment ficava travado em `replicas: 1`. O PostgreSQL aceita escritas concorrentes, faz exclusão em cascata pela chave estrangeira e tem row locks para os poucos lugares onde duas requisições disputam a mesma linha (a rotação do refresh token, o último admin). Assim, a API pode rodar várias réplicas, e o código dos serviços perdeu os contornos que tinha (as novas tentativas em caso de conflito, a exclusão manual dos tokens).
-
-**Por que não usar ORM?**
-SQL é expressivo e previsível. Consultas diretas e parametrizadas, com as linhas em dict do psycopg, deixam a camada de repositório transparente, fácil de testar e livre da mágica de frameworks. O Alembic (sobre o SQLAlchemy) só roda as migrations; nenhuma consulta passa por um ORM.
-
-**Por que loguru?**
-O loguru tem uma API bem mais simples que o módulo `logging` padrão, aceita saída estruturada e rotação de arquivos com uma única chamada a `logger.add()` e colore a saída no terminal sem configuração extra.
-
-**Por que uv?**
-O uv resolve e instala dependências em milissegundos, gera lockfiles reproduzíveis e ainda roda scripts, substituindo pip, virtualenv e alvos de Make com uma só ferramenta.
+As decisões que mais importam estão em [`docs/adr/`](docs/adr/README.pt-BR.md), uma por página, com as opções e o preço. Aqui ficam só
+as perguntas pequenas que nenhuma página cobre.
 
 **Por que um pool de conexões, em autocommit?**
-Abrir uma conexão com o PostgreSQL custa uma ida e volta na rede e um processo no servidor, então o lifespan abre um `psycopg_pool.ConnectionPool` (de 1 a 10 conexões por réplica) e os repositórios pegam uma emprestada por unidade de trabalho: um comando ou uma transação. Nenhuma requisição segura uma conexão enquanto o bcrypt roda ou o Pwned Passwords responde, então um login lento não trava os outros. As conexões ficam em autocommit: um login que falhou precisa continuar contado depois que a requisição termina com 401. As poucas operações que precisam ser atômicas abrem uma transação explicitamente.
+Abrir uma conexão custa uma ida e volta na rede e trabalho no servidor do banco, então cada cópia da API mantém um pool, com no máximo 10 conexões, e os repositórios pegam uma emprestada para cada comando ou transação. Em autocommit, um comando fora de uma transação é salvo na hora: um login que falhou continua contado depois que a requisição termina com 401. O que precisa ser tudo ou nada abre uma transação, à vista de todos.
 
-**Por que os row locks?**
-Um refresh consome o token antigo e grava o próximo numa só transação, segurando um lock na linha do usuário; uma revogação geral (um token reusado, uma troca de senha) pega o mesmo lock. Assim, um token roubado usado no mesmo instante que o verdadeiro nunca deixa um sucessor válido para trás. O login e a troca de senha conferem a senha sem conexão e só depois travam essa mesma linha e a comparam com os dados já conferidos, antes de gravar; aceitar um convite faz o mesmo com o convite. Remover ou bloquear um admin trava antes os admins que conseguem entrar, então dois de uma vez não deixam o sistema sem nenhum.
+**Por que `unblock` faz o mesmo que `reactivate`?**
+Os dois deixam o usuário ativo, desbloqueado e com a conta de logins errados em zero. A diferença é para quem servem: `reactivate` é para quem um admin inativou, e `unblock`, para quem errou a senha vezes demais. Como o resultado é o mesmo, `unblock` chama `reactivate`.
 
-**Por que as migrations num passo separado?**
-O `uv run migrate` (um init container no Kubernetes, um service que roda uma vez no Compose) executa `alembic upgrade head` sob um advisory lock, então réplicas que sobem juntas esperam a vez. A API nunca mexe no schema, e, com um rolling update, uma migration precisa funcionar com a versão anterior ainda rodando.
-
-**Por que `unblock` se comporta igual a `reactivate`?**
-As duas operações devolvem o usuário a um estado totalmente operacional: `is_active = true`, `is_blocked = false` e `failed_login_attempts = 0`. A diferença é de significado: `reactivate` serve para usuários inativados por um administrador, e `unblock`, para usuários bloqueados por errar a senha. Como o estado final é o mesmo, `unblock` delega para `reactivate` internamente, em vez de duplicar o SQL.
-
-**Por que não existe um endpoint `POST /users/{id}/block`?**
-Bloquear não é uma ação administrativa: só acontece automaticamente depois de `MAX_LOGIN_ATTEMPTS` falhas seguidas no login, e nunca com o último admin que consegue entrar. O endpoint `/unblock` existe como caminho manual de recuperação. A API é assimétrica de propósito: o bloqueio é automático e o desbloqueio é manual.
-
-**Por que access tokens JWT e refresh tokens guardados no banco?**
-Os access tokens têm vida curta e são verificados pela assinatura, então a maioria das requisições não precisa consultar token nenhum. Os refresh tokens ficam guardados (como hash) para poderem ser revogados: no logout, na troca de senha, quando o usuário é inativado ou excluído e quando um token vazado é reusado. Um token pessoal é buscado pelo hash em toda requisição, porque dura meses e precisa poder ser revogado na hora; o último uso é gravado no máximo a cada 5 minutos, para que ler não vire escrever.
+**Por que não existe uma rota para bloquear um usuário?**
+Bloquear não é algo que um admin faz. Acontece sozinho, depois de `MAX_LOGIN_ATTEMPTS` senhas erradas seguidas. Para tirar o acesso de alguém, um admin inativa a pessoa.
 
 **Por que não existe cadastro público?**
-Esta é uma API de gestão de usuários operada por admins. O `POST /users` é só para admins, e o primeiro admin vem do `uv run create-admin` ou das variáveis `ADMIN_*`, nunca de uma senha fixa no código.
-
-**Por que ninguém vê o convite quando um usuário é criado?**
-Quem tem um convite consegue definir a senha, então ele vale tanto quanto uma. Um programa com um token pessoal pode criar o usuário, mas não deveria conseguir entrar como ele. Por isso, a criação só responde `is_pending: true`, e o convite exige outra requisição, de um admin que fez login.
-
-**Por que o último admin não pode ser removido nem bloqueado?**
-Inativar, excluir ou rebaixar o único admin que consegue entrar (ativo, não bloqueado e com senha definida) deixaria o sistema sem ninguém capaz de gerenciar os usuários, então a ação é recusada com `409`. Bloqueá-lo teria o mesmo efeito, e qualquer pessoa que soubesse o e-mail dele conseguiria isso com algumas senhas erradas. Por isso, um login que falha nunca o bloqueia: recebe o `401` de sempre e deixa um aviso no log.
+Quem opera esta API são os admins, então só eles criam usuários. O primeiro admin vem do `uv run create-admin` ou das variáveis `ADMIN_*`, nunca de uma senha no código.
 
 **Por que duas checagens de saúde?**
 O `/health` só diz que o processo está no ar, e o Kubernetes reinicia o pod que falha nele: reiniciar não conserta um banco fora do ar. O `/health/ready` consulta o banco, e o pod que falha nele só deixa de receber tráfego até voltar a passar.
 
-**Por que a checagem de senhas vazadas libera a senha quando falha?**
-Ela protege contra uma escolha fraca, não contra um ataque na requisição, e depende de um serviço de
-fora. Se uma queda desse serviço travasse toda troca de senha, os admins não conseguiriam criar
-usuários nem redefinir senhas; por isso, a senha é aceita e um aviso vai para o log. Use
-`BREACHED_PASSWORD_CHECK=off` onde a API não tem nenhum acesso de saída.
+**Por que uv?**
+Ele instala as dependências a partir de um lockfile, então todo mundo fica com as mesmas versões, cria o ambiente virtual e roda os comandos: uma ferramenta rápida em vez de três ou quatro.
 
-**Por que há testes HTTP agora?**
-A v1 não tinha autorização, então as rotas só convertiam exceções. Com tokens e papéis, a camada HTTP decide quem pode chamar o quê, e os testes com `TestClient` verificam isso diretamente.
+**Por que loguru, e o que o Go usa?**
+Em Python, o loguru escreve na tela e num arquivo com rotação, com uma chamada para cada um, onde o `logging` padrão pede mais. O Go já tem o `log/slog` na biblioteca padrão, e escreve só na tela, onde os contêineres esperam um log.
 
 ---
 

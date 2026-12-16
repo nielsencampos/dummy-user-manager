@@ -27,6 +27,7 @@ Un usuario creado sin contraseña queda *pendiente*. La respuesta dice solo eso.
 ## Lo que cuesta y lo que da
 
 - **Un token filtrado se termina cuando lo revocas.** No puede dejar otra puerta abierta detrás.
+- **Cada solicitud busca el token en la base de datos**, para que una revocación valga al instante. Su último uso se guarda como máximo cada 5 minutos, para que leer no se convierta en escribir.
 - **Una ruta nueva está cerrada para estos tokens** hasta que alguien la abra por escrito.
 - **Hay un paso a mano:** el admin tiene que hacer login, obtener la invitación y entregarla, de una manera segura que queda a su cargo.
 - **Sin correo tampoco hay "olvidé mi contraseña".** Un admin tiene que definir otra. El correo traería un servidor, un secreto más y una salida más de la red.

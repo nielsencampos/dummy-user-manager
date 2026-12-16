@@ -9,6 +9,8 @@
 Uma corrida acontece quando o resultado depende de qual de duas requisições chega primeiro. Dois admins removem um ao outro no mesmo segundo, cada um vê que o outro continua lá, e
 o sistema fica sem ninguém. Com várias cópias da API, uma trava na memória de uma delas não ajuda.
 
+Até a 2.x isso não aparecia: o banco era o DuckDB, um arquivo único que aceita um escritor por vez, então só uma cópia da API podia rodar.
+
 ## As opções
 
 - **O nível de isolamento mais rígido** (`SERIALIZABLE`). O banco recusa o que não poderia ter acontecido uma coisa de cada vez. As regras ficam mais simples, qualquer transação pode falhar, e os

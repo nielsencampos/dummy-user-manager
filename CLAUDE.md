@@ -916,7 +916,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   new, renamed or deleted file changes its sentence there, in the three languages, in the same PR: CI and
   `tests/test_project_tree.py` fail without it. When what a file does changes, read its sentence again: no check knows if it is true.
 - **`docs/adr/`** has one page per decision that somebody could have made in another way, with its price. A decision that changes gets a
-  new page with the next number, and the old one says which one replaced it. `docs/architecture.md` links to them and does not repeat them.
+  new page with the next number, and the old one says which one replaced it. `docs/architecture.md` links to them and does not repeat them,
+  and the README's Design Decisions has only the small questions that no page covers.
 - Every Mermaid diagram has to render on GitHub. No check does it: try it in a real Mermaid parser after changing one.
 - In code blocks, both translations translate the comments, the placeholders and the session
   prompt's `text` block; commands, names and output stay as in English.

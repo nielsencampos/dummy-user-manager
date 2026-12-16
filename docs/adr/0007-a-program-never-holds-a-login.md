@@ -27,6 +27,7 @@ A user created without a password is *pending*. The answer says only that. An ad
 ## What it costs, and what it gives
 
 - **You end a leaked token by revoking it.** It cannot leave another door open behind it.
+- **Each request looks the token up in the database**, so that a revocation holds at once. Its last use is written at most every 5 minutes, so that reading does not turn into writing.
 - **A new route is closed to these tokens** until somebody opens it in writing.
 - **There is a step by hand:** the admin has to log in, get the invite and pass it on safely, which is up to them.
 - **No email also means no "I forgot my password".** An admin has to set another. Email would bring a server, one more secret and one more way out of the network.

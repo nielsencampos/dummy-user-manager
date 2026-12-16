@@ -9,6 +9,8 @@
 A race is when the result depends on which of two requests arrives first. Two admins remove each other at the same second, each one sees that the other is still there, and
 the system is left with nobody. With several copies of the API, a lock in the memory of one does not help.
 
+Up to 2.x this did not come up: the database was DuckDB, a single file that takes one writer at a time, so only one copy of the API could run.
+
 ## The options
 
 - **The strictest isolation level** (`SERIALIZABLE`). The database refuses whatever could not have happened one at a time. The rules get simpler, any transaction may fail, and the two

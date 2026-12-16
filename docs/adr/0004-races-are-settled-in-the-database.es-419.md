@@ -9,6 +9,8 @@
 Hay una condición de carrera cuando el resultado depende de cuál de dos solicitudes llega primero. Dos admins se eliminan entre sí en el mismo segundo, cada uno ve que el otro sigue ahí, y
 el sistema se queda sin nadie. Con varias copias de la API, un bloqueo en la memoria de una sola no ayuda.
 
+Hasta la 2.x esto no aparecía: la base de datos era DuckDB, un solo archivo que acepta un escritor a la vez, así que solo podía funcionar una copia de la API.
+
 ## Las opciones
 
 - **El nivel de aislamiento más estricto** (`SERIALIZABLE`). La base de datos rechaza lo que no podría haber ocurrido una cosa a la vez. Las reglas se simplifican, cualquier transacción puede fallar, y las

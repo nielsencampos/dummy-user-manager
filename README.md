@@ -1251,56 +1251,29 @@ outbound call, the breached password check, goes through a small gateway in `cli
 
 ### Design Decisions
 
-**Why PostgreSQL (and why not DuckDB anymore)?**
-Up to 2.x the API ran on DuckDB, an embedded single-file database: no server, but one writer at a time, so the deployment was locked to `replicas: 1`. PostgreSQL takes concurrent writers, cascades deletes through a foreign key, and has row locks for the few places where two requests race (refresh token rotation, the last admin). So the API can run several replicas, and the service code lost its workarounds (the conflict retries, the manual token deletion).
-
-**Why no ORM?**
-SQL is expressive and predictable. Raw parameterized queries with psycopg's dict rows keep the repository layer transparent, easy to test, and free of framework magic. Alembic (on SQLAlchemy) runs the migrations only; no query goes through an ORM.
-
-**Why loguru?**
-loguru has a far simpler API than the standard `logging` module, supports structured output and file rotation with a single `logger.add()` call, and produces colorized terminal output with no extra configuration.
-
-**Why uv?**
-uv resolves and installs dependencies in milliseconds, produces reproducible lockfiles, and doubles as a script runner — replacing pip, virtualenv, and Make targets in one tool.
+The decisions that matter most are in [`docs/adr/`](docs/adr/README.md), one page each, with the options and the price. Here are only
+the small questions that no page covers.
 
 **Why a connection pool, in autocommit?**
-Opening a PostgreSQL connection costs a network round trip and a process on the server, so the lifespan opens one pool (`psycopg_pool.ConnectionPool`, 1 to 10 connections per replica) and the repositories borrow one per unit of work: a statement, or a transaction. No request holds one while bcrypt runs or Pwned Passwords answers, so a slow login does not starve the others. Connections are in autocommit: a failed login must still count after the request ends with a 401. The few operations that must be atomic open a transaction explicitly.
+Opening a connection costs a round trip and work on the database's server, so each copy of the API keeps a pool with 10 connections at most, and the repositories borrow one for each statement or transaction. In autocommit, a statement outside a transaction is saved at once: a failed login still counts after the request ends with a 401. What must be all or nothing opens a transaction, in plain sight.
 
-**Why the row locks?**
-A refresh consumes the old token and stores the next one in one transaction, holding a lock on the user's row; a revoke-all (a reused token, a password change) takes the same lock. So a stolen token used at the same moment as the real one can never leave a live successor behind. A login and a password change check the password without a connection, then lock the same row and compare it with what they checked before they write; accepting an invite does the same with the invite. Removing or blocking an admin locks the admins who can log in first, so two at once cannot leave none.
+**Why does `unblock` do the same as `reactivate`?**
+Both leave the user active, not blocked and with the count of failed logins at zero. The difference is what they are for: `reactivate` is for users that an admin inactivated, and `unblock` for those who got the password wrong too many times. Since the result is the same, `unblock` calls `reactivate`.
 
-**Why migrations in a separate step?**
-`uv run migrate` (an init container in Kubernetes, a one-shot service in compose) runs `alembic upgrade head` under an advisory lock, so replicas starting together take turns. The API never changes the schema, and with a rolling update a migration must work with the previous version still running.
-
-**Why does `unblock` have the same behavior as `reactivate`?**
-Both operations restore a user to a fully operational state: `is_active = true`, `is_blocked = false`, and `failed_login_attempts = 0`. The distinction is semantic — `reactivate` is for administratively inactive users, `unblock` is for users locked out by failed login attempts. Since the recovery state is identical, `unblock` delegates to `reactivate` internally rather than duplicating the SQL.
-
-**Why is there no `POST /users/{id}/block` endpoint?**
-Blocking is not an administrative action — it only happens automatically after `MAX_LOGIN_ATTEMPTS` consecutive failed logins, and never to the last admin who can log in. The `/unblock` endpoint exists as the manual recovery path. This keeps the API intentionally asymmetric: blocking is automated, unblocking is manual.
-
-**Why JWT access tokens plus stored refresh tokens?**
-Access tokens are short-lived and checked by signature, so most requests need no token lookup. Refresh tokens are stored (as hashes) so they can be revoked: on logout, on a password change, when a user is inactivated or deleted, and when a leaked token is reused. A personal token is looked up by its hash on every request, since it lives for months and must be revocable at once; its last use is written at most every 5 minutes, so reading does not turn into writing.
+**Why is there no route to block a user?**
+Blocking is not something that an admin does. It happens by itself, after `MAX_LOGIN_ATTEMPTS` wrong passwords in a row. To take somebody's access away, an admin inactivates them.
 
 **Why is there no public sign-up?**
-This is a user management API run by admins. `POST /users` is admin-only, and the first admin comes from `uv run create-admin` or the `ADMIN_*` variables, never from a password in the code.
-
-**Why does nobody see the invite when a user is created?**
-Whoever holds an invite can set the password, so it is as good as one. A program with a personal token may create the user, and should not be able to log in as them. So creating a user only says `is_pending: true`, and the invite needs a separate request from an admin who logged in.
-
-**Why can't the last admin be removed or blocked?**
-Inactivating, deleting or demoting the only admin who can log in (active, not blocked and with a password set) would leave nobody able to manage users, so it is refused with `409`. Blocking them would do the same, and anyone who knows their email could cause it with a few wrong passwords, so a failed login never blocks them: it gets the usual `401` and logs a warning.
+This API is run by admins, so only they create users. The first admin comes from `uv run create-admin` or from the `ADMIN_*` variables, never from a password in the code.
 
 **Why two health checks?**
 `/health` only says that the process is up, and Kubernetes restarts a pod that fails it: a restart does not fix a database that is down. `/health/ready` queries the database, and a pod that fails it just gets no traffic until it passes again.
 
-**Why does the breached password check fail open?**
-It guards against a weak choice, not against an attacker in the request, and it depends on an outside
-service. If an outage of that service blocked every password change, admins could not create users or
-reset a password; so the password is allowed, with a warning in the log. Set
-`BREACHED_PASSWORD_CHECK=off` where the API has no outbound access at all.
+**Why uv?**
+It installs the dependencies from `uv.lock`, so everybody gets the same versions, creates the virtual environment and runs the commands: one fast tool instead of three or four.
 
-**Why HTTP tests now?**
-v1 had no authorization, so its routes were a thin mapping of exceptions. With tokens and roles, the HTTP layer decides who may call what, so `TestClient` tests check it directly.
+**Why loguru, and what does Go use?**
+In Python, loguru writes to the screen and to a file that rotates, with one call for each, where the standard `logging` asks for more. Go already has `log/slog` in its standard library, and writes only to the screen, where containers expect a log.
 
 ---
 

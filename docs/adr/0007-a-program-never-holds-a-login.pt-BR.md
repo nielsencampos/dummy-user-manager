@@ -27,6 +27,7 @@ Um usuário criado sem senha fica *pendente*. A resposta diz só isso. Um admin 
 ## O que custa e o que dá
 
 - **Um token vazado acaba quando você o revoga.** Ele não consegue deixar outra porta aberta atrás de si.
+- **Cada requisição procura o token no banco**, para que uma revogação valha na hora. O último uso é gravado no máximo a cada 5 minutos, para que ler não vire escrever.
 - **Uma rota nova é fechada para esses tokens** até alguém abri-la por escrito.
 - **Há um passo à mão:** o admin precisa fazer login, pegar o convite e entregá-lo, de um jeito seguro que fica por conta dele.
 - **Sem e-mail, também não há "esqueci minha senha".** Um admin precisa definir outra. O e-mail traria um servidor, mais um segredo e mais uma saída da rede.

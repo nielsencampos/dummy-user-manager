@@ -1189,6 +1189,20 @@ architecture does not mention the bypass today.
 For 6: the manifesto and the stories are in `docs/XOK.md`, so the README needs only the short version. The links that 5a added are in Project Structure,
 Architecture and Why this is overkill. The statement that is not a joke is in the architecture; the README and SECURITY still need it.
 
+**What in the README still describes 3.x**, found on 2026-12-16 and left for phase 6, which writes it from zero (Design Decisions is already done):
+
+- The line under the title, the badges and the description in "What is this?": FastAPI, PostgreSQL and Python, with Go in a paragraph of its own and MySQL missing.
+- Features: the log (loguru only), "PostgreSQL with migrations", the tests ("a real PostgreSQL") and CI/CD (no Go).
+- Tech Stack: no Go, its libraries nor its linter.
+- Project Structure: no `go/`, `api/` nor `assets/`, and files missing in `tests/`, `scripts/` and `docs/`. `docs/TREE.md` has them all.
+- Prerequisites: "any PostgreSQL 19 you can reach".
+- Using this template: Dependabot without Go, and nothing about the texts of 5a, which tell this project's story and not the one of the copy.
+- Code Quality: no command for the Go tests nor for its linter, and the map is not mentioned.
+- Architecture: the drawing has psycopg 3 and PostgreSQL only, and the paragraph after it talks of `UserService`.
+- Why this is overkill: it stops at 3.0.0, with neither Go nor MySQL.
+- QA: the picture and the list are from 3.0.0.
+- The memory at rest, as above.
+
 For the release: when this file is deleted, its sentence in `docs/tree.toml` goes with it, and then run `scripts/project_tree.py`. Give the new report of the QA no
 sentence: the pattern `docs/qa-*.png` has it. The texts already speak of 4.0.0 as released. XOK says "a phase 0b" and "this text near the end" about this plan, with no link.
 
