@@ -354,7 +354,8 @@ class TestLogin:
     ) -> None:
         """
         An unknown email and a blocked user run one bcrypt check each, like a wrong password, so the
-        response time does not reveal which emails exist or their state.
+        response time does not reveal which emails exist or their state. A password over 72 bytes,
+        which is wrong whatever the check says, costs one too.
 
         Args:
             service (UserService): User service fixture.
@@ -391,10 +392,11 @@ class TestLogin:
         service.repository.block(blocked.id)
 
         for email in ("ghost@example.com", "alice@example.com", "bruno@example.com"):
-            with raises(InvalidCredentialsError):
-                service.login(email, "Wrong@1234", same)
+            for password in ("Wrong@1234", "A" * 100):
+                with raises(InvalidCredentialsError):
+                    service.login(email, password, same)
 
-        assert len(calls) == 3
+        assert len(calls) == 6
 
     def test_blocks_after_max_attempts(
         self, service: UserService, monkeypatch: MonkeyPatch

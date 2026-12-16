@@ -69,7 +69,7 @@ func newAPI(dependencies Dependencies) (*api, error) {
 
 // handler puts the middleware around the routes.
 func (a *api) handler(routes []route) http.Handler {
-	return secureHeaders(a.recoverPanics(finishWhatStarted(newRouter(a, routes))))
+	return secureHeaders(a.recoverPanics(a.limitBody(finishWhatStarted(newRouter(a, routes)))))
 }
 
 // call is a request that passed every check, as a handler gets it.

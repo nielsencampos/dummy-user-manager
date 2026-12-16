@@ -19,7 +19,7 @@ from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 from loguru import logger
 from psycopg import OperationalError
-from pytest import MonkeyPatch, fixture, mark, raises
+from pytest import MonkeyPatch, fixture, mark
 
 from dummy_user_manager import main
 from dummy_user_manager.db import Database
@@ -443,11 +443,17 @@ def test_unhandled_error_gets_the_security_headers(
     broken_client: TestClient, client: TestClient
 ) -> None:
     """
-    An unhandled exception is a 500 with every security header and without its message; the
-    exception still reaches the server, which logs it.
+    An unhandled exception is a 500 with every security header and without its message. The log has
+    the class and the place, and not the message: a driver's may have a row of the database in it.
     """
+    messages: list[str] = []
+    sink: int = logger.add(messages.append, format="{message}")
     form: dict[str, str] = {"username": "bia@example.com", "password": USER_PASSWORD}
-    response: Response = broken_client.post("/auth/token", data=form)
+
+    try:
+        response: Response = broken_client.post("/auth/token", data=form)
+    finally:
+        logger.remove(sink)
 
     assert response.status_code == 500
     assert response.text == "Internal Server Error"
@@ -457,5 +463,7 @@ def test_unhandled_error_gets_the_security_headers(
     assert response.headers["content-security-policy"].startswith("default-src 'none'")
     assert response.headers["cache-control"] == "no-store"
 
-    with raises(RuntimeError, match="secret detail"):
-        client.post("/auth/token", data=form)
+    assert len(messages) == 1
+    assert "error='RuntimeError', at='" in messages[0]
+    assert "db/database.py:" in messages[0]
+    assert "secret detail" not in messages[0]

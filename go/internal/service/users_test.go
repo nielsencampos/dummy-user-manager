@@ -98,25 +98,29 @@ func TestLastUsableAdminIsNotBlocked(t *testing.T) {
 }
 
 // An unknown email costs one comparison of the same cost, so the time taken does not tell which exist. So does
-// any other login, whatever the state of the user.
+// any other login, whatever the state of the user, and one with a password that is too long for bcrypt.
 func TestEveryLoginComparesOnce(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
 		w := newWorld(t, server)
 		w.create(t, userEmail, RoleUser)
 
 		for _, email := range []string{userEmail, "nobody@example.com", "not an email", "a@xn--bcher-kva.com", "a\x00b"} {
-			var costs []int
+			costs, longest := []int{}, 0
 
-			w.users.hasher.compare = func(hash, _ []byte) error {
+			w.users.hasher.compare = func(hash, password []byte) error {
 				cost, err := bcrypt.Cost(hash)
-				costs = append(costs, cost)
+				costs, longest = append(costs, cost), max(longest, len(password))
 
 				return errors.Join(err, errors.New("wrong"))
 			}
 
-			_, err := w.Login(t.Context(), email, badPassword)
-			require.ErrorIs(t, err, ErrInvalidCredentials)
-			assert.Equal(t, []int{bcrypt.MinCost}, costs, email)
+			for _, password := range []string{badPassword, strings.Repeat("x", 100)} {
+				_, err := w.Login(t.Context(), email, password)
+				require.ErrorIs(t, err, ErrInvalidCredentials)
+			}
+
+			assert.Equal(t, []int{bcrypt.MinCost, bcrypt.MinCost}, costs, email)
+			assert.Equal(t, 72, longest)
 		}
 	})
 }

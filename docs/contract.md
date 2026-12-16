@@ -49,10 +49,10 @@ The other files are lists of cases:
 
 - **Request:** `path` goes out as it is written, query included. `as` is a key of `authorization` in the
   setup; without it there is no token. The body is `json` (sent with its content type), `body` (text) or
-  `base64` (bytes); `headers` come last and win.
+  `base64` (bytes); `headers` come last and win. With `times` the `body` is repeated that many times.
 - **Response:** `headers` has only what differs from the setup's, and `null` is a header that must be
-  missing. No other header may appear, except `Content-Length`, `Date` and `Server`. `Allow` is in
-  alphabetical order, and `<base>` is the address of the server.
+  missing. No other header may appear, except `Connection`, `Content-Length`, `Date` and `Server`. `Allow` is in
+  alphabetical order.
 - **Before:** a few cases have `before`, a list of requests to send first. Each must succeed, or answer exactly
   the `status` it has, when it has one: a login that must fail says 401.
 - **Body:** compared as JSON, with `1`, `1.0` and `true` all different; the order of keys is free.
@@ -75,32 +75,40 @@ until every status a route declares, and a 422 for each field, has a case.
 - The segments `.` and `..` in a path, encoded or not: clients and proxies remove them on the way.
 - A path with a broken escape, such as `/users/%zz`. Python takes it as text; Go's HTTP server answers 400 before
   the API sees it.
-- The HTML of `/docs` and `/redoc`.
+- A request whose headers are over about 16 KB. It is refused before the API sees it: 431 in Go and 400 in Python.
+  Neither limit is exact.
+- The HTML of `/docs` and `/redoc`, though both APIs serve the same files.
+- An access token signed with the right key whose claims neither API writes, such as an `exp` that is a text. Only
+  who has the key can make one.
 
 ## Order of the checks
 
 The cases in `access.json` prove it. The first that fails gives the answer:
 
-1. The route: 404, 405, or 307 for a trailing slash.
-2. The body as JSON or as a form: 422 for malformed JSON, 400 for one that cannot be decoded. This
+1. The size of the body: 413 when the request declares more than 16 KB (16,384 bytes), on any route, the ones that
+   ignore it too. When the size is not declared, the same 413 comes in step 3, once too much of it was read.
+2. The route: 404, 405, or 307 for a trailing slash.
+3. The body as JSON or as a form: 422 for malformed JSON, 400 for one that cannot be decoded. This
    comes **before** the token.
-3. The bearer token (401), the owner's state (403), the `read` scope (403), a route that needs a login
+4. The bearer token (401), the owner's state (403), the `read` scope (403), a route that needs a login
    (403) and the admin role (403).
-4. Every error of the query and the body together, in the order of the fields in the schema (422).
-5. A password sent with a personal token (403).
-6. The service: 404, then the breach check (422), then 409.
+5. Every error of the query and the body together, in the order of the fields in the schema (422).
+6. A password sent with a personal token (403).
+7. The service: 404, then the breach check (422), then 409.
 
 See `get_identity()` and the dependencies after it in `api/dependencies.py`.
 
 ## Passwords
 
 - bcrypt with cost 12. Python writes the `$2b$` prefix and Go `$2a$`; each reads the other's (`go/internal/service/crossover_test.go`).
-- **More than 72 bytes is a wrong password, checked before bcrypt.** Go's bcrypt refuses to hash more,
-  but compares only the first 72 bytes: without the check, a longer password logs in.
+- **More than 72 bytes is a wrong password, whatever bcrypt says.** Go's bcrypt refuses to hash more,
+  but compares only the first 72 bytes: without the check of the length, a longer password logs in. The first
+  72 bytes are compared all the same, for the time it takes: see the unknown email below.
 - A new password cannot have a line feed, not even at the end. One stored before 4.0 may end in one: the
   login and `current_password` take any text, so it still works.
-- An unknown email costs one bcrypt comparison with a fixed hash of the same cost, so the time taken
-  does not tell which emails exist. A pending user has the hash of a secret nobody keeps.
+- An unknown email costs one bcrypt comparison with a fixed hash of the same cost, so the time of bcrypt does not
+  tell which emails exist. Counting a wrong password adds 3 to 5 ms to about 200: who can
+  measure that, over many logins, still learns it. The rate limit of the ingress is what stops them. A pending user has the hash of a secret nobody keeps.
 - Neither a connection nor a transaction stays open during bcrypt or the breach check. What was read before is
   compared again under the row's lock. See `UserService.login()` and `change_password()`, and
   `tests/test_concurrency.py`.
@@ -196,11 +204,11 @@ Each race has a test that fails without its lock, in `tests/test_concurrency.py`
 
 Every answer has the headers of `setup.json`, with three exceptions. An HTML page has no
 `Content-Security-Policy`, only paths that start with `/auth/` or `/users` have `Cache-Control: no-store`,
-and a 307 has no `Content-Type`.
+and a 307 has no `Content-Type`. Its `Location` is a path, with no scheme and no host: behind an ingress the API only
+knows `http`, and a client that follows it there would send a password or a token in the clear.
 
 An unexpected error is a 500 with the text `Internal Server Error`, the same headers and nothing about
-what happened. There is no CORS, HSTS, rate limit or limit on the size of a body: those belong to the
-ingress.
+what happened. The log has the method, the path and the kind of error, never its text. There is no CORS, HSTS nor rate limit: those belong to the ingress.
 
 Times are in UTC, end in `Z`, and have six decimals or, at a whole second, none.
 

@@ -31,6 +31,9 @@ uv run pytest --cov                 # the same, with branch coverage per file (f
 uv run pytest qa                    # QA: Playwright against a live API, report in qa/output/
 uv run pytest qa --engine mysql     # the same on MySQL (PostgreSQL is the default)
 uv run pytest qa --api go           # the same on the Go API (also with --engine mysql)
+uv run pytest qa --tls              # the same with the database over TLS (any --api and --engine)
+uv run pytest qa --api both         # both APIs at once on one database, and nothing else
+uv run pytest tests/test_mcp_server.py tests/test_mcp_write_tools.py tests/test_mcp_http.py --api go
 uv run python scripts/export_openapi.py   # write api/openapi.yaml and Go's copy again, after a route changes
 uv run pytest tests/test_contract.py --record-cases   # write the answers in api/cases/ again
 scripts/k8s_netpol_check.sh         # NetworkPolicy check on a throwaway kind cluster, both DB modes
@@ -60,8 +63,9 @@ with branch coverage (`test`, `pytest --cov`, failing under the
 workflow. `test` has `postgres` and `mysql` service containers (the pinned images) and sets
 `TEST_DATABASE_URL` and `TEST_MYSQL_DATABASE_URL` to them: one run covers both engines, and so does the
 coverage. `go-lint` (golangci-lint, `go vet`, `go mod tidy -diff`, govulncheck, all by exact version) and
-`go-test` (`scripts/go_test.sh`, with the same two service containers and uv for the migrations) check the Go
-API. A `helm` job (Helm and kubeconform pinned by version and checksum)
+`go-test` (`scripts/go_test.sh`, with the same two service containers and uv for the migrations, then the MCP
+server's tests with `--api go`) check the Go API. `qa` runs the QA for each API on each database (a matrix of four),
+with and without `--tls`, and `--api both` in the Go ones; it keeps the report of a run that failed. A `helm` job (Helm and kubeconform pinned by version and checksum)
 runs `helm lint --strict` and `helm template` for both database modes (external with dummy
 Secret names) and `kubeconform -strict` on the output. `ci-ok` (`if: always()`) needs every other
 check job and fails unless all of them succeeded: it is the one check the `main` ruleset requires,
@@ -106,12 +110,15 @@ Each layer talks only to its direct neighbor:
   a new route. A route that a personal token may call takes `CurrentUserOrToken` or
   `AdminUserOrToken`. Never use those two on a route that shows or sets a credential.
 - **`api/middleware.py`**: `SecurityHeadersMiddleware`, a pure ASGI middleware that adds
-  `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` to every response (Starlette
-  writes the 500 of an unhandled exception outside it, so `internal_server_error()`, its handler, adds
-  the same headers), a
+  `X-Content-Type-Options`, `X-Frame-Options` and `Referrer-Policy` to every response, a
   `Content-Security-Policy: default-src 'none'` to non-HTML responses (Swagger UI and ReDoc load
   their assets from a CDN, so HTML gets none), and `Cache-Control: no-store` under `/auth/` and
-  `/users`. HSTS, rate limiting and the body size limit belong at the ingress, not in the app.
+  `/users`. It also turns an exception nobody expected into the 500, and logs only its class and where it was
+  (`describe_error()` and `where()` in `utils/`): the server would log the whole text. The `Location` of a 307 loses
+  its scheme and host there. `BodyLimitMiddleware` answers 413 to a body over 16 KB (`MAX_BODY_BYTES`), before the
+  route runs: a body is read before its token is checked. HSTS and rate limiting belong at the ingress, not in the app.
+- **`api/docs.py`** and `api/pages/`: Swagger UI and ReDoc, by exact version and hash, since people type their
+  password there. The Go API has a copy, written by the exporter.
 - **`api/responses.py`**: the error responses for OpenAPI. Every route has an explicit `description`
   (never its docstring) and `responses=error_responses({...})` with each error status it may answer;
   `tests/test_errors.py` lists them per route.
@@ -275,7 +282,7 @@ cmd/api → internal/api → internal/service → internal/repository → Postgr
   refused. `api.go` runs the checks in the contract's order, and refuses a `password` sent with a personal token on
   any route. `onUser()` (`users.go`) makes the handler of a route about the user in its path. `router.go` gives
   Starlette's 404, 405, `Allow` and 307 over `http.ServeMux`; `json.go` is a scanner of our own and `validation.go` has Pydantic's errors, both compared
-  with Python on random input. `openapi.json` is written by `scripts/export_openapi.py`, never by hand.
+  with Python on random input. `openapi.json` and `pages/` are written by `scripts/export_openapi.py`, never by hand.
 - **`internal/service`**: business rules. No HTTP, no SQL. A refusal is a typed error, and any other error is a 500.
 - **`internal/repository`**: the SQL, once for both databases, with `?` as the placeholder. What differs is behind
   the `engine` interface (`postgresql.go`, `mysql.go`). It never creates nor changes a table: `SchemaRevision`
@@ -308,7 +315,7 @@ Rules:
 events, settings). `tests/test_contract.py` fails when the app differs from the files, whether our
 code or a dependency changed. When a route, a schema, a message or a header changes on purpose:
 
-1. `uv run python scripts/export_openapi.py`, which writes the YAML and the JSON that the Go API embeds.
+1. `uv run python scripts/export_openapi.py`, which writes the YAML, and the JSON and the pages that the Go API embeds.
 2. Add cases to the file in `api/cases/` that fits: only `name` and `request`. Every declared status
    and a 422 for every field need one, or a test fails.
 3. `uv run pytest tests/test_contract.py --record-cases` writes the answers. Never write one by hand.
@@ -411,6 +418,9 @@ Connections are autocommit: each statement outside a transaction commits on its 
   expected client errors logged in routes (not found, duplicate email, failed login), for a
   lockout, for the last usable admin not blocked and for a failed readiness check (the exception's
   class only: the driver's message may carry the host).
+- Never log the text of an exception from a library: it may quote what a client sent (PyJWT quotes the header of a
+  token, which anybody can write) or a row of the database. Log its class, or `describe_error()`. There is no access
+  log: it would have the query, and so the filters of `GET /users`.
 - Never log passwords, hashes, tokens (personal ones included: log their `id`), invites, or the SHA-1 prefix
   sent to Pwned Passwords. Identify users by `id`; log the email only where it is the subject of the
   error (duplicate email, failed login).
@@ -789,7 +799,7 @@ PostgreSQL only, so `MYSQL_SSL_CA` and `SOURCE_DATABASE_URL` are in neither.
   HTTP calls sent to the app with an ASGI transport (no network), `test_mcp_write_tools.py` its tools
   that change users, with a client that answers the confirmation, in both protocols, `test_mcp_http.py` the
   MCP service (callers at the same time, an answer used for something else, two replicas, the checks at the
-  door and the real process), `test_database.py` `DATABASE_URL`
+  door and the real process; these three also run against the Go API, with `--api go`), `test_database.py` `DATABASE_URL`
   and the lifespan on a real pool, `test_engines.py` what each engine needs its own code for (filters,
   sizes, deadlocks and their retry on every write of the API, dead and slow servers) and what is only
   MySQL's (its URL, its session, TLS on a server of its own, migrations that stop halfway), `test_migrations.py` the Alembic round trip, concurrent `migrate`
@@ -816,7 +826,7 @@ PostgreSQL only, so `MYSQL_SSL_CA` and `SOURCE_DATABASE_URL` are in neither.
 - Any change to schemas, a service, a repository or a route's access comes with a test that
   fails without it. A schema change comes with a migration and `test_migrations.py` updated.
 - `pytest` runs with `-W error`: a new warning fails the suite.
-- `qa/` is the release QA, outside `testpaths` and outside CI. `qa/conftest.py` starts a throwaway
+- `qa/` is the release QA, outside `testpaths`; CI runs it in the `qa` job. `qa/conftest.py` starts a throwaway
   PostgreSQL, or MySQL with `--engine mysql` (testcontainers, the pinned image), runs `migrate` on it in a subprocess, then starts
   the API (or the Go one with `--api go`) in a subprocess (random `JWT_SECRET_KEY` and admin password), and the
   tests walk the flows in file order, each section building on the previous one, through
@@ -825,6 +835,13 @@ PostgreSQL only, so `MYSQL_SSL_CA` and `SOURCE_DATABASE_URL` are in neither.
   records it and then asserts; the run writes an HTML report and a PNG
   (`--qa-report docs/qa-vX.Y.Z.png` for a release). A change to an endpoint, its access or a
   flow updates the QA suite too.
+  - `--tls`: the database takes nothing but TLS, with a certificate that `tests/tls.py` makes on the spot (never
+    one in the repository), and the API checks it. `test_tls_qa.py` runs only then: a wrong CA and a wrong name stop
+    the startup, and what is printed has no secret.
+  - `--api both` runs only `test_both_qa.py`: the Python and the Go API on one database, as in a deploy that changes
+    from one to the other. What one makes works in the other, and each race runs with each API arriving late. The
+    trigger that makes the first write slow is what proves the locks: the Go API is faster, so without it the Go side
+    would never wait for the Python one.
 
 ## Coding Conventions
 

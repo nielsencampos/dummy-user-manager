@@ -702,72 +702,72 @@
   {
     "name": "trailing slash: GET /users/",
     "request": {"method": "GET", "path": "/users/"},
-    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users"}}
+    "response": {"status": 307, "headers": {"content-type": null, "location": "/users"}}
   },
   {
     "name": "trailing slash: POST /users/",
     "request": {"method": "POST", "path": "/users/"},
-    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users"}}
+    "response": {"status": 307, "headers": {"content-type": null, "location": "/users"}}
   },
   {
     "name": "trailing slash: DELETE /users/",
     "request": {"method": "DELETE", "path": "/users/"},
-    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users"}}
+    "response": {"status": 307, "headers": {"content-type": null, "location": "/users"}}
   },
   {
     "name": "trailing slash: GET /users/?limit=5&name=a%20b",
     "request": {"method": "GET", "path": "/users/?limit=5&name=a%20b"},
-    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users?limit=5&name=a%20b"}}
+    "response": {"status": 307, "headers": {"content-type": null, "location": "/users?limit=5&name=a%20b"}}
   },
   {
     "name": "trailing slash: GET /users/me/",
     "request": {"method": "GET", "path": "/users/me/"},
-    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users/me"}}
+    "response": {"status": 307, "headers": {"content-type": null, "location": "/users/me"}}
   },
   {
     "name": "trailing slash: GET /users//",
     "request": {"method": "GET", "path": "/users//"},
-    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users"}}
+    "response": {"status": 307, "headers": {"content-type": null, "location": "/users"}}
   },
   {
     "name": "trailing slash: GET /users/{id}/",
     "request": {"method": "GET", "path": "/users/00000000-0000-4000-8000-000000000000/"},
-    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users/00000000-0000-4000-8000-000000000000"}}
+    "response": {"status": 307, "headers": {"content-type": null, "location": "/users/00000000-0000-4000-8000-000000000000"}}
   },
   {
     "name": "trailing slash: PATCH /users/{id}/unblock/",
     "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000000/unblock/"},
-    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users/00000000-0000-4000-8000-000000000000/unblock"}}
+    "response": {"status": 307, "headers": {"content-type": null, "location": "/users/00000000-0000-4000-8000-000000000000/unblock"}}
   },
   {
     "name": "trailing slash: GET /health/",
     "request": {"method": "GET", "path": "/health/"},
-    "response": {"status": 307, "headers": {"cache-control": null, "content-type": null, "location": "<base>/health"}}
+    "response": {"status": 307, "headers": {"cache-control": null, "content-type": null, "location": "/health"}}
   },
   {
     "name": "trailing slash: HEAD /health/",
     "request": {"method": "HEAD", "path": "/health/"},
-    "response": {"status": 307, "headers": {"cache-control": null, "content-type": null, "location": "<base>/health"}}
+    "response": {"status": 307, "headers": {"cache-control": null, "content-type": null, "location": "/health"}}
   },
   {
     "name": "trailing slash: GET /health/ready/",
     "request": {"method": "GET", "path": "/health/ready/"},
-    "response": {"status": 307, "headers": {"cache-control": null, "content-type": null, "location": "<base>/health/ready"}}
+    "response": {"status": 307, "headers": {"cache-control": null, "content-type": null, "location": "/health/ready"}}
   },
   {
     "name": "trailing slash: POST /auth/token/",
     "request": {"method": "POST", "path": "/auth/token/"},
-    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/auth/token"}}
+    "response": {"status": 307, "headers": {"content-type": null, "location": "/auth/token"}}
   },
   {
     "name": "trailing slash: GET /docs/",
     "request": {"method": "GET", "path": "/docs/"},
-    "response": {"status": 307, "headers": {"cache-control": null, "content-type": null, "location": "<base>/docs"}}
+    "response": {"status": 307, "headers": {"cache-control": null, "content-type": null, "location": "/docs"}}
   },
   {
     "name": "trailing slash: GET /openapi.json/",
     "request": {"method": "GET", "path": "/openapi.json/"},
-    "response": {"status": 307, "headers": {"cache-control": null, "content-type": null, "location": "<base>/openapi.json"}}
+    "response": {"status": 307, "headers": {"cache-control": null, "content-type": null, "location": "/openapi.json"}}
   },
   {
     "name": "trailing slash: GET /nothing/",
@@ -777,7 +777,7 @@
   {
     "name": "trailing slash: GET /users/%C3%A9/",
     "request": {"method": "GET", "path": "/users/%C3%A9/"},
-    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users/%C3%A9"}}
+    "response": {"status": 307, "headers": {"content-type": null, "location": "/users/%C3%A9"}}
   },
   {
     "name": "trailing slash: GET /users/a%2Fb/",
@@ -787,17 +787,17 @@
   {
     "name": "trailing slash: GET /users/?",
     "request": {"method": "GET", "path": "/users/?"},
-    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users"}}
+    "response": {"status": 307, "headers": {"content-type": null, "location": "/users"}}
   },
   {
     "name": "trailing slash: GET /users/a%20b/",
     "request": {"method": "GET", "path": "/users/a%20b/"},
-    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users/a%20b"}}
+    "response": {"status": 307, "headers": {"content-type": null, "location": "/users/a%20b"}}
   },
   {
     "name": "trailing slash: OPTIONS /users/",
     "request": {"method": "OPTIONS", "path": "/users/"},
-    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users"}}
+    "response": {"status": 307, "headers": {"content-type": null, "location": "/users"}}
   },
   {
     "name": "a preflight request from a browser",
@@ -837,11 +837,46 @@
   {
     "name": "a line feed after a path: and a trailing slash",
     "request": {"method": "GET", "path": "/users/me%0A/"},
-    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users/me%0A"}}
+    "response": {"status": 307, "headers": {"content-type": null, "location": "/users/me%0A"}}
   },
   {
     "name": "trailing slash: characters that Starlette leaves alone",
     "request": {"method": "GET", "path": "/users/a%25b%3Fc%23d%20e%5B!/"},
-    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users/a%b%3Fc%23d%20e[!"}}
+    "response": {"status": 307, "headers": {"content-type": null, "location": "/users/a%b%3Fc%23d%20e[!"}}
+  },
+  {
+    "name": "a body one byte under 16 KB is read",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "a", "times": 16383},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 0], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "a form of exactly 16 KB is read",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "a", "times": 16384},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "username"], "msg": "Field required"}, {"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "a body of exactly 16 KB is read",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "a", "times": 16384},
+    "response": {"status": 422, "body": {"detail": [{"type": "json_invalid", "loc": ["body", 0], "msg": "JSON decode error"}]}}
+  },
+  {
+    "name": "a body one byte over 16 KB",
+    "request": {"method": "POST", "path": "/auth/refresh", "headers": {"Content-Type": "application/json"}, "body": "a", "times": 16385},
+    "response": {"status": 413, "body": {"detail": "The request body is over 16 KB."}}
+  },
+  {
+    "name": "a form over 16 KB",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "a", "times": 16385},
+    "response": {"status": 413, "body": {"detail": "The request body is over 16 KB."}}
+  },
+  {
+    "name": "a body over 16 KB on a route that reads none",
+    "request": {"method": "PATCH", "path": "/users/00000000-0000-4000-8000-000000000002/inactivate", "as": "admin", "body": "a", "times": 16385},
+    "response": {"status": 413, "body": {"detail": "The request body is over 16 KB."}}
+  },
+  {
+    "name": "a body over 16 KB on a route that does not exist",
+    "request": {"method": "POST", "path": "/nope", "body": "a", "times": 16385},
+    "response": {"status": 413, "headers": {"cache-control": null}, "body": {"detail": "The request body is over 16 KB."}}
   }
 ]

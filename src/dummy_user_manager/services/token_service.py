@@ -126,14 +126,18 @@ class TokenService:
                 },
             )
         except JWTError as exception:
-            raise InvalidTokenError(f"undecodable access token: {exception}") from exception
+            # The class only: the message may quote the header, which anybody can write, and the
+            # reason goes to the log.
+            raise InvalidTokenError(
+                f"undecodable access token ({type(exception).__name__})"
+            ) from exception
 
         # Expiration is checked against self.now, not the system clock, so tests control time.
         if claims["exp"] <= self.now().timestamp():
             raise InvalidTokenError("expired access token")
 
         if claims["type"] != ACCESS_TYPE:
-            raise InvalidTokenError(f"token type '{claims['type']}' used as access token")
+            raise InvalidTokenError("another type of token used as access token")
 
         return claims["sub"]
 

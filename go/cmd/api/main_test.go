@@ -179,6 +179,35 @@ func TestRequestInProgressEndsWell(t *testing.T) {
 	assert.NoError(t, <-served)
 }
 
+// Headers of a normal size pass, and 1 MB of them is a 431 before the API sees the request.
+func TestLargeHeadersAreRefused(t *testing.T) {
+	listener, err := (&net.ListenConfig{}).Listen(t.Context(), "tcp", "127.0.0.1:0")
+	require.NoError(t, err)
+
+	served := make(chan error, 1)
+	ctx, stop := context.WithCancel(t.Context())
+	handler := http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusTeapot) })
+
+	go func() { served <- serve(ctx, listener, handler, dbtest.Quiet) }()
+
+	for size, expected := range map[int]string{8 * 1024: "418", 1024 * 1024: "431"} {
+		connection, err := (&net.Dialer{}).DialContext(t.Context(), "tcp", listener.Addr().String())
+		require.NoError(t, err)
+
+		// The server may answer and close before it got everything, so an error here says nothing.
+		_, _ = io.WriteString(connection, "GET / HTTP/1.1\r\nHost: x\r\nX-Large: "+strings.Repeat("a", size)+"\r\n\r\n")
+
+		status := make([]byte, len("HTTP/1.1 418"))
+		_, err = io.ReadFull(connection, status)
+		require.NoError(t, err)
+		assert.Equal(t, "HTTP/1.1 "+expected, string(status))
+		require.NoError(t, connection.Close())
+	}
+
+	stop()
+	assert.NoError(t, <-served)
+}
+
 // A listener that breaks ends the program with its error.
 func TestServeStopsWhenTheListenerBreaks(t *testing.T) {
 	err := serve(t.Context(), brokenListener{}, http.NotFoundHandler(), dbtest.Quiet)

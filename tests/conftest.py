@@ -8,23 +8,47 @@ Every test that touches the database runs twice, on a real PostgreSQL and on a r
 those are set (CI's service containers), otherwise throwaway containers started once per session
 through testcontainers, from the pinned images. The schema comes from the Alembic migrations, and
 every test starts from empty tables.
+
+With `--api go` the tests of the MCP server talk to the Go API, built from go/ on the spot, instead
+of the Python one. No other test looks at that option.
 """
 
 from __future__ import annotations
 
 from collections.abc import Iterator
-from contextlib import contextmanager, nullcontext
+from contextlib import contextmanager, nullcontext, suppress
 from datetime import UTC, datetime, timedelta
 from hashlib import sha1
-from os import getenv
+from os import environ, getenv
+from pathlib import Path
+from socket import socket
+from subprocess import Popen, run
+from time import sleep
 from typing import Final
 from uuid import uuid4
 
 from bcrypt import gensalt
 from fastapi.testclient import TestClient
-from httpx2 import MockTransport, Request, Response
+from httpx2 import (
+    ASGITransport,
+    AsyncBaseTransport,
+    AsyncHTTPTransport,
+    ConnectError,
+    MockTransport,
+    Request,
+    Response,
+)
+from httpx2 import get as http_get
 from hypothesis import HealthCheck, settings
-from pytest import FixtureRequest, Mark, Metafunc, MonkeyPatch, Parser, fixture
+from pytest import (
+    FixtureRequest,
+    Mark,
+    Metafunc,
+    MonkeyPatch,
+    Parser,
+    TempPathFactory,
+    fixture,
+)
 from sqlalchemy.engine import make_url
 from testcontainers.community.mysql import MySqlContainer
 from testcontainers.community.postgres import PostgresContainer
@@ -58,6 +82,7 @@ from dummy_user_manager.services import (
     user_service,
 )
 
+ROOT: Final[Path] = Path(__file__).parents[1]
 # The image of docker/docker-compose.yml, the Helm chart's values.yaml and CI's service container.
 POSTGRES_IMAGE: Final[str] = (
     "postgres:19.0-alpine3.25"
@@ -93,7 +118,7 @@ BREACHED_PASSWORD: str = "Password1!"
 
 def pytest_addoption(parser: Parser) -> None:
     """
-    Add the --record-cases option (see test_contract.py) and the --engine one.
+    Add the --record-cases option (see test_contract.py), the --engine one and the --api one.
 
     Args:
         parser (Parser): pytest's option parser.
@@ -107,6 +132,12 @@ def pytest_addoption(parser: Parser) -> None:
         "--engine",
         choices=ENGINES,
         help="Run the tests that use a database on this one only, instead of on both.",
+    )
+    parser.addoption(
+        "--api",
+        choices=("python", "go"),
+        default="python",
+        help="The API behind the MCP server, in its tests. The Go one needs Go installed.",
     )
 
 
@@ -708,3 +739,146 @@ def client(database: Database, pwned: PwnedPasswordsClient) -> Iterator[TestClie
     yield TestClient(app)
 
     app.dependency_overrides.clear()
+
+
+class LiveTransport(AsyncBaseTransport):
+    """
+    Sends requests to a real server, whatever the host in their URL. Each one has its own
+    connection: the MCP tests run several event loops, and a connection belongs to one.
+    """
+
+    def __init__(self, port: int) -> None:
+        """
+        Initialize the transport.
+
+        Args:
+            port (int): The server's port on this machine.
+        """
+        self.port: int = port
+
+    async def handle_async_request(self, request: Request) -> Response:
+        """
+        Send a request and read the whole answer.
+
+        Args:
+            request (Request): The request.
+
+        Returns:
+            Response: The answer.
+        """
+        async with AsyncHTTPTransport() as transport:
+            answer: Response = await transport.handle_async_request(
+                Request(
+                    request.method,
+                    request.url.copy_with(host="127.0.0.1", port=self.port),
+                    headers=request.headers,
+                    content=await request.aread(),
+                )
+            )
+            await answer.aread()
+
+        return answer
+
+
+@fixture(scope="session")
+def go_api(tmp_path_factory: TempPathFactory) -> Path:
+    """
+    The Go API, built from go/.
+
+    Args:
+        tmp_path_factory (TempPathFactory): pytest's temporary directories.
+
+    Returns:
+        Path: The binary.
+    """
+    binary: Path = tmp_path_factory.mktemp("go") / "api"
+
+    run(["go", "build", "-o", str(binary), "./cmd/api"], cwd=ROOT / "go", check=True)
+
+    return binary
+
+
+@fixture(scope="session")
+def go_transport(go_api: Path, database_url: str) -> Iterator[LiveTransport]:
+    """
+    The Go API, running on the test database.
+
+    Args:
+        go_api (Path): The binary.
+        database_url (str): The session's database URL.
+
+    Yields:
+        LiveTransport: The way to it.
+    """
+    with socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port: int = free.getsockname()[1]
+
+    settings: dict[str, str] = {
+        "DATABASE_URL": database_url,
+        "PORT": str(port),
+        "JWT_SECRET_KEY": TEST_SETTINGS.secret_key,
+        "BREACHED_PASSWORD_CHECK": "off",
+    }
+
+    with Popen([str(go_api)], env={**environ, **settings}) as process:
+        try:
+            for _ in range(100):
+                with suppress(ConnectError):
+                    http_get(f"http://127.0.0.1:{port}/health")
+                    break
+
+                sleep(0.1)
+
+            yield LiveTransport(port)
+        finally:
+            process.terminate()
+
+
+class RecordingTransport(AsyncBaseTransport):
+    """
+    Sends requests to the API and records their method and path.
+    """
+
+    def __init__(self, inner: AsyncBaseTransport) -> None:
+        """
+        Initialize the transport with an empty record.
+
+        Args:
+            inner (AsyncBaseTransport): The way to the API.
+        """
+        self.inner: AsyncBaseTransport = inner
+        self.calls: list[str] = []
+
+    async def handle_async_request(self, request: Request) -> Response:
+        """
+        Record the request and pass it on.
+
+        Args:
+            request (Request): The outgoing request.
+
+        Returns:
+            Response: The API's response.
+        """
+        self.calls.append(f"{request.method} {request.url.path}")
+
+        return await self.inner.handle_async_request(request)
+
+
+@fixture()
+def transport(client: TestClient, request: FixtureRequest) -> RecordingTransport:
+    """
+    The way from the MCP server to the API on the test database: the Python one inside this process,
+    or the Go one with `--api go`.
+
+    Args:
+        client (TestClient): Sets the Python app's database and settings.
+        request (FixtureRequest): pytest's request fixture, for the --api option.
+
+    Returns:
+        RecordingTransport: The transport.
+    """
+    if request.config.getoption("--api") == "go":
+        return RecordingTransport(request.getfixturevalue("go_transport"))
+
+    return RecordingTransport(ASGITransport(app=app))

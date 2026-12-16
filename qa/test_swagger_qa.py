@@ -11,13 +11,14 @@ from __future__ import annotations
 
 import re
 
-from playwright.sync_api import Browser, Locator, Page, expect
+from playwright.sync_api import Browser, Error, Locator, Page, expect
 
 from .conftest import Server
 from .report import QaReport
 
 ME_OPERATION: str = "#operations-Users-get_me_users_me_get"
 LIST_OPERATION: str = "#operations-Users-list_users_users_get"
+LOADS: int = 3  # of /docs, before giving up on the CDN
 
 
 def execute(page: Page, operation: str) -> int:
@@ -56,7 +57,8 @@ def execute(page: Page, operation: str) -> int:
 
 def open_docs(browser: Browser, server: Server) -> Page:
     """
-    Open /docs in a new page, and wait until Swagger UI shows the routes.
+    Open /docs in a new page, and wait until Swagger UI shows the routes. The page is loaded again
+    when it does not: the CDN is not ours, and CI would fail for its bad minute.
 
     Args:
         browser (Browser): The headless browser.
@@ -69,8 +71,15 @@ def open_docs(browser: Browser, server: Server) -> Page:
 
     page.set_default_timeout(15_000)
 
-    page.goto(f"{server.base_url}/docs")
-    page.locator(ME_OPERATION).wait_for()
+    for attempt in range(1, LOADS + 1):
+        try:
+            page.goto(f"{server.base_url}/docs")
+            page.locator(ME_OPERATION).wait_for()
+
+            break
+        except Error:
+            if attempt == LOADS:
+                raise
 
     return page
 

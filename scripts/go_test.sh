@@ -15,7 +15,9 @@ cd "$(dirname "$0")/../go"
 # dbtest is only for the tests.
 packages=$(go list ./... | grep -v /internal/dbtest | paste -sd,)
 
-go test -race -coverpkg="$packages" -coverprofile=coverage.out "$@" ./...
+# -count=1: the cases of the contract and the migrations are outside the Go module, so Go does not see that they
+# changed and would show an old result.
+go test -count=1 -race -coverpkg="$packages" -coverprofile=coverage.out "$@" ./...
 
 total=$(go tool cover -func=coverage.out | awk '/^total:/ { sub("%", "", $3); print $3 }')
 go tool cover -func=coverage.out | awk '$3 != "100.0%"'

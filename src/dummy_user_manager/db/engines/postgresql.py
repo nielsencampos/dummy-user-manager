@@ -7,6 +7,7 @@ Connections through psycopg 3 and its pool.
 from __future__ import annotations
 
 from contextlib import AbstractContextManager
+from logging import LogRecord, getLogger
 from typing import Any, Final, LiteralString
 
 from psycopg import Connection, connect
@@ -14,6 +15,8 @@ from psycopg.errors import DeadlockDetected, UndefinedTable, UniqueViolation
 from psycopg.rows import dict_row
 from psycopg.types.string import TextLoader
 from psycopg_pool import ConnectionPool
+
+from dummy_user_manager.utils import describe_error
 
 from .base import (
     KEEPALIVE_IDLE_SECONDS,
@@ -43,6 +46,30 @@ DEAD_PEER_KWARGS: Final[dict[str, int]] = {
     "keepalives_count": KEEPALIVE_PROBES,
     "tcp_user_timeout": UNACKNOWLEDGED_TIMEOUT_MS,
 }
+
+
+def _hide_server(record: LogRecord) -> bool:
+    """
+    Take the text of errors and the address of connections out of a line of the pool's own log,
+    which goes to stderr each time that it cannot connect.
+
+    Args:
+        record (LogRecord): The line, changed in place.
+
+    Returns:
+        bool: Always True: the line is logged.
+    """
+    if isinstance(record.args, tuple):
+        record.args = tuple(
+            describe_error(value)
+            if isinstance(value, BaseException)
+            else value
+            if isinstance(value, str | int | float)
+            else type(value).__name__
+            for value in record.args
+        )
+
+    return True
 
 
 def _ids_as_text(connection: Connection[Any]) -> None:
@@ -103,6 +130,8 @@ class PostgreSQL(Engine):
         Raises:
             psycopg_pool.PoolTimeout: If no connection could be made in time.
         """
+        getLogger("psycopg.pool").addFilter(_hide_server)  # once, however many times it is called
+
         pool: ConnectionPool = ConnectionPool(
             url,
             min_size=POOL_MIN_SIZE,

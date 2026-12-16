@@ -12,10 +12,13 @@ import (
 	"unicode/utf8"
 )
 
-// The limits of a form, as Starlette's. A JSON body has none: that limit belongs to the ingress.
 const (
-	maxFormFields   = 1000
-	maxFormPartSize = 1024 * 1024
+	// maxBodySize is the limit of any body. A body is read before its token is checked, so anybody can send one, and
+	// JSON takes many times its size in memory: five requests of 1 MB at once were enough to kill a pod of 256 MB.
+	// The largest request of the contract has less than 5 KB.
+	maxBodySize = 16 * 1024
+	// maxFormFields is the limit of a form, as Starlette's. A multipart one with so many is over maxBodySize.
+	maxFormFields = 1000
 )
 
 // httpError is an answer that is not the one the client hoped for. Its detail is a text, or a list of
@@ -26,6 +29,9 @@ type httpError struct {
 }
 
 func (e *httpError) Error() string { return http.StatusText(e.status) }
+
+// errBodyTooLarge is the answer to a body over maxBodySize.
+var errBodyTooLarge = &httpError{http.StatusRequestEntityTooLarge, "The request body is over 16 KB."}
 
 func badRequest(detail string) error { return &httpError{http.StatusBadRequest, detail} }
 
@@ -39,14 +45,44 @@ type body struct {
 	value   any
 }
 
+// limitBody refuses a body over maxBodySize. One that says its size is refused before anything else, whatever
+// the route. One that does not (chunked) is refused by readBody, once too much of it was read.
+func (a *api) limitBody(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.ContentLength > maxBodySize {
+			a.sendError(w, r, errBodyTooLarge)
+
+			return
+		}
+
+		r.Body = http.MaxBytesReader(w, r.Body, maxBodySize)
+		next.ServeHTTP(w, r)
+	})
+}
+
+func readBody(content io.Reader) ([]byte, error) {
+	text, err := io.ReadAll(content)
+
+	var tooLarge *http.MaxBytesError
+
+	switch {
+	case errors.As(err, &tooLarge):
+		return nil, errBodyTooLarge
+	case err != nil:
+		return nil, badRequest("There was an error parsing the body")
+	}
+
+	return text, nil
+}
+
 // readJSONBody reads the body of a route that takes JSON. What is malformed is an answer already, before the
 // token is checked. What has another content type is just a text, which the validation refuses.
 func readJSONBody(r *http.Request) (body, error) {
-	content, err := io.ReadAll(r.Body)
+	content, err := readBody(r.Body)
 
 	switch {
 	case err != nil:
-		return body{}, badRequest("There was an error parsing the body")
+		return body{}, err
 	case len(content) == 0:
 		return body{isEmpty: true}, nil
 	case !isJSON(r.Header.Get("Content-Type")):
@@ -106,7 +142,7 @@ func validateQuery(r *http.Request, fields []field) (values, error) {
 		return nil, nil //nolint:nilnil // this route takes no query: whatever came is ignored
 	}
 
-	input, _, _ := readPairs(r.URL.RawQuery)
+	input, _ := readPairs(r.URL.RawQuery)
 
 	accepted, problems := validate(input, "query", fields)
 	if len(problems) > 0 {
@@ -151,17 +187,14 @@ func readForm(r *http.Request, fields []field) (values, error) {
 }
 
 func readURLEncoded(content io.Reader) (map[string]any, error) {
-	text, err := io.ReadAll(content)
+	text, err := readBody(content)
 	if err != nil {
-		return nil, badRequest("There was an error parsing the body")
+		return nil, err
 	}
 
-	input, count, isTooLong := readPairs(string(text))
+	input, count := readPairs(string(text))
 
-	switch {
-	case isTooLong:
-		return nil, badRequest("Field exceeded maximum size of 1024KB.")
-	case count > maxFormFields:
+	if count > maxFormFields {
 		return nil, badRequest("Too many fields. Maximum number of fields is 1000.")
 	}
 
@@ -170,7 +203,7 @@ func readURLEncoded(content io.Reader) (map[string]any, error) {
 
 // readPairs reads `name=value&...`, of a form or of a query. Of two equal names the last one wins, and `;`
 // separates nothing.
-func readPairs(text string) (input map[string]any, count int, isTooLong bool) {
+func readPairs(text string) (input map[string]any, count int) {
 	input = map[string]any{}
 
 	for pair := range strings.SplitSeq(text, "&") {
@@ -179,13 +212,12 @@ func readPairs(text string) (input map[string]any, count int, isTooLong bool) {
 		}
 
 		count++
-		isTooLong = isTooLong || len(pair) > maxFormPartSize
 
 		name, value, _ := strings.Cut(pair, "=")
 		input[unescape(name)] = jsonText(unescape(value))
 	}
 
-	return input, count, isTooLong
+	return input, count
 }
 
 // unescape reads the percent escapes as Python's unquote_plus does: a broken one stays as it is, where
@@ -248,9 +280,9 @@ func readMultipart(content io.Reader, boundary string) (map[string]any, error) {
 		return nil, badRequest("Missing boundary in multipart.")
 	}
 
-	text, err := io.ReadAll(content)
+	text, err := readBody(content)
 	if err != nil {
-		return nil, badRequest("There was an error parsing the body")
+		return nil, err
 	}
 
 	// Go skips what comes before the first boundary, and Starlette refuses it.
@@ -258,7 +290,7 @@ func readMultipart(content io.Reader, boundary string) (map[string]any, error) {
 		return nil, badRequest("Invalid multipart data.")
 	}
 
-	input, fields, files := map[string]any{}, 0, 0
+	input := map[string]any{}
 	parts := multipart.NewReader(bytes.NewReader(text), boundary)
 
 	for {
@@ -274,26 +306,14 @@ func readMultipart(content io.Reader, boundary string) (map[string]any, error) {
 		}
 
 		if part.FileName() != "" {
-			if files++; files > maxFormFields {
-				return nil, badRequest("Too many files. Maximum number of files is 1000.")
-			}
-
 			input[part.FormName()] = uploadedFile{}
 
 			continue
 		}
 
-		if fields++; fields > maxFormFields {
-			return nil, badRequest("Too many fields. Maximum number of fields is 1000.")
-		}
-
 		value, err := io.ReadAll(part)
-
-		switch {
-		case err != nil:
+		if err != nil {
 			return nil, badRequest("Invalid multipart data.")
-		case len(value) > maxFormPartSize:
-			return nil, badRequest("Part exceeded maximum size of 1024KB.")
 		}
 
 		input[part.FormName()] = jsonText(string(value))

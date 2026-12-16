@@ -237,6 +237,31 @@ class TestLogin:
         assert "\\nINFO fake line" in failed[0]
         assert failed[0].count("\n") == 1  # only loguru's own line ending
 
+    def test_token_header_cannot_forge_log_lines(self, client: TestClient) -> None:
+        """
+        Anybody can write the header of a JWT, and the library quotes it in its errors: none of it
+        reaches the log.
+
+        Args:
+            client (TestClient): The test client.
+        """
+        header: dict[str, Any] = {"alg": "HS256", "crit": ["x\nFORGED LINE", "x" * 5000]}
+        token: str = encode({"sub": "x"}, "any-key-that-is-long-enough-for-hs256-x", headers=header)
+        messages: list[str] = []
+        sink: int = logger.add(messages.append, format="{message}")
+
+        try:
+            response: Response = client.get(
+                "/users/me", headers={"Authorization": f"Bearer {token}"}
+            )
+        finally:
+            logger.remove(sink)
+
+        assert response.status_code == 401
+        assert messages == [
+            "Rejected bearer token — reason='undecodable access token (InvalidTokenError)'.\n"
+        ]
+
     def test_id_of_the_path_cannot_forge_log_lines(
         self, client: TestClient, admin: UserResponse, user: UserResponse, db: Connection
     ) -> None:

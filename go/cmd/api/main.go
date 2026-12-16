@@ -34,6 +34,9 @@ const (
 	requestTime   = 60 * time.Second
 	answerTimeout = 5 * time.Minute
 	idleTimeout   = 2 * time.Minute
+	// Anybody can send headers, and net/http takes 1 MB of them: a thousand such requests at once were enough to kill
+	// a pod of 256 MB. net/http adds 4 KB of its own to this.
+	maxHeaderBytes = 16 * 1024
 	// Below the 30 seconds that Kubernetes waits before it kills a pod.
 	shutdownTimeout = 25 * time.Second
 )
@@ -125,6 +128,7 @@ func serve(ctx context.Context, listener net.Listener, handler http.Handler, log
 		ReadTimeout:       requestTime,
 		WriteTimeout:      answerTimeout,
 		IdleTimeout:       idleTimeout,
+		MaxHeaderBytes:    maxHeaderBytes,
 		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
 	}
 	failed := make(chan error, 1)
