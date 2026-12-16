@@ -9,7 +9,7 @@ the old one unless the move was complete or the new one already has changes of i
 from __future__ import annotations
 
 from dataclasses import dataclass
-from os import environ
+from os import environ, getpid, readlink
 from pathlib import Path
 from shutil import copy, which
 from subprocess import CompletedProcess, run
@@ -276,6 +276,87 @@ def test_interrupted_just_before_env_changes(install: Install) -> None:
 
     assert install.switch("local").returncode == 1
     assert (install.env, install.api, install.leftovers()) == (OLD_ENV, "old", [])
+
+
+def test_one_run_at_a_time(install: Install) -> None:
+    """
+    A second run stops at once, and leaves the files of the first one alone: it used to delete them,
+    and the first one then said that the move was complete, with the database in use stopped.
+    """
+    lock: Path = install.root / ".env.switch.pid"
+    lock.symlink_to(str(getpid()))
+    (install.root / ".env.switch").write_text("of the first run")
+
+    result: CompletedProcess[str] = install.switch("local")
+
+    assert result.returncode == 1
+    assert f"Another run is in progress: process {getpid()}" in result.stderr
+    assert readlink(lock) == str(getpid())
+    assert (install.root / ".env.switch").read_text() == "of the first run"
+    assert not (install.root / "calls").exists()
+
+
+def test_the_lock_of_a_run_that_ended(install: Install) -> None:
+    """
+    After a reboot the lock names a process that is gone: the next run takes it over.
+    """
+    (install.root / ".env.switch.pid").symlink_to("999999999")
+
+    assert install.switch("local").returncode == 0
+    assert (install.api, install.leftovers()) == ("new", [])
+
+
+def test_the_new_env_is_lost(install: Install) -> None:
+    """
+    Somebody deletes the new `.env` before it takes its place: the API goes back to the old
+    database, instead of the script saying that it runs on the new one.
+    """
+    (install.root / "written").touch()  # what a look at the old database would say
+    (install.root / "bin/mv").write_text(
+        f'#!/bin/sh\n[ "$2" != .env.switch ] || rm -f .env.switch\nexec {which("mv")} "$@"\n'
+    )
+    (install.root / "bin/mv").chmod(0o755)
+
+    result: CompletedProcess[str] = install.switch("local")
+
+    assert result.returncode == 1
+    assert "is running on MySQL" not in result.stdout
+    assert (install.env, install.api, install.leftovers()) == (OLD_ENV, "old", [])
+
+
+def test_a_new_database_that_does_not_work(install: Install) -> None:
+    """
+    When the new database does not let anybody in, the message has both reasons, the password and a
+    first start that was interrupted, and the command that deletes the volume.
+    """
+    migrate: int = 7
+
+    result: CompletedProcess[str] = install.switch("local", FAULT=str(migrate), KIND="error")
+
+    assert "must be the password it was made with" in result.stderr
+    assert "first start was interrupted" in result.stderr
+    assert "docker volume rm project_mysqldata" in result.stderr
+
+
+@mark.parametrize(
+    ("line", "is_kept"),
+    [
+        (f"MYSQL_PASSWORD = {NEW_PASSWORD}", True),
+        (f"MYSQL_PASSWORD={NEW_PASSWORD} # mine", True),
+        ("MYSQL_PASSWORD=#x", True),
+        ("MYSQL_PASSWORD=", False),
+        ("MYSQL_PASSWORD= # not yet", False),
+    ],
+)
+def test_a_password_is_never_replaced(install: Install, line: str, is_kept: bool) -> None:
+    """
+    A password is kept however Compose lets it be written, and only a missing one is made.
+    """
+    (install.root / ".env").write_text(f"POSTGRES_PASSWORD=x\n{line}\n")
+
+    install.switch("local", answer="n\n")
+
+    assert (line in install.env.splitlines()) == is_kept
 
 
 def test_a_run_that_was_cut(install: Install) -> None:

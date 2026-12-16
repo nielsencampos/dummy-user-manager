@@ -665,8 +665,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
 - The database's password is written once: `POSTGRES_PASSWORD` or `MYSQL_PASSWORD` in `.env`. Its `DATABASE_URL`
   expands the variable, which has to come before it (uv and python-dotenv both do), and Docker Compose builds the
   containers' URL from it once, through the `x-database-url` YAML anchor.
-- Docker Compose sets the plain settings in its files (`HOST` and `PORT`
-  included, whatever `.env` says), reads the secrets from
+- Docker Compose sets `HOST` and `PORT` in its files, whatever `.env` says, and takes `LOG_LEVEL` and
+  `BREACHED_PASSWORD_CHECK` from it (3.x ignored both). It reads the secrets from
   `../.env`, and needs `--env-file .env` to put the password into `DATABASE_URL`. **A `.env` of 3.x must keep giving the
   3.x stack**: `tests/test_compose.py` checks it, and every choice.
 - Kubernetes (the Helm chart): plain settings in the `config` values (the chart's ConfigMap; the
@@ -722,7 +722,7 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   - `mcp`: the service, with the profile `mcp` only, on `127.0.0.1:8001`.
 - `scripts/switch_database.sh` moves a Compose install to the other engine. Every failure goes back to the old database,
   which is only read, unless somebody already wrote to the new one. No password in an argument: in `docker run`, `-e NAME` with
-  no value. `tests/test_switch_database.py` makes each call to `docker` fail, with one that pretends; a new step that calls
+  no value. One run at a time: `.env.switch.pid`, a link to the process, is the lock. `tests/test_switch_database.py` makes each call to `docker` fail, with one that pretends; a new step that calls
   it moves the numbers there. After changing the script, also run it for real, both ways.
 - `charts/dummy-user-manager/` is the Helm chart and the only Kubernetes source (`k8s/` is gone).
   - **The choices:** `api.implementation` (`python`, `go`), `database.engine` (`postgresql`, `mysql`), `database.mode` (`local`,

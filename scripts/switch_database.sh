@@ -18,6 +18,7 @@ cd "$(dirname "$0")/.."
 
 readonly NEW=.env.switch            # .env as it will be
 readonly BACKUP=.env.before-switch  # .env as it was, only while the API is down
+readonly LOCK=.env.switch.pid       # a link whose target is the process that is running this
 readonly COPY_ROWS_PER_SECOND=10000 # half of what was measured on a laptop
 
 # What is exported in this shell would win over .env.
@@ -129,8 +130,8 @@ at_exit() {
   trap '' INT TERM HUP PIPE
   set +e
 
-  # Interrupted just before the new .env took its place: the old one is still there.
-  if [ "$phase" = switched ] && [ -e "$NEW" ]; then
+  # The new .env did not take its place: the old one is still there.
+  if [ "$phase" = switched ] && cmp -s .env "$BACKUP"; then
     phase=stopped
   fi
 
@@ -142,6 +143,7 @@ at_exit() {
     if ! migrate_db .env --check >/dev/null 2>&1 && quiet compose .env up -d --no-deps api && wait_ready .env 60; then
       say "  ! Something went wrong at the end, but the new database already has changes of its own, so the install stays on it." >&2
       finish
+      rm -f "$LOCK"
       exit 0
     fi
   fi
@@ -165,6 +167,7 @@ at_exit() {
     stop_container "$started"
   fi
 
+  rm -f "$LOCK"
   exit "$status"
 }
 
@@ -184,16 +187,30 @@ if [ ! -f .env ] || [ -L .env ]; then
   fail "There must be a .env file in $PWD, and not a link to one."
 fi
 
+# One run at a time: two would use the same files, and each could stop the database of the other. Making a
+# link either works or finds one already there. After a reboot its process is gone, and the link is taken over.
+if ! ln -s "$$" "$LOCK" 2>/dev/null; then
+  other=$(readlink "$LOCK" || true)
+
+  if [ -n "$other" ] && ps -p "$other" >/dev/null 2>&1; then
+    fail "Another run is in progress: process $other. End it first. If that is something else, delete $LOCK."
+  fi
+
+  rm -f "$LOCK"
+  ln -s "$$" "$LOCK" || fail "Cannot write in $PWD."
+fi
+
+trap at_exit EXIT
+trap 'exit 1' INT TERM HUP
+
 if [ -e "$BACKUP" ]; then
-  fail "$BACKUP is here: another run is in progress, or one was cut by a reboot. If the API is already
+  fail "$BACKUP is here: a run was cut by a reboot. If the API is already
     working on the new database, delete that file. If not, go back with:
       rm -f $NEW && mv $BACKUP .env && docker compose --env-file .env -f docker/docker-compose.yml up -d"
 fi
 
 # ─── Checks, with the API up ─────────────────────────────────────────────────
 
-trap at_exit EXIT
-trap 'exit 1' INT TERM HUP
 umask 077
 
 api=$(compose .env ps -q api | head -n 1)
@@ -232,11 +249,13 @@ empty_it="Empty it first."
 check_it="Check the URL and, if its certificate is checked, MYSQL_SSL_CA or PGSSLROOTCERT in .env."
 
 if [ "$target" = local ]; then
-  check_it="If its volume is from before, $new_password in .env must be the password it was made with."
   empty_it="Delete it first, if you do not need what it has:
       docker rm -f \$(docker ps -aq --filter volume=${project}_$new_volume) && docker volume rm ${project}_$new_volume"
+  check_it="If its volume is from before, $new_password in .env must be the password it was made with. If its
+    first start was interrupted, the volume is incomplete and never works. $empty_it"
 
-  if ! grep -Eq "^[[:space:]]*(export[[:space:]]+)?$new_password=[^[:space:]]" "$NEW"; then
+  # As Compose reads it: there may be spaces around the =, and a # after them starts a comment.
+  if ! grep -Eq "^[[:space:]]*(export[[:space:]]+)?$new_password[[:blank:]]*=([^[:space:]]|[[:blank:]]+[^[:space:]#])" "$NEW"; then
     set_line "$NEW" "$new_password" "$new_password=$(od -An -N24 -tx1 /dev/urandom | tr -d ' \n')"
     # Now, and not at the end: the database keeps its first password, also for another try.
     mv -f "$NEW" .env
@@ -283,7 +302,7 @@ if [ "$target" = local ]; then
   [ -n "$running" ] || started=$new_service
 
   say "  → Starting $new_title..."
-  quiet compose "$NEW" up -d --wait "$new_service" || fail "$new_title did not start. Nothing changed."
+  quiet compose "$NEW" up -d --wait "$new_service" || fail "$new_title did not start. Nothing changed. $check_it"
 fi
 
 quiet compose "$NEW" run --rm -T --no-deps migrate ||
@@ -320,7 +339,6 @@ y | Y | yes) ;;
 esac
 
 [ "$(cat .env)" = "$original" ] || fail ".env changed meanwhile. Nothing was done: run this again."
-[ ! -e "$BACKUP" ] || fail "Another run is in progress."
 
 # ─── The move: from here on, any failure goes back ───────────────────────────
 
