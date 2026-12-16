@@ -5,6 +5,9 @@ title: "[BUG] "
 labels: bug
 ---
 
+<!-- Found a security flaw? Do not write it here, where everybody can read it. Use the Security tab of the repository,
+then "Report a vulnerability". And never paste a real password, key or token. -->
+
 ## Description
 A clear description of the bug.
 
@@ -20,9 +23,11 @@ What you expected to happen.
 What actually happened.
 
 ## Environment
-- OS:
-- Python version:
-- Docker (yes/no):
+- Version of the project:
+- API (Python or Go):
+- Database (PostgreSQL or MySQL; in a container or external):
+- How it runs (from source, Docker Compose or Helm):
+- Operating system:
 
 ## Additional Context
 Add any other context or screenshots.

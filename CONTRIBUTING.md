@@ -28,7 +28,7 @@ Thanks for your interest in contributing to this project!
    uv run --env-file .env seed   # optional
    uv run serve
    ```
-   See the [README](README.md) for Docker, Kubernetes and the full API reference.
+   See the [README](README.md) for Docker, Kubernetes and the choices, and the [API reference](docs/api-reference.md).
 
 ## Working with an AI assistant
 
@@ -42,27 +42,34 @@ this service.
 ## Making Changes
 
 - Branch off `main` for your change; keep commits focused on one logical change each.
-- Keep the layers apart: routes handle HTTP and map domain exceptions to status codes, services
+- **There are two APIs, in Python and in Go, and they give the same answers.** A change of behavior goes into both and into
+  the contract, in the same pull request. "The contract", in [CLAUDE.md](CLAUDE.md#the-contract), has the steps. If you only know one of the two languages, say so: we can
+  do the other part together.
+- Keep the layers apart, in both: routes handle HTTP and status codes, services
   hold the business rules, repositories run the SQL. [CLAUDE.md](CLAUDE.md) lists the
   coding conventions.
 - Run the checks before opening a pull request:
   ```bash
   uv run pre-commit run --all-files
   uv run pytest
+
+  # if you changed the Go API
+  scripts/go_test.sh
+  (cd go && golangci-lint run && go vet ./... && go mod tidy -diff)
   ```
   The pre-commit hooks run codespell (English spelling), Ruff (lint and format), Pyright and
   basic file hygiene on every commit. CI runs the same checks.
 - Tests run against a throwaway PostgreSQL and a throwaway MySQL that testcontainers starts (Docker
-  must be running; `--engine postgresql` is enough while you work). Add or update tests in `tests/` for any change to the schemas, the service or the
-  repository. A change to the database schema is a new Alembic migration
+  must be running; `--engine postgresql` is enough while you work). Add or update tests for any change of a rule, of the SQL or of who may call a route. A change to the database schema is a new Alembic migration
   (`uv run --env-file .env alembic revision -m "..."`), never an edit of a released one.
 - Before a release, run the Playwright QA suite against the live API (`uv run pytest qa`; see
-  the QA section of the README).
+  [Quality](docs/quality.md#qa), which has every check).
 - No database goes into the repository. Locally, start PostgreSQL with Docker Compose, then
   `uv run --env-file .env migrate` and, for dummy data, `uv run --env-file .env seed`.
-- Docs are trilingual: `README.md` in English, `README.pt-BR.md` in Brazilian Portuguese and
-  `README.es-419.md` in Latin American Spanish, and the same for CONTRIBUTING, CODE_OF_CONDUCT,
-  SECURITY and the session prompt. Change all three versions in the same pull request.
+- The docs are in three languages: English, Brazilian Portuguese (`.pt-BR.md`) and Latin American Spanish (`.es-419.md`). That is every doc at the root and
+  every page of `docs/`, except the few that are in English only. Change the three versions in the same pull request. If you do not speak one of them, say so.
+- If you add, rename or delete a file, change its sentence in `scripts/tree.toml`, in the three languages, and write the
+  [map of the project](docs/tree.md) again: `git add` the file, then `uv run python scripts/project_tree.py`.
 - If you change any doc, check the text with LanguageTool in the three languages (needs Java 17+;
   the script downloads LanguageTool once into `.cache/`), and the links, the anchors and the
   structure of the translations with `check_docs.py`:
@@ -82,5 +89,5 @@ this service.
 
 ## Reporting Bugs or Suggesting Features
 
-Use the issue templates (Bug report or Feature request) when opening an issue. For security
-issues, follow [SECURITY.md](SECURITY.md) instead of opening a public issue.
+Use the issue templates (Bug report or Feature request) when opening an issue. A security
+flaw never goes in an issue, which everybody can read: [SECURITY.md](SECURITY.md) shows how to send it in private.

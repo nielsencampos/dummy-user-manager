@@ -1,10 +1,11 @@
 # CLAUDE.md
 
 Rules for AI assistants (and humans) working on **Dummy User Manager**: a small user management
-API built with Python 3.13, uv, FastAPI and PostgreSQL 19 or MySQL 9.7, meant as a clean portfolio/demo backend.
+API, written twice with the same answers, in Python 3.13 (uv, FastAPI) and in Go, on PostgreSQL 19 or MySQL 9.7, meant as a clean portfolio/demo backend.
 Keep it intentionally small: favor clarity over overengineering.
 
-For the user-facing overview, endpoints and deployment steps, see [README.md](README.md). For
+For the user-facing overview and deployment steps, see [README.md](README.md), and for the endpoints
+[docs/api-reference.md](docs/api-reference.md). For
 the contribution workflow, see [CONTRIBUTING.md](CONTRIBUTING.md). To start a session with an AI
 assistant, paste [docs/SESSION_PROMPT.md](docs/SESSION_PROMPT.md).
 
@@ -54,13 +55,14 @@ TEST_ENGINE=mysql scripts/go_test.sh -run TestContract   # one database, some te
 # Docs grammar and spelling, en, pt-BR and es-419 (needs Java 17+; downloads LanguageTool once)
 scripts/languagetool.sh --background && uv run python scripts/check_text.py
 uv run python scripts/check_docs.py # docs links, anchors and same structure per language, offline
+uv run python scripts/project_tree.py   # write docs/tree.md again, after adding, renaming or deleting a file
 ```
 
 CI (`.github/workflows/ci.yml`) runs on every push and pull request, on `ubuntu-24.04`, with a
 read-only token by default and every action pinned to a full commit SHA (the version in a trailing
 comment; Dependabot updates both): ruff check, ruff format --check, codespell, pyright,
 `terraform fmt -check` and `terraform validate` on `infra/` once (`lint`, no apply and no
-credentials), the docs checks (`text`: `check_docs.py`, then LanguageTool), and pytest
+credentials), the docs checks (`text`: `check_docs.py`, `project_tree.py --check`, then LanguageTool), and pytest
 with branch coverage (`test`, `pytest --cov`, failing under the
 `fail_under` of `[tool.coverage.report]`) on a Python matrix that a
 `python-versions` job reads from the files: the floor in `requires-python` and the minor in
@@ -499,10 +501,10 @@ the same Python values back. `users`:
 An invite that was used, replaced or cancelled is deleted.
 
 Every table and column has a comment in the database, the same on both engines (revision 0004 has the texts), and the
-README's Data Model is the complete dictionary, whose English descriptions start with those comments. A revision that
-adds a column writes its comment, on both engines, and the three READMEs get its row. On MySQL a comment changes only with the column's
+complete dictionary is `docs/data-model.md`, whose English descriptions start with those comments. A revision that
+adds a column writes its comment, on both engines, and the three languages of that page get its row. On MySQL a comment changes only with the column's
 whole definition (`MODIFY COLUMN`): whatever is left out is lost, so ask for `ALGORITHM = INSTANT`, which refuses another type.
-A comment never has a real value, nor more about a secret than the README says.
+A comment never has a real value, nor more about a secret than that page says.
 
 Times are aware and come back in UTC (the pool sets `TimeZone=UTC`); the code uses aware UTC
 datetimes too (`utc_now()`). Deleting a user deletes their tokens and invite through the foreign keys.
@@ -831,7 +833,7 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   sizes, deadlocks and their retry on every write of the API, dead and slow servers) and what is only
   MySQL's (its URL, its session, TLS on a server of its own, migrations that stop halfway), `test_migrations.py` the Alembic round trip, concurrent `migrate`
   processes, the schema, its comments (and that they change nothing else) and the `migrate` command,
-  `test_data_dictionary.py` the README's data model against the real database, in the three languages, `test_migrate_db.py` the copy between the engines (the
+  `test_data_dictionary.py` the pages of `docs/data-model.md` against the real database, in the three languages, `test_migrate_db.py` the copy between the engines (the
   source is the engine of the test, so both directions run; it always needs both servers),
   `test_migrate_from_duckdb.py` the 2.x copy,
   `test_scripts.py` the other `_scripts/` entry points (called as functions: uvicorn and the MCP
@@ -840,7 +842,7 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   transaction that is rolled back), `test_properties.py` the
   Hypothesis properties of the validators and `_to_response()`, `test_compose.py` what Compose makes
   of each `.env` (only `config`: nothing starts), `test_switch_database.py` the script that moves an install,
-  `test_chart.py` what the Helm chart renders for each choice, the fields of 3.x that cannot change and the messages for wrong values, and
+  `test_project_tree.py` the map of the project, `test_chart.py` what the Helm chart renders for each choice, the fields of 3.x that cannot change and the messages for wrong values, and
   `test_pins.py` the database image and uv pins, the chart's version and the jobs the image waits for.
 - Hypothesis profiles live in `tests/conftest.py`: `dev` (50 examples) locally, `ci` (200) when
   `CI` is set, both without a deadline. A strategy that must cross a boundary (the 72-byte cap)
@@ -863,7 +865,7 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   Playwright's request context and, for Swagger UI's Authorize flow, a headless browser (its
   own Chromium, or the installed Google Chrome). Every check goes through `report.check()`, which
   records it and then asserts; the run writes an HTML report and a PNG
-  (`--qa-report docs/qa-vX.Y.Z.png` for a release). A change to an endpoint, its access or a
+  (`--qa-report docs/qa/qa-vX.Y.Z.png` for a release). A change to an endpoint, its access or a
   flow updates the QA suite too.
   - `--tls`: the database takes nothing but TLS, with a certificate that `tests/tls.py` makes on the spot (never
     one in the repository), and the API checks it. `test_tls_qa.py` runs only then: a wrong CA and a wrong name stop
@@ -899,7 +901,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   descriptions are in **English**.
 - The docs are **trilingual**, English, Brazilian Portuguese and Latin American Spanish, side by
   side: `README.md`, `README.pt-BR.md` and `README.es-419.md`, and the same for `CONTRIBUTING`,
-  `CODE_OF_CONDUCT`, `SECURITY`, `docs/SESSION_PROMPT`, `docs/switch-database-kubernetes` and `docs/eks-rds`. Each file links to the other two
+  `CODE_OF_CONDUCT`, `SECURITY`, `docs/SESSION_PROMPT`, `docs/switch-database-kubernetes`, `docs/eks-rds`, `docs/architecture`, `docs/api-reference`, `docs/data-model`, `docs/quality`, `docs/xok`,
+  `docs/tree` and every page of `docs/adr/`. Each file links to the other two
   languages at the top, and its other links go to docs in its own language and to its own heading
   anchors. The release notes of v2.0.0 stay in the two languages they were written in.
 - **Every change to a translated doc updates all three versions in the same PR.** The translations
@@ -910,6 +913,15 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   "vos"), and several people as "ustedes" (never "vosotros"); no words used only in Spain
   ("archivo" and "computadora", not "fichero" or "ordenador"). Jargon kept in English is mostly
   masculine ("el branch", "el release", "el deploy"), but "la API", "la URL", "la tool".
+- **Names in `docs/`** are lowercase, with a hyphen between words, and `check_docs.py` checks it. Uppercase is for the files at the root. Two
+  exceptions: the `README` of a folder, which GitHub shows, and `SESSION_PROMPT`, a tool more than a page. The images of the QA go in `docs/qa/`.
+- **`docs/tree.md` is written by `scripts/project_tree.py`**, never by hand, from `git ls-files` and the sentences in `scripts/tree.toml`. A
+  new, renamed or deleted file changes its sentence there, in the three languages, in the same PR: CI and
+  `tests/test_project_tree.py` fail without it. When what a file does changes, read its sentence again: no check knows if it is true.
+- **`docs/adr/`** has one page per decision that somebody could have made in another way, with its price. A decision that changes gets a
+  new page with the next number, and the old one says which one replaced it. `docs/architecture.md` links to them and does not repeat them,
+  and the small questions that need no page are at the end of its `README.md`.
+- Every Mermaid diagram has to render on GitHub. No check does it: try it in a real Mermaid parser after changing one.
 - In code blocks, both translations translate the comments, the placeholders and the session
   prompt's `text` block; commands, names and output stay as in English.
 - This file (`CLAUDE.md`), `api/README.md`, `docs/contract.md` and `docs/plan-4.0.md` are English only. The plan is temporary: read it
@@ -924,8 +936,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
 ## Reviews
 
 Two project skills live in `.claude/skills/`: `ponytail-review` reviews a change and
-`ponytail-audit` audits the whole repo. Both are tuned for this stack (FastAPI,
-PostgreSQL, the chart, the Terraform, the MCP server and the docs) and only report; they never change
+`ponytail-audit` audits the whole repo. Both are tuned for this stack (the API in
+Python and in Go, PostgreSQL and MySQL, the contract, the images, the chart, the Terraform, the MCP server and the docs) and only report; they never change
 code. When the stack changes, update them too.
 
 ## Workflow
@@ -937,7 +949,7 @@ code. When the stack changes, update them too.
   is applied only after the job that reports it is on `main`.
 - If something contradicts the code or is ambiguous, ask instead of guessing.
 - Release checklist: `uv run pre-commit run --all-files`, `uv run pytest`, the Playwright QA
-  (`uv run pytest qa --qa-report docs/qa-vX.Y.Z.png`, and once more with `--engine mysql`) and the network
+  (`uv run pytest qa --qa-report docs/qa/qa-vX.Y.Z.png`, and once more with `--engine mysql`) and the network
   check
   (`scripts/k8s_netpol_check.sh`, the 8 combinations, or the **Network policy check** workflow), `tests/test_chart.py`
   and `kubeconform -strict`, all passing; then bump the version

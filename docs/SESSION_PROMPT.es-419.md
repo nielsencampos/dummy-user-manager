@@ -73,7 +73,7 @@ Reglas que es fácil romper:
 - Cuatro tablas (`users`, `refresh_tokens`, `personal_access_tokens` y `user_invites`), a cargo de
   Alembic: un cambio de esquema es una migración nueva, nunca la edición de una ya publicada, y
   ninguna de las API crea tablas. Una columna nueva lleva un comentario en la base de datos y una
-  fila en el modelo de datos del README. Varias réplicas comparten una sola base de datos, PostgreSQL o
+  fila en `docs/data-model.md`. Varias réplicas comparten una sola base de datos, PostgreSQL o
   MySQL, así que una condición de carrera se resuelve en la base de datos (un índice único, una sola
   sentencia atómica o un bloqueo de fila), nunca con una verificación antes de escribir.
 - Las convenciones de código de CLAUDE.md (anotaciones de tipo en las variables locales, formato de

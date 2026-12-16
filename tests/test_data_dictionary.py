@@ -1,9 +1,9 @@
 """
 Data Dictionary Tests
 
-The README's "Data Model" against the real database, in the three languages: tables, columns, types,
-`NULL`, defaults, indexes and foreign keys. In English each description starts with the comment
-that the database has, so neither can change without the other.
+The pages of docs/data-model.md against the real database, in the three languages: tables,
+columns, types, `NULL`, defaults, indexes and foreign keys. In English each description starts with
+the comment that the database has, so neither can change without the other.
 """
 
 from __future__ import annotations
@@ -21,18 +21,19 @@ from dummy_user_manager.db.mysql_ddl import TABLE_COMMENT
 from .test_migrations import comments
 
 ROOT: Final[Path] = Path(__file__).parents[1]
-TITLES: Final[dict[str, str]] = {
-    "README.md": "Data Model",
-    "README.pt-BR.md": "Modelo de dados",
-    "README.es-419.md": "Modelo de datos",
-}
+ENGLISH: Final[str] = "docs/data-model.md"
+PAGES: Final[tuple[str, ...]] = (
+    ENGLISH,
+    "docs/data-model.pt-BR.md",
+    "docs/data-model.es-419.md",
+)
 NOT_EMPTY: Final[set[str]] = {"No", "Não"}
-# How PostgreSQL's catalog writes a type or a default, and how the README does.
+# How PostgreSQL's catalog writes a type or a default, and how the pages do.
 POSTGRESQL_NAMES: Final[dict[str, str]] = {
     "timestamp with time zone": "TIMESTAMPTZ",
     "'user'::text": "'user'",
 }
-# How MySQL writes each default of the README. It has none for an ID.
+# How MySQL writes each default of the pages. It has none for an ID.
 MYSQL_DEFAULTS: Final[dict[str, str | None]] = {
     "'user'": "user",
     "true": "1",
@@ -44,21 +45,6 @@ MYSQL_DEFAULTS: Final[dict[str, str | None]] = {
 
 # A row of a table: its cells.
 type Row = list[str]
-
-
-def data_model(name: str) -> str:
-    """
-    Return the section of a README about the data model.
-
-    Args:
-        name (str): The file.
-
-    Returns:
-        str: The section, without its title.
-    """
-    text: str = (ROOT / name).read_text(encoding="utf-8")
-
-    return text.split(f"\n## {TITLES[name]}\n")[1].split("\n---\n")[0]
 
 
 def markdown_tables(text: str) -> list[list[Row]]:
@@ -94,15 +80,15 @@ def code(cell: str) -> str | None:
 
 def dictionary(name: str) -> dict[str, tuple[str, list[Row]]]:
     """
-    Return what a README says about each table of the database.
+    Return what a page says about each table of the database.
 
     Args:
-        name (str): The file.
+        name (str): The page.
 
     Returns:
         dict[str, tuple[str, list[Row]]]: Each table to its introduction and its columns' rows.
     """
-    parts: list[str] = re.split(r"^### ", data_model(name), flags=re.MULTILINE)
+    parts: list[str] = re.split(r"^## ", (ROOT / name).read_text("utf-8"), flags=re.MULTILINE)
 
     return {
         title.strip("`"): (body.strip(), markdown_tables(body)[0])
@@ -111,14 +97,14 @@ def dictionary(name: str) -> dict[str, tuple[str, list[Row]]]:
     }
 
 
-@mark.parametrize("name", TITLES)
+@mark.parametrize("name", PAGES)
 def test_columns(db: Connection, name: str) -> None:
     """
     Every table and column is there, in order, with its type, whether it takes NULL and its default.
 
     Args:
         db (Connection): The test database connection fixture.
-        name (str): The README.
+        name (str): The page.
     """
     is_mysql: bool = isinstance(db, MySQLConnection)
     rows: list[tuple[Any, ...]] = db.execute(
@@ -169,7 +155,7 @@ def test_descriptions(db: Connection) -> None:
     """
     written: dict[str, str] = {}
 
-    for table, (introduction, columns) in dictionary("README.md").items():
+    for table, (introduction, columns) in dictionary(ENGLISH).items():
         written[table] = f"{TABLE_COMMENT}: {' '.join(introduction.split())}"
         written |= {f"{table}.{code(row[0])}": row[-1].replace("`", "") for row in columns}
 
@@ -181,16 +167,16 @@ def test_descriptions(db: Connection) -> None:
     } == {}
 
 
-@mark.parametrize("name", TITLES)
+@mark.parametrize("name", PAGES)
 def test_indexes_and_foreign_keys(db: Connection, name: str) -> None:
     """
     Every index and foreign key is there, on its table, and the one that only MySQL has says so.
 
     Args:
         db (Connection): The test database connection fixture.
-        name (str): The README.
+        name (str): The page.
     """
-    indexes, foreign_keys = markdown_tables(data_model(name))[-2:]
+    indexes, foreign_keys = markdown_tables((ROOT / name).read_text("utf-8"))[-2:]
     is_mysql: bool = isinstance(db, MySQLConnection)
     real: list[tuple[Any, ...]] = db.execute(
         "SELECT DISTINCT IF(index_name = 'PRIMARY', CONCAT(table_name, '_pkey'), index_name), "
