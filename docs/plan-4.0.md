@@ -1188,6 +1188,14 @@ One more, from the API contract, whose recording found two login bugs before any
 - en: "All overkill is pointless, until it finds its first bug."
 - es-419: "Todo exceso es innecesario, hasta que encuentra el primer bug."
 
+One about size, from the maintainer (2026-12-16). Size alone proves nothing, so the line is about what comes with it:
+
+- pt-BR: "Pode crescer à vontade, desde que o teste cresça junto."
+- en: "Grow as much as you like, as long as the tests grow with you."
+- es-419: "Puede crecer todo lo que quiera, siempre que las pruebas crezcan también."
+
+With a comment below it. pt-BR: "É grande? É. Mas cada pedaço tem um teste, um motivo e alguém que tentou derrubar."
+
 And the golden rule, which closes the manifesto:
 
 - pt-BR: "Deploy na sexta à noite, nem com 1.404 testes verdes. O pato também tem fim de semana."
