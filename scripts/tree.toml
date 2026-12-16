@@ -266,9 +266,9 @@ pt-BR = "MIT: use, mude, compartilhe."
 es-419 = "MIT: úsalo, cámbialo, compártelo."
 
 [files."README.md"]
-en = "The front door: what this is, how to run it, and the reference of everything."
-pt-BR = "A porta de entrada: o que é, como rodar, e a referência de tudo."
-es-419 = "La puerta de entrada: qué es, cómo ejecutarlo, y la referencia de todo."
+en = "The front door: what this is, how to install and configure it, and where to read the rest."
+pt-BR = "A porta de entrada: o que é, como instalar e configurar, e onde ler o resto."
+es-419 = "La puerta de entrada: qué es, cómo instalarlo y configurarlo, y dónde leer el resto."
 
 [files."SECURITY.md"]
 en = "How to report a vulnerability in private."
@@ -540,6 +540,16 @@ en = "The working plan of version 4.0. Temporary: it leaves with the release."
 pt-BR = "O plano de trabalho da versão 4.0. Temporário: sai com a release."
 es-419 = "El plan de trabajo de la versión 4.0. Temporal: se va con el release."
 link = false
+
+[files."docs/api-reference.md"]
+en = "Every route of the API, with examples, the validation rules and the errors."
+pt-BR = "Todas as rotas da API, com exemplos, as regras de validação e os erros."
+es-419 = "Todas las rutas de la API, con ejemplos, las reglas de validación y los errores."
+
+[files."docs/quality.md"]
+en = "The tests, the QA and the other checks, and how to run each one."
+pt-BR = "Os testes, o QA e as outras checagens, e como rodar cada uma."
+es-419 = "Las pruebas, el QA y las otras verificaciones, y cómo ejecutar cada una."
 
 [files."docs/data-model.md"]
 en = "Every table and column of the database, with its type, its rules and its reason."

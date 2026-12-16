@@ -111,6 +111,10 @@ pt-BR = [
     "Deploy", "Hashes", "Digests", "readiness", "code", "transit",
     # The project's name, explained: "dummy data".
     "dummy",
+    # The button and the tab of GitHub's private report, as the page names them.
+    "Security", "Report", "vulnerability",
+    # Kilobytes, as in the API's own message.
+    "KB",
 ]
 es-419 = [
     # The database's own word.
@@ -153,6 +157,8 @@ es-419 = [
     "transit",
     # A key on the keyboard, and the name of a phase of the plan.
     "Ctrl", "0b",
+    # The button and the tab of GitHub's private report, as the page names them.
+    "Security", "Report",
 ]
 
 [ignore]

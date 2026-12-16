@@ -41,6 +41,9 @@ HEADING: Final[re.Pattern[str]] = re.compile(r"^(#{1,6})[ \t]+(.+?)[ \t]*$")
 TABLE_RULE: Final[re.Pattern[str]] = re.compile(r"^[ \t]*\|(?:[ \t]*:?-+:?[ \t]*\|)+[ \t]*$")
 CODE_SPAN: Final[re.Pattern[str]] = re.compile(r"`[^`]*`")
 LINK: Final[re.Pattern[str]] = re.compile(r"\]\(([^)\s]+)\)|\b(?:src|href)=\"([^\"]+)\"")
+# A page of the repository on GitHub, from a file at the root and with no owner in it: GitHub shows
+# the file at <owner>/<repo>/blob/<branch>/, so two folders up is the repository.
+GITHUB_PAGE: Final[re.Pattern[str]] = re.compile(r"^\.\./\.\./(?:security|issues)(?:/|$)")
 EXTERNAL: Final[re.Pattern[str]] = re.compile(r"^(?:[a-z][a-z0-9+.-]*:|//)", re.IGNORECASE)
 
 # A piece of a doc's structure: (line number, what it is).
@@ -211,6 +214,9 @@ def check_links(path: Path, text: str) -> list[str]:
     linked: set[Path] = set()
 
     for line, link in links(text):
+        if path.parent == ROOT and GITHUB_PAGE.match(link):
+            continue
+
         file, _, anchor = unquote(link).partition("#")
         target: Path = (path.parent / file).resolve() if file else path
 

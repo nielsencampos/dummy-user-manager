@@ -43,7 +43,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 - [`CODE_OF_CONDUCT.es-419.md`](../CODE_OF_CONDUCT.es-419.md): Cómo nos tratamos aquí.
 - [`CONTRIBUTING.es-419.md`](../CONTRIBUTING.es-419.md): Cómo cambiar algo y enviarlo.
 - [`LICENSE`](../LICENSE): MIT: úsalo, cámbialo, compártelo.
-- [`README.es-419.md`](../README.es-419.md): La puerta de entrada: qué es, cómo ejecutarlo, y la referencia de todo.
+- [`README.es-419.md`](../README.es-419.md): La puerta de entrada: qué es, cómo instalarlo y configurarlo, y dónde leer el resto.
 - [`SECURITY.es-419.md`](../SECURITY.es-419.md): Cómo informar una vulnerabilidad en privado.
 - [`alembic.ini`](../alembic.ini): Solo para crear una migración nueva desde la línea de comandos.
 - [`pyproject.toml`](../pyproject.toml): El paquete de Python: versión, dependencias, comandos, y la configuración de sus herramientas.
@@ -216,11 +216,13 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 <blockquote>
 
 - [`SESSION_PROMPT.es-419.md`](../docs/SESSION_PROMPT.es-419.md): Qué pegar al empezar una sesión con un asistente de IA.
+- [`api-reference.es-419.md`](../docs/api-reference.es-419.md): Todas las rutas de la API, con ejemplos, las reglas de validación y los errores.
 - [`architecture.es-419.md`](../docs/architecture.es-419.md): Cómo encaja todo, por qué, y cuáles son sus límites.
 - [`contract.md`](../docs/contract.md): Lo que las dos API deben hacer y una respuesta no muestra. Solo en inglés.
 - [`data-model.es-419.md`](../docs/data-model.es-419.md): Todas las tablas y columnas de la base de datos, con su tipo, sus reglas y su razón.
 - [`eks-rds.es-419.md`](../docs/eks-rds.es-419.md): Cómo instalar en Amazon EKS con la base de datos en RDS.
 - `plan-4.0.md`: El plan de trabajo de la versión 4.0. Temporal: se va con el release.
+- [`quality.es-419.md`](../docs/quality.es-419.md): Las pruebas, el QA y las otras verificaciones, y cómo ejecutar cada una.
 - [`switch-database-kubernetes.es-419.md`](../docs/switch-database-kubernetes.es-419.md): Cómo pasar a la otra base de datos en un clúster.
 - [`tree.es-419.md`](../docs/tree.es-419.md): Este mapa. Lo escribe `scripts/project_tree.py`.
 - [`xok.es-419.md`](../docs/xok.es-419.md): XGH, CI/CD y XOK, lo que basta para la mayoría de los proyectos, las historias y el manifiesto.

@@ -28,7 +28,7 @@ Obrigado pelo interesse em contribuir com este projeto!
    uv run --env-file .env seed   # opcional
    uv run serve
    ```
-   Veja o [README](README.pt-BR.md) para Docker, Kubernetes e a referência completa da API.
+   Veja o [README](README.pt-BR.md) para Docker, Kubernetes e as escolhas, e a [referência da API](docs/api-reference.pt-BR.md).
 
 ## Trabalhando com um assistente de IA
 
@@ -43,28 +43,33 @@ ajustadas para este serviço.
 
 - Crie uma branch a partir da `main` para a sua mudança e mantenha cada commit focado numa
   única mudança lógica.
-- Respeite as camadas: as rotas cuidam do HTTP e convertem exceções de domínio em status codes,
+- **Há duas APIs, em Python e em Go, e elas dão as mesmas respostas.** Uma mudança de comportamento entra nas duas e no
+  contrato, no mesmo pull request. Os passos estão em "The contract", no [CLAUDE.md](CLAUDE.md#the-contract). Se você só conhece uma das duas linguagens, diga: a
+  gente faz a outra parte junto.
+- Respeite as camadas, nas duas: as rotas cuidam do HTTP e dos status codes,
   os serviços guardam as regras de negócio e os repositórios rodam o SQL. O
   [CLAUDE.md](CLAUDE.md) lista as convenções de código.
 - Rode as checagens antes de abrir um pull request:
   ```bash
   uv run pre-commit run --all-files
   uv run pytest
+
+  # se você mudou a API em Go
+  scripts/go_test.sh
+  (cd go && golangci-lint run && go vet ./... && go mod tidy -diff)
   ```
   Os hooks de pre-commit rodam o codespell (ortografia em inglês), o Ruff (lint e formatação), o
   Pyright e checagens básicas dos arquivos a cada commit. O CI roda as mesmas checagens.
 - Os testes rodam num PostgreSQL e num MySQL descartáveis que o testcontainers sobe (o Docker precisa
-  estar rodando; `--engine postgresql` basta durante o trabalho). Crie ou atualize testes em `tests/` para qualquer mudança nos schemas, no serviço ou
-  no repositório. Uma mudança no schema do banco é uma migration nova do Alembic
+  estar rodando; `--engine postgresql` basta durante o trabalho). Crie ou atualize testes para qualquer mudança numa regra, no SQL ou em quem pode chamar uma rota. Uma mudança no schema do banco é uma migration nova do Alembic
   (`uv run --env-file .env alembic revision -m "..."`), nunca a edição de uma já lançada.
 - Antes de uma release, rode a suíte de QA do Playwright contra a API no ar (`uv run pytest qa`;
-  veja a seção de QA do README).
+  veja [Qualidade](docs/quality.pt-BR.md#qa), que tem todas as checagens).
 - Nenhum banco vai para o repositório. Localmente, suba o PostgreSQL com o Docker Compose,
   depois rode `uv run --env-file .env migrate` e, para ter dados fictícios,
   `uv run --env-file .env seed`.
-- A documentação é trilíngue: `README.md` em inglês, `README.pt-BR.md` em português do Brasil e
-  `README.es-419.md` em espanhol latino-americano, e o mesmo vale para CONTRIBUTING,
-  CODE_OF_CONDUCT, SECURITY e o prompt de sessão. Mude as três versões no mesmo pull request.
+- A documentação está em três línguas: inglês, português do Brasil (`.pt-BR.md`) e espanhol latino-americano (`.es-419.md`). Isso vale para todo documento da raiz e
+  toda página de `docs/`, menos as poucas que só existem em inglês. Mude as três versões no mesmo pull request. Se você não fala uma delas, diga.
 - Se criar, renomear ou apagar um arquivo, mude a frase dele em `scripts/tree.toml`, nas três línguas, e escreva de novo o
   [mapa do projeto](docs/tree.pt-BR.md): `git add` no arquivo, depois `uv run python scripts/project_tree.py`.
 - Se mudar qualquer documento, confira o texto com o LanguageTool nos três idiomas (precisa de
@@ -86,5 +91,5 @@ ajustadas para este serviço.
 
 ## Relatando bugs ou sugerindo funcionalidades
 
-Use os templates de issue (Bug report ou Feature request) ao abrir uma issue. Para problemas de
-segurança, siga o [SECURITY.pt-BR.md](SECURITY.pt-BR.md) em vez de abrir uma issue pública.
+Use os templates de issue (Bug report ou Feature request) ao abrir uma issue. Uma falha de
+segurança nunca vai numa issue, que todo mundo pode ler: o [SECURITY.pt-BR.md](SECURITY.pt-BR.md) mostra como enviá-la em particular.

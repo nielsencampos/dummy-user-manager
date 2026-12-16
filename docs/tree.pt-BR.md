@@ -43,7 +43,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 - [`CODE_OF_CONDUCT.pt-BR.md`](../CODE_OF_CONDUCT.pt-BR.md): Como a gente se trata aqui.
 - [`CONTRIBUTING.pt-BR.md`](../CONTRIBUTING.pt-BR.md): Como mudar alguma coisa e enviar.
 - [`LICENSE`](../LICENSE): MIT: use, mude, compartilhe.
-- [`README.pt-BR.md`](../README.pt-BR.md): A porta de entrada: o que é, como rodar, e a referência de tudo.
+- [`README.pt-BR.md`](../README.pt-BR.md): A porta de entrada: o que é, como instalar e configurar, e onde ler o resto.
 - [`SECURITY.pt-BR.md`](../SECURITY.pt-BR.md): Como relatar uma vulnerabilidade em particular.
 - [`alembic.ini`](../alembic.ini): Só para criar uma migration nova pela linha de comando.
 - [`pyproject.toml`](../pyproject.toml): O pacote Python: versão, dependências, comandos, e as configurações das ferramentas.
@@ -216,11 +216,13 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 <blockquote>
 
 - [`SESSION_PROMPT.pt-BR.md`](../docs/SESSION_PROMPT.pt-BR.md): O que colar no início de uma sessão com um assistente de IA.
+- [`api-reference.pt-BR.md`](../docs/api-reference.pt-BR.md): Todas as rotas da API, com exemplos, as regras de validação e os erros.
 - [`architecture.pt-BR.md`](../docs/architecture.pt-BR.md): Como tudo se encaixa, por quê, e quais são os limites.
 - [`contract.md`](../docs/contract.md): O que as duas APIs devem fazer e uma resposta não mostra. Só em inglês.
 - [`data-model.pt-BR.md`](../docs/data-model.pt-BR.md): Todas as tabelas e colunas do banco, com o tipo, as regras e o motivo.
 - [`eks-rds.pt-BR.md`](../docs/eks-rds.pt-BR.md): Como instalar no Amazon EKS com o banco no RDS.
 - `plan-4.0.md`: O plano de trabalho da versão 4.0. Temporário: sai com a release.
+- [`quality.pt-BR.md`](../docs/quality.pt-BR.md): Os testes, o QA e as outras checagens, e como rodar cada uma.
 - [`switch-database-kubernetes.pt-BR.md`](../docs/switch-database-kubernetes.pt-BR.md): Como mudar para o outro banco num cluster.
 - [`tree.pt-BR.md`](../docs/tree.pt-BR.md): Este mapa. Quem escreve é o `scripts/project_tree.py`.
 - [`xok.pt-BR.md`](../docs/xok.pt-BR.md): XGH, CI/CD e XOK, o que basta para a maioria dos projetos, as histórias e o manifesto.

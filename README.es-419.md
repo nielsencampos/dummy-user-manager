@@ -48,11 +48,9 @@ que cambiar en un repositorio creado a partir de ella.
 - [Documentación](#documentación) · [Características](#características) · [Tecnologías](#tecnologías)
 - [Primeros pasos](#primeros-pasos): en tu máquina, con Docker, pasar a la otra base de datos, en Kubernetes, actualizar
 - [Usar esta plantilla](#usar-esta-plantilla)
-- [Referencia de la API](#referencia-de-la-api) · [Configuración](#configuración)
-- [Calidad del código](#calidad-del-código) · [Scripts de línea de comandos](#scripts-de-línea-de-comandos)
+- [Configuración](#configuración) · [Scripts de línea de comandos](#scripts-de-línea-de-comandos)
 - [Servidor MCP](#servidor-mcp) · [Infraestructura como código](#infraestructura-como-código)
-- [Por qué esto es exagerado (a propósito)](#por-qué-esto-es-exagerado-a-propósito) · [Seguridad](#seguridad) ·
-  [QA](#qa-1)
+- [Por qué esto es exagerado (a propósito)](#por-qué-esto-es-exagerado-a-propósito) · [Seguridad](#seguridad)
 
 ---
 
@@ -60,7 +58,9 @@ que cambiar en un repositorio creado a partir de ella.
 
 - [Arquitectura](docs/architecture.es-419.md): cómo encaja todo, con diagramas, y los límites conocidos
 - [Decisiones](docs/adr/README.es-419.md): por qué es así, y cuánto costó cada elección
+- [Referencia de la API](docs/api-reference.es-419.md): todas las rutas, con ejemplos, las reglas de validación y los errores
 - [Modelo de datos](docs/data-model.es-419.md): todas las tablas y columnas de la base de datos
+- [Calidad](docs/quality.es-419.md): las pruebas, el QA y cómo ejecutar cada verificación
 - [Mapa del proyecto](docs/tree.es-419.md): para qué sirve cada archivo. ¿Primera vez en el código? [Sigue un login](docs/tree.es-419.md#sigue-un-login)
 - [XGH, CI/CD y XOK](docs/xok.es-419.md): por qué tanto para tan poco, y lo que basta para la mayoría de los proyectos
 - [El contrato](docs/contract.md): lo que las dos API deben hacer (en inglés)
@@ -507,7 +507,7 @@ elegir la API en Go o MySQL, como en [Cómo elegir](#cómo-elegir).
   datos y ejecuta el comando de nuevo. No se cambió nada.
 - **Qué hay de nuevo para quien llama a la API:** un cuerpo de más de 16 KB se rechaza con un 413, y los encabezados de más
   de unos 16 KB, con un 400. El log ya no tiene una línea por cada solicitud.
-- **El servidor MCP** ya no inicia sesión con un email y una contraseña: crea un [token personal](#tokens-personales) y
+- **El servidor MCP** ya no inicia sesión con un email y una contraseña: crea un [token personal](docs/api-reference.es-419.md#tokens-personales) y
   define `DUM_API_TOKEN` en la configuración del host.
 - **Para volver a 3.x:** si pasaste a MySQL, vuelve antes a PostgreSQL. La versión anterior no conoce las tablas nuevas, así
   que deshazlas todavía con el código nuevo. Esto borra los tokens personales y las invitaciones. Un usuario sin contraseña se queda con una que nadie
@@ -601,9 +601,9 @@ nombran a quien mantiene este proyecto. En tu repositorio nuevo:
 - [ ] **Enlaces:** el badge del CI y la URL de `git clone` apuntan a este repositorio en los tres
   idiomas (`README.md`, `README.pt-BR.md` y `README.es-419.md`); cámbialos por los del tuyo.
 - [ ] **Licencia y contacto de seguridad:** reemplaza la línea de copyright en `LICENSE`.
-  Tanto `SECURITY.md` como sus dos traducciones piden un reporte privado al dueño del repositorio: activa
-  private vulnerability reporting en la configuración de seguridad del repositorio o escribe ahí un
-  contacto.
+  `SECURITY.md` y sus dos traducciones
+  envían a las personas al reporte privado de GitHub, que un repositorio nuevo puede tener apagado: activa
+  private vulnerability reporting en su configuración de seguridad, o escribe ahí un contacto.
 - [ ] **Secretos:** genera tu propia `JWT_SECRET_KEY` para cada entorno (al menos 32 caracteres),
   nunca una tomada de un ejemplo:
 
@@ -642,260 +642,7 @@ nombran a quien mantiene este proyecto. En tu repositorio nuevo:
   cambia la frecuencia o quita lo que no uses. No viene ningún archivo `CODEOWNERS`; agrega uno si
   quieres revisores obligatorios.
 - [ ] **Historial:** `docs/releases/` y los reportes `docs/qa/qa-v*.png` pertenecen a los releases de
-  este proyecto. Consérvalos como ejemplos o bórralos junto con la sección [QA](#qa-1).
-
----
-
-## Referencia de la API
-
-| Método | Endpoint | Acceso | Descripción |
-|--------|----------|--------|-------------|
-| `GET` | `/health` | público | Liveness: el proceso está activo (sin consultar la base de datos) |
-| `GET` | `/health/ready` | público | Readiness: la base de datos responde a una consulta en 2 segundos como máximo; si no, `503` |
-| `POST` | `/auth/token` | público | Iniciar sesión (formulario de contraseña OAuth2) y obtener un par de tokens |
-| `POST` | `/auth/refresh` | refresh token | Cambiar un refresh token por un par nuevo |
-| `POST` | `/auth/logout` | refresh token | Revocar un refresh token |
-| `POST` | `/auth/accept-invite` | invitación | Definir una contraseña con una invitación |
-| `GET` | `/users/me` | cualquier usuario | Ver mi perfil |
-| `PUT` | `/users/me` | cualquier usuario | Actualizar mi nombre y mi email |
-| `PUT` | `/users/me/password` | cualquier usuario, con login | Cambiar mi contraseña |
-| `GET` | `/users/me/tokens` | cualquier usuario, con login | Listar mis tokens personales |
-| `POST` | `/users/me/tokens` | cualquier usuario, con login | Crear un token personal, que se muestra solo esta vez |
-| `DELETE` | `/users/me/tokens/{token_id}` | cualquier usuario, con login | Revocar un token personal |
-| `GET` | `/users` | admin | Listar usuarios (paginación y filtros) |
-| `GET` | `/users/{user_id}` | admin | Ver un usuario por su ID |
-| `POST` | `/users` | admin | Crear un usuario (con un rol, con o sin contraseña) |
-| `POST` | `/users/{user_id}/invite` | admin, con login | Crear una invitación para un usuario sin contraseña, que se muestra solo esta vez |
-| `PUT` | `/users/{user_id}` | admin | Actualizar un usuario, incluidos el rol y la contraseña |
-| `PATCH` | `/users/{user_id}/inactivate` | admin | Inactivar un usuario |
-| `PATCH` | `/users/{user_id}/reactivate` | admin | Reactivar un usuario |
-| `PATCH` | `/users/{user_id}/unblock` | admin | Desbloquear un usuario |
-| `DELETE` | `/users/{user_id}` | admin | Eliminar un usuario |
-
-No hay registro público: solo un admin crea usuarios. "Con login" significa que la ruta rechaza un
-[token personal](#tokens-personales).
-
-### Autenticación
-
-Inicia sesión con el flujo de contraseña de OAuth2: un formulario con el email en `username`.
-
-```bash
-curl -X POST http://localhost:8000/auth/token \
-  -d "username=admin@example.com" -d "password=Admin@1234"
-```
-
-```json
-{
-  "access_token": "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9...",
-  "refresh_token": "kq3L...",
-  "token_type": "bearer",
-  "expires_in": 900
-}
-```
-
-Envía el access token en cada ruta protegida:
-
-```bash
-curl http://localhost:8000/users/me -H "Authorization: Bearer $ACCESS_TOKEN"
-```
-
-Cuando venza (`ACCESS_TOKEN_EXPIRE_MINUTES`), cambia el refresh token por un par nuevo. Cada refresh
-token funciona una sola vez: el par que recibes lo reemplaza.
-
-```bash
-curl -X POST http://localhost:8000/auth/refresh \
-  -H "Content-Type: application/json" -d "{\"refresh_token\": \"$REFRESH_TOKEN\"}"
-```
-
-El logout revoca el refresh token (`POST /auth/logout` con el mismo cuerpo, responde `204`). El
-access token sigue siendo válido hasta que vence, así que dale una duración corta.
-
-- Los refresh tokens son cadenas aleatorias que se guardan solo como hashes SHA-256 y vencen después
-  de `REFRESH_TOKEN_EXPIRE_DAYS`.
-- Reutilizar un refresh token que ya se cambió revoca todos los refresh tokens de ese usuario:
-  significa que el token se filtró.
-- Cambiar una contraseña, inactivar y eliminar un usuario revocan sus refresh tokens.
-- El login elimina de la base de datos los refresh tokens vencidos del usuario.
-- Cada solicitud vuelve a leer el usuario, así que un usuario bloqueado, inactivo o eliminado pierde
-  el acceso de inmediato, incluso con un access token válido.
-- Una contraseña incorrecta recibe el mismo `401` tanto si el email es desconocido como si el usuario
-  está bloqueado o inactivo; el `403` para un usuario bloqueado o inactivo solo llega con la
-  contraseña correcta. Así, la API no revela qué cuentas existen ni en qué estado están.
-
-### Tokens personales
-
-Un programa, como el [servidor MCP](#servidor-mcp), no debería guardar tu contraseña. Inicia sesión y
-crea un token personal para él:
-
-```bash
-curl -X POST http://localhost:8000/users/me/tokens \
-  -H "Authorization: Bearer $ACCESS_TOKEN" -H "Content-Type: application/json" \
-  -d '{"name": "servidor MCP", "scope": "read", "expires_in_days": 90}'
-```
-
-La respuesta trae el token, que empieza con `dum_pat_`. Solo se muestra esta vez: la base de datos
-guarda únicamente su hash SHA-256. Envíalo como un access token, en `Authorization: Bearer`.
-
-- `scope` es `read` (el valor por defecto), que solo permite `GET`, o `read:write`. Lo que el alcance
-  no permite recibe un `403`.
-- Vence después de `expires_in_days`, de 1 a 365 (90 por defecto), y no se puede renovar. Cada usuario
-  tiene como máximo 20 que todavía funcionan; uno más recibe un `409`.
-- Actúa como su dueño, que se vuelve a leer en cada solicitud. Si el dueño está bloqueado o inactivo,
-  la respuesta es `403`, y el token vuelve a funcionar cuando lo reactivan. Cambiar la contraseña no lo
-  revoca.
-- Nunca gestiona tokens, define una contraseña ni lee una invitación, sea cual sea su alcance. De lo
-  contrario, quien robara uno podría conseguir un login y conservar el acceso después de la revocación.
-  Por eso, el token `read:write` de un admin solo crea usuarios
-  [sin contraseña](#usuarios-sin-contraseña).
-- `GET /users/me` muestra el alcance del token usado en la llamada, en `token_scope` (`null` después de
-  un login), para que un programa sepa qué puede hacer.
-- `GET /users/me/tokens` lista los tuyos, con el último uso (con hasta 5 minutos de retraso). Los
-  vencidos siguen en la lista hasta que crees otro. `DELETE /users/me/tokens/{token_id}` revoca uno de
-  inmediato.
-- Nadie más ve ni revoca tus tokens, ni siquiera un admin. Para cortarlos todos, un admin inactiva al
-  usuario.
-
-### Crear un usuario
-
-```http
-POST /users
-Authorization: Bearer <access token de un admin>
-Content-Type: application/json
-
-{
-  "name": "Alice Silva",
-  "email": "alice@example.com",
-  "password": "Secret@123",
-  "role": "user"
-}
-```
-
-`role` es `admin` o `user` (por defecto, `user`).
-
-**Respuesta** `201 Created`
-
-```json
-{
-  "id": "550e8400-e29b-41d4-a716-446655440000",
-  "name": "Alice Silva",
-  "email": "alice@example.com",
-  "role": "user",
-  "is_active": true,
-  "is_blocked": false,
-  "is_pending": false,
-  "created_at": "2026-03-20T21:00:00Z",
-  "updated_at": "2026-03-20T21:00:00Z"
-}
-```
-
-### Usuarios sin contraseña
-
-Omite `password` (o envía `null`) y el usuario se crea con `is_pending: true`: nadie conoce una
-contraseña para él, así que no puede iniciar sesión. La define con una invitación, que pide un admin:
-
-```bash
-curl -X POST http://localhost:8000/users/$USER_ID/invite -H "Authorization: Bearer $ACCESS_TOKEN"
-```
-
-```json
-{
-  "invite": "dum_inv_...",
-  "expires_at": "2026-03-21T21:00:00Z"
-}
-```
-
-Entrega la invitación a la persona, que elige la contraseña y luego inicia sesión como siempre:
-
-```bash
-curl -X POST http://localhost:8000/auth/accept-invite \
-  -H "Content-Type: application/json" -d '{"invite": "dum_inv_...", "password": "Secret@123"}'
-```
-
-- Una invitación funciona una sola vez, durante 24 horas. Solo se muestra esta vez: la base de datos
-  guarda únicamente su hash SHA-256. Pedir otra reemplaza la anterior.
-- Vale tanto como una contraseña, así que un token personal no puede pedir una: el admin inicia sesión.
-  La API no envía emails. Entrégala por un canal de confianza.
-- Una invitación desconocida, vencida, usada, reemplazada o cancelada recibe siempre el mismo `400`. Una
-  contraseña rechazada no gasta la invitación.
-- Cuando un admin define la contraseña (`PUT /users/{user_id}`), el usuario deja de estar pendiente y la
-  invitación se cancela. Inactivar al usuario también la cancela: después de reactivarlo, pide otra.
-- Las contraseñas incorrectas no bloquean a un usuario pendiente: no hay nada que adivinar, y quien
-  conociera el email podría bloquearlo antes de que empiece.
-- Un admin pendiente no cuenta como un admin que puede iniciar sesión, así que el último que puede sigue
-  protegido.
-
-### Listar usuarios
-
-```http
-GET /users?limit=20&offset=0&name=alice&is_active=true
-```
-
-```json
-{
-  "total": 1,
-  "limit": 20,
-  "offset": 0,
-  "users": [...]
-}
-```
-
-### Parámetros de consulta
-
-| Parámetro | Tipo | Por defecto | Descripción |
-|-----------|------|---------|-------------|
-| `limit` | int | 20 | Registros por devolver (máximo: 100) |
-| `offset` | int | 0 | Registros por omitir |
-| `name` | string | — | Filtrar por nombre (coincidencia parcial) |
-| `email` | string | — | Filtrar por email (coincidencia parcial) |
-| `is_active` | bool | — | Filtrar por estado activo |
-
-### Reglas de validación
-
-| Campo | Reglas |
-|-------|-------|
-| `name` | Solo letras y espacios (se aceptan acentos), mínimo 2 palabras |
-| `email` | Formato válido, se normaliza a minúsculas, debe ser único |
-| `password` | De 8 a 32 caracteres y 72 bytes como máximo (una letra con acento ocupa 2 bytes; un emoji, 4), con al menos una letra mayúscula, una minúscula, un dígito y un carácter especial; se guarda como hash bcrypt |
-| `role` | `admin` o `user` |
-
-**Contraseñas filtradas.** Cuando se define una contraseña (`POST /users`, `PUT /users/{user_id}` con
-una contraseña, `PUT /users/me/password`, una invitación aceptada y el primer admin), la API la consulta en
-[Pwned Passwords, de Have I Been Pwned](https://haveibeenpwned.com/Passwords), y la rechaza con `422`
-cuando aparece en una filtración conocida. Solo se envían los primeros 5 caracteres hexadecimales del
-SHA-1 de la contraseña (k-anonimato, con padding); la comparación ocurre en la API. El login nunca
-hace esta verificación, así que un usuario cuya contraseña se filtró después todavía puede iniciar
-sesión y cambiarla. Si la verificación no obtiene respuesta (error de red, timeout, un estado
-distinto de 200), la contraseña se acepta, con una advertencia en el log. `BREACHED_PASSWORD_CHECK`
-la desactiva (`off`) o la deja en `warn` (solo registra en el log). `uv run seed` escribe
-directamente en la base de datos, así que nunca hace la verificación.
-
-### Respuestas de error
-
-| Estado | Situación |
-|--------|----------|
-| `400 Bad Request` | La contraseña actual es incorrecta en un cambio de contraseña; la invitación no funciona |
-| `401 Unauthorized` | Email o contraseña inválidos; token ausente, inválido, vencido o revocado |
-| `403 Forbidden` | El usuario está bloqueado o inactivo (en el login, solo con la contraseña correcta); la ruta es solo para admins; el token personal no lo permite |
-| `404 Not Found` | El usuario no existe; no tienes ningún token personal con ese ID |
-| `409 Conflict` | El email ya está registrado; la acción dejaría el sistema sin ningún admin que pueda iniciar sesión; ya tienes 20 tokens personales; una invitación para quien ya tiene contraseña, está bloqueado o está inactivo |
-| `422 Unprocessable Entity` | La solicitud es inválida; la contraseña nueva aparece en una filtración de datos |
-| `503 Service Unavailable` | Solo en `/health/ready`: la base de datos no responde |
-
-`detail` es un mensaje, salvo en el `422` de una solicitud inválida, donde es una lista. Cada error de
-la lista tiene solo `type`, `loc` y `msg`, y nunca repite lo que se envió, así que una contraseña
-rechazada no vuelve en la respuesta:
-
-```json
-{
-  "detail": [
-    {
-      "type": "string_too_short",
-      "loc": ["body", "password"],
-      "msg": "String should have at least 8 characters"
-    }
-  ]
-}
-```
+  este proyecto. Consérvalos como ejemplos o bórralos, con la imagen en [Calidad](docs/quality.es-419.md#qa).
 
 ---
 
@@ -925,73 +672,6 @@ Las variables del servidor MCP están en [Servidor MCP](#configuración-1).
 | `MYSQL_SSL_CA` | — | Solo en MySQL: archivo con el certificado de la CA del servidor; con él se verifican el certificado y el nombre del servidor. PostgreSQL tiene `PGSSLMODE` y `PGSSLROOTCERT` |
 | `POSTGRES_PASSWORD`, `MYSQL_PASSWORD` | — | Solo para Docker Compose y `.env`: la contraseña de la base de datos del contenedor, escrita una sola vez; Compose y `.env` arman `DATABASE_URL` a partir de ella. Solo letras y números |
 | `DUM_API`, `DUM_DATABASE`, `COMPOSE_PROFILES` | `python`, `postgresql`, vacío | Solo para Docker Compose: lo que levanta. Consulta [Cómo elegir](#cómo-elegir) |
-
----
-
-## Calidad del código
-
-```bash
-uv run pytest                 # ejecuta las pruebas
-uv run pytest --cov           # con cobertura de ramas por archivo (falla por debajo del 97%)
-uv run ruff check .           # lint
-uv run ruff format --check .  # formato
-uv run codespell              # ortografía en inglés
-uv run pyright                # verificación de tipos
-```
-
-Cada prueba que usa una base de datos corre dos veces, sobre un PostgreSQL 19 y un MySQL 9.7 reales
-(`--engine postgresql` o `--engine mysql` ejecuta solo una): contenedores desechables que se inician una vez
-por ejecución con [testcontainers](https://testcontainers.com/) (Docker debe estar en ejecución), con
-imágenes fijadas, o las bases de datos de `TEST_DATABASE_URL` y `TEST_MYSQL_DATABASE_URL` cuando están
-definidas (los contenedores de servicio del CI). El esquema viene de las migraciones de Alembic y
-cada prueba empieza con las tablas vacías. Cubren los esquemas, los repositorios, los servicios
-(bloqueo, roles, tokens), la capa HTTP con `TestClient` (login, refresh, logout, tokens vencidos y
-falsificados, y cada ruta para cada rol), las migraciones (ida y vuelta con upgrade y downgrade, el
-esquema que esperan los repositorios, ejecuciones simultáneas), la copia entre las dos bases de datos en ambos sentidos, la copia desde DuckDB, el arranque
-(primer admin, configuración inválida), los scripts de línea de comandos y las condiciones de carrera
-que cierran los bloqueos de fila: dos refresh con el mismo token, una reutilización durante una
-rotación, un login durante un cambio de contraseña, dos admins que se quitan o reciben ataques al
-mismo tiempo. [Hypothesis](https://hypothesis.readthedocs.io/)
-genera nombres, emails y contraseñas para pruebas basadas en propiedades de los validadores (incluido
-el límite de 72 bytes de bcrypt). El CI ejecuta las pruebas con cobertura de ramas y falla por debajo
-del 97%.
-
-La documentación se revisa con [LanguageTool](https://languagetool.org/), en inglés, portugués de Brasil y español latinoamericano (requiere Java 17+; el script descarga LanguageTool una sola vez en `.cache/`). Un segundo script, sin usar la red, verifica que todos los enlaces relativos y las anclas funcionen y que cada traducción tenga los mismos títulos, bloques de código y tablas que el archivo en inglés:
-
-```bash
-scripts/languagetool.sh --background && uv run python scripts/check_text.py
-uv run python scripts/check_docs.py
-```
-
-### QA
-
-Una suite de [Playwright](https://playwright.dev/python/) en `qa/` prueba la API en vivo de punta a
-punta, en el CI y antes de cada release: levanta una base de datos desechable, ejecuta `migrate`, arranca la API sobre
-ella con una clave y un admin aleatorios, recorre cada flujo por HTTP, inicia sesión con el botón
-**Authorize** de Swagger UI en un navegador headless y escribe un reporte. No forma parte de
-`uv run pytest`, que ejecuta solo `tests/`.
-
-```bash
-uv run playwright install chromium   # una vez; sin él, la suite usa el Google Chrome instalado
-uv run pytest qa                                     # en PostgreSQL, reporte en qa/output/
-uv run pytest qa --engine mysql                      # lo mismo en MySQL
-uv run pytest qa --api go                            # lo mismo en la API en Go (necesita Go)
-uv run pytest qa --tls                               # con la base de datos por TLS, verificado
-uv run pytest qa --api both                          # las dos API a la vez, en una sola base de datos
-uv run pytest qa --image dummy-user-manager:local    # en las imágenes; la de Go y la de MCP tienen el mismo tag
-uv run pytest qa --qa-report docs/qa/qa-vX.Y.Z.png      # la captura para el release
-```
-
-El CI la ejecuta para cada API en cada base de datos, con y sin TLS, y una vez más en las imágenes. Para usar
-`--image`, construye antes las tres (mira el comienzo de `docker/Dockerfile` y de `docker/go.Dockerfile`). Swagger UI carga sus scripts desde
-una CDN, así que la verificación en el navegador necesita acceso a internet.
-
-### Pre-commit
-
-```bash
-uv run pre-commit install
-uv run pre-commit run --all-files
-```
 
 ---
 
@@ -1033,7 +713,7 @@ uv run --extra mcp mcp-server-http
 Un servidor [MCP](https://modelcontextprotocol.io) opcional permite que un host de IA como Claude Code
 o Claude Desktop consulte usuarios a través de esta API y, si tú lo permites, los modifique. Por lo general, se ejecuta
 en tu máquina por stdio (también puede ser [un servicio](#ejecutarlo-como-servicio)): el host lo inicia como proceso hijo, y el servidor llama a la API REST por HTTP con un
-[token personal](#tokens-personales), como cualquier otro cliente. Nunca se conecta a la base de
+[token personal](docs/api-reference.es-419.md#tokens-personales), como cualquier otro cliente. Nunca se conecta a la base de
 datos, así que la API sigue aplicando todas las reglas (roles, alcances, qué puede contener una respuesta).
 
 | Tool | Llamada a la API | Quién puede usarla |
@@ -1067,7 +747,7 @@ Estas tools solo aparecen cuando el token tiene el alcance `read:write` y su due
   o recibes la pregunta otra vez. El host debe ser compatible con la `elicitation` de MCP; si no lo
   es, la tool se niega a hacer el cambio.
 - **Sin contraseñas ni invitaciones.** `create_user` crea un
-  [usuario sin contraseña](#usuarios-sin-contraseña), siempre con el rol `user`, y avisa que falta crear
+  [usuario sin contraseña](docs/api-reference.es-419.md#usuarios-sin-contraseña), siempre con el rol `user`, y avisa que falta crear
   la invitación: un admin inicia sesión en la API y la pide. Ninguna tool define una contraseña ni
   muestra una invitación.
 - **Reactivar también desbloquea** a quien se equivocó de contraseña demasiadas veces. No hay una tool
@@ -1089,7 +769,7 @@ Por stdio, el servidor lee estas variables del entorno que le da el host (no de 
 |----------|---------|-------------|
 | `DUM_API_URL` | `http://127.0.0.1:8000` | La URL base de la API. `http` sin cifrar solo para `localhost`, `127.0.0.1` o `::1`; cualquier otro host necesita `https` |
 | `DUM_API_ALLOW_PRIVATE_HTTP` | `false` | Con `true`, acepta también `http` sin cifrar hacia una red privada, como `host.docker.internal`: desde un contenedor, la máquina de afuera. Nunca hacia un host público |
-| `DUM_API_TOKEN` | **obligatoria** | Un [token personal](#tokens-personales) de la cuenta que usa el servidor. `read` es suficiente para consultar usuarios; para modificarlos hace falta `read:write` |
+| `DUM_API_TOKEN` | **obligatoria** | Un [token personal](docs/api-reference.es-419.md#tokens-personales) de la cuenta que usa el servidor. `read` es suficiente para consultar usuarios; para modificarlos hace falta `read:write` |
 
 El token no se puede renovar: cuando vence o se revoca, las tools responden con un error que lo dice, y
 tú creas otro y reinicias el servidor. Hasta la 3.x, el servidor iniciaba sesión con `DUM_API_EMAIL` y
@@ -1472,24 +1152,6 @@ Lo que corresponde al borde (ingress, gateway o proxy inverso), no a la app:
 
 Los 26 usuarios ficticios tienen contraseñas públicas: nunca ejecutes `uv run seed` en un deployment
 público.
-
----
-
-## QA
-
-![Reporte de QA v3.0.0](docs/qa/qa-v3.0.0.png)
-
-El reporte de v3.0.0 viene de la suite de Playwright en `qa/` (consulta [Calidad del código](#qa)), ejecutada contra una instancia en vivo, y cubre escenarios de éxito y de falla:
-
-- **Login**: formulario OAuth2, contraseña incorrecta y email desconocido con la misma respuesta, cuerpo JSON rechazado, el `/login` de la v1 ya no existe
-- **Tokens**: rotación del refresh, reutilización de un refresh token ya usado que revoca todas las sesiones, logout, y bearer tokens ausentes, mal formados, alterados o de tipo incorrecto
-- **Roles**: un usuario recibe 403 en cada ruta de admin, incluso con su propio ID; sin registro público
-- **Perfil propio**: `/users/me`, se ignora un rol enviado ahí, cambio de contraseña con la contraseña actual, sesiones anteriores revocadas
-- **Estado del usuario**: la inactivación corta el acceso de inmediato, incluso para un token emitido antes; reactivación, bloqueo después de 5 fallas, desbloqueo
-- **Último admin**: no se puede inactivar, eliminar ni degradar
-- **Swagger UI**: el botón **Authorize** inicia sesión y después las rutas protegidas funcionan en el navegador
-
-Los reportes de [v1.0.0](docs/qa/qa-v1.0.0.png) y [v2.0.0](docs/qa/qa-v2.0.0.png) se conservan como referencia.
 
 ---
 

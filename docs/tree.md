@@ -43,7 +43,7 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 - [`CODE_OF_CONDUCT.md`](../CODE_OF_CONDUCT.md): How we treat each other here.
 - [`CONTRIBUTING.md`](../CONTRIBUTING.md): How to change something and send it.
 - [`LICENSE`](../LICENSE): MIT: use it, change it, share it.
-- [`README.md`](../README.md): The front door: what this is, how to run it, and the reference of everything.
+- [`README.md`](../README.md): The front door: what this is, how to install and configure it, and where to read the rest.
 - [`SECURITY.md`](../SECURITY.md): How to report a vulnerability in private.
 - [`alembic.ini`](../alembic.ini): Only for creating a new migration from the command line.
 - [`pyproject.toml`](../pyproject.toml): The Python package: version, dependencies, commands, and the settings of its tools.
@@ -216,11 +216,13 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 <blockquote>
 
 - [`SESSION_PROMPT.md`](../docs/SESSION_PROMPT.md): What to paste at the start of a session with an AI assistant.
+- [`api-reference.md`](../docs/api-reference.md): Every route of the API, with examples, the validation rules and the errors.
 - [`architecture.md`](../docs/architecture.md): How it all fits together, why, and what its limits are.
 - [`contract.md`](../docs/contract.md): What both APIs must do, and an answer does not show. English only.
 - [`data-model.md`](../docs/data-model.md): Every table and column of the database, with its type, its rules and its reason.
 - [`eks-rds.md`](../docs/eks-rds.md): How to install on Amazon EKS with the database on RDS.
 - `plan-4.0.md`: The working plan of version 4.0. Temporary: it leaves with the release.
+- [`quality.md`](../docs/quality.md): The tests, the QA and the other checks, and how to run each one.
 - [`switch-database-kubernetes.md`](../docs/switch-database-kubernetes.md): How to move to the other database in a cluster.
 - [`tree.md`](../docs/tree.md): This map. Written by `scripts/project_tree.py`.
 - [`xok.md`](../docs/xok.md): XGH, CI/CD and XOK, what is enough for most projects, the stories and the manifesto.

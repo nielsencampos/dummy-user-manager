@@ -37,7 +37,7 @@ Inactivating keeps the row.
 | `failed_login_attempts` | `INTEGER` | `INT` | No | `0` | Wrong passwords in a row; back to 0 at a login or when an admin unblocks the user. Reactivating does it too. At `MAX_LOGIN_ATTEMPTS` the user is blocked. Never negative. It does not count while the user is blocked, inactive or pending. |
 | `created_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | When the user was created; stored in UTC. |
 | `updated_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | Last change to the user. A login counts; a wrong password, only when it blocks the user. Stored in UTC. The API sets it, not a trigger: a change made by hand has to set it too. |
-| `is_pending` | `BOOLEAN` | `TINYINT(1)` | No | `false` | True until the user has a password, set with an invite or by an admin. See [Users without a password](../README.md#users-without-a-password). |
+| `is_pending` | `BOOLEAN` | `TINYINT(1)` | No | `false` | True until the user has a password, set with an invite or by an admin. See [Users without a password](api-reference.md#users-without-a-password). |
 
 ## `refresh_tokens`
 
