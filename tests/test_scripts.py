@@ -282,6 +282,69 @@ def test_large_headers_are_refused(database_url: str, tmp_path: Path) -> None:
             process.terminate()
 
 
+@mark.only_on("postgresql")
+@mark.parametrize("service", ["serve", "mcp_server_http"])
+@mark.parametrize(
+    ("host", "answers"),
+    [("::", {"127.0.0.1", "::1"}), ("0.0.0.0", {"127.0.0.1"}), ("", {"127.0.0.1"})],
+)
+def test_addresses_it_listens_on(
+    service: str, host: str, answers: set[str], database_url: str, tmp_path: Path
+) -> None:
+    """
+    The real servers, on a socket: `::` is IPv4 and IPv6, which is how a pod answers in any cluster.
+
+    Args:
+        service (str): The script of the server.
+        host (str): HOST, or DUM_MCP_HOST.
+        answers (set[str]): The addresses of this machine that it answers on.
+        database_url (str): The session's database URL.
+        tmp_path (Path): Pytest's per-test temporary directory, with no .env in it.
+    """
+    with socket() as free:
+        free.bind(("127.0.0.1", 0))
+        port: int = free.getsockname()[1]
+
+    def open_on(address: str) -> bool:
+        """
+        Try to connect.
+
+        Args:
+            address (str): The address.
+
+        Returns:
+            bool: Whether somebody listens there.
+        """
+        with suppress(OSError), create_connection((address, port), timeout=10):
+            return True
+
+        return False
+
+    settings: dict[str, str] = {
+        "DATABASE_URL": database_url,
+        "JWT_SECRET_KEY": TEST_SETTINGS.secret_key,
+        "DUM_MCP_STATE_KEY": TEST_SETTINGS.secret_key,
+        "LOGS_PATH": str(tmp_path),
+        **{"HOST": host, "PORT": str(port), "DUM_MCP_HOST": host, "DUM_MCP_PORT": str(port)},
+    }
+
+    with Popen(
+        [executable, "-m", f"dummy_user_manager._scripts.{service}"],
+        env={**{k: v for k, v in environ.items() if not k.startswith("DUM_")}, **settings},
+        cwd=tmp_path,
+    ) as process:
+        try:
+            for _ in range(150):
+                if open_on("127.0.0.1"):
+                    break
+
+                sleep(0.1)
+
+            assert {address for address in ("127.0.0.1", "::1") if open_on(address)} == answers
+        finally:
+            process.terminate()
+
+
 class TestClean:
     """
     Tests for `uv run clean`, on a temporary tree.

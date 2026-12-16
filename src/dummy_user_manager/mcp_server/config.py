@@ -14,7 +14,7 @@ from re import Pattern, compile
 from typing import Final
 from urllib.parse import SplitResult, urlsplit
 
-from dummy_user_manager.core import ConfigurationError, load_port
+from dummy_user_manager.core import ConfigurationError, load_host, load_port
 from dummy_user_manager.schemas import PERSONAL_TOKEN_PATTERN, PERSONAL_TOKEN_PREFIX
 
 DEFAULT_API_URL: Final[str] = "http://127.0.0.1:8000"
@@ -261,7 +261,7 @@ def load_service_settings() -> ServiceSettings:
     return ServiceSettings(
         api_url=check_api_url(getenv("DUM_API_URL") or DEFAULT_API_URL, _load_private_http()),
         state_key=state_key,
-        host=getenv("DUM_MCP_HOST") or "127.0.0.1",
+        host=load_host("DUM_MCP_HOST"),
         port=load_port("DUM_MCP_PORT", "8001"),
         allowed_hosts=_load_allowed_hosts(),
     )

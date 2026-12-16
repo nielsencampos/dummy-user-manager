@@ -41,8 +41,8 @@ updates:
       docker:
         patterns: ["*"]
 
-  # The PostgreSQL and MySQL images in docker/docker-compose.db-*.yml, and PostgreSQL's in the Helm
-  # chart's values.yaml. They are pinned in .github/workflows/ci.yml, tests/conftest.py,
+  # The PostgreSQL and MySQL images in docker/docker-compose.db-*.yml, and in the Helm chart's
+  # values.yaml. They are pinned in .github/workflows/ci.yml, tests/conftest.py,
   # qa/conftest.py and go/internal/dbtest too, which Dependabot does not update: tests/test_pins.py
   # fails its pull request until they match.
   - package-ecosystem: "docker-compose"
@@ -52,14 +52,22 @@ updates:
     groups:
       databases-compose:
         patterns: ["*"]
+    # Only MySQL 9.7 LTS is tested. What comes after it is numbered by year and month (26.7, 26.10), and is
+    # not an LTS until 28.4: a change by hand.
+    ignore:
+      - dependency-name: "mysql"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "helm"
     directory: "/charts/dummy-user-manager"
     schedule:
       interval: "weekly"
     groups:
-      postgres-helm:
+      databases-helm:
         patterns: ["*"]
+    ignore: # as above
+      - dependency-name: "mysql"
+        update-types: ["version-update:semver-major"]
 
   # Terraform providers in infra/ (the lock files too). infra/local/cluster uses no provider.
   - package-ecosystem: "terraform"

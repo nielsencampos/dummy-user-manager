@@ -6,7 +6,6 @@ metadata:
     {{- include "dum.api.labels" . | nindent 4 }}
 data:
   LOGS_PATH: "/app/logs"
-  HOST: "0.0.0.0"
   {{- range $name, $value := .Values.config }}
   {{ $name }}: {{ $value | toString | quote }}
   {{- end }}

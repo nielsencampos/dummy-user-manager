@@ -1,0 +1,148 @@
+{{- /*
+MySQL in the cluster (database.mode=local with database.engine=mysql): the same shape as
+postgresql.yaml, one instance with its own volume and a headless Service, and the same limits: no
+failover and no backups.
+
+It runs under the Pod Security "restricted" profile with no exception: 999 is the image's mysql
+user, and its entrypoint needs no root when started as it. The root filesystem is read-only; the data
+volume, the socket directory and /tmp are the only writable paths.
+*/ -}}
+{{- if include "dum.runs" (list . "mysql") }}
+{{- $name := include "dum.mysql.fullname" . }}
+{{- /* Over TCP: the first boot answers on the socket before it is ready. It needs no password. */}}
+{{- $ready := list "mysqladmin" "ping" "-h" "127.0.0.1" "--silent" }}
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "dum.mysql.labels" . | nindent 4 }}
+spec:
+  clusterIP: None
+  selector:
+    {{- include "dum.mysql.selectorLabels" . | nindent 4 }}
+  ports:
+    - name: mysql
+      protocol: TCP
+      port: 3306
+      targetPort: mysql
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "dum.mysql.labels" . | nindent 4 }}
+spec:
+  serviceName: {{ $name }}
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "dum.mysql.selectorLabels" . | nindent 6 }}
+  template:
+    metadata:
+      # Only what the selector needs, as in postgresql.yaml.
+      labels:
+        {{- include "dum.mysql.selectorLabels" . | nindent 8 }}
+    spec:
+      {{- include "dum.podSecurity" (dict "root" . "user" 999) | nindent 6 }}
+      containers:
+        - name: mysql
+          image: {{ include "dum.databaseImage" .Values.mysql.image | quote }}
+          imagePullPolicy: {{ .Values.mysql.image.pullPolicy }}
+          # A subdirectory of the volume: MySQL wants an empty one, and the root of a new disk has a
+          # lost+found.
+          args: ["--datadir=/var/lib/mysql/data"]
+          securityContext:
+            {{- include "dum.containerSecurityContext" . | nindent 12 }}
+          env:
+            - name: MYSQL_DATABASE
+              value: {{ .Values.mysql.auth.database | quote }}
+            - name: MYSQL_USER
+              value: {{ .Values.mysql.auth.username | quote }}
+            - name: MYSQL_PASSWORD
+              valueFrom: &password
+                secretKeyRef:
+                  name: {{ include "dum.mysql.secretName" . }}
+                  key: {{ .Values.mysql.auth.existingSecretKey }}
+            # root only logs in from inside the pod. A random password would be printed in the log.
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom: *password
+            - name: MYSQL_ROOT_HOST
+              value: localhost
+          ports:
+            - name: mysql
+              containerPort: 3306
+          resources:
+            {{- toYaml .Values.mysql.resources | nindent 12 }}
+          # The first boot creates the data files. Killed halfway, it would leave them unusable, so it
+          # has 10 minutes before liveness counts.
+          startupProbe:
+            exec:
+              command: {{ toJson $ready }}
+            periodSeconds: 5
+            timeoutSeconds: 5
+            failureThreshold: 120
+          readinessProbe:
+            exec:
+              command: {{ toJson $ready }}
+            periodSeconds: 5
+            timeoutSeconds: 5
+          livenessProbe:
+            exec:
+              command: {{ toJson $ready }}
+            periodSeconds: 20
+            timeoutSeconds: 5
+            failureThreshold: 3
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+            - name: run
+              mountPath: /var/run/mysqld
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: run
+          emptyDir:
+            sizeLimit: 8Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 256Mi
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+        labels:
+          {{- include "dum.mysql.selectorLabels" . | nindent 10 }}
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        {{- with .Values.mysql.persistence.storageClass }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ .Values.mysql.persistence.size }}
+{{- if .Values.networkPolicy.enabled }}
+---
+# Only the API pods of this release reach MySQL, and only on 3306. No egress at all, as in
+# postgresql.yaml.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "dum.mysql.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "dum.mysql.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  ingress:
+    - from:
+        {{- include "dum.databaseClients" . | nindent 8 }}
+      ports:
+        - protocol: TCP
+          port: 3306
+{{- end }}
+{{- end }}

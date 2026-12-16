@@ -20,7 +20,7 @@ from typing import Final
 from dotenv import load_dotenv
 from uvicorn import run
 
-from dummy_user_manager.core import ConfigurationError, load_log_level, load_port
+from dummy_user_manager.core import ConfigurationError, load_host, load_log_level, load_port
 
 # How long a stop waits for the requests in progress. With no limit, a client that never ends its
 # request keeps the process alive. Below the 30 seconds that Kubernetes waits before it kills it.
@@ -48,12 +48,11 @@ def main() -> None:
         print(f"  ✗ {exception}", file=sys.stderr)
         sys_exit(1)
 
-    host: str = getenv("HOST") or "127.0.0.1"  # empty would listen on every interface
     reload: bool = getenv("RELOAD", "false").lower() == "true"
 
     run(
         "dummy_user_manager.main:app",
-        host=host,
+        host=load_host(),
         port=port,
         log_level=log_level,
         reload=reload,

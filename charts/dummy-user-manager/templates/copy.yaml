@@ -1,0 +1,101 @@
+{{- /*
+Moves the data to the other database, only while copyFrom.mode is set: a Job that creates the tables
+in the database of `database` and copies everything from the one of `copyFrom`, which is only read.
+The steps are in docs/switch-database-kubernetes.md.
+
+The API must be stopped, since what it wrote after the copy started would be left behind: the chart
+refuses to go on with replicas, or with a pod that is still finishing.
+
+It is all or nothing: a copy that fails writes nothing, and one that was already made is left as it
+is, so the Job may try again.
+*/ -}}
+{{- if (.Values.copyFrom).mode }}
+{{- $name := printf "%s-copy" (include "dum.fullname" . | trunc 50 | trimSuffix "-") }}
+{{- if ne (int .Values.replicaCount) 0 }}
+{{- fail "copyFrom needs the API stopped: upgrade with replicaCount=0 first, and wait until its pods are gone" }}
+{{- end }}
+{{- range (lookup "v1" "Pod" .Release.Namespace "").items }}
+{{- if and (eq (index (.metadata.labels | default dict) "app.kubernetes.io/component" | default "") "api") (eq (index .metadata.labels "app.kubernetes.io/instance" | default "") $.Release.Name) }}
+{{- fail (printf "copyFrom needs the API stopped, and the pod %s is still there: wait until it is gone" .metadata.name) }}
+{{- end }}
+{{- end }}
+{{- $target := dict "root" . "db" (include "dum.database" . | fromYaml) }}
+{{- $source := dict "root" . "db" (include "dum.sourceDatabase" . | fromYaml) }}
+{{- $mounts := printf "%s\n%s" (include "dum.databaseCaMount" $target.db) (include "dum.databaseCaMount" $source.db) | trim }}
+apiVersion: batch/v1
+kind: Job
+metadata:
+  # A Job cannot change, so each revision has its own, and Helm deletes the one before.
+  name: {{ $name }}-{{ .Release.Revision }}
+  labels:
+    {{- include "dum.copy.labels" . | nindent 4 }}
+spec:
+  backoffLimit: 3
+  template:
+    metadata:
+      labels:
+        {{- include "dum.copy.labels" . | nindent 8 }}
+    spec:
+      restartPolicy: Never
+      {{- include "dum.podSecurity" (dict "root" . "user" 1000) | nindent 6 }}
+      {{- with .Values.imagePullSecrets }}
+      imagePullSecrets:
+        {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- range $step := list "migrate" "migrate-db" }}
+      {{- if eq $step "migrate" }}
+      initContainers:
+      {{- else }}
+      containers:
+      {{- end }}
+        - name: {{ $step }}
+          image: {{ include "dum.image" $ | quote }}
+          imagePullPolicy: {{ $.Values.image.pullPolicy }}
+          command: ["/app/.venv/bin/{{ $step }}"]
+          securityContext:
+            {{- include "dum.containerSecurityContext" $ | nindent 12 }}
+          env:
+            {{- include "dum.databaseEnv" $target | trim | nindent 12 }}
+            {{- if eq $step "migrate-db" }}
+            {{- include "dum.databaseEnv" $source | trim | nindent 12 }}
+            {{- end }}
+          resources:
+            {{- toYaml $.Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+            {{- with $mounts }}
+            {{- . | nindent 12 }}
+            {{- end }}
+      {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+        {{- range list $target $source }}
+        {{- with include "dum.databaseCaVolume" .db | trim }}
+        {{- . | nindent 8 }}
+        {{- end }}
+        {{- end }}
+{{- if .Values.networkPolicy.enabled }}
+---
+# Nobody reaches the Job, and it reaches only the two databases and DNS.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "dum.copy.labels" . | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "dum.copy.selectorLabels" . | nindent 6 }}
+  policyTypes:
+    - Ingress
+    - Egress
+  egress:
+    {{- include "dum.dnsEgress" . | nindent 4 }}
+    {{- include "dum.databaseEgress" $target | nindent 4 }}
+    {{- include "dum.databaseEgress" $source | nindent 4 }}
+{{- end }}
+{{- end }}

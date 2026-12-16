@@ -14,8 +14,8 @@ output "context" {
   value       = local.context
 }
 
-output "image" {
-  description = "API image loaded into the node (empty when none was)."
-  value       = var.image
+output "images" {
+  description = "Images loaded into the node."
+  value       = keys(var.images)
   depends_on  = [terraform_data.image]
 }
