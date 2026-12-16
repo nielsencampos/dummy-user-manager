@@ -33,7 +33,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
 | [x] | 4a | Images, Compose, and the script that switches the database | 3b, B4 |
 | [x] | 4b | Helm chart, NetworkPolicy, kind, and the EKS and RDS guide | 4a |
-| [ ] | 5a | Architecture doc, ADRs, the map of the project and the XOK document | 4b |
+| [x] | 5a | Architecture doc, ADRs, the map of the project and the XOK document | 4b |
 | [ ] | 5b | The site, and the GitHub settings in Terraform | 5a |
 | [ ] | 6 | New README | 5b |
 | [ ] | R | Version bump, release notes, full QA, then the tag | 6 |
@@ -1161,6 +1161,38 @@ Split in two on 2026-12-16 (the maintainer agreed), one PR each:
 - **5b, the site:** the generator, chosen with the maintainer, which shows the texts of 5a and has no copy of its own; the home page; the
   build in CI; and the Terraform of Pages, the description, the topics and the admin bypass, which the maintainer applies. It adds its own
   files to the map.
+
+### 5a: the texts
+
+Decided while writing them (2026-12-16), for the phases that show, link or check them:
+
+- **Twelve ADRs** and an index, in `docs/adr/`. Number 13 is for the admin bypass. A new one goes in the three indexes too.
+- **The diagrams are flowcharts in the levels of C4**, not Mermaid's own `C4Context`, which is still experimental. All 33 (11 for each language) were
+  rendered with Mermaid 12.4.1 and looked at. Nothing in CI does that.
+- **The map:** `scripts/project_tree.py` writes `docs/TREE.md` from `git ls-files` and `docs/tree.toml`. `--check` runs in the `text` job, and
+  `tests/test_project_tree.py` proves that it fails when it should. It also fails when a function of "follow a login" moves. `*` in a path is for files of one kind.
+- **"The way to the database" was tried on kind**, with an external PostgreSQL over TLS: the command works while the pod is in `Init`, a wrong `cidrs` gives
+  `TimeoutError`, and a name that does not exist `gaierror`. The overlap of networks, the MTU and everything about a VPN were not tried.
+- **Left out, since nothing proves it any more:** the spelling checker that refused the proverb twice, and the 20 deadlocks of the load test.
+
+Where this plan and the code disagree:
+
+- The contract has 1,431 cases now, not 1,404. The texts say "more than 1,400", and the golden rule "1,400".
+- "Two login bugs" were one about the login and one about the rule of new passwords. The texts say what each was.
+- Memory right after the start, with no request: 92 MB in Python and 3 in Go. The README says 140 and 6, which 4a measured in another way. The new texts say
+  "about a hundred" and "a few". Phase 6 should measure again and say how.
+- The pull request of B3 says 680 tests, and this plan 685. The texts say "hundreds".
+
+For 5b: `docs/adr/0013-...` about the bypass; its files in `docs/tree.toml`; `<details>` and Mermaid have to work in the generator; the security section of the
+architecture does not mention the bypass today.
+
+For 6: the manifesto and the stories are in `docs/XOK.md`, so the README needs only the short version. The links that 5a added are in Project Structure,
+Architecture and Why this is overkill. The statement that is not a joke is in the architecture; the README and SECURITY still need it.
+
+For the release: when this file is deleted, its sentence in `docs/tree.toml` goes with it, and then run `scripts/project_tree.py`. Give the new report of the QA no
+sentence: the pattern `docs/qa-*.png` has it. The texts already speak of 4.0.0 as released. XOK says "a phase 0b" and "this text near the end" about this plan, with no link.
+
+### The plan of phase 5
 
 - `docs/architecture.md` in the three languages: goals, C4 diagrams in Mermaid, sequences (login,
   refresh, password change, MCP tool call), data model, migrations, security, deployment, parity, known
