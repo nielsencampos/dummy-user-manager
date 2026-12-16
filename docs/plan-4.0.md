@@ -95,6 +95,7 @@ Made by the maintainer:
   - Left as they are, and written down: the 3 to 5 ms of a login that tell a known email, the 403 to the right
     password of a blocked user, and the odd tokens that only who has the key can sign.
 - The site is made with Starlight, with its default look (2026-12-16, for phase 5b).
+- The description opens with the line of the home page, and then tells the choice (2026-12-16, phase 5b).
 
 Nothing waits for the maintainer now.
 
@@ -1201,6 +1202,31 @@ of `docs/`: Architecture, Design Decisions, Project Structure and Data Model lef
 For the release: when this file is deleted, its sentence in `scripts/tree.toml` goes with it, and then run `scripts/project_tree.py`. Give the new report of the QA no
 sentence: the pattern `docs/qa/qa-*.png` has it. The texts already speak of 4.0.0 as released. XOK says "a phase 0b" and "this text near the end" about this plan, with no link.
 
+### 5b: the site
+
+Decided while making it (2026-12-16):
+
+- **No text of 5a had to change for the site.** `site/prepare.mjs` makes the pages during the build (title, language folder, links, images,
+  diagrams), and git ignores them. `site/home.md` is the only text of its own.
+- **What the site shows:** `docs/` without this plan, README, CONTRIBUTING, SECURITY, CODE_OF_CONDUCT and the release notes. A page with no
+  translation (the contract, the notes of 2.0.0 in Spanish) shows the English one with a notice. CLAUDE.md and the code are links to GitHub, at the tag.
+- **The checks** are ours, in `scripts/check_site.py`: each link and anchor of the finished pages, with the base path, and each diagram drawn
+  in a browser. Tried by breaking a diagram, a file name and an anchor: each one failed. It also found that the sitemap was never written, since
+  its library refuses `es-419`: the site calls that language `es`, which is also the only Spanish that Starlight has words in.
+- **`site-release` waits for `chart-release`**, so the site never describes a version that cannot be installed yet. It never ran: the first
+  time is the tag.
+- **Pages was already on** at GitHub, published by the workflow, and the `github-pages` environment only takes the `main` branch. Terraform
+  imports Pages and adds the `v*` tag. It does not take `main` out: see the order under [Release](#release).
+- **`require_extra_approval_for_unattributed_changes` blocks nothing here.** GitHub's docs say that it is about pull requests that Copilot opens under
+  its own name, and that it has no effect when the ruleset asks for zero approvals, as ours does. It is in public preview, so read it again before the apply:
+  <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets>
+- **The bypass only leaves with the apply.** The ADR 13, the READMEs and CLAUDE.md already speak of 4.0.0. Until then an admin can still pass over the rule.
+- **`npm audit` gives 6 moderate alerts**, all from one library (`css-what`, through `svgo`) that only runs in the build, on our own files. There was no fix
+  without going back to an old Astro. Dependabot may open an alert for it.
+
+For 6: the README needs the link to the site, and the site shows the README as "Install and use", so its first screen is seen there too, badges included.
+The description, for the first line: "Nobody needs another user manager. Until they see this one." and the choice.
+
 ### The plan of phase 5
 
 - `docs/architecture.md` in the three languages: goals, C4 diagrams in Mermaid, sequences (login,
@@ -1580,6 +1606,21 @@ Before the tag, the project's front window has to show what 4.0 is. 5b leaves it
   hand.
 - The description in `pyproject.toml`, in `main.py` and in the chart, which say the same thing in
   other words. The one in `main.py` is in the contract: export it again.
+
+**The order of the maintainer's steps, right before and after the tag:**
+
+1. The release PR is merged and `main` is green: from here on, nothing else goes in.
+2. Read the page of the rule about unattributed changes once more (link in [5b](#5b-the-site)).
+3. In `infra/github`: `terraform init`, then `terraform plan -out=github.tfplan`. On 2026-12-16 it said **7 to import, 2 to add, 3 to change, 0 to destroy**: the description
+   and the topics, the ruleset without `bypass_actors`, the environment and its `v*` tag. Anything else: stop and ask.
+4. `terraform apply github.tfplan`, with the token and the permissions of the README (`Pages` and `Actions` are new there, taken from GitHub's docs and not tried).
+5. In Settings, Environments, `github-pages`: take the `main` branch out of the list, so that only `v*` is left.
+6. In Settings, General, Social preview: upload the image that 5b delivered.
+7. Create the tag. The CI publishes the images, then the chart, then the site.
+8. Open the site from the link in the repository's description, in the three languages, and share the link somewhere to see the preview.
+
+If `site-release` fails, run only that job again: the images and the chart are already out. From step 4 to step 7 the description speaks of 4.0.0 while the last release
+is 3.0.0, so keep them close.
 
 Still open from 3.0.0: the `terraform plan` on `infra/github`, which the maintainer runs with a
 temporary token.
