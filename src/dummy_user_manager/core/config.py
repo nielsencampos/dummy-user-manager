@@ -222,6 +222,25 @@ def load_database_url(variable: str = "DATABASE_URL") -> str:
     return url
 
 
+def load_host(name: str = "HOST") -> str:
+    """
+    Read the address a server listens on: HOST for `uv run serve`.
+
+    `::` means every address, IPv4 and IPv6, as it does for most servers. uvicorn would take it as
+    IPv6 only, and a machine with no IPv6 would refuse it. An empty host gives uvicorn both, or the
+    one there is.
+
+    Args:
+        name (str): The environment variable.
+
+    Returns:
+        str: The host for uvicorn; this machine only when the variable is empty or not set.
+    """
+    host: str = getenv(name) or "127.0.0.1"
+
+    return "" if host == "::" else host
+
+
 def load_port(name: str = "PORT", default: str = "8000") -> int:
     """
     Read the port a server listens on: PORT for `uv run serve`.

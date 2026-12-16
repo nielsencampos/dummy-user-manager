@@ -240,7 +240,7 @@ Read from the environment on startup. A wrong one stops the API, with a message 
 | `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `MAX_LOGIN_ATTEMPTS` | 15, 7, 5 | ASCII digits, more than 0 |
 | `BREACHED_PASSWORD_CHECK` | `enforce` | `off`, `warn`, `enforce`; any case, spaces around ignored |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`; any case, spaces around ignored |
-| `HOST` | `127.0.0.1` | empty is the default, not every interface |
+| `HOST` | `127.0.0.1` | empty is the default, not every interface. `::` is every address, IPv4 and IPv6, and works on a machine with no IPv6 |
 | `PORT` | 8000 | 1 to 65535 |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | none | all three or none; an error never quotes the value |
 
