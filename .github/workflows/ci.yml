@@ -15,7 +15,7 @@ env:
   IMAGE_NAME: ${{ github.repository }}
   # The uv of docker/Dockerfile (without this, setup-uv installs the newest release). Dependabot
   # bumps only the Dockerfile: tests/test_pins.py fails its pull request until both match.
-  UV_VERSION: "0.13.15"
+  UV_VERSION: "0.13.16"
   # Pinned tools for the Go API (the version of Go itself is in go/go.mod).
   GOLANGCI_LINT_VERSION: "v2.16.0"
   GOVULNCHECK_VERSION: "v1.11.0"

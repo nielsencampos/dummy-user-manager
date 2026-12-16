@@ -52,6 +52,11 @@ updates:
     groups:
       databases-compose:
         patterns: ["*"]
+    # Only MySQL 9.7 LTS is tested. What comes after it is numbered by year and month (26.7, 26.10), and is
+    # not an LTS until 28.4: a change by hand.
+    ignore:
+      - dependency-name: "mysql"
+        update-types: ["version-update:semver-major"]
 
   - package-ecosystem: "helm"
     directory: "/charts/dummy-user-manager"

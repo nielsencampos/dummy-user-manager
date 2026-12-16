@@ -1081,8 +1081,11 @@ For 4b:
 - The chart's values keep `api.implementation`, `database.engine` and `database.mode`. The README can say which Compose variable each one is.
 - The upgrade guide of the README is only for Docker. The one for Helm is missing.
 
-For the release: the Python image has uv and its cache inside, which is most of its 480 MB. The `mcp` target shows how to leave
-them out. It was not touched here, since 4a kept that image as it is.
+The Python image has uv and its cache inside, which is most of its 480 MB. **It stays as it is** (the maintainer's decision, 2026-12-16): who
+wants a small image has the Go one, with 18 MB.
+
+**MySQL changed its version numbers.** After 9.7 LTS come 26.7 and 26.10, year and month, which are Innovation releases; Oracle announced the
+next LTS as 28.4, in April 2028. Only 9.7 LTS is tested here, so Dependabot ignores a new major of MySQL and still proposes 9.7.x.
 
 ## Phase 5: architecture doc and site
 
