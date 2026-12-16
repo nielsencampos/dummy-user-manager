@@ -38,10 +38,10 @@ services:
       - path: ../.env # JWT_SECRET_KEY, the optional ADMIN_* and the tokens' settings
         required: false
     environment:
-      LOG_LEVEL: INFO
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
       HOST: 0.0.0.0 # listen on every interface inside the container
       PORT: 8000 # whatever .env says: the port mapping and the healthcheck use it
-      BREACHED_PASSWORD_CHECK: enforce # off, warn or enforce; needs outbound HTTPS
+      BREACHED_PASSWORD_CHECK: ${BREACHED_PASSWORD_CHECK:-enforce} # off, warn or enforce; needs outbound HTTPS
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -79,7 +79,7 @@ services:
       DUM_MCP_PORT: 8001
       DUM_MCP_STATE_KEY: ${DUM_MCP_STATE_KEY:-} # required: it says so and stops without one
       DUM_MCP_ALLOWED_HOSTS: ${DUM_MCP_ALLOWED_HOSTS:-}
-      LOG_LEVEL: INFO
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
     depends_on:
       - api
     read_only: true

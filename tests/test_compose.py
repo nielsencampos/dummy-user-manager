@@ -158,6 +158,29 @@ def test_external_database(tmp_path: Path, example: Path) -> None:
         assert settings["PGSSLROOTCERT"] == ""
 
 
+@mark.parametrize("api", IMAGES)
+def test_settings_of_env(tmp_path: Path, api: str) -> None:
+    """
+    The log level and the breached password check are those of `.env`: who turned the check off
+    wants nothing to leave their network. Without them, or empty, they are what they were in 3.x.
+    """
+    env_file: Path = tmp_path / ".env"
+    base: str = f"DUM_API={api}\nPOSTGRES_PASSWORD={PASSWORD}\nCOMPOSE_PROFILES=mcp\n"
+
+    for lines, level, check in (
+        ("", "INFO", "enforce"),
+        ("LOG_LEVEL=\nBREACHED_PASSWORD_CHECK=\n", "INFO", "enforce"),
+        ("LOG_LEVEL=DEBUG\nBREACHED_PASSWORD_CHECK=off\n", "DEBUG", "off"),
+    ):
+        env_file.write_text(base + lines)
+
+        services: dict[str, Any] = model(env_file)["services"]
+
+        assert services["api"]["environment"]["LOG_LEVEL"] == level
+        assert services["mcp"]["environment"]["LOG_LEVEL"] == level
+        assert services["api"]["environment"]["BREACHED_PASSWORD_CHECK"] == check
+
+
 def test_mcp_service_is_private(tmp_path: Path) -> None:
     """
     The MCP service has no token and no password of its own, and only this machine reaches it.
