@@ -13,8 +13,10 @@ unless every check passed.
 from __future__ import annotations
 
 from json import loads as load_json
+from os import environ
 from pathlib import Path
 from re import MULTILINE, findall, fullmatch
+from subprocess import CompletedProcess, run
 from tomllib import loads
 from typing import Any, Final
 
@@ -212,6 +214,52 @@ def test_only_a_version_publishes_the_site() -> None:
     assert [name for name, job in jobs.items() if "pages" in job.get("permissions", {})] == [
         "site-release"
     ]
+
+
+def test_a_wrong_tag_publishes_nothing() -> None:
+    """
+    The tag is compared with the version before the first image is pushed, and the check does fail.
+    """
+    jobs: dict[str, Any] = safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
+    steps: list[dict[str, Any]] = jobs["build-and-push"]["steps"]
+    names: list[str] = [step.get("name", "") for step in steps]
+    check: dict[str, Any] = steps[names.index("Check the version against the tag")]
+    version: str = loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+
+    assert names.index(check["name"]) < names.index("Build and push")
+    assert check["if"] == "startsWith(github.ref, 'refs/tags/v')"
+
+    for tag, code in ((f"v{version}", 0), ("v99.0.0", 1)):
+        result: CompletedProcess[bytes] = run(
+            ["bash", "-ec", check["run"]],
+            cwd=ROOT,
+            env={**environ, "GITHUB_REF_NAME": tag},
+            capture_output=True,
+        )
+
+        assert result.returncode == code, tag
+
+
+def test_ci_runs_every_hook() -> None:
+    """
+    Every pre-commit hook runs in CI: in a step of its own, or in the one that skips those.
+    """
+    config: dict[str, Any] = safe_load((ROOT / ".pre-commit-config.yaml").read_text())
+    jobs: dict[str, Any] = safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
+    commands: list[str] = [step.get("run", "") for step in jobs["lint"]["steps"]]
+    skipped: list[str] = findall(
+        r"^SKIP=(\S+) uv run pre-commit run", "\n".join(commands), MULTILINE
+    )
+    own: dict[str, str] = {
+        "ruff": "uv run ruff check .",
+        "ruff-format": "uv run ruff format --check .",
+        "codespell": "uv run codespell",
+        "pyright": "uv run pyright",
+    }
+
+    assert {hook["id"] for repo in config["repos"] for hook in repo["hooks"]} > set(own)
+    assert skipped == [",".join(own)]
+    assert set(own.values()) <= set(commands)
 
 
 def test_site_packages_are_exact() -> None:

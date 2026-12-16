@@ -82,6 +82,10 @@ jobs:
       - name: Run type check
         run: uv run pyright
 
+      # What is left of the pre-commit hooks: spaces, the end of each file and YAML. The steps above run the others.
+      - name: Check the file hygiene
+        run: SKIP=ruff,ruff-format,codespell,pyright uv run pre-commit run --all-files --show-diff-on-failure
+
       # Static checks of infra/ only: no plan, no apply, no cluster, no credentials (init downloads the
       # providers pinned in .terraform.lock.hcl).
       - name: Install Terraform
@@ -542,6 +546,7 @@ jobs:
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0
         with:
           path: site/dist
+          retention-days: 30 # one day by default: then site-release could not run again alone
 
   # The one check the main branch's ruleset requires (infra/github). It waits for every check job
   # and fails if any of them failed, was cancelled or was skipped, so the required name never
@@ -588,6 +593,17 @@ jobs:
 
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      # Before anything is public: a version that was published is never replaced.
+      - name: Check the version against the tag
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version=$(sed -nE 's/^version: *"?([^"]+)"?$/\1/p' charts/dummy-user-manager/Chart.yaml)
+          app_version=$(sed -nE 's/^appVersion: *"?([^"]+)"?$/\1/p' charts/dummy-user-manager/Chart.yaml)
+          if [ "v$version" != "$GITHUB_REF_NAME" ] || [ "v$app_version" != "$GITHUB_REF_NAME" ]; then
+            echo "::error::Chart version $version / appVersion $app_version do not match the tag $GITHUB_REF_NAME"
+            exit 1
+          fi
 
       - name: Log in to GitHub Container Registry
         uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
@@ -650,15 +666,6 @@ jobs:
           echo "${HELM_SHA256}  helm.tar.gz" | sha256sum --check
           tar -xzf helm.tar.gz --strip-components=1 -C bin linux-amd64/helm
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
-
-      - name: Check the chart's version against the tag
-        run: |
-          version=$(sed -nE 's/^version: *"?([^"]+)"?$/\1/p' charts/dummy-user-manager/Chart.yaml)
-          app_version=$(sed -nE 's/^appVersion: *"?([^"]+)"?$/\1/p' charts/dummy-user-manager/Chart.yaml)
-          if [ "v$version" != "$GITHUB_REF_NAME" ] || [ "v$app_version" != "$GITHUB_REF_NAME" ]; then
-            echo "::error::Chart version $version / appVersion $app_version do not match the tag $GITHUB_REF_NAME"
-            exit 1
-          fi
 
       - name: Point the packaged chart at this repository's image
         env:

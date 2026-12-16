@@ -86,7 +86,7 @@ so the required name never depends on the matrix. A new check job goes in its `n
 `build-and-push`'s. CI builds and pushes the three images to GHCR (`<repo>`, `<repo>-go` and `<repo>-mcp`) only
 on a push to `main` (the commit SHA) and on a push of a `v*` tag (the version, e.g. `3.0.0`, and
 the commit SHA); never a `latest` tag (`flavor: latest=false`). A test compares them with the ones `images` tries. On a `v*` tag only, after the
-image, `chart-release` checks that the chart's `version` and `appVersion` match the tag, sets the
+image, whose job checks first that the chart's `version` and `appVersion` match the tag, `chart-release` sets the
 packaged chart's `image.repository` to `ghcr.io/<owner>/<repo>` (lowercased, from the running
 repository: no owner is written in the repo), and pushes it with `helm push` to
 `oci://ghcr.io/<owner>/charts` (`packages: write` on that job only). After it, also on a `v*` tag only, `site-release` publishes the same
@@ -971,7 +971,7 @@ code. When the stack changes, update them too.
   (next item). The tag `vX.Y.Z` publishes the image and then the chart.
 - Versions follow SemVer and live in four places: `pyproject.toml`, the `version=` of the FastAPI
   app in `main.py`, and the chart's `version` and `appVersion` in
-  `charts/dummy-user-manager/Chart.yaml` (`appVersion` is the default image tag; `chart-release`
+  `charts/dummy-user-manager/Chart.yaml` (`appVersion` is the default image tag; `build-and-push`
   refuses a tag that does not match both). Run `uv lock` after changing the first. The commands in the docs name the version too, so that they can be pasted: change it in
   the README and in `docs/` (`git grep -nE '(--version |dummy-user-manager(-mcp)?:)[0-9]' -- '*.md' ':!docs/releases'`).
 
