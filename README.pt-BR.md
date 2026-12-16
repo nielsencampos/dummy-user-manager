@@ -109,6 +109,8 @@ que mudar num repositório criado a partir dele.
 
 ## Estrutura do projeto
 
+O [mapa do projeto](docs/TREE.pt-BR.md) tem todos os arquivos, com a função de cada um, e um caminho curto para começar a ler o código.
+
 ```
 src/
   dummy_user_manager/
@@ -1233,6 +1235,9 @@ uv run pre-commit run --all-files
 
 ## Arquitetura
 
+A visão completa, com diagramas e os limites conhecidos, está no [documento de arquitetura](docs/architecture.pt-BR.md), e os motivos
+estão nas [decisões](docs/adr/README.pt-BR.md). Esta é a versão curta:
+
 ```
 Requisição HTTP
     │
@@ -1669,6 +1674,8 @@ antes de uma release e depois de mexer no `charts/` ou no `infra/`, localmente o
 ---
 
 ## Por que isto é exagero (de propósito)
+
+A versão longa, com o que basta para a maioria dos projetos, está em [XGH, CI/CD e XOK](docs/XOK.pt-BR.md).
 
 Sendo sincero: uma API que gerencia algumas dezenas de usuários não precisa de Kubernetes,
 NetworkPolicies, Terraform nem pool de conexões. Mesmo assim, ela tem um chart Helm, com schema

@@ -262,7 +262,7 @@ Para cambiar después, con los datos: [el script para Compose](../README.es-419.
 
 ## Dos solicitudes al mismo tiempo
 
-Con varias copias de la API, dos solicitudes sobre el mismo usuario pueden ejecutarse en dos máquinas. Una verificación en el código ("¿hay otro admin? sí, sigue") no
+Con varias copias de la API, dos solicitudes sobre el mismo usuario pueden ejecutarse en dos máquinas. Una verificación en el código ("¿hay otro admin? Sí, sigue") no
 sirve: las dos pueden verificar antes de que alguna escriba. Por eso **toda condición de carrera la resuelve la base de datos**, el único lugar que todas las copias comparten
 ([decisión 4](adr/0004-races-are-settled-in-the-database.es-419.md)).
 

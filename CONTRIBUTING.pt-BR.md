@@ -65,6 +65,8 @@ ajustadas para este serviço.
 - A documentação é trilíngue: `README.md` em inglês, `README.pt-BR.md` em português do Brasil e
   `README.es-419.md` em espanhol latino-americano, e o mesmo vale para CONTRIBUTING,
   CODE_OF_CONDUCT, SECURITY e o prompt de sessão. Mude as três versões no mesmo pull request.
+- Se criar, renomear ou apagar um arquivo, mude a frase dele em `docs/tree.toml`, nas três línguas, e escreva de novo o
+  [mapa do projeto](docs/TREE.pt-BR.md): `git add` no arquivo, depois `uv run python scripts/project_tree.py`.
 - Se mudar qualquer documento, confira o texto com o LanguageTool nos três idiomas (precisa de
   Java 17+; o script baixa o LanguageTool uma vez em `.cache/`) e os links, as âncoras e a
   estrutura das traduções com o `check_docs.py`:

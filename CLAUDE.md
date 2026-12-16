@@ -54,13 +54,14 @@ TEST_ENGINE=mysql scripts/go_test.sh -run TestContract   # one database, some te
 # Docs grammar and spelling, en, pt-BR and es-419 (needs Java 17+; downloads LanguageTool once)
 scripts/languagetool.sh --background && uv run python scripts/check_text.py
 uv run python scripts/check_docs.py # docs links, anchors and same structure per language, offline
+uv run python scripts/project_tree.py   # write docs/TREE.md again, after adding, renaming or deleting a file
 ```
 
 CI (`.github/workflows/ci.yml`) runs on every push and pull request, on `ubuntu-24.04`, with a
 read-only token by default and every action pinned to a full commit SHA (the version in a trailing
 comment; Dependabot updates both): ruff check, ruff format --check, codespell, pyright,
 `terraform fmt -check` and `terraform validate` on `infra/` once (`lint`, no apply and no
-credentials), the docs checks (`text`: `check_docs.py`, then LanguageTool), and pytest
+credentials), the docs checks (`text`: `check_docs.py`, `project_tree.py --check`, then LanguageTool), and pytest
 with branch coverage (`test`, `pytest --cov`, failing under the
 `fail_under` of `[tool.coverage.report]`) on a Python matrix that a
 `python-versions` job reads from the files: the floor in `requires-python` and the minor in
@@ -840,7 +841,7 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   transaction that is rolled back), `test_properties.py` the
   Hypothesis properties of the validators and `_to_response()`, `test_compose.py` what Compose makes
   of each `.env` (only `config`: nothing starts), `test_switch_database.py` the script that moves an install,
-  `test_chart.py` what the Helm chart renders for each choice, the fields of 3.x that cannot change and the messages for wrong values, and
+  `test_project_tree.py` the map of the project, `test_chart.py` what the Helm chart renders for each choice, the fields of 3.x that cannot change and the messages for wrong values, and
   `test_pins.py` the database image and uv pins, the chart's version and the jobs the image waits for.
 - Hypothesis profiles live in `tests/conftest.py`: `dev` (50 examples) locally, `ci` (200) when
   `CI` is set, both without a deadline. A strategy that must cross a boundary (the 72-byte cap)
@@ -899,7 +900,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   descriptions are in **English**.
 - The docs are **trilingual**, English, Brazilian Portuguese and Latin American Spanish, side by
   side: `README.md`, `README.pt-BR.md` and `README.es-419.md`, and the same for `CONTRIBUTING`,
-  `CODE_OF_CONDUCT`, `SECURITY`, `docs/SESSION_PROMPT`, `docs/switch-database-kubernetes` and `docs/eks-rds`. Each file links to the other two
+  `CODE_OF_CONDUCT`, `SECURITY`, `docs/SESSION_PROMPT`, `docs/switch-database-kubernetes`, `docs/eks-rds`, `docs/architecture`, `docs/XOK`,
+  `docs/TREE` and every page of `docs/adr/`. Each file links to the other two
   languages at the top, and its other links go to docs in its own language and to its own heading
   anchors. The release notes of v2.0.0 stay in the two languages they were written in.
 - **Every change to a translated doc updates all three versions in the same PR.** The translations
@@ -910,6 +912,12 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   "vos"), and several people as "ustedes" (never "vosotros"); no words used only in Spain
   ("archivo" and "computadora", not "fichero" or "ordenador"). Jargon kept in English is mostly
   masculine ("el branch", "el release", "el deploy"), but "la API", "la URL", "la tool".
+- **`docs/TREE.md` is written by `scripts/project_tree.py`**, never by hand, from `git ls-files` and the sentences in `docs/tree.toml`. A
+  new, renamed or deleted file changes its sentence there, in the three languages, in the same PR: CI and
+  `tests/test_project_tree.py` fail without it. When what a file does changes, read its sentence again: no check knows if it is true.
+- **`docs/adr/`** has one page per decision that somebody could have made in another way, with its price. A decision that changes gets a
+  new page with the next number, and the old one says which one replaced it. `docs/architecture.md` links to them and does not repeat them.
+- Every Mermaid diagram has to render on GitHub. No check does it: try it in a real Mermaid parser after changing one.
 - In code blocks, both translations translate the comments, the placeholders and the session
   prompt's `text` block; commands, names and output stay as in English.
 - This file (`CLAUDE.md`), `api/README.md`, `docs/contract.md` and `docs/plan-4.0.md` are English only. The plan is temporary: read it

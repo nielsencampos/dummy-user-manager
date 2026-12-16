@@ -67,13 +67,13 @@ martes está en producción, y la única novedad es que no hay novedades.
 
 **XOK.** Respiras hondo, y entonces:
 
-1. una migración, escrita dos veces, para dos bases de datos, con el camino de vuelta, y que pueda ejecutarse otra vez si queda a medias;
-2. el comentario de la columna nueva en la base de datos, y su fila en el diccionario de datos, en tres idiomas, porque una prueba los compara;
-3. la API en Python, y después la de Go, con el mismo mensaje para un número incorrecto, hasta la coma;
-4. el contrato exportado otra vez, nuevas solicitudes grabadas para cada manera de equivocarse, y alguien que lee el diff;
-5. la herramienta que copia una base de datos en la otra, que todavía no conoce la columna, y cuya prueba ya falló;
-6. la herramienta del asistente de IA, con la pregunta que una persona tiene que responder antes de que cambie un teléfono;
-7. cuatro combinaciones, con y sin TLS, en las imágenes finales.
+1. Una migración, escrita dos veces, para dos bases de datos, con el camino de vuelta, y que pueda ejecutarse otra vez si queda a medias.
+2. El comentario de la columna nueva en la base de datos, y su fila en el diccionario de datos, en tres idiomas, porque una prueba los compara.
+3. La API en Python, y después la de Go, con el mismo mensaje para un número incorrecto, hasta la coma.
+4. El contrato exportado otra vez, nuevas solicitudes grabadas para cada manera de equivocarse, y alguien que lee el diff.
+5. La herramienta que copia una base de datos en la otra, que todavía no conoce la columna, y cuya prueba ya falló.
+6. La herramienta del asistente de IA, con la pregunta que una persona tiene que responder antes de que cambie un teléfono.
+7. Cuatro combinaciones, con y sin TLS, en las imágenes finales.
 
 El teléfono sigue siendo opcional. El pato aprueba.
 
@@ -175,7 +175,7 @@ Dependabot es un robot que propone actualizaciones. Una semana llegó con dos, c
 
 > — Buenas tardes, vengo a actualizar uv.<br>
 > — ¿Solo en la imagen? ¿Y en el CI?<br>
-> — ...vuelvo otro día.<br>
+> — Bueno... vuelvo otro día.<br>
 > — ¿Y ese MySQL 26.7 que viene contigo?<br>
 > — Es solo una actualización de un paquete...<br>
 > — Ese ni entra. Aquí solo LTS, con credencial.
@@ -183,7 +183,7 @@ Dependabot es un robot que propone actualizaciones. Una semana llegó con dos, c
 Las cosas ya no son como antes, Dependabot.
 
 La primera cambiaba una versión en uno de los dos lugares donde está escrita, y una prueba exige que los dos sean iguales. La segunda parecía igual, y no lo era: MySQL ahora cuenta sus versiones por año y mes, y la 26.7 no es una de las que tienen soporte largo (LTS). Habría llevado la base de datos a otra línea, con el nombre de "actualización de
-un paquete". Famosas últimas palabras, junto a "es rapidito" y "no hace falta probar, cambié una sola línea".
+un paquete". Famosas últimas palabras, junto a "va a ser rápido" y "no hace falta probar, cambié una sola línea".
 
 Lo que enseña, sin chiste: un robot que actualiza es buena compañía para una prueba que dice que no. Uno sin la otra es la mitad del trabajo.
 

@@ -24,5 +24,5 @@ Escrevemos o que o contrato exige e nenhuma biblioteca dá: um leitor de JSON qu
 - **Uma imagem de 18 MB**, com o programa, os certificados e mais nada. Em repouso ela usa uns poucos megabytes de memória, onde a de Python usa por volta de cem.
 - **Poucas dependências** para atualizar e em que confiar.
 - **Um leitor de JSON próprio é algo que ninguém deveria querer.** Só existe porque o contrato inclui a posição de uma vírgula. Sem essa exigência, o `encoding/json` é a resposta certa.
-- **O que um framework dá de graça fica por nossa conta**: o redirecionamento da barra no fim, o 405, os limites de tamanho e de tempo.
+- **O que viria pronto num framework fica por nossa conta**: o redirecionamento da barra no fim, o 405, os limites de tamanho e de tempo.
 - **A tabela de rotas é segura por padrão.** Uma linha que não diz nada exige login e recusa tokens pessoais, o que foi fácil numa tabela nossa.

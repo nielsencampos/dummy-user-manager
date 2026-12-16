@@ -8,7 +8,7 @@
 
 Uma API para gerenciar 26 usuários inventados, com duas linguagens, dois bancos, um chart de Kubernetes e mais de 1.400 respostas gravadas. Por quê?
 
-Porque este projeto é uma vitrine de dois extremos: o descuido e o exagero. Vendo os dois, fica mais fácil achar o ponto certo para o seu trabalho, que quase nunca é aqui.
+Porque este projeto é uma vitrine de dois extremos: o descuido e o exagero. Vendo os dois, fica mais fácil achar o ponto certo para o seu trabalho, que raramente é aqui.
 
 - [Os três, em palavras simples](#os-três-em-palavras-simples) · [A mesma mudança, de três jeitos](#a-mesma-mudança-de-três-jeitos)
 - [O que basta para a maioria dos projetos](#o-que-basta-para-a-maioria-dos-projetos) · [O que cada exagero achou](#o-que-cada-exagero-achou) · [Quanto custa ser robusto](#quanto-custa-ser-robusto)
@@ -29,7 +29,7 @@ O [texto original](https://gohorse.com.br/extreme-go-horse-xgh.html) tem 22 regr
 
 Este é sério. Quando várias pessoas mexem no mesmo código, ou uma pessoa mexe em vários dias, alguém precisa conferir se as partes ainda funcionam juntas. CI/CD é entregar isso a uma máquina.
 
-- **CI, integração contínua:** cada mudança, por menor que seja, vai para um lugar comum, e uma máquina monta tudo e roda os testes. Se algo quebrou, você descobre em minutos, enquanto ainda lembra do que fez.
+- **CI, integração contínua:** cada mudança, por menor que seja, vai para um lugar compartilhado, e uma máquina monta tudo e roda os testes. Se algo quebrou, você descobre em minutos, enquanto ainda lembra do que fez.
 - **CD tem dois sentidos**, e muita gente confunde:
   - **Entrega contínua** (*delivery*): depois dos testes, a versão fica pronta para ser instalada. Uma pessoa decide quando.
   - **Implantação contínua** (*deployment*): não há pessoa. O que passa nos testes vai para produção sozinho.
@@ -67,13 +67,13 @@ terça está em produção, e a única novidade é que não há novidade.
 
 **XOK.** Você respira fundo, e então:
 
-1. uma migration, escrita duas vezes, para dois bancos, com o caminho de volta, e que possa rodar de novo se parar no meio;
-2. o comentário da coluna nova no banco, e a linha dela no dicionário de dados, em três línguas, porque um teste compara os dois;
-3. a API em Python, e depois a de Go, com a mesma mensagem para um número errado, até a vírgula;
-4. o contrato exportado de novo, novas requisições gravadas para cada jeito de errar, e alguém lendo o diff;
-5. a ferramenta que copia um banco para o outro, que ainda não conhece a coluna, e cujo teste já falhou;
-6. a ferramenta do assistente de IA, com a pergunta que uma pessoa precisa responder antes de um telefone mudar;
-7. quatro combinações, com e sem TLS, nas imagens finais.
+1. Uma migration, escrita duas vezes, para dois bancos, com o caminho de volta, e que possa rodar de novo se parar no meio.
+2. O comentário da coluna nova no banco, e a linha dela no dicionário de dados, em três línguas, porque um teste compara os dois.
+3. A API em Python, e depois a de Go, com a mesma mensagem para um número errado, até a vírgula.
+4. O contrato exportado de novo, novas requisições gravadas para cada jeito de errar, e alguém lendo o diff.
+5. A ferramenta que copia um banco para o outro, que ainda não conhece a coluna, e cujo teste já falhou.
+6. A ferramenta do assistente de IA, com a pergunta que uma pessoa precisa responder antes de um telefone mudar.
+7. Quatro combinações, com e sem TLS, nas imagens finais.
 
 O telefone continua opcional. O pato aprova.
 
@@ -81,7 +81,7 @@ O telefone continua opcional. O pato aprova.
 
 Esta é a parte para levar para casa. Três coisas, e cabem numa tarde:
 
-1. **Trave as versões**, para que nada mude sozinho.
+1. **Trave as versões**, e nada muda sozinho.
 2. **Um teste que passe pelo caminho principal**, a cada mudança. Entrar, fazer aquilo pelo qual as pessoas pagam, ver o resultado.
 3. **Ninguém faz merge no vermelho, nem o dono.** A mais difícil das três, porque a pressa é sempre do dono.
 
@@ -93,7 +93,7 @@ Com elas, atualizar um pacote volta a ser o que deveria: chato. Depois, assunto 
 | **Segredos** | A senha no código, "só por enquanto". Fica no histórico para sempre | Hashes, chaves geradas, e uma busca por cada segredo nos logs | Variáveis de ambiente, `.env` fora do git, e o alerta de segredo vazado da sua plataforma |
 | **Mudar tabelas** | À mão, em produção, de cabeça | Migrations para dois bancos, que só acrescentam, com trava e tempo limite | Qualquer ferramenta de migration, rodada antes de a versão nova subir |
 | **O banco** | O do tutorial | Dois, com o mesmo comportamento, e uma ferramenta para mudar de um para o outro | Um. Sem preferência, PostgreSQL. Aprenda bem esse |
-| **Regras de rede** | Tudo aberto, até o dia em que importa | Uma política por pod, testada por dentro em 8 combinações | O banco fora da internet. Só isso já é a maior parte |
+| **Regras de rede** | Tudo aberto, até o dia em que importa | Uma política por pod, testada por dentro em 8 combinações | O banco fora da internet. Só isso já resolve quase tudo |
 | **Versões** | `latest`, e uma surpresa na segunda | Digests, e testes que comparam os lugares onde estão escritos | Um lockfile no repositório, e um robô que propõe atualizações |
 | **Documentação** | "O código é a documentação", diz quem o escreveu | Três línguas, com checagem de links, gramática e estrutura | Um README que leve alguém do zero até rodar, testado por outra pessoa |
 | **Deploy na sexta** | Às 18h, com o telefone desligado | Nunca, e está no [manifesto](#o-manifesto) | Não, se voltar é difícil. Se voltar é fácil e testado, é um dia como outro |
@@ -107,7 +107,7 @@ Exagero custa tempo. Às vezes devolve um pouco. Este é o nosso placar, com o q
 | O exagero | O que custa | O que achou | Você não precisa quando |
 |---|---|---|---|
 | **Gravar toda resposta da API** | Mudar uma mensagem é mudar um arquivo, e alguém o lê | Dois bugs que já estavam na 3.0.0. Algumas pessoas não conseguiam entrar com o e-mail do jeito que o cadastraram, e uma senha podia terminar numa quebra de linha invisível | Só o seu site chama a sua API |
-| **Tirar cada trava para ver o teste falhar** | Muitas execuções, uma para cada trava e banco | Testes que passavam pelo motivo errado: as travas do próprio MySQL escondiam a que faltava | Duas requisições nunca mudam a mesma coisa ao mesmo tempo |
+| **Tirar cada trava para ver o teste falhar** | Muitas execuções, uma para cada trava e banco | Testes que passavam pelo motivo errado: as travas do próprio MySQL escondiam a que faltava | Duas requisições nunca mudam o mesmo dado ao mesmo tempo |
 | **Pedir para uma pessoa clicar** | Meia hora de alguém | Com centenas de testes passando, uma pergunta cortada ao meio e uma caixinha que confundia quem devia responder | Nunca. Este, faça sempre |
 | **Uma revisão feita por gente, antes de cada merge** | Esperar | Uma data que mudava quando não devia, e um limite que faltava: cinco requisições podiam derrubar uma cópia da API | Dá para pular a cerimônia, não o segundo par de olhos |
 | **Reler as regras de rede** | Uma piada ruim | Veja abaixo | O banco está fora da internet, e isso basta para você |
@@ -132,7 +132,7 @@ Saber o que recusar é metade da lição.
 
 Existem jeitos de organizar o trabalho, e eles têm nome. Em resumo, e cada um com um lugar para ler mais:
 
-**Waterfall, ou cascata.** O trabalho desce em degraus, e cada um termina antes do seguinte: entender, desenhar, construir, testar, entregar. O plano é aprovado no começo, e mudá-lo depois sai caro, então há muito cuidado antes da primeira linha. Serve onde voltar atrás é impossível ou caríssimo,
+**Waterfall, ou cascata.** O trabalho desce em degraus, e cada um termina antes do seguinte: entender, desenhar, construir, testar, entregar. O plano é aprovado no começo, e mudá-lo depois sai caro, então há muito cuidado antes da primeira linha. Serve quando desfazer é impossível ou caríssimo,
 como numa ponte. Dói quando só no fim você descobre que construiu a coisa errada. [Mais](https://pt.wikipedia.org/wiki/Modelo_em_cascata).
 
 **Ágil.** Não é um método, é um conjunto de valores, escrito em 2001: pessoas acima de processos, software funcionando acima de documentos, trabalhar com o cliente acima de discutir o contrato, e responder à mudança acima de seguir o plano. Na prática: entregar uma parte pequena, mostrar, aprender, escolher a próxima.
@@ -175,7 +175,7 @@ O Dependabot é um robô que propõe atualizações. Numa semana ele veio com du
 
 > — Boa tarde, vim atualizar o uv.<br>
 > — Só na imagem? E no CI?<br>
-> — ...volto outro dia.<br>
+> — Bom... volto outro dia.<br>
 > — E esse MySQL 26.7 aí com você?<br>
 > — É só uma atualizaçãozinha de pacote...<br>
 > — Esse nem entra. Aqui é só LTS, com crachá.

@@ -19,7 +19,7 @@ Two APIs use the same tables, and several copies of them start at the same time.
 Alembic, in Python, is the only one that touches the tables, with either API. It runs as `migrate`: an init container in Kubernetes, a service that runs once in Compose. A lock in the
 database makes simultaneous runs take turns.
 
-A migration only adds. What it makes useless is removed in a later version, because during a deploy the old pods are still working on the new tables.
+A migration only adds. What it makes useless is removed in a later version, because during a deployment the old pods are still working on the new tables.
 
 ## What it costs, and what it gives
 

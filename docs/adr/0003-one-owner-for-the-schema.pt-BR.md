@@ -26,5 +26,5 @@ Uma migration só acrescenta. O que ela torna inútil é removido numa versão p
 - **A API nunca muda uma tabela.** No chart e no Compose ela ainda usa o mesmo usuário de banco do `migrate`, que poderia: separar os dois ficou de fora.
 - **Quem instala a API em Go também baixa a imagem do Python**, de uns 480 MB, para um passo de poucos segundos.
 - **O código em Go precisa saber que versão das tabelas espera.** Um teste compara esse número com as migrations.
-- **Voltar atrás dá trabalho.** A versão antiga não conhece as migrations novas, então as tabelas precisam voltar antes.
+- **Voltar dá trabalho.** A versão antiga não conhece as migrations novas, então as tabelas precisam voltar antes.
 - **Cada revisão é escrita duas vezes**, já que o MySQL não consegue desfazer a mudança de uma tabela e o PostgreSQL consegue.

@@ -46,7 +46,7 @@ flowchart LR
     dum -->|"5 characters of a SHA-1 hash"| hibp
 ```
 
-One step closer are the parts that run. Only one API runs at a time, except for the minute in which a deploy replaces one with the other.
+One step closer are the parts that run. Only one API runs at a time, except for the minute in which a deployment replaces one with the other.
 
 ```mermaid
 flowchart LR
@@ -108,7 +108,7 @@ routes. A user who could be deleted and was not is in the services. And a test o
 
 The two APIs differ where their languages do:
 
-- **Who may call a route.** In Python, it is the type of a parameter (`CurrentUser`, `AdminUser`). In Go, it is a column of the table of routes. In both,
+- **Who may call a route.** In Python, it is in the type of the parameter (`CurrentUser`, `AdminUser`). In Go, it is a column of the table of routes. In both,
   **a route that says nothing is closed to personal tokens**: to open it, somebody has to write so.
 - **The transaction.** In Python, the current connection is kept by the `Database` object, for each thread. In Go, the transaction is a value (`tx`) that the
   function receives, so you can see in the code what takes part in it.
@@ -149,7 +149,7 @@ sequenceDiagram
     end
 ```
 
-- **An unknown email also runs bcrypt**, against a hash that belongs to nobody. Otherwise a quick answer would say "nobody here has this email".
+- **An unknown email also runs bcrypt**, against a hash that belongs to nobody. Otherwise, a quick answer would say: nobody here has this email.
 - **No connection waits for bcrypt.** Each copy of the API has 10 connections. Held for 200 milliseconds each, they would be gone with 50 logins a second.
 - **So the user is read twice.** Between the first read and the lock, somebody may have changed the password or blocked the user. The second look, with
   the row locked, decides.
@@ -262,7 +262,7 @@ To change later, with the data: [the script for Compose](../README.md#with-docke
 
 ## Two requests at once
 
-With several copies of the API, two requests about the same user may run on two machines. A check in the code ("is there another admin? yes, go on") is
+With several copies of the API, two requests about the same user may run on two machines. A check in the code ("is there another admin? Yes, go on") is
 worthless: both may check before either writes. So **every race is settled by the database**, the one place that all copies share
 ([decision 4](adr/0004-races-are-settled-in-the-database.md)).
 
@@ -294,7 +294,7 @@ A migration is a small program that changes the tables from one version to the n
 - **Before the API, and never by it.** In Kubernetes, `migrate` runs in an init container, one that has to finish before the pod's main one starts. In Compose, it is a
   service that runs once. The API only looks at the tables, and the Go one refuses to start if they are missing or old.
 - **One at a time.** Two copies that start together take turns, through a lock in the database.
-- **Only adding.** During a deploy the old version still runs on the new tables. So a column is created in one release, and only a later one may remove what it replaced.
+- **Only adding.** During a deployment the old version still runs on the new tables. So a column is created in one release, and only a later one may remove what it replaced.
 - **At most 10 seconds behind a table in use.** While a migration waits, every request waits behind it. After that, it stops with a message that says what to look for.
 
 Going back to an old version needs the tables to go back first, with the new version's image: the old one does not know the new migrations. The
@@ -373,8 +373,8 @@ flowchart TB
     secrets -.-> pods
 ```
 
-- **Two pods of the API**, so that a deploy or the loss of one is not noticed. A new pod has to be ready before an old one leaves, and the one that leaves goes on
-  answering for 5 seconds: without that, some requests were lost in every deploy.
+- **Two pods of the API**, so that a deployment or the loss of one is not noticed. A new pod has to be ready before an old one leaves, and the one that leaves goes on
+  answering for 5 seconds: without that, some requests were lost in every deployment.
 - **One pod of the database.** Two would need replication, failover and backups, which is the work of a managed service or of an operator. If this pod stops, so does the
   system. For a demo that is fine, and for anything serious there is the next view.
 - **Two health checks.** `/health` says that the process is alive, and Kubernetes restarts who fails it. `/health/ready` asks the database, and who
@@ -470,7 +470,7 @@ kubectl -n dummy-user-manager logs "$pod" --container=way-1   # run it again wit
 
 Steps 2 to 4 look the same from the API, a connection that hangs. So check them in order, each with its own command.
 
-1. **The name, and what it resolves to.** The command above prints the address. Is it the private one? A cloud may give a public address outside its network, and a private
+1. **The name and its address.** The command above prints the address. Is it the private one? A cloud may give a public address outside its network, and a private
    one inside. Is it IPv4 or IPv6, and does the pod's network have that one?
 2. **The route.** The two networks have to be the same, or be joined by a peering, a transit gateway, a VPN or a private endpoint, with a route **on both sides**: the answer also
    has to find its way back. On the node, `ip route get <address>` says where a packet would go.
@@ -493,7 +493,7 @@ Steps 2 to 4 look the same from the API, a connection that hangs. So check them 
    `kubectl -n dummy-user-manager get networkpolicy dummy-user-manager -o yaml` shows what holds now.
 4. **The firewall of the database, or its security group, which lets the pod in.** From which address? The database may see the pod's, the node's or the one of a NAT. The log of the firewall
    tells, or a try from the node itself.
-5. **TLS.** The certificate has to come from the CA in the Secret, and have the same name as the URL. From a machine that gets there (for MySQL, `-starttls mysql` and 3306):
+5. **TLS.** The certificate has to come from the CA in the Secret, and its name has to be the one in the URL. From a machine that gets there (for MySQL, `-starttls mysql` and 3306):
 
    ```bash
    openssl s_client -starttls postgres -connect db.example.com:5432 \
@@ -517,7 +517,7 @@ does not say how the dish tastes, so there is also a tasting: [more than 1,400 r
 2. **The Go API has to give the same ones**, on both databases: status, headers and body, down to the message for a comma out of place in the JSON.
 3. **What an answer does not show** is in the [contract](contract.md) and in tests of its own: what is stored, what is logged, which locks are taken. Passwords, tokens and invites made by one API are used in the other.
 4. **The QA suite walks through both as a person would**, in a browser too, on the four combinations, over TLS, and on the final images.
-5. **And once with both running at the same time on one database**, as in a deploy that changes from one to the other.
+5. **And once with both running at the same time on one database**, as in a deployment that changes from one to the other.
 
 Was all this worth it? Recording the answers found two bugs in the Python API before any Go was written. The story is in [XOK](XOK.md#what-each-excess-found).
 
@@ -536,11 +536,11 @@ What we know, and left as it is:
 - **One database, with no failover and no backup of ours.** In the cluster it is one pod. Use a managed service for anything that matters.
 - **A logout does not kill the access token**, which works until it expires, 15 minutes at most. Blocking or inactivating the user does cut it at once.
 - **The last admin can be attacked by guessing**, since they are never blocked. What slows it down is bcrypt and the limit of requests at the ingress, which the API does not have and you have to set.
-- **Many requests at once can fill the memory** of a small pod, even small ones and with no login. The limit for that is also at the ingress.
+- **Many requests at once can exhaust the memory** of a small pod, even small ones and with no login. The limit for that is also at the ingress.
 - **The Python API waits forever for a client that never finishes its request.** The Go one gives up after a minute. The proxy in front has to.
 - **A leaked password gets through when Pwned Passwords does not answer.**
-- **The network policies filter by address, not by name.** "HTTPS to the internet" is wider than "HTTPS to Pwned Passwords". The README shows [how to narrow it](../README.md#security).
-- **The MCP server cannot know who clicked.** If a host answers the question by itself, the server cannot tell. And whoever has a `read:write` token can call the API with no question at all.
+- **The network policies filter by address and not by name.** "HTTPS to the internet" is wider than "HTTPS to Pwned Passwords". The README shows [how to narrow it](../README.md#security).
+- **The MCP server cannot know who clicked.** If a host answers the question by itself, the server cannot tell. And whoever has a token with `read:write` can call the API with no question at all.
 - **Moving to the other database stops the API**, for seconds or minutes, depending on the size.
 - **There are logs, and nothing else to watch it with:** no metrics, no traces, and no table of who changed what.
 - **Never tried:** AWS and any other cloud, MariaDB, MySQL 8.4 and older. PostgreSQL 18 passed the tests once, and only 19 is tested on every change.

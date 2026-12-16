@@ -6,7 +6,7 @@
 
 ## A situação
 
-Uma corrida acontece quando o resultado depende de qual de duas requisições chega primeiro. Dois admins removem um ao outro no mesmo segundo, cada um vê que o outro ainda está lá, e
+Uma corrida acontece quando o resultado depende de qual de duas requisições chega primeiro. Dois admins removem um ao outro no mesmo segundo, cada um vê que o outro continua lá, e
 o sistema fica sem ninguém. Com várias cópias da API, uma trava na memória de uma delas não ajuda.
 
 ## As opções
@@ -19,8 +19,8 @@ o sistema fica sem ninguém. Com várias cópias da API, uma trava na memória d
 
 ## A decisão
 
-Travas de linha, com três regras: sempre na mesma ordem (primeiro os admins que conseguem entrar, depois o usuário), nunca com trabalho lento dentro, e sempre numa função que possa rodar de novo se o
-banco a encerrar por causa de um deadlock. Para um e-mail por usuário, um índice único.
+Travas de linha, com três regras: sempre na mesma ordem (primeiro os admins que conseguem entrar, depois o usuário), nunca com trabalho lento dentro, e sempre numa função que possa rodar de novo se um
+deadlock fizer o banco encerrá-la. Para um e-mail por usuário, um índice único.
 
 Cada trava tem um teste que falha sem ela, nos dois bancos. Quando as duas APIs rodam ao mesmo tempo, cada uma espera pelas travas da outra, e isso também tem teste.
 

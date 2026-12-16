@@ -123,7 +123,7 @@ Antes da rota, toda requisição passa pelas mesmas checagens, na mesma ordem, q
 ### Um login
 
 A senha é guardada como um hash [bcrypt](https://pt.wikipedia.org/wiki/Bcrypt): uma conta lenta de propósito, uns 200 milissegundos, para que adivinhar saia caro. Esse passo
-lento dá a forma de todo o resto.
+lento dá a forma do resto.
 
 ```mermaid
 sequenceDiagram
@@ -262,7 +262,7 @@ Para mudar depois, levando os dados: [o script para Compose](../README.pt-BR.md#
 
 ## Duas requisições ao mesmo tempo
 
-Com várias cópias da API, duas requisições sobre o mesmo usuário podem rodar em duas máquinas. Uma checagem no código ("tem outro admin? tem, pode seguir") não
+Com várias cópias da API, duas requisições sobre o mesmo usuário podem rodar em duas máquinas. Uma checagem no código ("tem outro admin? Tem, pode seguir") não
 vale nada: as duas podem checar antes de qualquer uma escrever. Por isso **toda corrida é decidida pelo banco**, o único lugar que todas as cópias têm em comum
 ([decisão 4](adr/0004-races-are-settled-in-the-database.pt-BR.md)).
 
@@ -280,7 +280,7 @@ Três regras mantêm isso de pé:
 
 1. **As travas têm ordem:** os admins que conseguem entrar, por ID, e depois a linha do usuário. Duas requisições que travam as mesmas coisas em ordens
    opostas esperam uma pela outra para sempre, o que se chama deadlock.
-2. **Uma transação é uma função que pode rodar de novo.** Se o banco encerra uma por causa de um deadlock, ela recomeça, em até 3 tentativas. Por isso
+2. **Uma transação é uma função que pode rodar de novo.** Se um deadlock faz o banco encerrar uma, ela recomeça, em até 3 tentativas. Por isso
    não faz nada fora do banco: nem e-mail, nem HTTP, nem log de algo que já deu certo.
 3. **Nada lento dentro dela.** O bcrypt e a chamada ao Pwned Passwords vêm antes da transação.
 
@@ -373,9 +373,9 @@ flowchart TB
     secrets -.-> pods
 ```
 
-- **Dois pods da API**, para que ninguém note um deploy ou a perda de um deles. Um pod novo precisa estar pronto antes de um antigo sair, e o que sai continua
-  respondendo por 5 segundos: sem isso, algumas requisições se perdiam a cada deploy.
-- **Um pod do banco.** Dois pediriam replicação, failover e backup, que são o trabalho de um serviço gerenciado ou de um operator. Se esse pod para, o
+- **Dois pods da API**, para que ninguém note um deploy ou a perda de um deles. Um pod novo precisa estar pronto antes de um antigo sair, e o que sai ainda
+  responde por 5 segundos: sem isso, algumas requisições se perdiam a cada deploy.
+- **Um pod do banco.** Dois pediriam replicação, failover e backup, trabalho de um serviço gerenciado ou de um operator. Se esse pod para, o
   sistema para junto. Para uma demonstração, tudo bem. Para algo sério, existe a próxima visão.
 - **Duas checagens de saúde.** `/health` diz que o processo está vivo, e o Kubernetes reinicia quem falha nela. `/health/ready` pergunta ao banco, e quem
   falha nela só deixa de receber tráfego: reiniciar não traria o banco de volta.
@@ -412,7 +412,7 @@ flowchart TB
     policy -->|"443"| nat --> hibp
 ```
 
-**O que cresce com mais pods:** o que a API faz sozinha. A maior parte é bcrypt, então mais pods aguentam mais logins ao mesmo tempo.
+**O que cresce com mais pods:** o que a API faz sozinha. Quase tudo é bcrypt, então mais pods aguentam mais logins ao mesmo tempo.
 
 **O que não cresce:**
 
@@ -420,7 +420,7 @@ flowchart TB
 - **As conexões.** Cada pod abre até 10. Dez pods são 100, que é tudo o que o PostgreSQL aceita por padrão, antes de qualquer outra pessoa se conectar.
 - **A busca por parte de um nome.** `%ana%` lê a tabela inteira, já que um índice só ajuda quando se sabe o começo. Com muitos milhares de usuários, precisa de outro tipo de índice.
 
-**O lugar dele em algo maior:** um serviço que guarda contas para quem as gerencia. Outros sistemas o chamariam com um token pessoal cada um. Não é um login para outras
+**O lugar dele em algo maior:** um serviço que guarda contas para quem cuida delas. Outros sistemas o chamariam com um token pessoal cada um. Não é um login para outras
 aplicações ("entrar com..."): para isso há provedores de OpenID Connect, prontos e melhores nisso.
 
 ## O caminho até o banco
@@ -472,7 +472,7 @@ Vistos da API, os passos 2 a 4 são iguais: uma conexão que não anda. Por isso
 
 1. **O nome, e para onde ele aponta.** O comando acima mostra o endereço. É o privado? Uma nuvem pode dar um endereço público para quem está fora da rede dela, e um privado
    para quem está dentro. É IPv4 ou IPv6, e a rede do pod tem esse?
-2. **A rota.** As duas redes precisam ser a mesma, ou estar ligadas por um peering, um transit gateway, uma VPN ou um private endpoint, com rota **dos dois lados**: a resposta também
+2. **A rota.** As duas redes precisam ser a mesma, ou estar ligadas por um peering, um *transit gateway*, uma VPN ou um *private endpoint*, com rota **dos dois lados**: a resposta também
    precisa achar o caminho de volta. No nó, `ip route get <endereço>` diz para onde iria um pacote.
 
    Depois procure **duas redes com os mesmos endereços**. Se o Docker ou o cluster usa uma faixa que também existe do outro lado da VPN, os pacotes ficam dentro e nunca saem. O Docker pega
@@ -489,7 +489,7 @@ Vistos da API, os passos 2 a 4 são iguais: uma conexão que não anda. Por isso
 
    > Uma história real: alguém subiu uma stack do Compose num servidor, a rede nova pegou a mesma faixa pela qual as pessoas chegavam àquele servidor, e ele sumiu da
    > rede. Estava ligado e saudável, e ninguém conseguia entrar para consertar.
-3. **A NetworkPolicy, que deixa o pod sair.** `externalDatabase.cidrs` precisa conter o endereço do passo 1, e `externalDatabase.port` é 5432 ou 3306, a não ser que você diga outra.
+3. **A NetworkPolicy, que deixa o pod sair.** `externalDatabase.cidrs` precisa conter o endereço do passo 1, e `externalDatabase.port` é 5432 ou 3306, se você não disser outra.
    `kubectl -n dummy-user-manager get networkpolicy dummy-user-manager -o yaml` mostra o que vale agora.
 4. **O firewall do banco, ou o security group dele, que deixa o pod entrar.** Vindo de qual endereço? O banco pode ver o do pod, o do nó ou o de um NAT. Quem conta é o log do
    firewall, ou um teste feito do próprio nó.

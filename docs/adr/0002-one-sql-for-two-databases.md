@@ -11,7 +11,7 @@ SQL for you) is the usual answer to both.
 
 ## The options
 
-- **An ORM**, such as SQLAlchemy's. Less SQL to write, and it knows both dialects. But the hard part here is the locks and what each database does while it waits, which an
+- **An ORM**, such as SQLAlchemy's. Less SQL to write, and it knows both dialects. But the hard part here is locking, and what each database does while it waits, which an
   ORM does not solve and does hide.
 - **One set of queries for each database.** Each one at its best, and every fix made twice.
 - **One set of queries, written in what both understand**, with the rest behind an interface.

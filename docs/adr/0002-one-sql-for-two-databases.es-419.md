@@ -19,7 +19,7 @@ SQL por ti) es la respuesta habitual para las dos cosas.
 ## La decisión
 
 La tercera. Los repositories tienen SQL puro, con parámetros. Lo que no se puede compartir está en las *engines*: la conexión, la cláusula que bloquea una fila, la búsqueda que ignora las mayúsculas y el
-significado de cada número de error. Las dos API lo hacen de la misma manera.
+significado de cada código de error. Las dos API lo hacen de la misma manera.
 
 Para caber en las dos, el SQL renuncia a algunas comodidades. No hay `RETURNING`, por ejemplo: la aplicación crea el ID y vuelve a leer la fila en la misma transacción.
 

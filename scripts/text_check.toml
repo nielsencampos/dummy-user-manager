@@ -51,6 +51,16 @@ all = [
     # File names in prose and the language links.
     "README", "LICENSE", "CONTRIBUTING", "SECURITY", "English", "Português", "Brasil",
     "Español", "Latinoamérica",
+    # The jokes of docs/XOK.md: the fake method, ours, and a version that will never be.
+    "XGH", "XOK", "eXtreme", "OverKill", "engineering", "XOKzão",
+    # Names in the architecture and in the decisions: other tools, a login standard, a network term, and
+    # what these notes are called.
+    "Redis", "Echo", "Fiber", "OpenID", "Connect", "MTU", "ADR", "architecture", "decision",
+    # Ways to organize work, and what Scrum calls its roles.
+    "Waterfall", "Scrum", "Kanban", "Developers", "Master", "sprints",
+    # The layers, by the names of their folders, and a path of the API in a sentence of the map.
+    "Middleware", "Services", "Clients", "Repositories", "repositories", "Engines", "engines", "internal",
+    "redoc", "docs",
 ]
 en-US = [
     # The API's verbs and terms.
@@ -96,6 +106,11 @@ pt-BR = [
     "ruleset", "rulesets", "topics", "projects", "discussions", "apply", "drift", "git",
     # The two kinds of Kubernetes health check, kept in English.
     "Liveness", "Readiness",
+    # Database and code jargon kept in English.
+    "deadlock", "deadlocks", "collation", "locale", "linter", "handler", "lockfile", "frontend", "stack",
+    "Deploy", "Hashes", "Digests", "readiness", "code", "transit",
+    # The project's name, explained: "dummy data".
+    "dummy",
 ]
 es-419 = [
     # The database's own word.
@@ -132,6 +147,12 @@ es-419 = [
     "x", "v1", "v2", "UTC", "KB",
     # The two kinds of Kubernetes health check, kept in English.
     "Liveness", "Readiness",
+    # Database and code jargon kept in English.
+    "deadlock", "deadlocks", "collation", "locale", "linter", "handler", "lockfile", "frontend", "stack",
+    "Deploy", "deploys", "Hashes", "Digests", "readiness", "diff", "service", "services", "operator", "actions",
+    "transit",
+    # A key on the keyboard, and the name of a phase of the plan.
+    "Ctrl", "0b",
 ]
 
 [ignore]
@@ -154,8 +175,29 @@ pt-BR = [
     # "os nós": the nodes of a cluster, not the pronoun.
     { text = "nós baixam", rule = "GENERAL_VERB_AGREEMENT_ERRORS" },
     { text = "nós não têm", rule = "GENERAL_VERB_AGREEMENT_ERRORS" },
-    # A version of PostgreSQL, not a decimal number.
+    # Versions of PostgreSQL, of MySQL and of this project, not decimal numbers.
     { text = "18.7", rule = "DECIMAL_COMMA" },
+    { text = "26.7", rule = "DECIMAL_COMMA" },
+    { text = "1.0", rule = "DECIMAL_COMMA" },
+    # "ao mesmo tempo" at the end of what it modifies, and "pela outra": no comma fits there.
+    { text = "ao mesmo tempo", rule = "VERB_COMMA_CONJUNCTION" },
+    { text = "pela", rule = "VERB_COMMA_CONJUNCTION" },
+    # "removem um ao outro": the suggested "reciprocamente" is not how anybody says it.
+    { text = "um ao outro", rule = "PT_WORDINESS_REPLACE_UM_AO_OUTRO" },
+    # Indirect questions and titles ("Por que a API para está na decisão 11").
+    { text = "Por que", rule = "POR_QUE_PORQUE" },
+    { text = ".", rule = "POR_QUE_PORQUE" },
+    # Product names: Redis is singular, and Gin is a Go framework.
+    { text = "o Redis", rule = "GENERAL_NUMBER_AGREEMENT_ERRORS" },
+    { text = "Gin", rule = "PT_BARBARISMS_REPLACE_GIN" },
+    # The C4 model of diagrams, not a molecule.
+    { text = "C4", rule = "CHEMICAL_FORMULAS_TYPOGRAPHY" },
+    # A sentence left open inside quotes: "entrar com...".
+    { text = "...", rule = "SPACE_AFTER_PUNCTUATION" },
+    # "transit gateway" is the name of a piece of a network.
+    { text = "transit", rule = "ABREVIATIONS_PUNCTUATION" },
+    # A sentence after the colon that follows the name of a folder, in the map of the project.
+    { text = ": Os", rule = "UPPERCASE_AFTER_COMMA" },
 ]
 es-419 = [
     # The version number in the QA section.
@@ -164,6 +206,8 @@ es-419 = [
     { text = "v1.0", rule = "MORFOLOGIK_RULE_ES" },
     # "private vulnerability reporting" is a GitHub setting, not a form of "privar".
     { text = "private", rule = "VOSEO" },
+    # "un private endpoint" is the name of a piece of a network.
+    { text = "un private", rule = "WRONG_IMPERATIVE" },
     # CPU quantities in Kubernetes are written with no space: 100m is 100 millicores, not metres.
     { text = "100m", rule = "SPACE_UNITIES" },
     { text = "500m", rule = "SPACE_UNITIES" },
@@ -186,8 +230,16 @@ en-US = [
     # "Invite" is the name of the thing in the API (the field, the routes, the dum_inv_ prefix), so
     # the docs call it that and not "invitation".
     "AN_INVITE",
+    # Lists whose items start with a link, which reads as the same word each time (docs/TREE.md).
+    "ENGLISH_WORD_REPEAT_BEGINNING_RULE",
+]
+es-419 = [
+    # Asks for a point after a link at the start of a list item, in docs/TREE.es-419.md.
+    "MISSING_POINT",
 ]
 pt-BR = [
+    # Lists whose items start with a link, which reads as the same word each time (docs/TREE.pt-BR.md).
+    "PORTUGUESE_WORD_REPEAT_BEGINNING_RULE",
     # Prefers "após" to "depois de"; both are correct Portuguese.
     "DEPOIS_DE_APÓS",
     # Loanwords that Brazilian developers use as they are ("status code", "script",

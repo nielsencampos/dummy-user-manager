@@ -43,7 +43,7 @@ For who writes code, it means that "it works on my machine" is no longer an argu
 3. The tests run on a real PostgreSQL and a real MySQL, for both APIs.
 4. A robot uses the API as a person would, in a browser too, on each combination.
 5. The three images are built and tried. The Helm chart is rendered with every choice. The docs are checked in three languages.
-6. One last check is green only if all of the others are. It takes about 7 minutes. Then a person decides to merge.
+6. One last check is green only if all the others are. It takes about 7 minutes. Then a person decides to merge.
 7. In `main`, the images are published with the number of the commit. When a person creates a tag such as `v4.0.0`, they are published with that version, and the chart after them.
 
 And there it stops. Nothing is installed anywhere by itself: there is no server of ours waiting for it.
@@ -67,13 +67,13 @@ Tuesday, and the only news is that there is no news.
 
 **XOK.** You take a deep breath, and then:
 
-1. a migration, written twice, for two databases, with the way back, and safe to run again if it stops halfway;
-2. the comment of the new column in the database, and its row in the data dictionary, in three languages, because a test compares them;
-3. the Python API, and then the Go one, with the same message for a wrong number, down to the comma;
-4. the contract exported again, new recorded requests for each way of getting it wrong, and somebody reading the diff;
-5. the tool that copies one database to the other, which does not know the column yet, and whose test already failed;
-6. the assistant's tool, with the question that a person has to answer before a phone number changes;
-7. four combinations, with and without TLS, on the final images.
+1. A migration, written twice, for two databases, with the way back, and safe to run again if it stops halfway.
+2. The comment of the new column in the database, and its row in the data dictionary, in three languages, because a test compares them.
+3. The Python API, and then the Go one, with the same message for a wrong number, down to the comma.
+4. The contract exported again, new recorded requests for each way of getting it wrong, and somebody reading the diff.
+5. The tool that copies one database to the other, which does not know the column yet, and whose test already failed.
+6. The assistant's tool, with the question that a person has to answer before a phone number changes.
+7. Four combinations, with and without TLS, on the final images.
 
 The phone number is still optional. The duck approves.
 
@@ -175,7 +175,7 @@ Dependabot is a robot that proposes updates. One week it came with two, with the
 
 > — Good afternoon, I came to update uv.<br>
 > — Only in the image? What about the CI?<br>
-> — ...I'll come back another day.<br>
+> — Well... I will come back another day.<br>
 > — And who is that with you, MySQL 26.7?<br>
 > — Just a small package update...<br>
 > — That one does not come in. LTS only, with a badge.
@@ -198,7 +198,7 @@ A test that lies is worse than none. "Passed" is not enough: look whether it ran
 ### Faith, with a way back
 
 One script moves the whole installation from one database to the other. To trust it, we made it fail on purpose: at each step, before it, after it, and with somebody pressing Ctrl-C in the middle. 38 times. In all of them, the system came back by itself on the old database. Around the twentieth, it was clear that the work asked for a bit of XGH
-in the blood, or for faith. Hence one of the rules below.
+in the blood, or for faith. One of the rules below comes from there.
 
 ## The manifesto
 

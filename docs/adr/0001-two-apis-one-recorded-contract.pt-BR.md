@@ -8,7 +8,7 @@
 
 Quem instala o projeto escolhe uma API em Python ou uma em Go. Isso só vale alguma coisa se ninguém conseguir distinguir as duas do lado de fora.
 Um arquivo OpenAPI diz quais campos uma rota recebe. Não diz que um nome com um número ganha esta mensagem e não aquela, nem qual erro
-vem primeiro quando há dois.
+aparece primeiro quando há dois.
 
 ## As opções
 

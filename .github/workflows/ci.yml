@@ -458,7 +458,8 @@ jobs:
           retention-days: 7
 
   # The docs in English, Brazilian Portuguese and Latin American Spanish: links, anchors and the
-  # same structure in every language (check_docs.py, no network), then grammar and spelling.
+  # same structure in every language (check_docs.py, no network), the map of the project, then grammar
+  # and spelling.
   # LanguageTool runs here and not in pre-commit because it needs Java and takes a while to start.
   text:
     runs-on: ubuntu-24.04
@@ -489,6 +490,10 @@ jobs:
 
       - name: Check the links and the structure of the docs
         run: uv run python scripts/check_docs.py
+
+      # docs/TREE.md: every file has its sentence in docs/tree.toml, and no sentence is left without a file.
+      - name: Check the map of the project
+        run: uv run python scripts/project_tree.py --check
 
       - name: Check grammar and spelling of the docs (LanguageTool)
         run: |

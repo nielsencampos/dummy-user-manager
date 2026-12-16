@@ -109,6 +109,8 @@ que cambiar en un repositorio creado a partir de ella.
 
 ## Estructura del proyecto
 
+El [mapa del proyecto](docs/TREE.es-419.md) tiene todos los archivos, con la función de cada uno, y un camino corto para empezar a leer el código.
+
 ```
 src/
   dummy_user_manager/
@@ -1242,6 +1244,9 @@ uv run pre-commit run --all-files
 
 ## Arquitectura
 
+La vista completa, con diagramas y los límites conocidos, está en el [documento de arquitectura](docs/architecture.es-419.md), y las razones
+están en las [decisiones](docs/adr/README.es-419.md). Esta es la versión corta:
+
 ```
 Solicitud HTTP
     │
@@ -1681,6 +1686,8 @@ con el workflow **Network policy check** (manual, `workflow_dispatch`). Con `ipv
 ---
 
 ## Por qué esto es exagerado (a propósito)
+
+La versión larga, con lo que basta para la mayoría de los proyectos, está en [XGH, CI/CD y XOK](docs/XOK.es-419.md).
 
 Seamos honestos: una API que gestiona unas decenas de usuarios no necesita Kubernetes,
 NetworkPolicies, Terraform ni un pool de conexiones. Igual tiene un chart de Helm, con un esquema JSON

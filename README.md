@@ -107,6 +107,8 @@ a repository made from it.
 
 ## Project Structure
 
+The [map of the project](docs/TREE.md) has every file with what it is for, and a short path to start reading the code.
+
 ```
 src/
   dummy_user_manager/
@@ -1224,6 +1226,9 @@ uv run pre-commit run --all-files
 
 ## Architecture
 
+The whole picture, with diagrams and the known limits, is in the [architecture document](docs/architecture.md), and the reasons
+in the [decisions](docs/adr/README.md). This is the short version:
+
 ```
 HTTP Request
     │
@@ -1652,6 +1657,8 @@ run it before a release and after changing `charts/` or `infra/`, locally or thr
 ---
 
 ## Why this is overkill (on purpose)
+
+The long version, with what is enough for most projects, is in [XGH, CI/CD and XOK](docs/XOK.md).
 
 Let's be honest: an API that manages a few dozen users does not need Kubernetes, NetworkPolicies,
 Terraform or a connection pool. It has a Helm chart anyway, with a JSON schema for its values,

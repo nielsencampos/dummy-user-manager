@@ -3,7 +3,7 @@
 [English](README.md) · **Português (Brasil)** · [Español (Latinoamérica)](README.es-419.md)
 
 Um ADR (do inglês *architecture decision record*) é uma nota curta sobre uma decisão: qual era a situação, quais eram as opções, qual foi
-escolhida e quanto ela custa. O código mostra *o que* foi feito. Estas páginas guardam o *porquê*, que é a primeira coisa que se esquece.
+escolhida e quanto ela custa. O código mostra *o que* foi feito. Estas páginas guardam o *porquê*, a primeira coisa que se esquece.
 
 Aqui estão só as decisões que alguém, com bons motivos, poderia ter tomado de outro jeito. Cada uma conta o seu lado ruim também.
 

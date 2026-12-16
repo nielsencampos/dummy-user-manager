@@ -63,6 +63,8 @@ this service.
 - Docs are trilingual: `README.md` in English, `README.pt-BR.md` in Brazilian Portuguese and
   `README.es-419.md` in Latin American Spanish, and the same for CONTRIBUTING, CODE_OF_CONDUCT,
   SECURITY and the session prompt. Change all three versions in the same pull request.
+- If you add, rename or delete a file, change its sentence in `docs/tree.toml`, in the three languages, and write the
+  [map of the project](docs/TREE.md) again: `git add` the file, then `uv run python scripts/project_tree.py`.
 - If you change any doc, check the text with LanguageTool in the three languages (needs Java 17+;
   the script downloads LanguageTool once into `.cache/`), and the links, the anchors and the
   structure of the translations with `check_docs.py`:
