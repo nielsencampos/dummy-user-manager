@@ -1364,6 +1364,16 @@ rest). Everything here happened; check the numbers again before they are publish
   shortcut that would do in an afternoon does not pass. For a bank or a telephone company that is cheap. For a shopping list it would be
   madness. Robustness is not free, so the question is how much of it a project needs. This one took all of it, on purpose, to show what
   it looks like.
+- **"It is only a package update"** (2026-12-16): famous last words, next to "it will be quick" and "no need to test, I changed one line".
+  The doorman's two pull requests looked the same, with the same green button. One was only a package. The other changed the database from
+  a long-term version to another line.
+  It carries the part that people take home, **what is enough for most projects**, which is plain CI/CD and what the maintainer uses in their
+  other ones:
+  1. Versions locked, so that nothing changes by itself.
+  2. One test that goes through the main path, in every pull request.
+  3. Nobody merges on red, the owner included. The hardest of the three, since the hurry is always the owner's.
+
+  With these, a package update goes back to what it should be: boring. The rest of this project is the exaggeration.
 
 Every command is run and every link checked.
 
