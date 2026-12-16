@@ -29,8 +29,9 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 2a | Go: foundation, auth and health | 1a |
 | [x] | 2b | Go: users, tokens and invites | 2a |
 | [ ] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
+| [ ] | 3b | Comments on every table and column | 3 |
 | [x] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
-| [ ] | 4 | Images, Helm, Compose | 3, B4 |
+| [ ] | 4 | Images, Helm, Compose | 3b, B4 |
 | [ ] | 5 | Architecture doc, ADRs and site | 4 |
 | [ ] | 6 | New README | 5 |
 | [ ] | R | Version bump, release notes, full QA, then the tag | 6 |
@@ -807,6 +808,25 @@ last admin, with the same proof as in Python (they fail without the lock).
 - TLS, once per database and per API: the QA against a container with a test CA, plus a wrong CA and a
   wrong host name that must fail. Today no test covers the PostgreSQL TLS path either.
 - Security review by hand: logs, constant-time comparison, hashes, scopes.
+
+## Phase 3b: comments in the database
+
+Asked by the maintainer on 2026-12-16. Whoever opens the database in a client or a data catalog understands it without the
+code. Revision `0004` puts a comment in English on each of the four tables and on every column, on both engines.
+
+- One short sentence each, that says what the name does not: `password` is "bcrypt hash, never the password itself.", and
+  `token_hash` "SHA-256 of the token. The token itself is never stored." No example of a real value.
+- The texts are written once and used for both engines. A test fails when a table or a column has no comment, or when the
+  engines differ. `alembic_version` belongs to Alembic and stays out.
+- It is a new revision: 0001 was released with 3.0.0. It changes no type, default, index nor constraint, so a 3.x pod keeps working during
+  the rolling update. `downgrade()` puts back what was there.
+- **PostgreSQL:** `COMMENT ON TABLE` and `COMMENT ON COLUMN`.
+- **MySQL:** a column's comment needs `MODIFY COLUMN` with its whole definition again, and whatever is left out is lost. A test
+  compares `information_schema` before and after: type, size, collation, default, `NULL`, keys and foreign keys. It is safe to run again after it
+  stopped halfway. Check how it locks a table with rows, and say it in the upgrade notes if it does.
+- **The table's comment on MySQL is also a mark:** `mysql_ddl.create_table()` takes a table for a leftover only when its comment is
+  exactly `dummy-user-manager`. The new text starts with it, and the tests of interrupted migrations still pass.
+- Go: `SchemaRevision` becomes `0004`. CLAUDE.md's data model mentions the comments.
 
 ## Phase 4: delivery
 
