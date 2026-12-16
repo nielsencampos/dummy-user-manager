@@ -79,13 +79,14 @@ Made by the maintainer:
 - The Go API accepts a database with a newer schema than it knows, with a warning in the log (2026-12-15, phase 2a).
 - The Python API sets `READ COMMITTED` on every PostgreSQL connection, whatever the server's default (2026-12-15,
   phase 2a).
+- A path with a broken escape (`/users/%zz`) is outside the contract: Python takes it as text, and Go's net/http answers
+  400 before our code runs (2026-12-15, phase 2b).
 
 Waiting for the maintainer:
 
 | # | Question | Blocks | Recommendation |
 |---|---|---|---|
 | 6 | Site generator | 5 | Decide then; MkDocs Material is near its end of life |
-| 7 | A path with a broken escape (`/users/%zz`): Python takes it as text (a 404), and Go's net/http answers 400 before our code runs | 3 | Say in `docs/contract.md` that it is outside the contract: matching it means a parser of our own for HTTP |
 
 ### Decision 1: the last admin (decided)
 
@@ -762,7 +763,7 @@ Decided while building 2b, for the phases that test and deploy it:
 - **Both APIs were compared side by side**, with a throwaway script: each of the 1,415 cases that existed, and 940
   random requests, sent to both on equal databases, comparing the answer and every row of every table after it. 339 of the cases and 331 of the random
   ones write something. No row differed. The only answers that did are the pages of `/docs` and
-  `/redoc`, the version in `/openapi.json`, and the paths of question 7. The scripts are in the notes of the session, for
+  `/redoc`, the version in `/openapi.json`, and the paths with a broken escape. The scripts are in the notes of the session, for
   phase 3.
 - **Two differences that no case saw, now fixed in Go and in the cases** (8 new ones, recorded from Python; no old one
   changed): a line feed after a path whose end is fixed (`/users/me%0A` is `/users/me`, since Starlette's patterns end in `$`), and bytes that are not
@@ -777,9 +778,13 @@ Decided while building 2b, for the phases that test and deploy it:
   each. All of them fail on both databases but one: counting the admins instead of comparing IDs is wrong only on
   PostgreSQL, because MySQL waits for the pending admin. Five had no test at first. The one worth knowing is the lock on the
   user's row in `lockUser`: it matters only when no other admin is usable and a promotion is not committed yet
-  (`TestRemovalWaitsForAPromotion`). The Python code has the same lock, and no test of it yet.
+  (`TestRemovalWaitsForAPromotion`). The Python code had the same
+  lock and no test of it: now it has one.
 - **Deadlocks** are staged with a trigger that fails the first write, so the retry of each write of the API is tested on
   the real databases, with one log line and one hash.
+- **Log lines:** in the Python API an ID in the path was logged as it was sent, so a line break in it forged a line. It is
+  escaped and cut now, as the username of a login (`loggable()`), and a real ID is logged as the database has it, since
+  `UUID()` also takes a line break. Go escaped it already, and now cuts it too.
 - **For phase 3:** the 4 combinations of the QA pass by hand; the CI matrix is what is missing. A read of the list is two
   statements, the count and the page, on two connections, where Python uses one for both. Neither is a transaction,
   so the answers are the same.
