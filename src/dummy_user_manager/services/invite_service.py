@@ -11,6 +11,7 @@ from collections.abc import Callable
 from datetime import datetime, timedelta
 from secrets import token_urlsafe
 from typing import Any, Final
+from uuid import UUID
 
 from loguru import logger
 
@@ -94,7 +95,7 @@ class InviteService:
 
         expires_at: datetime = self.users.repository.run(store)
 
-        logger.info("Invite created — id='{}'.", user_id)
+        logger.info("Invite created — id='{}'.", UUID(user_id))
 
         return InviteResponse(invite=invite, expires_at=expires_at)
 
