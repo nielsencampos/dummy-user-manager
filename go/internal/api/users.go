@@ -244,7 +244,7 @@ func (a *api) userError(action, sentID, email string, err error) error {
 
 	switch {
 	case errors.Is(err, repository.ErrUserNotFound):
-		a.log.Warn("User not found", "action", action, "id", sentID)
+		a.log.Warn("User not found", "action", action, "id", cut(sentID, maxLogged))
 
 		return &httpError{http.StatusNotFound, "User with id " + sentID + " not found."}
 	case errors.Is(err, repository.ErrEmailAlreadyExists):
@@ -263,8 +263,8 @@ func (a *api) userError(action, sentID, email string, err error) error {
 }
 
 // conflict logs a request that clashes with what is stored, and gives its 409.
-func (a *api) conflict(action, detail, subject string, value any) error {
-	a.log.Warn("Conflict", "action", action, "reason", detail, subject, value)
+func (a *api) conflict(action, detail, subject, value string) error {
+	a.log.Warn("Conflict", "action", action, "reason", cut(detail, maxLogged), subject, cut(value, maxLogged))
 
 	return &httpError{http.StatusConflict, detail}
 }

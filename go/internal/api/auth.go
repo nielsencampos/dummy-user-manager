@@ -7,8 +7,9 @@ import (
 	"dummy-user-manager/internal/service"
 )
 
-// maxLoggedEmail is the size of the longest valid email. A longer username is cut before it is logged.
-const maxLoggedEmail = 254
+// maxLogged is the size of the longest valid email. A longer text that did not pass validation, such as a username
+// or the ID in a path, is cut before it is logged.
+const maxLogged = 254
 
 // login takes the OAuth2 password form, whose username is the email.
 func (a *api) login(call call) (reply, error) {
@@ -22,7 +23,7 @@ func (a *api) login(call call) (reply, error) {
 	pair, err := a.auth.Login(call.request.Context(), email, form.text("password"))
 	if errors.Is(err, service.ErrInvalidCredentials) {
 		// The log quotes a text with line breaks, so a username cannot forge a line.
-		a.log.Warn("Failed login attempt", "email", cut(email, maxLoggedEmail))
+		a.log.Warn("Failed login attempt", "email", cut(email, maxLogged))
 
 		return reply{}, &httpError{http.StatusUnauthorized, err.Error()}
 	}

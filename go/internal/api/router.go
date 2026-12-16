@@ -42,9 +42,9 @@ func (rt *router) matches(route route, method, path string) (served string, isMa
 	return path, pattern == route.pattern()
 }
 
-// find tells whether a route takes a request, and the path to serve it with. When only the method is wrong, it gives the methods that the first
-// route with that path takes. They are not every method of the path: GET for /users, which also takes POST.
-// The contract keeps that.
+// find tells whether a route takes a request, and the path to serve it with. When only the method is wrong, it
+// gives the methods that the first route with that path takes. They are not every method of the path: GET for
+// /users, which also takes POST. The contract keeps that.
 func (rt *router) find(method, requestPath string) (served string, found bool, allowed string) {
 	// ServeMux would redirect a path such as /users//me to a clean one.
 	if !strings.HasPrefix(requestPath, "/") || path.Clean(requestPath) != requestPath {

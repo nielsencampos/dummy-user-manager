@@ -80,7 +80,7 @@ func (a *api) createMyToken(call call) (reply, error) {
 	case errors.Is(err, repository.ErrUserNotFound):
 		return reply{}, a.accountGone(userID)
 	case errors.Is(err, service.ErrPersonalTokenLimit):
-		return reply{}, a.conflict("personal token", err.Error(), "id", userID)
+		return reply{}, a.conflict("personal token", err.Error(), "id", userID.String())
 	case err != nil:
 		return reply{}, err
 	}

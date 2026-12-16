@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -206,6 +207,43 @@ func TestNothingSecretIsLoggedByTheAdmin(t *testing.T) {
 			`level=WARN msg="Rejected bearer token" reason="revoked personal token"`,
 		} {
 			assert.Equal(t, 1, log.Count(event), event)
+		}
+	})
+}
+
+// An ID in a path that is too long is cut in the log, as a username is, and the answer still shows all of it.
+func TestLongIDIsCutInTheLog(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		log := dbtest.NewLog()
+		database, adminID, a := loginServer(t, server, log)
+
+		_, err := database.Users().Update(t.Context(), adminID, repository.UserChanges{Role: service.RoleAdmin})
+		require.NoError(t, err)
+
+		pair, err := a.auth.Login(t.Context(), "bia@example.com", "Secret@123")
+		require.NoError(t, err)
+
+		unknown, last := strings.Repeat("é", 2000), strings.Repeat("urn:", 500)+adminID.String()
+		handler := a.handler(a.routes())
+
+		for _, request := range []struct {
+			method, path, shown string
+			status              int
+		}{
+			{http.MethodGet, "/users/" + url.PathEscape(unknown), unknown, http.StatusNotFound},
+			{http.MethodDelete, "/users/" + last, last, http.StatusConflict},
+			{http.MethodPost, "/users/" + last + "/invite", last, http.StatusConflict},
+		} {
+			status, body := callJSON(t, handler, request.method, request.path, pair.AccessToken, "")
+			assert.Equal(t, request.status, status)
+			assert.Contains(t, body["detail"], request.shown)
+		}
+
+		assert.Equal(t, 1, log.Count(`msg="User not found" action=get id=`+strings.Repeat("é", 254)+"\n"))
+		assert.Equal(t, 2, log.Count("msg=Conflict"))
+
+		for line := range strings.Lines(log.String()) {
+			assert.Less(t, len(line), 1000)
 		}
 	})
 }
