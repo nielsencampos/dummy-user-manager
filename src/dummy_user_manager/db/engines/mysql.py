@@ -519,6 +519,18 @@ class MySQL(Engine):
         """
         return isinstance(exception, OperationalError) and exception.args[0] == ER.LOCK_DEADLOCK
 
+    def is_lock_timeout(self, exception: BaseException) -> bool:
+        """
+        Tell whether a statement gave up waiting for a lock.
+
+        Args:
+            exception (BaseException): The error.
+
+        Returns:
+            bool: True when it did.
+        """
+        return isinstance(exception, OperationalError) and exception.args[0] == ER.LOCK_WAIT_TIMEOUT
+
     def is_missing_table(self, exception: BaseException) -> bool:
         """
         Tell whether an error means that the migrations have not run.

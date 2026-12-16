@@ -74,6 +74,7 @@ def explain_error(exception: Exception) -> str | None:
 
 __all__ = [
     "DRIVER_ERRORS",
+    "ENGINES",
     "INTEGRITY_ERRORS",
     "UNAVAILABLE_ERRORS",
     "Connection",

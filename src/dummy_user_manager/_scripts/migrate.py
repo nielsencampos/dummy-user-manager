@@ -38,7 +38,11 @@ def main() -> None:
         )
         sys_exit(1)
 
-    upgrade()
+    try:
+        upgrade()
+    except ConfigurationError as exception:
+        print(f"  ✗ {exception}", file=sys.stderr)
+        sys_exit(1)
 
     print("  ✓ Database schema is up to date.")
 

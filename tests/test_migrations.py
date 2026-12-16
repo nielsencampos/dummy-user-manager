@@ -11,6 +11,7 @@ import re
 from os import environ
 from subprocess import PIPE, STDOUT, Popen
 from sys import executable
+from time import monotonic
 from typing import Any, Final
 from uuid import uuid4
 
@@ -640,6 +641,45 @@ class TestCommandLine:
 
         with open_connection(empty_database_url) as connection:
             assert "users" in tables(connection)
+
+    def test_gives_up_on_a_table_in_use(
+        self, empty_database_url: str, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    ) -> None:
+        """
+        A transaction that somebody left open does not hold the migrations, and the API behind them,
+        for a year (MySQL's default) or forever (PostgreSQL's). The error says what to look for, and
+        the next run finishes the work.
+
+        Args:
+            empty_database_url (str): A new database with no schema.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            capsys (CaptureFixture[str]): Pytest's output capture.
+        """
+        monkeypatch.setenv("DATABASE_URL", empty_database_url)
+        monkeypatch.setattr("dummy_user_manager.db.migrate.LOCK_WAIT_SECONDS", 1)
+        upgrade(empty_database_url, "0001")
+
+        with open_connection(empty_database_url) as forgotten, forgotten.transaction():
+            forgotten.execute("SELECT COUNT(1) FROM users").fetchall()
+
+            started: float = monotonic()
+
+            with raises(SystemExit) as exit_info:
+                migrate.main()
+
+            assert exit_info.value.code == 1
+            assert monotonic() - started < 10
+
+        assert capsys.readouterr().err == (
+            "  ✗ A table was still in use after 1 seconds: another connection has a transaction "
+            "open on it, such as a database client that somebody left open or a backup. End it and "
+            "run the migrations again.\n"
+        )
+
+        migrate.main()
+
+        with open_connection(empty_database_url) as connection:
+            assert tables(connection) == TABLES
 
     def test_without_database_url(
         self, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
