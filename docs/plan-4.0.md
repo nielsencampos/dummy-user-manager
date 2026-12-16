@@ -31,7 +31,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
 | [x] | 3b | Comments on every table and column | 3 |
 | [x] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
-| [ ] | 4a | Images, Compose, and the script that switches the database | 3b, B4 |
+| [x] | 4a | Images, Compose, and the script that switches the database | 3b, B4 |
 | [ ] | 4b | Helm chart, NetworkPolicy, kind, and the EKS and RDS guide | 4a |
 | [ ] | 5 | Architecture doc, ADRs and site | 4b |
 | [ ] | 6 | New README | 5 |
@@ -936,7 +936,7 @@ No request failed. For the upgrade notes:
 - A 3.x install is on PostgreSQL, and there this revision blocks nobody. Its upgrade also runs 0002 and 0003, which were not measured here.
   They alter `users` and refer to it, so they wait for the transactions open on it, in the same transaction as 0004.
 - On MySQL any migration waits for a transaction left open, for up to a year (`lock_wait_timeout`), with the API behind it. The README
-  says it. **For phase 4:** with the init container this would look like a pod that never starts; consider a short
+  says it. **For phase 4 (done in 4a):** with the init container this would look like a pod that never starts; consider a short
   `lock_wait_timeout` in the migrations' connection, so that it fails with a message and tries again.
 
 **`api/` keeps its name** (the maintainer's decision, 2026-12-16, after thinking of `contract/`). Many projects, above all in Go,
@@ -1024,6 +1024,64 @@ GHCR sees for the first time may be born private: after the first merge the main
   - Limits: every read and write goes to the primary, and each pod opens up to 10 connections. RDS Proxy was
     never tried.
   - It says clearly that the chart was tested on kind, not on EKS, unless someone runs it there first.
+
+### 4a: one machine
+
+Decided while building it (2026-12-16), for the phases that deploy or document it:
+
+- **Three images, two Dockerfiles.** `docker/Dockerfile` has two targets, `api` (the last one, so a build with no target gives
+  what it gave in 3.x) and `mcp`, so the pins of Python and uv are written once. `docker/go.Dockerfile` has `go/` as its context.
+  Sizes: 480 MB, 345 MB and 18 MB (115, 82 and 5 MB compressed). All run as 1000:1000, with a read-only root and no capability.
+- **Go on `scratch`**, not distroless: one image less to pin, and all it needs is the CA certificates. For Docker's health check the
+  program has `/api healthcheck`. Kubernetes does not need it.
+- **The version of the Go image** is the one in `pyproject.toml`, given by CI. A build by hand without `VERSION` says `dev`.
+- **The MCP container and an API on the same machine:** `DUM_API_ALLOW_PRIVATE_HTTP=true`, which the service had, now also works over
+  stdio, with `http://host.docker.internal:8000` and `--add-host host.docker.internal:host-gateway`. Off by default, and never for a
+  public host. The same line works on every system when the API is in Compose. With `uv run serve` on Linux, `--network host`.
+- **Compose:** three variables, `DUM_API`, `DUM_DATABASE` (`postgresql`, `mysql` or `external`) and Compose's own
+  `COMPOSE_PROFILES=mcp`. One variable for the database and not two, as in the chart, since the URL already says the engine of an
+  external one. The files are merged by one `include`, and are named `docker-compose.<word>.yml` because Dependabot sees no other name.
+- **A 3.x `.env` gives the same stack**: for PostgreSQL, the same container even, which the upgrade does not recreate.
+- **MySQL in Compose:** 1 GB, since it takes 450 MB at rest. The root password is the user's, and root only logs in from inside: the
+  image's random one is printed in the log. The health check is over TCP and needs no password.
+- **The wait of the migrations:** 10 seconds for a table in use, then an error in one line. PostgreSQL waited forever
+  in the same case, with the API behind it, so both have the limit. Below the 30 seconds that a request waits for a connection
+  of the pool, so no request fails because of it. The migrations' own lock still waits without a limit: whoever has it now always ends.
+- **Headers of the MCP service:** the parser and the limit of the API, 16 KB, then a 400.
+- **`scripts/switch_database.sh`** takes `local` or `external`; the new database is always of the other engine.
+  - The schema of the new database is created before the question, with the API up: `migrate-db --check` needs it.
+  - `SOURCE_DATABASE_URL` never goes to `.env`: it is in the environment of one container. The script removes an old one.
+  - A password made for the new database stays in `.env` even when nothing else changes: its volume keeps the first one.
+  - **The exception to "any failure goes back":** when somebody already wrote to the new database, going back would lose it, so the install
+    stays there. The script knows by comparing the two, with `migrate-db --check`.
+  - `kill -9` or a reboot in the middle leaves `.env.before-switch`. The next run stops and says how to go back.
+- **Tried for real**, with each call to `docker` failing, failing after doing its work, and interrupted by INT, TERM and HUP: 38 cases.
+  Also the port in use, the new database dying at the end, a wrong password, a wrong CA, `.env` edited meanwhile, and `kill -9`. Then each
+  move between local and external, both ways. The same cases run in the tests with a `docker` that pretends.
+- **Upgrade from 3.0.0** with its real stack and 27 users: 13 seconds, 8 of them without the API. Users, hashes, a session and a block
+  went on, then on MySQL, then on Go. Going back to 3.0.0 works after a downgrade to 0001 with the new image.
+- **CI runs the QA on the images**, on the four combinations, in one job that builds them once. Here: 77 seconds to build the
+  three from nothing, and 35 for each QA. Only trying them would save the 2 minutes of the QA, which is the part that proves them.
+
+For 4b:
+
+- **Images:** `<repo>`, `<repo>-go` and `<repo>-mcp`, with the same tags. The init container is always `<repo>`. `chart-release` still sets
+  only `image.repository`.
+- **Commands:** `/api` is the entrypoint of the Go image, so the Deployment must not have the `command` of the Python one
+  (`/app/.venv/bin/serve`). For the MCP service, `/app/.venv/bin/mcp-server-http`. Go writes no file: it needs neither the volume of
+  the logs nor `/tmp`.
+- **Memory at rest:** Python 140 MB, Go 6, MCP 73, PostgreSQL 35, MySQL 450. `GOMEMLIMIT=200MiB` with the limit of 256Mi.
+- **MySQL's pod:** do not use `MYSQL_RANDOM_ROOT_PASSWORD`. `MYSQL_ROOT_HOST=localhost` closes root to the network.
+- **`migrate` now ends with exit code 1** when a table is in use for 10 seconds, so the init container starts again and the pod shows
+  `Init:Error` with the reason in its log, instead of waiting in silence.
+- **TLS:** local PostgreSQL has no certificate, and local MySQL makes its own, so only external mode sets `PGSSLMODE`, `PGSSLROOTCERT` or
+  `MYSQL_SSL_CA`.
+- **`k8s_netpol_check.sh` and `infra/local`** build `docker/Dockerfile` with no target, which still gives the API.
+- The chart's values keep `api.implementation`, `database.engine` and `database.mode`. The README can say which Compose variable each one is.
+- The upgrade guide of the README is only for Docker. The one for Helm is missing.
+
+For the release: the Python image has uv and its cache inside, which is most of its 480 MB. The `mcp` target shows how to leave
+them out. It was not touched here, since 4a kept that image as it is.
 
 ## Phase 5: architecture doc and site
 

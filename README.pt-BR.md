@@ -46,7 +46,7 @@ que mudar num repositório criado a partir dele.
 ### Sumário
 
 - [Funcionalidades](#funcionalidades) · [Tecnologias](#tecnologias) · [Estrutura do projeto](#estrutura-do-projeto)
-- [Primeiros passos](#primeiros-passos): localmente, com Docker, no Kubernetes, atualizando a partir da 2.x
+- [Primeiros passos](#primeiros-passos): localmente, com Docker, mudando para o outro banco, no Kubernetes, atualizando
 - [Usando este template](#usando-este-template)
 - [Referência da API](#referência-da-api) · [Modelo de dados](#modelo-de-dados) · [Configuração](#configuração)
 - [Qualidade de código](#qualidade-de-código) · [Arquitetura](#arquitetura) · [Scripts de linha de comando](#scripts-de-linha-de-comando)
@@ -71,13 +71,13 @@ que mudar num repositório criado a partir dele.
 - **Cabeçalhos de segurança**: `nosniff`, `X-Frame-Options`, `Referrer-Policy`, uma CSP restrita no JSON e `no-store` em `/auth` e `/users`
 - **Logs estruturados**: loguru com rotação de arquivos por data e hora e nível configurável por variável de ambiente
 - **Swagger UI**: documentação interativa da API em `/docs`, sem configuração extra
-- **Docker**: `Dockerfile` (sem root, imagens-base fixadas por digest) e `docker-compose.yml` com o PostgreSQL e as migrations
+- **Docker, do seu jeito**: o Compose sobe a API em Python ou em Go, no PostgreSQL ou no MySQL, em um contêiner ou já rodando em outro lugar, com um comando; três imagens, nenhuma roda como root, com as imagens-base fixadas por digest; e um script que muda tudo para o outro banco
 - **PostgreSQL com migrations**: pool de conexões, SQL direto e parametrizado, chave estrangeira com cascata, row locks onde duas requisições disputam a mesma linha, e migrations com Alembic (`uv run migrate`)
 - **Chart Helm**: deployment com hardening (Pod Security `restricted`) e duas réplicas que rodam as migrations num init container, PodDisruptionBudget, NetworkPolicies e, à escolha, um StatefulSet do PostgreSQL no cluster ou um banco externo (URL e CA vindos de Secrets, `sslmode=verify-full`); publicado no GHCR como chart OCI a cada release
 - **Terraform e uma rede testada**: um cluster kind descartável em `infra/local/` e um script que prova que as NetworkPolicies bloqueiam o que devem, nos dois modos de banco
 - **Configurações do GitHub como código**: as configurações do repositório, os recursos de segurança e o ruleset que protege a `main` ficam em `infra/github/`, importados do que o GitHub já tem e aplicados só pelo mantenedor
 - **Testes**: pytest contra um PostgreSQL de verdade (testcontainers), propriedades com Hypothesis, disputas checadas com row locks de verdade, um mínimo de 97% de cobertura de branches e uma suíte de QA com Playwright para as releases
-- **CI/CD**: pipeline no GitHub Actions no Python 3.13 e no Python da imagem, com lint, formatação, ortografia, checagem de tipos, testes, lint e validação de schema do Helm, checagens do Terraform, revisão gramatical da documentação e push da imagem para o GHCR (o SHA do commit a partir da `main`; a versão a partir das tags `v*`; nunca `latest`)
+- **CI/CD**: pipeline no GitHub Actions no Python 3.13 e no Python da imagem, com lint, formatação, ortografia, checagem de tipos, testes, lint e validação de schema do Helm, checagens do Terraform, revisão gramatical da documentação e as três imagens geradas, testadas e enviadas para o GHCR (o SHA do commit a partir da `main`; a versão a partir das tags `v*`; nunca `latest`)
 - **Hooks de pre-commit**: codespell, ruff, pyright e checagens básicas dos arquivos
 - **Documentação trilíngue**: em inglês, em português do Brasil e em espanhol latino-americano, revisada com o LanguageTool e com um script que compara a estrutura e os links
 - **Scripts de linha de comando**: `uv run serve`, `uv run migrate`, `uv run seed`, `uv run create-admin`, `uv run clean`, `uv run migrate-db` e `uv run migrate-from-duckdb`, registrados como entry points do projeto
@@ -199,6 +199,8 @@ tests/
   test_data_dictionary.py    # o modelo de dados do README, comparado com o banco real
   test_migrate_db.py         # a cópia entre os dois bancos, nos dois sentidos
   test_migrate_from_duckdb.py
+  test_compose.py            # o que o Compose sobe para cada escolha no .env
+  test_switch_database.py    # o scripts/switch_database.sh, com cada passo falhando
   test_pins.py               # imagens dos bancos e uv fixados igual em todo lugar, e a versão do chart
 qa/
   conftest.py                # banco descartável, migrate e depois a API; grava o relatório
@@ -206,10 +208,16 @@ qa/
   test_api_qa.py             # checagens de ponta a ponta por HTTP
   test_swagger_qa.py         # fluxo do Authorize do Swagger UI num navegador
   test_tls_qa.py             # com --tls: um certificado errado impede a API de subir
+  test_image_qa.py           # com --image: as três imagens, e o servidor MCP na dele
   test_both_qa.py            # com --api both: as APIs em Python e em Go no mesmo banco
 docker/
-  Dockerfile
-  docker-compose.yml
+  Dockerfile                 # a API em Python e as migrations, e o servidor MCP
+  go.Dockerfile              # a API em Go
+  docker-compose.yml         # a entrada: inclui o que o .env escolhe
+  docker-compose.base.yml    # o que toda combinação tem
+  docker-compose.api-*.yml   # a API: python ou go
+  docker-compose.db-*.yml    # o banco: postgresql, mysql ou external
+  examples/                  # um .env para cada combinação
 charts/
   dummy-user-manager/        # o chart Helm: a única fonte do Kubernetes
     Chart.yaml
@@ -222,6 +230,7 @@ infra/
     app/                     # instala o chart nele, em qualquer modo de banco (Terraform)
   github/                    # as configurações do repositório e o ruleset da main (Terraform)
 scripts/
+  switch_database.sh         # muda uma instalação com Compose para o outro banco
   k8s_netpol_check.sh        # testa as NetworkPolicies num cluster kind, nos dois modos
   languagetool.sh            # servidor local do LanguageTool para checar a documentação
   check_text.py              # gramática e ortografia da documentação (en, pt-BR e es-419)
@@ -234,7 +243,7 @@ docs/
   qa-v*.png                  # relatórios de QA das releases anteriores
 .github/
   workflows/
-    ci.yml                   # lint, testes, Helm, Terraform, docs; publica a imagem e o chart
+    ci.yml                   # lint, testes, Helm, Terraform, docs; publica as imagens e o chart
     netpol.yml               # a checagem da network policy, sob demanda
   dependabot.yml             # atualizações semanais das dependências
   FUNDING.yml                # o GitHub Sponsors do mantenedor
@@ -289,21 +298,65 @@ Ela não cria o schema: quem cria é o `uv run migrate`. Em vez do
 `uv run create-admin`, você pode definir `ADMIN_NAME`, `ADMIN_EMAIL` e `ADMIN_PASSWORD`: o admin é
 criado na subida da API quando ainda não existe nenhum.
 
+### Rodando com Docker
+
+Um comando sobe tudo: o banco, as migrations e a API. Você só precisa do Docker (com o Compose 2.24 ou mais
+novo). Escolha uma combinação, e a cópia do exemplo dela é o seu `.env`:
+
+| API | Banco | Exemplo |
+|---|---|---|
+| Python (FastAPI) | PostgreSQL | [`python-postgresql.env`](docker/examples/python-postgresql.env), o padrão |
+| Python (FastAPI) | MySQL | [`python-mysql.env`](docker/examples/python-mysql.env) |
+| Go | PostgreSQL | [`go-postgresql.env`](docker/examples/go-postgresql.env) |
+| Go | MySQL | [`go-mysql.env`](docker/examples/go-mysql.env) |
+
+```bash
+cp docker/examples/python-postgresql.env .env   # ou outro
+openssl rand -hex 32                            # para o JWT_SECRET_KEY, no .env
+openssl rand -hex 24                            # para a senha do banco, no .env
+# No .env, preencha também ADMIN_NAME, ADMIN_EMAIL e ADMIN_PASSWORD: o primeiro admin
+
+docker compose --env-file .env -f docker/docker-compose.yml up --build
+```
+
+A API fica em `http://localhost:8000`, e a documentação interativa, em `http://localhost:8000/docs`.
+
+#### Como escolher
+
+| No `.env` | Valores | O que decide |
+|---|---|---|
+| `DUM_API` | `python` (padrão), `go` | A API. As duas dão as mesmas respostas, com as mesmas tabelas |
+| `DUM_DATABASE` | `postgresql` (padrão), `mysql`, `external` | O banco: um contêiner aqui ou um que já roda em outro lugar |
+| `COMPOSE_PROFILES` | vazio (padrão), `mcp` | Se o [servidor MCP](#como-rodar-como-serviço) também sobe, como serviço |
+
+- **A API:** a de Python recarrega sozinha quando você muda o código, e é a melhor para ler primeiro. A de Go é para
+  uma máquina pequena: cerca de 6 MB de memória em repouso, em vez de 140 MB, e uma imagem de 18 MB, em vez de 480 MB. Para
+  passar de uma para a outra, mude o `DUM_API` e rode o mesmo comando de novo: os usuários, as senhas e as
+  sessões ficam no banco.
+- **O banco:** sem preferência, fique com o PostgreSQL, que usa cerca de 35 MB de memória em repouso, enquanto o MySQL usa
+  450 MB. Para mudar depois, com os seus dados, veja
+  [Mudando para o outro banco](#mudando-para-o-outro-banco).
+- **Um banco externo:** defina `DUM_DATABASE=external` e a URL completa dele em `DATABASE_URL`, que já diz se é
+  PostgreSQL ou MySQL. Em um contêiner, `127.0.0.1` é o próprio contêiner, e não a sua máquina.
+  Para conferir o certificado do servidor, defina `PGSSLMODE=verify-full` e `PGSSLROOTCERT` no PostgreSQL, ou `MYSQL_SSL_CA`
+  no MySQL, com o caminho absoluto da CA na sua máquina: o Compose monta o arquivo.
+- **Os dados** ficam em um volume, `pgdata` ou `mysqldata`: o `down` mantém o volume, e o `down -v` apaga.
+- **O `--env-file .env` é necessário:** sem ele, o Compose procuraria o `docker/.env`, e as senhas estão escritas
+  só no `.env`.
+
 ### Rodando no MySQL
 
 A API também roda no MySQL 9.7 LTS, com o mesmo comportamento: o esquema da `DATABASE_URL` escolhe o
-banco, e nada mais muda. Por enquanto, isso vale para quem roda a partir do código: o Docker Compose e
-o chart Helm ainda trazem só o PostgreSQL. O MariaDB não é suportado.
+banco, e nada mais muda. Com Docker, veja [Rodando com Docker](#rodando-com-docker). A partir do código, só
+estes passos são diferentes. O MariaDB não é suportado.
 
 ```bash
-# Suba o MySQL (a primeira inicialização leva alguns segundos; o migrate espera)
-docker run -d --name dum-mysql -p 127.0.0.1:3306:3306 \
-  -e MYSQL_RANDOM_ROOT_PASSWORD=yes -e MYSQL_DATABASE=dummy_user_manager \
-  -e MYSQL_USER=dum -e MYSQL_PASSWORD='<senha>' -v dum-mysql:/var/lib/mysql \
-  mysql:9.7.4@sha256:2649e23cc0ddb47550b1d4159662390e43a2326a190ae40365479ef94bded9c0
+# No .env, defina DUM_DATABASE=mysql e a MYSQL_PASSWORD, e troque a linha do DATABASE_URL por esta,
+# depois da senha
+# DATABASE_URL=mysql://dum:${MYSQL_PASSWORD}@127.0.0.1:3306/dummy_user_manager
 
-# No .env, troque a linha do DATABASE_URL por esta, sem o comentário
-# DATABASE_URL=mysql://dum:<senha>@127.0.0.1:3306/dummy_user_manager
+# Suba o MySQL (o service do compose, em 127.0.0.1:3306); a primeira inicialização leva alguns segundos
+docker compose --env-file .env -f docker/docker-compose.yml up -d mysql
 
 # Depois, igual ao PostgreSQL
 uv run --env-file .env migrate
@@ -315,8 +368,9 @@ uv run serve
   nome do servidor passam a ser conferidos. Sem ela, a conexão continua criptografada, mas quem responder
   é aceito. Um servidor sem TLS é recusado (o MySQL já vem com TLS ligado). A URL não aceita opções.
 - **Migrations:** o MySQL não desfaz uma mudança de schema. Se o `migrate` parar no meio, rode de novo:
-  ele termina o que faltou. Ele espera toda transação aberta em uma tabela, e a API espera atrás dele: se parecer
-  travado, procure uma que alguém deixou aberta em um cliente de banco.
+  ele termina o que faltou. Nos dois bancos, ele espera no máximo 10 segundos por uma tabela que outra
+  transação está usando, porque a API espera atrás dele. Depois disso, para com um erro: encerre essa transação, que
+  costuma ser uma que alguém deixou aberta em um cliente de banco, ou um backup, e rode de novo.
 - **Vindo do DuckDB:** o `migrate-from-duckdb` só grava no PostgreSQL. Para seguir até o MySQL, veja a
   próxima seção.
 
@@ -325,6 +379,33 @@ uv run serve
 O `migrate-db` copia todos os dados do PostgreSQL para o MySQL, ou do MySQL para o PostgreSQL: usuários,
 refresh tokens, tokens pessoais e convites, com os mesmos IDs, hashes de senha, estados e datas. Ninguém
 precisa fazer login de novo nem pedir outro token, desde que a `JWT_SECRET_KEY` continue a mesma.
+
+#### Com o Docker Compose
+
+Com a API rodando, um script faz a mudança inteira:
+
+```bash
+scripts/switch_database.sh local      # para o outro banco, em um contêiner aqui
+scripts/switch_database.sh external   # para um que roda em outro lugar: ele pede a URL
+```
+
+- **O que ele faz:** sobe o banco novo, cria as tabelas e faz todas as checagens com a API ainda no ar.
+  Depois diz quanto tempo a API vai ficar parada e pergunta uma vez. Se você disser que sim, ele para a API, copia os
+  dados, compara cada linha, aponta o `.env` para o banco novo e sobe a API nele.
+- **Se algo falhar**, ou se você interromper o script, o `.env` volta ao que era e a API sobe no banco antigo.
+  A única exceção: se alguém já gravou algo no banco novo, ela fica nele, porque voltar perderia essa
+  gravação.
+- **O banco antigo só é lido e nunca é apagado.** No fim, o script para o contêiner dele e diz onde estão
+  os dados.
+- **A URL** é digitada e não aparece na tela, ou vem de um arquivo com `--url-file`. Ela nunca é um argumento: outros
+  usuários da máquina poderiam ver. Se o certificado do servidor novo precisa ser conferido, defina antes a CA no `.env`,
+  como em [Como escolher](#como-escolher).
+- **Para voltar mais tarde:** o banco antigo ainda tem os dados antigos, e as linhas nunca são misturadas. Por isso o script
+  recusa a mudança e mostra o comando que apaga esse banco.
+- **Quanto tempo leva:** com poucos usuários, cerca de 10 segundos sem a API. A cópia em si levou de 22 a 40 segundos com
+  100.000 usuários e 360.000 tokens e convites.
+
+#### Na mão
 
 1. Pare a API, com todas as réplicas. O que ela gravar depois do início da cópia fica para trás.
 2. No `.env`, renomeie a linha do `DATABASE_URL` para `SOURCE_DATABASE_URL` e escreva um novo `DATABASE_URL`,
@@ -356,18 +437,6 @@ precisa fazer login de novo nem pedir outro token, desde que a `JWT_SECRET_KEY` 
 - **Códigos de saída**, também com `--check`: 0 quando as linhas foram copiadas, podem ser ou já estavam lá; 1
   quando a cópia foi recusada ou falhou; 2 para uma opção que não existe.
 - **Dois bancos do mesmo tipo:** use `pg_dump` ou `mysqldump`.
-
-### Rodando com Docker
-
-```bash
-cp .env.example .env   # defina o JWT_SECRET_KEY, o POSTGRES_PASSWORD e as variáveis ADMIN_*
-docker compose --env-file .env -f docker/docker-compose.yml up --build
-```
-
-O Compose sobe o PostgreSQL (com os dados no volume nomeado `pgdata`), roda o `migrate` assim que
-o banco fica saudável e só então sobe a API. O `--env-file .env` é necessário: o Compose monta o
-`DATABASE_URL` dos contêineres a partir do `POSTGRES_PASSWORD`, o único lugar onde a senha aparece,
-e sem a flag ele procuraria o `docker/.env`.
 
 ### Rodando no Kubernetes
 
@@ -501,6 +570,37 @@ Quem vem direto da 2.0.0 ainda não tem o Secret do PostgreSQL: deixe de fora as
 `postgresql.auth`, e o chart gera a senha. Antes disso, copie o arquivo do DuckDB para fora (próxima
 seção).
 
+### Atualizando a partir da 3.x com Docker
+
+Nada muda no `.env`: sem nenhuma das variáveis novas, continua a API em Python no PostgreSQL, com o mesmo
+volume. Baixe o código novo e rode o mesmo comando:
+
+```bash
+git pull
+docker compose --env-file .env -f docker/docker-compose.yml up --build
+```
+
+Os usuários, as senhas e as sessões continuam como estavam. A API fica parada por cerca de 10 segundos. Depois disso, você
+pode escolher a API em Go ou o MySQL, como em [Como escolher](#como-escolher).
+
+- **Se o `migrate` parar** porque uma tabela está em uso, encerre a transação que alguém deixou aberta no banco e rode
+  o comando de novo. Nada foi alterado.
+- **O que é novo para quem chama a API:** um corpo com mais de 16 KiB é recusado com um 413, e cabeçalhos com mais de uns
+  16 KiB, com um 400. Cada requisição não gera mais uma linha no log.
+- **O servidor MCP** não faz mais login com e-mail e senha: crie um [token pessoal](#tokens-pessoais) e defina
+  `DUM_API_TOKEN` na configuração do host.
+- **Para voltar à 3.x:** se você mudou para o MySQL, volte antes para o PostgreSQL. A versão antiga não conhece as tabelas
+  novas, então desfaça-as ainda com o código novo. Isso apaga os tokens pessoais e os convites. Um usuário sem senha fica com uma que ninguém
+  conhece, até um admin definir outra:
+
+  ```bash
+  docker compose --env-file .env -f docker/docker-compose.yml stop api
+  docker compose --env-file .env -f docker/docker-compose.yml run --rm migrate \
+    python -c "from dummy_user_manager.db import downgrade; downgrade(revision='0001')"
+  git checkout v3.0.0
+  docker compose --env-file .env -f docker/docker-compose.yml up --build
+  ```
+
 ### Atualizando a partir da 2.x
 
 A 3.0.0 troca o DuckDB pelo PostgreSQL. Nada migra sozinho:
@@ -535,8 +635,8 @@ A 3.0.0 troca o DuckDB pelo PostgreSQL. Nada migra sozinho:
 ## Usando este template
 
 Este repositório é um template do GitHub: o **Use this template** cria um repositório novo com os
-arquivos dele e nada do histórico. O código não cita nenhum dono: o CI publica a imagem em
-`ghcr.io/<owner>/<repo>` e o chart em `oci://ghcr.io/<owner>/charts`, ambos tirados do repositório
+arquivos dele e nada do histórico. O código não cita nenhum dono: o CI publica as imagens em
+`ghcr.io/<owner>/<repo>` (Python), `-go` e `-mcp`, e o chart em `oci://ghcr.io/<owner>/charts`, ambos tirados do repositório
 onde ele roda, e o chart Helm não tem imagem padrão. Mas alguns arquivos citam o mantenedor. No
 seu repositório novo:
 
@@ -562,7 +662,7 @@ seu repositório novo:
 - [ ] **Publicação no GHCR:** deixe o GitHub Actions ativado. Os jobs que publicam pedem o
   `packages: write` por conta própria, então a permissão padrão do token, só de leitura, basta;
   numa organização, a política dela precisa deixar o Actions publicar pacotes. O primeiro push cria
-  a imagem e o chart como pacotes privados: deixe-os públicos nas configurações de cada pacote, ou
+  as imagens e o chart como pacotes privados: deixe-os públicos nas configurações de cada pacote, ou
   dê ao cluster um pull secret (`imagePullSecrets` nos values do chart).
 - [ ] **Repositório da imagem:** ao instalar o chart a partir da sua cópia, defina o
   `image.repository` com a sua imagem (`ghcr.io/<owner>/<repo>`); sem ele, o chart se recusa a
@@ -970,7 +1070,8 @@ As variáveis do servidor MCP estão em [Servidor MCP](#configuração-1).
 | `MAX_LOGIN_ATTEMPTS` | `5` | Tentativas com falha antes de o usuário ser bloqueado (nunca o último admin que consegue entrar) |
 | `BREACHED_PASSWORD_CHECK` | `enforce` | Checagem de senhas vazadas quando uma senha é definida: `off`, `warn` (só registra no log) ou `enforce` (recusa com 422). Precisa de saída HTTPS para `api.pwnedpasswords.com` |
 | `MYSQL_SSL_CA` | — | Só no MySQL: arquivo com o certificado da CA do servidor, que passa a ter o certificado e o nome conferidos. O PostgreSQL tem `PGSSLMODE` e `PGSSLROOTCERT` |
-| `POSTGRES_PASSWORD` | — | Só no Docker Compose e no `.env`: a senha do service `postgres` do Compose, escrita uma vez só; o Compose e o `.env` montam o `DATABASE_URL` a partir dela |
+| `POSTGRES_PASSWORD`, `MYSQL_PASSWORD` | — | Só no Docker Compose e no `.env`: a senha do banco que roda no contêiner, escrita uma vez só; o Compose e o `.env` montam o `DATABASE_URL` a partir dela. Use letras e números, sem símbolos |
+| `DUM_API`, `DUM_DATABASE`, `COMPOSE_PROFILES` | `python`, `postgresql`, vazio | Só no Docker Compose: o que ele sobe. Veja [Como escolher](#como-escolher) |
 
 ---
 
@@ -1021,10 +1122,12 @@ uv run pytest qa --engine mysql                      # o mesmo no MySQL
 uv run pytest qa --api go                            # o mesmo na API em Go (precisa do Go)
 uv run pytest qa --tls                               # com o banco por TLS, conferido
 uv run pytest qa --api both                          # as duas APIs ao mesmo tempo, num banco só
+uv run pytest qa --image dummy-user-manager:local    # nas imagens; a do Go e a do MCP têm a mesma tag
 uv run pytest qa --qa-report docs/qa-vX.Y.Z.png      # o print da release
 ```
 
-O CI roda a suíte para cada API em cada banco, com e sem TLS. O Swagger UI carrega os scripts de uma
+O CI roda a suíte para cada API em cada banco, com e sem TLS, e mais uma vez nas imagens. Para usar
+o `--image`, gere as três antes (veja o começo do `docker/Dockerfile` e do `docker/go.Dockerfile`). O Swagger UI carrega os scripts de uma
 CDN, então a checagem no navegador precisa de internet.
 
 ### Pre-commit
@@ -1206,6 +1309,7 @@ Via stdio, o servidor lê estas variáveis do ambiente que o host passa para ele
 | Variável | Padrão | Descrição |
 |----------|--------|-----------|
 | `DUM_API_URL` | `http://127.0.0.1:8000` | URL base da API. `http` puro só para `localhost`, `127.0.0.1` ou `::1`; qualquer outro host exige `https` |
+| `DUM_API_ALLOW_PRIVATE_HTTP` | `false` | Com `true`, aceita também `http` puro para uma rede privada, como `host.docker.internal`: a partir de um contêiner, a máquina do lado de fora. Nunca para um host público |
 | `DUM_API_TOKEN` | **obrigatória** | Um [token pessoal](#tokens-pessoais) da conta que o servidor usa. `read` basta para consultar usuários; para alterá-los, é preciso `read:write` |
 
 O token não pode ser renovado: quando ele expira ou é revogado, as tools respondem com um erro que
@@ -1234,10 +1338,47 @@ Desktop. Troque o caminho pela pasta onde você clonou o repositório:
 }
 ```
 
+Com Docker, a máquina não precisa ter o `uv` nem o código. Use a imagem publicada
+(`ghcr.io/<owner>/<repo>-mcp:<versão>`) ou gere a sua uma vez:
+
+```bash
+docker build -f docker/Dockerfile --target mcp -t dummy-user-manager-mcp:local .
+```
+
+```json
+{
+  "mcpServers": {
+    "dummy-user-manager": {
+      "command": "docker",
+      "args": [
+        "run", "-i", "--rm", "--add-host", "host.docker.internal:host-gateway",
+        "-e", "DUM_API_URL", "-e", "DUM_API_ALLOW_PRIVATE_HTTP", "-e", "DUM_API_TOKEN",
+        "dummy-user-manager-mcp:local"
+      ],
+      "env": {
+        "DUM_API_URL": "http://host.docker.internal:8000",
+        "DUM_API_ALLOW_PRIVATE_HTTP": "true",
+        "DUM_API_TOKEN": "dum_pat_..."
+      }
+    }
+  }
+}
+```
+
+Em um contêiner, `127.0.0.1` é o próprio contêiner. O `host.docker.internal` é a sua máquina, onde o Compose
+publica a API. Há dois outros casos:
+
+- **A API roda com `uv run serve`, no Linux:** ela só escuta em `127.0.0.1`, aonde um contêiner não chega. Coloque
+  `"--network", "host"` no lugar do `--add-host` e do valor dele, e `http://127.0.0.1:8000` em `DUM_API_URL`.
+- **A API está em outra máquina:** coloque o endereço `https` dela em `DUM_API_URL` e tire o `--add-host` e o
+  `DUM_API_ALLOW_PRIVATE_HTTP`.
+
 ### Como rodar como serviço
 
 O mesmo servidor, com as mesmas tools e perguntas, também pode rodar ao lado da API e atender várias
-pessoas por HTTP. Ele só entra no ar quando você o inicia.
+pessoas por HTTP. Ele só entra no ar quando você o inicia. Com o Docker Compose, coloque
+`COMPOSE_PROFILES=mcp` e uma `DUM_MCP_STATE_KEY` no `.env` e suba tudo de novo: ele fica em
+`http://127.0.0.1:8001/mcp`, só nesta máquina, com o resto da tabela abaixo já definido. A partir do código:
 
 | | stdio (`mcp-server`) | Serviço (`mcp-server-http`) |
 |---|---|---|
@@ -1264,7 +1405,8 @@ uv run --extra mcp mcp-server-http   # http://127.0.0.1:8001/mcp
 Ele se recusa a iniciar com `DUM_API_TOKEN` definida: todo mundo que se conectasse teria os poderes
 daquele token.
 
-O **Claude Code** se conecta com um `.mcp.json` como este. O token vem do ambiente, então o arquivo não
+O **Claude Code** se conecta com um `.mcp.json` como este (na mesma máquina, a URL é
+`http://127.0.0.1:8001/mcp`). O token vem do ambiente, então o arquivo não
 guarda nenhum segredo:
 
 ```json
@@ -1290,7 +1432,7 @@ da API em `DUM_API_URL`.
   Code usa, com qualquer número de réplicas e sem sessão fixa no balanceador. Com um protocolo mais
   antigo, uma alteração que pergunta antes é recusada e nada muda; o resto funciona. Uma pergunta expira
   depois de 10 minutos.
-- **Limites:** 64 KiB e 60 segundos por requisição. O `GET /health` diz que o processo está no ar, sem
+- **Limites:** 64 KiB, 60 segundos e cerca de 16 KiB de cabeçalhos por requisição. O `GET /health` diz que o processo está no ar, sem
   pedir token, e não verifica a API.
 - **TLS e limite de requisições ficam no ingress.** Os tokens viajam em todas as requisições: nunca
   exponha o serviço sem `https`.
@@ -1460,9 +1602,9 @@ O que o repo já faz:
   `Referrer-Policy: no-referrer`. As respostas JSON também recebem `Content-Security-Policy:
   default-src 'none'`; as páginas do Swagger UI e do ReDoc não, porque carregam o JS e o CSS de uma
   CDN. As respostas em `/auth` e `/users` recebem `Cache-Control: no-store`.
-- **Imagem:** as imagens de origem são fixadas por digest, o usuário não tem privilégios de root
-  (UID 1000) e a API roda direto do ambiente virtual, então o sistema de arquivos raiz pode ser
-  somente leitura.
+- **Imagens:** as imagens de origem são fixadas por digest, o usuário não tem privilégios de root
+  (UID 1000) e nada é gravado na inicialização, então o sistema de arquivos raiz pode ser somente leitura. A imagem do
+  Go só tem o programa e os certificados das autoridades, sem mais nada.
 - **Kubernetes:** o namespace exige o perfil `restricted` do Pod Security. O contêiner roda sem
   root, sem escalada de privilégios, sem capabilities do Linux, com o perfil seccomp
   `RuntimeDefault` e com a raiz somente leitura (só `logs` e `/tmp` aceitam escrita), e sem token

@@ -31,7 +31,8 @@ updates:
       actions:
         patterns: ["*"]
 
-  # Base images in docker/Dockerfile
+  # Base images in docker/Dockerfile and docker/go.Dockerfile. A newer Go fails tests/test_pins.py until
+  # go/go.mod has the same version.
   - package-ecosystem: "docker"
     directory: "/docker"
     schedule:
@@ -40,15 +41,16 @@ updates:
       docker:
         patterns: ["*"]
 
-  # The PostgreSQL image in docker/docker-compose.yml and in the Helm chart's values.yaml. It is
-  # pinned in .github/workflows/ci.yml, tests/conftest.py, qa/conftest.py and go/internal/dbtest too,
-  # which Dependabot does not update: tests/test_pins.py fails its pull request until they match.
+  # The PostgreSQL and MySQL images in docker/docker-compose.db-*.yml, and PostgreSQL's in the Helm
+  # chart's values.yaml. They are pinned in .github/workflows/ci.yml, tests/conftest.py,
+  # qa/conftest.py and go/internal/dbtest too, which Dependabot does not update: tests/test_pins.py
+  # fails its pull request until they match.
   - package-ecosystem: "docker-compose"
     directory: "/docker"
     schedule:
       interval: "weekly"
     groups:
-      postgres-compose:
+      databases-compose:
         patterns: ["*"]
 
   - package-ecosystem: "helm"

@@ -109,12 +109,13 @@ func healthcheck(ctx context.Context, _ io.Writer) error {
 
 	address := "http://" + net.JoinHostPort("127.0.0.1", port) + "/health"
 
+	//nolint:gosec // this machine, and the port that the operator chose
 	request, err := http.NewRequestWithContext(ctx, http.MethodGet, address, nil)
 	if err != nil {
 		return err
 	}
 
-	response, err := http.DefaultClient.Do(request)
+	response, err := http.DefaultClient.Do(request) //nolint:gosec // the same
 	if err != nil {
 		return err
 	}

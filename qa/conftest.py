@@ -8,8 +8,9 @@ write the report (HTML and PNG) when the run ends.
 Run with `uv run pytest qa`, or `uv run pytest qa --engine mysql`. With `--api go` the API is the Go
 one, built from `go/` on the spot. With `--tls` the database only takes TLS, with a certificate of a
 test CA, and the API checks it. `--api both` is another suite: both APIs at once on one database
-(test_both_qa.py), and no other test. The report goes to `qa/output/report.png` unless `--qa-report`
-says otherwise.
+(test_both_qa.py), and no other test. With `--image` the API, the migrations and the MCP server run
+from their images, as a deploy runs them. The report goes to `qa/output/report.png` unless
+`--qa-report` says otherwise.
 """
 
 from __future__ import annotations
@@ -55,6 +56,14 @@ POSTGRES_IMAGE: Final[str] = (
 # The image of CI and tests/conftest.py.
 MYSQL_IMAGE: Final[str] = (
     "mysql:9.7.4@sha256:2649e23cc0ddb47550b1d4159662390e43a2326a190ae40365479ef94bded9c0"
+)
+# What a container takes from the environment of `docker run`. The names only: a value in an
+# argument would be seen by everyone on the machine.
+CONTAINER_SETTINGS: Final[tuple[str, ...]] = (
+    *("DATABASE_URL", "PGSSLMODE", "PGSSLROOTCERT", "MYSQL_SSL_CA", "JWT_SECRET_KEY"),
+    *("HOST", "PORT", "LOG_LEVEL", "ADMIN_NAME", "ADMIN_EMAIL", "ADMIN_PASSWORD"),
+    *("MAX_LOGIN_ATTEMPTS", "ACCESS_TOKEN_EXPIRE_MINUTES", "REFRESH_TOKEN_EXPIRE_DAYS"),
+    "BREACHED_PASSWORD_CHECK",
 )
 GO_MODULE: Final[Path] = Path(__file__).parents[1] / "go"
 
@@ -112,12 +121,17 @@ def pytest_addoption(parser: Parser) -> None:
         action="store_true",
         help="Reach the database through TLS only, with its certificate and name checked.",
     )
+    parser.addoption(
+        "--image",
+        help="Run the images instead of the source: the name and tag of the Python one, such as "
+        "dummy-user-manager:local. The others have the same tag, and -go and -mcp after the name.",
+    )
 
 
 def pytest_collection_modifyitems(config: Config, items: list[Item]) -> None:
     """
-    Keep the tests of the chosen suite: the ones with both APIs are for `--api both`, and the ones
-    about TLS for `--tls`.
+    Keep the tests of the chosen suite: the ones with both APIs are for `--api both`, the ones about
+    TLS for `--tls`, and the ones about the images for `--image`.
 
     Args:
         config (Config): pytest's configuration.
@@ -125,12 +139,14 @@ def pytest_collection_modifyitems(config: Config, items: list[Item]) -> None:
     """
     both: bool = config.getoption("--api") == "both"
     tls: bool = bool(config.getoption("--tls"))
+    image: bool = bool(config.getoption("--image"))
 
     items[:] = [
         item
         for item in items
         if (item.path.name == "test_both_qa.py") == both
         and (tls or item.path.name != "test_tls_qa.py")
+        and (image or item.path.name != "test_image_qa.py")
     ]
 
 
@@ -230,6 +246,73 @@ def wait_until_up(base_url: str, process: subprocess.Popen[bytes], log: Path) ->
     raise RuntimeError(f"The API did not start in time:\n{log.read_text()}")
 
 
+def image_of(config: Config, part: str = "") -> str | None:
+    """
+    Name an image of the run.
+
+    Args:
+        config (Config): pytest's configuration, for the --image option.
+        part (str): `-go` or `-mcp`; empty for the Python API.
+
+    Returns:
+        str | None: The image, or None when the run uses the source.
+    """
+    image: str | None = config.getoption("--image")
+
+    if image is None:
+        return None
+
+    name, tag = image.rsplit(":", 1)
+
+    return f"{name}{part}:{tag}"
+
+
+def docker_run(image: str, *options: str, settings: tuple[str, ...]) -> list[str]:
+    """
+    Give the start of the command that runs an image, as restricted as a deploy may be: nothing to
+    write on but /tmp. It uses this machine's network, where the database is at `localhost`.
+
+    Args:
+        image (str): The image.
+        *options (str): More options of `docker run`.
+        settings (tuple[str, ...]): The environment variables it takes from this process.
+
+    Returns:
+        list[str]: The command. The container's own goes after it.
+    """
+    variables: list[str] = [argument for name in settings for argument in ("-e", name)]
+    sandbox: list[str] = ["--read-only", "--tmpfs", "/tmp", "--cap-drop", "ALL"]
+
+    return [
+        *("docker", "run", "--rm", "--label", "dum-qa", "--network", "host", *sandbox),
+        *(*variables, *options, image),
+    ]
+
+
+def api_image(config: Config, api: str, certificates: Path) -> list[str] | None:
+    """
+    Give the command that runs the image of an API.
+
+    Args:
+        config (Config): pytest's configuration, for the --image option.
+        api (str): `python` or `go`.
+        certificates (Path): Where the CAs are, for --tls.
+
+    Returns:
+        list[str] | None: The command, or None when the run uses the source.
+    """
+    image: str | None = image_of(config, "-go" if api == "go" else "")
+
+    if image is None:
+        return None
+
+    return docker_run(
+        image,
+        *("-e", "LOGS_PATH=/tmp/logs", "-v", f"{certificates}:{certificates}:ro"),
+        settings=CONTAINER_SETTINGS,
+    )
+
+
 @fixture(scope="session")
 def database(
     request: FixtureRequest, tmp_path_factory: TempPathFactory
@@ -268,8 +351,12 @@ def database(
         if tls:
             settings |= checked_by(engine, certificates / "ca.pem")
 
+        image: list[str] | None = api_image(request.config, "python", certificates)
+
         subprocess.run(
-            [sys.executable, "-m", "dummy_user_manager._scripts.migrate"],
+            [*image, "migrate"]
+            if image
+            else [sys.executable, "-m", "dummy_user_manager._scripts.migrate"],
             env={**environ, **settings},
             check=True,
         )
@@ -308,6 +395,12 @@ def api_command(api: str, request: FixtureRequest) -> list[str]:
     Returns:
         list[str]: The command.
     """
+    database: DatabaseServer = request.getfixturevalue("database")
+    image: list[str] | None = api_image(request.config, api, database.certificates)
+
+    if image:
+        return image
+
     if api == "go":
         return [str(request.getfixturevalue("go_api"))]
 
@@ -375,7 +468,7 @@ def running(command: list[str], settings: dict[str, str], log: Path) -> Iterator
             yield Server(base_url, settings["ADMIN_EMAIL"], settings["ADMIN_PASSWORD"])
         finally:
             process.terminate()
-            process.wait(timeout=10)
+            process.wait(timeout=30)
 
 
 @fixture(scope="session")
@@ -399,6 +492,9 @@ def server(
     settings: dict[str, str] = api_settings(database, port, workdir / "logs")
 
     QA_REPORT.api = "Go" if api == "go" else "Python (FastAPI)"
+
+    if request.config.getoption("--image"):
+        QA_REPORT.api += ", from its image"
 
     with running(api_command(api, request), settings, workdir / "server.log") as running_api:
         yield running_api

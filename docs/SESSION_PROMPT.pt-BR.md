@@ -78,8 +78,8 @@ Regras fáceis de quebrar:
   nunca com uma checagem antes da escrita.
 - As convenções de código do CLAUDE.md (tipos anotados nas variáveis locais, formato das
   docstrings, constantes `Final`, imports pelo `__init__.py` do pacote).
-- Uma variável de ambiente nova entra no README (nos três idiomas), no `.env.example`, no
-  `docker/docker-compose.yml` e nos values de `config` do chart Helm, com o schema (um segredo vai
+- Uma variável de ambiente nova entra no README (nos três idiomas), no `.env.example`, nos
+  arquivos do Compose em `docker/` e nos values de `config` do chart Helm, com o schema (um segredo vai
   por um Secret, nunca por um value).
 - Nunca `latest`: imagens fixadas por tag e digest; runners, ferramentas e actions pela versão
   exata.
