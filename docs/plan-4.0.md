@@ -915,6 +915,18 @@ last admin, with the same proof as in Python (they fail without the lock).
   Steps 2 to 4 all look the same from the API, a connection that hangs, so it gives a command for each.
   It says which are the chart's job (3, and the CA of 5) and which belong to whoever runs the network, and
   stops there, since it is a checklist and not a course on networks, and never suggests a public database, `0.0.0.0/0` or its IPv6 twin, `::/0`, as a shortcut.
+- **A map of the project** (asked by the maintainer on 2026-12-16): `docs/TREE.md` in the three languages, with every
+  folder and file and what it is for. It is complete on GitHub, with folders that open and close (`<details>`), and the
+  site shows the same content, so there is one map and not two.
+  - A folder says what it is for and what must not go in it (no SQL in the routes). A file has one sentence and a
+    link to it. Files of one kind, such as the cases of the contract, share one explanation.
+  - It opens with a short path for a newcomer, "follow a login": route, service, repository, database, with the Python
+    file and the Go one side by side.
+  - It is generated: the list comes from `git ls-files`, and the sentences from one file with the three languages. CI
+    fails when a file has no explanation, or an explanation has no file, so the map cannot get old in silence. The
+    sentences are still read by a person: no check knows whether one is true.
+  - `docs/architecture.md` shows only the main folders and links to it, and so does the README.
+  - Write it at the end of phase 5, when the files stop moving. Phase 6 and the release keep it up to date.
 - Site generator: the PyPI page of MkDocs Material 9.8.2 announces its end of life for 2027-05-05, and
   MkDocs itself has had no release since 2024. Its successor, Zensical, is at 0.1.6. Compare them when
   the phase starts, i18n and Mermaid first, and choose with the maintainer.
