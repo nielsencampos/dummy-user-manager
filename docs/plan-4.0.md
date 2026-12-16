@@ -983,6 +983,17 @@ session prompt in the three languages, comments, and the rest of this plan. Sear
   is the one people take home, and it must be honest: sometimes it is closer to XGH than to this. Subjects to
   start from: tests, secrets, migrations, choosing a database, network rules, versions, documentation,
   deploying on a Friday. It laughs at the habits, the author's own included, never at the reader.
+- **That page is also a document of the repository** (asked by the maintainer on 2026-12-16): `docs/XOK.md` in the three
+  languages, with the same content as the site, so there is one text and not two. The README keeps the short version and links
+  to it. It is for who never heard of any of the three, so it opens with each one in a few plain sentences, before any joke:
+  - **XGH:** where it comes from, what it makes fun of, and why people laugh: everybody has done it.
+  - **CI/CD:** what each half means, what it does for a person who writes code, and what this project's does, step by
+    step, from a push to the image. This one is serious, and correct.
+  - **XOK:** ours, made in this project as the answer to XGH. It says so, and never passes for a known term.
+
+  Then how the three meet: the same change made the XGH way, with CI/CD, and the XOK way. The maintainer gives the
+  pages to start from for XGH and CI/CD. They are linked as sources, and told in our own words: nothing is copied, the
+  XGH manifesto included.
 - Pages, `homepage`, the description and the topics are Terraform in `infra/github`. The maintainer applies
   it.
 - The same apply removes the admin bypass: delete the `bypass_actors` block in `infra/github/main.tf`
