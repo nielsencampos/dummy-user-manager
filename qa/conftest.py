@@ -6,7 +6,9 @@ start the API in a subprocess on it, give the tests Playwright's request context
 write the report (HTML and PNG) when the run ends.
 
 Run with `uv run pytest qa`, or `uv run pytest qa --engine mysql`. With `--api go` the API is the Go
-one, built from `go/` on the spot. The report goes to `qa/output/report.png` unless `--qa-report`
+one, built from `go/` on the spot. With `--tls` the database only takes TLS, with a certificate of a
+test CA, and the API checks it. `--api both` is another suite: both APIs at once on one database
+(test_both_qa.py), and no other test. The report goes to `qa/output/report.png` unless `--qa-report`
 says otherwise.
 """
 
@@ -17,11 +19,12 @@ import subprocess
 import sys
 import time
 from collections.abc import Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from os import environ
 from pathlib import Path
 from secrets import token_hex, token_urlsafe
-from typing import IO, Final
+from typing import Final
 from urllib.error import URLError
 from urllib.request import urlopen
 
@@ -29,6 +32,7 @@ from playwright.sync_api import APIRequestContext, Browser, Error, Playwright, s
 from pytest import (
     Config,
     FixtureRequest,
+    Item,
     Parser,
     Session,
     TempPathFactory,
@@ -37,6 +41,7 @@ from pytest import (
 )
 from testcontainers.community.mysql import MySqlContainer
 from testcontainers.community.postgres import PostgresContainer
+from tests.tls import checked_by, issue_certificates, require_tls
 
 from .report import QaReport
 
@@ -65,9 +70,21 @@ class Server:
     admin_password: str
 
 
+@dataclass(frozen=True)
+class DatabaseServer:
+    """
+    The throwaway database, as an API gets it.
+    """
+
+    url: str
+    root_url: str  # the same, as a user who may create a trigger
+    settings: dict[str, str]  # DATABASE_URL, and what checks the server's certificate with --tls
+    certificates: Path
+
+
 def pytest_addoption(parser: Parser) -> None:
     """
-    Add the --qa-report, --engine and --api options.
+    Add the --qa-report, --engine, --api and --tls options.
 
     Args:
         parser (Parser): pytest's option parser.
@@ -85,10 +102,36 @@ def pytest_addoption(parser: Parser) -> None:
     )
     parser.addoption(
         "--api",
-        choices=("python", "go"),
+        choices=("python", "go", "both"),
         default="python",
-        help="The API to test. The Go one is built from go/, which needs Go installed.",
+        help="The API to test. The Go one is built from go/, which needs Go installed. `both` only "
+        "runs the tests with the two on one database.",
     )
+    parser.addoption(
+        "--tls",
+        action="store_true",
+        help="Reach the database through TLS only, with its certificate and name checked.",
+    )
+
+
+def pytest_collection_modifyitems(config: Config, items: list[Item]) -> None:
+    """
+    Keep the tests of the chosen suite: the ones with both APIs are for `--api both`, and the ones
+    about TLS for `--tls`.
+
+    Args:
+        config (Config): pytest's configuration.
+        items (list[Item]): The collected tests, changed in place.
+    """
+    both: bool = config.getoption("--api") == "both"
+    tls: bool = bool(config.getoption("--tls"))
+
+    items[:] = [
+        item
+        for item in items
+        if (item.path.name == "test_both_qa.py") == both
+        and (tls or item.path.name != "test_tls_qa.py")
+    ]
 
 
 def pytest_runtest_logreport(report: TestReport) -> None:
@@ -188,92 +231,112 @@ def wait_until_up(base_url: str, process: subprocess.Popen[bytes], log: Path) ->
 
 
 @fixture(scope="session")
-def database_url(request: FixtureRequest) -> Iterator[str]:
+def database(
+    request: FixtureRequest, tmp_path_factory: TempPathFactory
+) -> Iterator[DatabaseServer]:
     """
     A throwaway database for the run, migrated by the `migrate` command, as a deploy does.
 
     Args:
-        request (FixtureRequest): pytest's request fixture, for the --engine option.
+        request (FixtureRequest): pytest's request fixture, for the --engine and --tls options.
+        tmp_path_factory (TempPathFactory): pytest's temporary directories.
 
     Yields:
-        str: Its URL.
+        DatabaseServer: The database.
     """
     engine: str = str(request.config.getoption("--engine"))
+    tls: bool = bool(request.config.getoption("--tls"))
+    certificates: Path = tmp_path_factory.mktemp("qa-tls")
+    password: str = token_hex(16)  # its own, to look for it in what the API prints
     container: MySqlContainer | PostgresContainer = (
-        MySqlContainer(MYSQL_IMAGE)
+        MySqlContainer(MYSQL_IMAGE, password=password, root_password=password)
         if engine == "mysql"
-        else PostgresContainer(POSTGRES_IMAGE, driver=None)
+        else PostgresContainer(POSTGRES_IMAGE, password=password, driver=None)
     )
 
     QA_REPORT.database = "MySQL" if engine == "mysql" else "PostgreSQL"
 
+    if tls:
+        QA_REPORT.database += " over TLS"
+        issue_certificates(certificates)
+        require_tls(container, certificates)
+
     with container:
         url: str = container.get_connection_url()
+        settings: dict[str, str] = {"DATABASE_URL": url}
+
+        if tls:
+            settings |= checked_by(engine, certificates / "ca.pem")
 
         subprocess.run(
             [sys.executable, "-m", "dummy_user_manager._scripts.migrate"],
-            env={**environ, "DATABASE_URL": url},
+            env={**environ, **settings},
             check=True,
         )
 
-        yield url
+        root_url: str = url.replace("//test:", "//root:") if engine == "mysql" else url
 
-
-def api_command(api: str, workdir: Path, port: int) -> list[str]:
-    """
-    Prepare the API to test.
-
-    Args:
-        api (str): `python` or `go`.
-        workdir (Path): Where to put the Go binary.
-        port (int): The port to listen on. The Go API reads it from PORT.
-
-    Returns:
-        list[str]: The command that starts it.
-    """
-    if api == "python":
-        return [sys.executable, "-m", "uvicorn", "dummy_user_manager.main:app", "--port", str(port)]
-
-    binary: Path = workdir / "api"
-
-    subprocess.run(["go", "build", "-o", str(binary), "./cmd/api"], cwd=GO_MODULE, check=True)
-
-    return [str(binary)]
+        yield DatabaseServer(url, root_url, settings, certificates)
 
 
 @fixture(scope="session")
-def server(
-    request: FixtureRequest, tmp_path_factory: TempPathFactory, database_url: str
-) -> Iterator[Server]:
+def go_api(tmp_path_factory: TempPathFactory) -> Path:
     """
-    Start the API on a free port, the throwaway database and a random key and admin password.
+    The Go API, built from go/.
 
     Args:
-        request (FixtureRequest): pytest's request fixture, for the --api option.
         tmp_path_factory (TempPathFactory): pytest's temporary directories.
-        database_url (str): The migrated throwaway database.
 
-    Yields:
-        Server: The running API.
+    Returns:
+        Path: The binary.
     """
-    api: str = str(request.config.getoption("--api"))
-    workdir: Path = tmp_path_factory.mktemp("qa-server")
-    port: int = free_port()
-    command: list[str] = api_command(api, workdir, port)
-    base_url: str = f"http://127.0.0.1:{port}"
-    admin_email: str = "qa.admin@example.com"
-    admin_password: str = f"Qa{token_hex(8)}!7"  # random, meets the password rules
-    env: dict[str, str] = {
-        **environ,
-        "DATABASE_URL": database_url,
+    binary: Path = tmp_path_factory.mktemp("qa-go") / "api"
+
+    subprocess.run(["go", "build", "-o", str(binary), "./cmd/api"], cwd=GO_MODULE, check=True)
+
+    return binary
+
+
+def api_command(api: str, port: int, request: FixtureRequest) -> list[str]:
+    """
+    Give the command that starts an API.
+
+    Args:
+        api (str): `python` or `go`.
+        port (int): The port to listen on. The Go API reads it from PORT.
+        request (FixtureRequest): pytest's request fixture, to build the Go API only when asked.
+
+    Returns:
+        list[str]: The command.
+    """
+    if api == "go":
+        return [str(request.getfixturevalue("go_api"))]
+
+    return [sys.executable, "-m", "uvicorn", "dummy_user_manager.main:app", "--port", str(port)]
+
+
+def api_settings(database: DatabaseServer, port: int, logs: Path) -> dict[str, str]:
+    """
+    Build the settings of an API, with a new random key and admin password.
+
+    Args:
+        database (DatabaseServer): The migrated throwaway database.
+        port (int): The port to listen on.
+        logs (Path): Where the Python API writes its log files.
+
+    Returns:
+        dict[str, str]: The environment variables.
+    """
+    return {
+        **database.settings,
         "HOST": "127.0.0.1",
         "PORT": str(port),
-        "LOGS_PATH": str(workdir / "logs"),
+        "LOGS_PATH": str(logs),
         "LOG_LEVEL": "WARNING",
         "JWT_SECRET_KEY": token_urlsafe(48),
         "ADMIN_NAME": "Quinn Admin",
-        "ADMIN_EMAIL": admin_email,
-        "ADMIN_PASSWORD": admin_password,
+        "ADMIN_EMAIL": "qa.admin@example.com",
+        "ADMIN_PASSWORD": f"Qa{token_hex(8)}!7",  # random, meets the password rules
         "MAX_LOGIN_ATTEMPTS": "5",
         "ACCESS_TOKEN_EXPIRE_MINUTES": "15",
         "REFRESH_TOKEN_EXPIRE_DAYS": "7",
@@ -281,22 +344,61 @@ def server(
         # be breached; tests/test_breached_passwords.py covers the check on a mocked transport.
         "BREACHED_PASSWORD_CHECK": "off",
     }
-    log: Path = workdir / "server.log"
-    output: IO[bytes] = log.open("wb")
-    process: subprocess.Popen[bytes] = subprocess.Popen(
-        command, env=env, stdout=output, stderr=subprocess.STDOUT
-    )
+
+
+@contextmanager
+def running(command: list[str], settings: dict[str, str], log: Path) -> Iterator[Server]:
+    """
+    Run an API until the end of the block.
+
+    Args:
+        command (list[str]): The command that starts it.
+        settings (dict[str, str]): Its environment variables, on top of this process's.
+        log (Path): Where its output goes.
+
+    Yields:
+        Server: The running API.
+    """
+    base_url: str = f"http://127.0.0.1:{settings['PORT']}"
+
+    with log.open("wb") as output:
+        process: subprocess.Popen[bytes] = subprocess.Popen(
+            command, env={**environ, **settings}, stdout=output, stderr=subprocess.STDOUT
+        )
+
+        try:
+            wait_until_up(base_url, process, log)
+
+            yield Server(base_url, settings["ADMIN_EMAIL"], settings["ADMIN_PASSWORD"])
+        finally:
+            process.terminate()
+            process.wait(timeout=10)
+
+
+@fixture(scope="session")
+def server(
+    request: FixtureRequest, tmp_path_factory: TempPathFactory, database: DatabaseServer
+) -> Iterator[Server]:
+    """
+    Start the API on a free port, the throwaway database and a random key and admin password.
+
+    Args:
+        request (FixtureRequest): pytest's request fixture, for the --api option.
+        tmp_path_factory (TempPathFactory): pytest's temporary directories.
+        database (DatabaseServer): The migrated throwaway database.
+
+    Yields:
+        Server: The running API.
+    """
+    api: str = str(request.config.getoption("--api"))
+    workdir: Path = tmp_path_factory.mktemp("qa-server")
+    port: int = free_port()
+    settings: dict[str, str] = api_settings(database, port, workdir / "logs")
 
     QA_REPORT.api = "Go" if api == "go" else "Python (FastAPI)"
 
-    try:
-        wait_until_up(base_url, process, log)
-
-        yield Server(base_url, admin_email, admin_password)
-    finally:
-        process.terminate()
-        process.wait(timeout=10)
-        output.close()
+    with running(api_command(api, port, request), settings, workdir / "server.log") as running_api:
+        yield running_api
 
 
 @fixture(scope="session")
