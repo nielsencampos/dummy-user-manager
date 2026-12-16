@@ -22,7 +22,7 @@ Before writing any code, get your bearings on `dummy-user-manager`. Do not chang
    - `git status`, the current branch, and `git log origin/main -5`
    - open pull requests and their CI, Dependabot's included: `gh pr list`
    - whether the tests pass: `uv sync && uv run pytest` (Docker must run: the tests start a
-     PostgreSQL container)
+     PostgreSQL and a MySQL container)
    - whether the API starts: PostgreSQL up
      (`docker compose --env-file .env -f docker/docker-compose.yml up -d postgres`),
      `uv run --env-file .env migrate`, `uv run serve`, then `curl localhost:8000/health`
@@ -45,6 +45,7 @@ Testing:
 - All static checks, the same as CI: `uv run pre-commit run --all-files`
   (codespell, ruff check, ruff format, pyright)
 - Tests: `uv run pytest` (PostgreSQL and MySQL through testcontainers; a new warning fails the suite)
+- The Go API: `scripts/go_test.sh` (needs Go and Docker; the same two databases)
 - Docs, after changing any *.md (needs Java 17+):
   `scripts/languagetool.sh --background && uv run python scripts/check_text.py`, then
   `uv run python scripts/check_docs.py` (links, anchors, same structure in every language)
@@ -55,15 +56,18 @@ Rules that are easy to break:
 - Layers: routes handle HTTP and map domain exceptions to status codes; services hold the
   business rules; repositories run parameterized SQL and return dicts. No SQL in routes or
   services, no `HTTPException` outside routes, no SQL built from user input.
+- Two APIs, Python (`src/`) and Go (`go/`), with the same behavior. `api/` and `docs/contract.md` hold
+  the contract, recorded from the Python one: a change in behavior goes into both, in the same PR.
 - Login never reveals whether an email exists: unknown email and wrong password are the same
-  401. Blocked is checked before inactive. Never log passwords, hashes or tokens.
+  401. Blocked is checked before inactive. Never log passwords, hashes, tokens or invites.
 - Every `/users` route needs a token: `/users/me` for any user, the rest for admins only
-  (`CurrentUser` / `AdminUser` in `api/dependencies.py`). The last usable admin (active and
-  not blocked) cannot be inactivated, deleted, demoted or locked out. Secrets come from the environment, never from the code.
-- Three tables (`users`, `refresh_tokens`, `personal_access_tokens`), owned by Alembic: a schema
-  change is a new migration, never an edit of a released one, and the API never creates tables.
-  Several replicas share one PostgreSQL, so a race is closed in the database (a unique index, one
-  atomic statement or a row lock), never with a check before writing.
+  (`CurrentUser` / `AdminUser` in `api/dependencies.py`). The last usable admin (active,
+  not blocked and with a password) cannot be inactivated, deleted, demoted or locked out. Secrets
+  come from the environment, never from the code.
+- Four tables (`users`, `refresh_tokens`, `personal_access_tokens`, `user_invites`), owned by
+  Alembic: a schema change is a new migration, never an edit of a released one, and no API creates
+  tables. A new column has a comment in the database and a row in the README's data model. Several replicas share one database, PostgreSQL or MySQL, so a race is closed in the
+  database (a unique index, one atomic statement or a row lock), never with a check before writing.
 - The coding conventions in CLAUDE.md (type annotations on locals, docstring format, `Final`
   constants, imports through the package `__init__.py`).
 - A new environment variable goes into the README (all three languages), `.env.example`,

@@ -4,12 +4,12 @@ Check Text
 Checks the grammar and spelling of the docs, in English, Brazilian Portuguese and Latin American
 Spanish, with a local LanguageTool server.
 
-Every Markdown doc at the root and under `docs/` goes through LanguageTool's HTTP API in the
-language its name gives (`README.pt-BR.md` is pt-BR, `README.es-419.md` is es-419, `README.md` is
-en-US), and any match that `scripts/text_check.toml` does not allow fails the check. Markdown that
-is not prose (code, link targets, HTML, table rules, file and identifier names) is not checked. A
-fenced block marked `text` is prose, such as the session prompt, and is checked. CLAUDE.md
-and the 4.0 plan are working notes, dense with identifiers, and are not checked.
+Every Markdown doc at the root, in `api/` and under `docs/` goes through LanguageTool's HTTP API in
+the language its name gives (`README.pt-BR.md` is pt-BR, `README.es-419.md` is es-419, `README.md`
+is en-US), and any match that `scripts/text_check.toml` does not allow fails the check. Markdown
+that is not prose (code, link targets, HTML, table rules, file and identifier names) is not checked.
+A fenced block marked `text` is prose, such as the session prompt, and is checked. CLAUDE.md and the
+4.0 plan are working notes, dense with identifiers, and are not checked.
 
 Start the server first (`scripts/languagetool.sh`, which needs Java 17 or newer), then:
 
@@ -240,7 +240,7 @@ def main() -> int:
     }
     files: list[Path] = args.paths or sorted(
         path
-        for path in {*ROOT.glob("*.md"), *ROOT.glob("docs/**/*.md")}
+        for path in {*ROOT.glob("*.md"), *ROOT.glob("api/*.md"), *ROOT.glob("docs/**/*.md")}
         if path.name not in NOT_CHECKED
     )
     errors: int = 0

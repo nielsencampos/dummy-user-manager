@@ -23,7 +23,7 @@ Antes de escribir código, ubícate en el proyecto `dummy-user-manager`. No camb
    - `git status`, el branch actual y `git log origin/main -5`
    - los pull requests abiertos y su CI, incluidos los de Dependabot: `gh pr list`
    - si las pruebas pasan: `uv sync && uv run pytest` (Docker debe estar en ejecución: las pruebas
-     levantan un contenedor de PostgreSQL)
+     levantan un contenedor de PostgreSQL y uno de MySQL)
    - si la API arranca: PostgreSQL activo
      (`docker compose --env-file .env -f docker/docker-compose.yml up -d postgres`),
      `uv run --env-file .env migrate`, `uv run serve` y luego `curl localhost:8000/health`
@@ -48,6 +48,7 @@ Pruebas:
   (codespell, ruff check, ruff format, pyright)
 - Pruebas: `uv run pytest` (PostgreSQL y MySQL con testcontainers; una advertencia nueva hace fallar la
   suite)
+- La API en Go: `scripts/go_test.sh` (requiere Go y Docker; las mismas dos bases de datos)
 - Documentación, después de cambiar cualquier *.md (requiere Java 17+):
   `scripts/languagetool.sh --background && uv run python scripts/check_text.py` y luego
   `uv run python scripts/check_docs.py` (enlaces, anclas y la misma estructura en cada idioma)
@@ -59,17 +60,22 @@ Reglas que es fácil romper:
   los servicios contienen las reglas de negocio; los repositorios ejecutan SQL parametrizado y
   devuelven dicts. Nada de SQL en rutas ni servicios, nada de `HTTPException` fuera de las rutas,
   nada de SQL armado con datos del usuario.
+- Dos API, en Python (`src/`) y en Go (`go/`), con el mismo comportamiento. El contrato está en `api/` y
+  en `docs/contract.md`, grabado a partir de la API en Python: un cambio de comportamiento va en las
+  dos, en el mismo PR.
 - El login nunca revela si un email existe: un email desconocido y una contraseña incorrecta dan el
-  mismo 401. El bloqueo se revisa antes que la inactividad. Nunca registres contraseñas, hashes ni
-  tokens en los logs.
+  mismo 401. El bloqueo se revisa antes que la inactividad. Nunca registres contraseñas, hashes,
+  tokens ni invitaciones en los logs.
 - Toda ruta de `/users` necesita un token: `/users/me` para cualquier usuario, el resto solo para
-  admins (`CurrentUser` / `AdminUser` en `api/dependencies.py`). El último admin utilizable (activo
-  y no bloqueado) no se puede inactivar, eliminar, degradar ni bloquear. Los secretos vienen del entorno, nunca del código.
-- Tres tablas (`users`, `refresh_tokens` y `personal_access_tokens`), a cargo de Alembic: un cambio de
-  esquema es una migración nueva, nunca la edición de una ya publicada, y la API nunca crea tablas.
-  Varias réplicas comparten un solo PostgreSQL, así que una condición de carrera se resuelve en la base de datos (un índice
-  único, una sola sentencia atómica o un bloqueo de fila), nunca con una verificación antes de
-  escribir.
+  admins (`CurrentUser` / `AdminUser` en `api/dependencies.py`). El último admin utilizable (activo,
+  no bloqueado y con contraseña) no se puede inactivar, eliminar, degradar ni bloquear. Los secretos
+  vienen del entorno, nunca del código.
+- Cuatro tablas (`users`, `refresh_tokens`, `personal_access_tokens` y `user_invites`), a cargo de
+  Alembic: un cambio de esquema es una migración nueva, nunca la edición de una ya publicada, y
+  ninguna de las API crea tablas. Una columna nueva lleva un comentario en la base de datos y una
+  fila en el modelo de datos del README. Varias réplicas comparten una sola base de datos, PostgreSQL o
+  MySQL, así que una condición de carrera se resuelve en la base de datos (un índice único, una sola
+  sentencia atómica o un bloqueo de fila), nunca con una verificación antes de escribir.
 - Las convenciones de código de CLAUDE.md (anotaciones de tipo en las variables locales, formato de
   los docstrings, constantes `Final`, imports a través del `__init__.py` del paquete).
 - Una variable de entorno nueva va en el README (en los tres idiomas), en `.env.example`, en

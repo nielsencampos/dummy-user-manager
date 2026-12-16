@@ -9,7 +9,8 @@ Checks what holds the docs together in their three languages, with no network an
 - every doc links to its other languages, and otherwise only to docs in its own language.
 
 The release notes under `docs/releases/` belong to their time: a language they were not written
-in is not missing. CLAUDE.md and the 4.0 plan are in English only, so only their links are checked.
+in is not missing. CLAUDE.md, the contract's two pages and the 4.0 plan are in English only, so only
+their links are checked.
 Grammar and spelling are the job of `scripts/check_text.py`.
 
     uv run python scripts/check_docs.py
@@ -26,7 +27,9 @@ from urllib.parse import unquote
 
 ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 TRANSLATIONS: Final[tuple[str, ...]] = ("pt-BR", "es-419")
-ENGLISH_ONLY: Final[frozenset[str]] = frozenset({"CLAUDE.md", "contract.md", "plan-4.0.md"})
+ENGLISH_ONLY: Final[frozenset[Path]] = frozenset(
+    ROOT / name for name in ("CLAUDE.md", "api/README.md", "docs/contract.md", "docs/plan-4.0.md")
+)
 OPTIONAL_TRANSLATIONS: Final[Path] = ROOT / "docs" / "releases"
 
 FENCE: Final[re.Pattern[str]] = re.compile(r"^[ \t]*```[ \t]*(\w*)[ \t]*$")
@@ -263,7 +266,9 @@ def main() -> int:
     Returns:
         int: 0 when there are none, 1 otherwise.
     """
-    docs: list[Path] = sorted({*ROOT.glob("*.md"), *ROOT.glob("docs/**/*.md")})
+    docs: list[Path] = sorted(
+        {*ROOT.glob("*.md"), *ROOT.glob("api/*.md"), *ROOT.glob("docs/**/*.md")}
+    )
     errors: list[str] = []
 
     for path in docs:
@@ -275,7 +280,7 @@ def main() -> int:
                 errors += check_structure(english, path)
             else:
                 errors.append(f"{path.relative_to(ROOT)}:1: no English version, {english.name}")
-        elif path.name not in ENGLISH_ONLY and path.parent != OPTIONAL_TRANSLATIONS:
+        elif path not in ENGLISH_ONLY and path.parent != OPTIONAL_TRANSLATIONS:
             errors += [
                 f"{path.relative_to(ROOT)}:1: no {wanted} version"
                 for wanted in TRANSLATIONS

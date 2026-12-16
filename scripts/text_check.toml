@@ -41,6 +41,8 @@ all = [
     # the transaction mode, the init containers and the Kubernetes kinds that hold the database.
     "PostgreSQL", "psycopg", "Alembic", "SQLAlchemy", "testcontainers", "autocommit", "init",
     "StatefulSet", "PersistentVolumeClaim",
+    # The data dictionary: PostgreSQL's command line client, and the plural of UUID.
+    "psql", "UUIDs",
     # MySQL: the driver, and its long-term support line.
     "PyMySQL", "LTS",
     # File names in prose and the language links.
@@ -90,6 +92,8 @@ pt-BR = [
     "Liveness", "Readiness",
 ]
 es-419 = [
+    # The database's own word.
+    "trigger",
     # Git and GitHub.
     "commit", "commits", "Commits", "branch", "branches", "merge", "fork", "main", "issue",
     "issues", "PR", "pull", "requests", "release", "releases", "tag", "tags", "Tags", "Actions",

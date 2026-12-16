@@ -29,8 +29,9 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 2a | Go: foundation, auth and health | 1a |
 | [x] | 2b | Go: users, tokens and invites | 2a |
 | [x] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
+| [x] | 3b | Comments on every table and column | 3 |
 | [x] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
-| [ ] | 4 | Images, Helm, Compose | 3, B4 |
+| [ ] | 4 | Images, Helm, Compose | 3b, B4 |
 | [ ] | 5 | Architecture doc, ADRs and site | 4 |
 | [ ] | 6 | New README | 5 |
 | [ ] | R | Version bump, release notes, full QA, then the tag | 6 |
@@ -821,9 +822,8 @@ last admin, with the same proof as in Python (they fail without the lock).
 Decided while building it:
 
 - **The `qa` job** is a matrix of two APIs and two databases. Each one runs the suite as it is and again with `--tls`,
-  and the Go ones also run `--api both`. It costs about 2 minutes of tests on the maintainer's machine, so perhaps 5
-  on a runner, or 20 minutes of runner time for the four. The whole CI takes no longer: `test` already needs more
-  than 5 minutes. The first real run is the one of the pull request.
+  and the Go ones also run `--api both`. On GitHub, in its first run (PR 53), each took between 1 min 41 s and
+  3 min 5 s, about 9 and a half minutes of runner time for the four. The whole CI takes no longer: `test` needs almost 6.
 - **Crossover:** `crossover_test.go` already had the five things, both ways and on both databases, between the
   services. What was missing is the same between the real processes, over HTTP: `qa/test_both_qa.py`.
 - **A part of `race.py` stays, as a permanent test.** Changing `api.implementation` is a rolling update, so for a
@@ -881,6 +881,67 @@ For phase 4:
 - The upgrade guide: a body over 16 KB is now a 413, headers over about 16 KB are refused, and the access log of uvicorn is gone.
 - The job of the images can start from the `qa` one: `--api` would need a way to take an image.
 - `qa` builds Go in each job. If that gets slow, build it once and pass the binary on.
+
+## Phase 3b: comments in the database
+
+Asked by the maintainer on 2026-12-16. Whoever opens the database in a client or a data catalog understands it without the
+code. Revision `0004` puts a comment in English on each of the four tables and on every column, on both engines.
+
+- One short sentence each, that says what the name does not: `password` is "bcrypt hash, never the password itself.", and
+  `token_hash` "SHA-256 of the token. The token itself is never stored." No example of a real value.
+- The texts are written once and used for both engines. A test fails when a table or a column has no comment, or when the
+  engines differ. `alembic_version` belongs to Alembic and stays out.
+- It is a new revision: 0001 was released with 3.0.0. It changes no type, default, index nor constraint, so a 3.x pod keeps working during
+  the rolling update. `downgrade()` puts back what was there.
+- **PostgreSQL:** `COMMENT ON TABLE` and `COMMENT ON COLUMN`.
+- **MySQL:** a column's comment needs `MODIFY COLUMN` with its whole definition again, and whatever is left out is lost. A test
+  compares `information_schema` before and after: type, size, collation, default, `NULL`, keys and foreign keys. It is safe to run again after it
+  stopped halfway. Check how it locks a table with rows, and say it in the upgrade notes if it does.
+- **The table's comment on MySQL is also a mark:** `mysql_ddl.create_table()` takes a table for a leftover only when its comment is
+  exactly `dummy-user-manager`. The new text starts with it, and the tests of interrupted migrations still pass.
+- Go: `SchemaRevision` becomes `0004`. CLAUDE.md's data model mentions the comments.
+- The docs say the same as the database. The README's Data Model is SQL with little explanation: it becomes a complete
+  dictionary, in the three languages. For each of the four tables, what it keeps and when a row comes and goes; then **every** column,
+  the obvious ones too, with its type on PostgreSQL and on MySQL, whether it may be empty and what empty means, its default, its
+  rules, and what it is for. Then the indexes and the foreign keys, each with its reason. A test compares the names, the types and the
+  English sentences with the real database, so the dictionary cannot get old in silence.
+
+Decided while building it:
+
+- **The same text on both engines, mark included.** A table's comment is `dummy-user-manager: ` and a sentence, on PostgreSQL too,
+  where nothing looks for the mark. `create_table()` takes the mark alone or followed by `: `, so `dummy-user-manager-old` is
+  still somebody else's table.
+- **MySQL checks the definitions too.** Each `MODIFY COLUMN` asks for `ALGORITHM = INSTANT`, and MySQL refuses it when the type, the
+  size, the collation or `NULL` is not the column's. It takes another default or an `ON UPDATE`, which the test catches. Seven
+  wrong definitions were tried: MySQL refused five, the test the other two. The comment of a table has no `INSTANT`: it asks for `INPLACE, LOCK = NONE`.
+- **Two statements per table**, 8 on MySQL. The tests stop the run before each one, up and down, and the next run finishes it.
+- **A comment that somebody wrote by hand is replaced**, and `downgrade()` does not bring it back: it leaves the database as
+  revision 0003 did.
+- **The test of the dictionary** also compares the defaults, `NULL`, the indexes and the foreign keys. The English sentence is
+  compared word by word; the translations, only the names, types and values.
+- `is_pending` is the last column of `users` in the database, so it is the last one in the dictionary too.
+
+How it locks, measured with 300,000 users, 300,000 refresh tokens and 8 clients reading and writing without a pause, on one machine:
+
+| | PostgreSQL | MySQL |
+|---|---|---|
+| The revision | 0.05 s | 0.1 s. The first run, right after the load, took 2.3 s |
+| The slowest request meanwhile | 24 ms | 26 ms. In the first run, 0.8 s |
+| With a transaction on `users` left open for 8 s | The same: it does not wait | It waits the 8 s, and so does every request that comes after it |
+| The tables | Not rebuilt | Not rebuilt |
+
+No request failed. For the upgrade notes:
+
+- A 3.x install is on PostgreSQL, and there this revision blocks nobody. Its upgrade also runs 0002 and 0003, which were not measured here.
+  They alter `users` and refer to it, so they wait for the transactions open on it, in the same transaction as 0004.
+- On MySQL any migration waits for a transaction left open, for up to a year (`lock_wait_timeout`), with the API behind it. The README
+  says it. **For phase 4:** with the init container this would look like a pod that never starts; consider a short
+  `lock_wait_timeout` in the migrations' connection, so that it fails with a message and tries again.
+
+**`api/` keeps its name** (the maintainer's decision, 2026-12-16, after thinking of `contract/`). Many projects, above all in Go,
+keep the OpenAPI file in an `api/` at the root. But next to `src/dummy_user_manager/api/` and `go/internal/api/`, which are the
+routes, the name may confuse who arrives. So the folder gets a short `README.md`, in English, which GitHub shows when somebody opens
+it: this is the contract that both APIs follow, not an API; what is in it; and where the routes are. The map of phase 5 says the same.
 
 ## Phase 4: delivery
 
@@ -989,6 +1050,18 @@ For phase 4:
   Steps 2 to 4 all look the same from the API, a connection that hangs, so it gives a command for each.
   It says which are the chart's job (3, and the CA of 5) and which belong to whoever runs the network, and
   stops there, since it is a checklist and not a course on networks, and never suggests a public database, `0.0.0.0/0` or its IPv6 twin, `::/0`, as a shortcut.
+- **A map of the project** (asked by the maintainer on 2026-12-16): `docs/TREE.md` in the three languages, with every
+  folder and file and what it is for. It is complete on GitHub, with folders that open and close (`<details>`), and the
+  site shows the same content, so there is one map and not two.
+  - A folder says what it is for and what must not go in it (no SQL in the routes). A file has one sentence and a
+    link to it. Files of one kind, such as the cases of the contract, share one explanation.
+  - It opens with a short path for a newcomer, "follow a login": route, service, repository, database, with the Python
+    file and the Go one side by side.
+  - It is generated: the list comes from `git ls-files`, and the sentences from one file with the three languages. CI
+    fails when a file has no explanation, or an explanation has no file, so the map cannot get old in silence. The
+    sentences are still read by a person: no check knows whether one is true.
+  - `docs/architecture.md` shows only the main folders and links to it, and so does the README.
+  - Write it at the end of phase 5, when the files stop moving. Phase 6 and the release keep it up to date.
 - Site generator: the PyPI page of MkDocs Material 9.8.2 announces its end of life for 2027-05-05, and
   MkDocs itself has had no release since 2024. Its successor, Zensical, is at 0.1.6. Compare them when
   the phase starts, i18n and Mermaid first, and choose with the maintainer.
@@ -1013,6 +1086,30 @@ For phase 4:
   is the one people take home, and it must be honest: sometimes it is closer to XGH than to this. Subjects to
   start from: tests, secrets, migrations, choosing a database, network rules, versions, documentation,
   deploying on a Friday. It laughs at the habits, the author's own included, never at the reader.
+- **That page is also a document of the repository** (asked by the maintainer on 2026-12-16): `docs/XOK.md` in the three
+  languages, with the same content as the site, so there is one text and not two. The README keeps the short version and links
+  to it. It is for who never heard of any of the three, so it opens with each one in a few plain sentences, before any joke:
+  - **XGH:** where it comes from, what it makes fun of, and why people laugh: everybody has done it.
+  - **CI/CD:** what each half means, what it does for a person who writes code, and what this project's does, step by
+    step, from a push to the image. This one is serious, and correct.
+  - **XOK:** ours, made in this project as the answer to XGH. It says so, and never passes for a known term.
+
+  Then how the three meet: the same change made the XGH way, with CI/CD, and the XOK way. The maintainer chose the
+  pages to start from. They are linked as sources and told in our own words: nothing is copied.
+  - XGH: <https://gohorse.com.br/extreme-go-horse-xgh.html>, its 22 axioms, in Portuguese only. It does not say who wrote them or
+    when, so the document does not either, unless a better source does. Its humor has insults, and one axiom has a
+    homophobic slur: none of it comes over, and the link says that the language is rude. Ideas enough to laugh at: the first idea is the
+    one, each fix brings new problems, an error exists only once somebody sees it, a test is for the weak, the `TODO` that
+    ends the guilt.
+  - CI/CD: <https://github.com/resources/articles/ci-cd>, by GitHub. The "CD" has two meanings, and the document keeps them apart:
+    delivery leaves the version ready and a person says yes; deployment goes to production by itself. This
+    project does **delivery**: a tag publishes the image and the chart, and nothing is installed anywhere by itself.
+  - **How this project was made** (asked by the maintainer on 2026-12-16): a few paragraphs of the same document. First how
+    Agile, Scrum, Kanban and Waterfall work, in one plain paragraph each, with a link to a good source. As short as it can be with
+    nothing essential missing: how the work goes from the idea to the delivery, who decides, what happens when the plan changes, where it fits
+    and where it hurts. Enough for a reader who never heard of them, and not a lesson for a project manager. Then, the longer part, what was used here, with examples from this plan: Waterfall on the outside (phases in order, a plan written first, one release at the end),
+    iterative on the inside (each phase is built, tested, reviewed and merged, and the plan changes on the way), and a board like
+    Kanban's in the middle (the Status table). No sprints, roles nor ceremonies, so not Scrum. And what a single release at the end costs.
 - Pages, `homepage`, the description and the topics are Terraform in `infra/github`. The maintainer applies
   it.
 - The same apply removes the admin bypass: delete the `bypass_actors` block in `infra/github/main.tf`
@@ -1127,6 +1224,13 @@ rest). Everything here happened; check the numbers again before they are publish
 - **Four badges** for one duck, before a single line of Go.
 - **5.0, codename "XOKzão":** 26 users split into 5 services that talk through a queue. It will not happen. Say
   so.
+- **The test that did not run** (2026-12-16, phase 3). Go repeats an old result when it thinks that nothing changed, and it does not see
+  the recorded answers in `api/`, outside its module. With an answer broken on purpose, the tests still said "passed". The session of
+  phase 3 noticed the word `(cached)` on the screen; the planning session had missed the same word twice, in its reviews of 2a and 2b,
+  and reported runs that never were. CI had run everything for real, so nothing wrong reached `main`. The fix is one flag,
+  `-count=1`. What it teaches: a test that lies is worse than none, and "passed" is not enough, look whether it ran.
+  Next to it, the maintainer's joke, from the days of Java: something is wrong? Close everything, clear the cache and run it again, just to
+  be sure. It is the oldest ritual of the trade, XGH in its method, and this time it was the right answer.
 
 Every command is run and every link checked.
 

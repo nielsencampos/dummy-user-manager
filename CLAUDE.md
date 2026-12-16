@@ -190,7 +190,7 @@ Each layer talks only to its direct neighbor:
   - `migrations/` holds `env.py` and `versions/` (raw SQL DDL through `op.execute`, for each engine).
     PostgreSQL runs in one transaction under an advisory lock. MySQL commits each DDL statement, so it runs
     under `GET_LOCK`, and `mysql_ddl.py` skips what an interrupted run already did. A table is taken for a
-    leftover only by its comment, `dummy-user-manager`.
+    leftover only by its comment: `dummy-user-manager`, alone or with `: ` and a text after it.
   - `copy.py` has `copy_database()`, what `migrate-db` runs. The source is read in `Database.snapshot()`, a
     transaction the server keeps read-only, and the destination gets everything in one `run()`, under a
     lock (`Engine.lock_copy`), and is read back and compared before the commit. Rows go in batches of
@@ -487,6 +487,12 @@ the same Python values back. `users`:
 
 An invite that was used, replaced or cancelled is deleted.
 
+Every table and column has a comment in the database, the same on both engines (revision 0004 has the texts), and the
+README's Data Model is the complete dictionary, whose English descriptions start with those comments. A revision that
+adds a column writes its comment, on both engines, and the three READMEs get its row. On MySQL a comment changes only with the column's
+whole definition (`MODIFY COLUMN`): whatever is left out is lost, so ask for `ALGORITHM = INSTANT`, which refuses another type.
+A comment never has a real value, nor more about a secret than the README says.
+
 Times are aware and come back in UTC (the pool sets `TimeZone=UTC`); the code uses aware UTC
 datetimes too (`utc_now()`). Deleting a user deletes their tokens and invite through the foreign keys.
 
@@ -497,8 +503,8 @@ the previous version still runs while the new pods migrate, so a revision must n
 first, remove in a later release. `tests/test_migrations.py` round-trips every revision and checks
 the schema the repositories expect.
 
-`data/` only keeps `data/.gitkeep`, the default place of a 2.x DuckDB file for
-`migrate-from-duckdb`; `*.duckdb` is ignored by git.
+There is no `data/` in the repository. A 2.x checkout has its DuckDB file there, so it is still the default
+path of `migrate-from-duckdb`; git ignores `*.duckdb`, and the image's build ignores `data/`.
 
 ## Endpoints
 
@@ -803,7 +809,8 @@ PostgreSQL only, so `MYSQL_SSL_CA` and `SOURCE_DATABASE_URL` are in neither.
   and the lifespan on a real pool, `test_engines.py` what each engine needs its own code for (filters,
   sizes, deadlocks and their retry on every write of the API, dead and slow servers) and what is only
   MySQL's (its URL, its session, TLS on a server of its own, migrations that stop halfway), `test_migrations.py` the Alembic round trip, concurrent `migrate`
-  processes, the schema and the `migrate` command, `test_migrate_db.py` the copy between the engines (the
+  processes, the schema, its comments (and that they change nothing else) and the `migrate` command,
+  `test_data_dictionary.py` the README's data model against the real database, in the three languages, `test_migrate_db.py` the copy between the engines (the
   source is the engine of the test, so both directions run; it always needs both servers),
   `test_migrate_from_duckdb.py` the 2.x copy,
   `test_scripts.py` the other `_scripts/` entry points (called as functions: uvicorn and the MCP
@@ -878,7 +885,7 @@ PostgreSQL only, so `MYSQL_SSL_CA` and `SOURCE_DATABASE_URL` are in neither.
   masculine ("el branch", "el release", "el deploy"), but "la API", "la URL", "la tool".
 - In code blocks, both translations translate the comments, the placeholders and the session
   prompt's `text` block; commands, names and output stay as in English.
-- This file (`CLAUDE.md`), `docs/contract.md` and `docs/plan-4.0.md` are English only. The plan is temporary: read it
+- This file (`CLAUDE.md`), `api/README.md`, `docs/contract.md` and `docs/plan-4.0.md` are English only. The plan is temporary: read it
   before working on 4.0.0, and the release PR deletes it.
 - After changing any doc, run `scripts/check_docs.py` (links, anchors, and the same headings, code
   blocks and tables in every language) and the LanguageTool check. When LanguageTool flags
