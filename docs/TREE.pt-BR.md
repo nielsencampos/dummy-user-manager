@@ -738,7 +738,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 - [`test_migrate_from_duckdb.py`](../tests/test_migrate_from_duckdb.py): A cópia de uma instalação 2.x.
 - [`test_migrations.py`](../tests/test_migrations.py): Cada migration, para cima e para baixo, e várias ao mesmo tempo.
 - [`test_personal_tokens.py`](../tests/test_personal_tokens.py): Tokens pessoais, e o que cada um pode em toda rota.
-- [`test_pins.py`](../tests/test_pins.py): O porteiro: uma versão escrita em dois lugares é igual nos dois.
+- [`test_pins.py`](../tests/test_pins.py): [Severino, o porteiro](XOK.pt-BR.md#o-porteiro): uma versão escrita em dois lugares é igual nos dois.
 - [`test_project_tree.py`](../tests/test_project_tree.py): Este mapa falha quando deve.
 - [`test_properties.py`](../tests/test_properties.py): As regras de cada campo, com valores aleatórios.
 - [`test_repository.py`](../tests/test_repository.py): O SQL e as travas de linha.

@@ -1622,9 +1622,9 @@ pt-BR = "Tokens pessoais, e o que cada um pode em toda rota."
 es-419 = "Tokens personales, y qué puede hacer cada uno en cada ruta."
 
 [files."tests/test_pins.py"]
-en = "The doorman: a version written in two places is the same in both."
-pt-BR = "O porteiro: uma versão escrita em dois lugares é igual nos dois."
-es-419 = "El portero: una versión escrita en dos lugares es igual en los dos."
+en = "[Jethro, the doorman](XOK.md#the-doorman): a version written in two places is the same in both."
+pt-BR = "[Severino, o porteiro](XOK.pt-BR.md#o-porteiro): uma versão escrita em dois lugares é igual nos dois."
+es-419 = "[Jesús, el portero](XOK.es-419.md#el-portero): una versión escrita en dos lugares es igual en los dos."
 
 [files."tests/test_project_tree.py"]
 en = "This map fails when it should."

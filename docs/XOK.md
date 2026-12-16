@@ -77,6 +77,14 @@ Tuesday, and the only news is that there is no news.
 
 The phone number is still optional. The duck approves.
 
+Or, as music:
+
+- **XGH is punk.** Three chords, the volume at the top, and commit.
+- **CI/CD is the well-recorded single.** Rehearsed, in time, three minutes long, and it works on the radio.
+- **XOK is progressive rock.** Twenty minutes, a change of rhythm that nobody asked for, and a flute solo because it was possible. Who likes it finds every second necessary.
+
+This project could have been a three-minute song about users. It became a double concept album, with two APIs, two databases, and a duck in a tie on the cover. All three are good music. The art is in knowing which one the moment asks for.
+
 ## What is enough for most projects
 
 This is the part to take home. Three things, and they fit in one afternoon:
@@ -119,7 +127,7 @@ The lesson of the scoreboard: **no kind of test is enough alone.** Each has a pl
 
 ## What robust costs
 
-Here, changing one version number meets a contract, a test and a doorman. It did not get harder to change things. A whole API in Go, a second database and three images came in with nobody crossing their fingers at a merge. It got harder to make a **mistake**.
+Here, changing one version number meets a contract, a test and [Jethro, the doorman](#the-doorman). It did not get harder to change things. A whole API in Go, a second database and three images came in with nobody crossing their fingers at a merge. It got harder to make a **mistake**.
 
 But it has a price. Each change takes longer. There is more to keep: for every two lines of program, there are about three of tests. And the shortcut that would do in an afternoon does not pass.
 
@@ -171,7 +179,7 @@ And the duck is a rubber duck, the one that programmers explain their code to, l
 
 ### The doorman
 
-Dependabot is a robot that proposes updates. One week it came with two, with the same green button, and met the project's tests at the door:
+Dependabot is a robot that proposes updates. One week it came with two, with the same green button. At the door was Jethro, which is what we call the tests that compare versions:
 
 > — Good afternoon, I came to update uv.<br>
 > — Only in the image? What about the CI?<br>

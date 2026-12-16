@@ -77,6 +77,14 @@ terça está em produção, e a única novidade é que não há novidade.
 
 O telefone continua opcional. O pato aprova.
 
+Ou, em música:
+
+- **XGH é punk.** Três acordes, volume no talo, e commit.
+- **CI/CD é o single bem gravado.** Ensaiado, no tempo, três minutos, e toca no rádio.
+- **XOK é rock progressivo.** Vinte minutos, uma mudança de ritmo que ninguém pediu e um solo de flauta porque dava. Quem gosta acha cada segundo necessário.
+
+Este projeto podia ser uma música de três minutos sobre usuários. Virou um álbum conceitual duplo, com duas APIs, dois bancos e um pato de gravata na capa. Os três são boa música. A arte é saber qual deles o momento pede.
+
 ## O que basta para a maioria dos projetos
 
 Esta é a parte para levar para casa. Três coisas, e cabem numa tarde:
@@ -119,7 +127,7 @@ A lição do placar: **nenhum tipo de teste basta sozinho.** Cada um tem um pont
 
 ## Quanto custa ser robusto
 
-Aqui, mudar o número de uma versão encontra um contrato, um teste e um porteiro. Não ficou mais difícil mudar as coisas. Uma API inteira em Go, um segundo banco e três imagens entraram sem ninguém cruzar os dedos na hora do merge. Ficou mais difícil **errar**.
+Aqui, mudar o número de uma versão encontra um contrato, um teste e o [Severino, o porteiro](#o-porteiro). Não ficou mais difícil mudar as coisas. Uma API inteira em Go, um segundo banco e três imagens entraram sem ninguém cruzar os dedos na hora do merge. Ficou mais difícil **errar**.
 
 Mas tem um preço. Cada mudança demora mais. Há mais coisa para manter: para cada duas linhas de programa, umas três de teste. E o atalho que resolveria numa tarde não passa.
 
@@ -171,7 +179,7 @@ E o pato é de borracha, aquele para quem os programadores explicam o código, l
 
 ### O porteiro
 
-O Dependabot é um robô que propõe atualizações. Numa semana ele veio com duas, com o mesmo botão verde, e encontrou os testes do projeto na porta:
+O Dependabot é um robô que propõe atualizações. Numa semana ele veio com duas, com o mesmo botão verde. Na porta estava o Severino, que é como chamamos os testes que comparam versões. Ele olha a cara, olha o crachá, e só depois abre:
 
 > — Boa tarde, vim atualizar o uv.<br>
 > — Só na imagem? E no CI?<br>

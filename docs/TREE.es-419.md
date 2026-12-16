@@ -738,7 +738,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 - [`test_migrate_from_duckdb.py`](../tests/test_migrate_from_duckdb.py): La copia de una instalación 2.x.
 - [`test_migrations.py`](../tests/test_migrations.py): Cada migración, hacia arriba y hacia abajo, y varias a la vez.
 - [`test_personal_tokens.py`](../tests/test_personal_tokens.py): Tokens personales, y qué puede hacer cada uno en cada ruta.
-- [`test_pins.py`](../tests/test_pins.py): El portero: una versión escrita en dos lugares es igual en los dos.
+- [`test_pins.py`](../tests/test_pins.py): [Jesús, el portero](XOK.es-419.md#el-portero): una versión escrita en dos lugares es igual en los dos.
 - [`test_project_tree.py`](../tests/test_project_tree.py): Este mapa falla cuando debe.
 - [`test_properties.py`](../tests/test_properties.py): Las reglas de cada campo, con valores al azar.
 - [`test_repository.py`](../tests/test_repository.py): El SQL y los bloqueos de fila.

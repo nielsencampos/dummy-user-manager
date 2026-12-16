@@ -1455,7 +1455,7 @@ rest). Everything here happened; check the numbers again before they are publish
   - pt-BR: "XGH é ter fé. XOK é ter fé e um script que volta sozinho."
   - en: "XGH is having faith. XOK is having faith, and a script that rolls back by itself."
   - es-419: "XGH es tener fe. XOK es tener fe y un script que vuelve atrás solo."
-- **The doorman** (2026-12-16). The week's two Dependabot pull requests met the project's tests. One updated uv in the image and not in CI: a
+- **The doorman** (2026-12-16), named by the maintainer: Severino in pt-BR, Jethro in en, Jesús in es-419. The week's two Dependabot pull requests met the project's tests. One updated uv in the image and not in CI: a
   test asks for the same version in both, so it could not be merged. The other took MySQL from 9.7 to 26.7, which looked like a mistake: it is
   the new numbering, by year and month, but not an LTS. Told as a scene at the door:
 

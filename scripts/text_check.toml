@@ -219,6 +219,7 @@ es-419 = [
     { text = "?**\nuv", rule = "CAPITALIZATION_AFTER_QUESTION_MARK" },
     # A quoted question inside a sentence: the sentence goes on in lowercase after it.
     { text = " no", rule = "CAPITALIZATION_AFTER_QUESTION_MARK" },
+    { text = " lo", rule = "CAPITALIZATION_AFTER_QUESTION_MARK" },
 ]
 
 [disabled]

@@ -77,6 +77,14 @@ martes está en producción, y la única novedad es que no hay novedades.
 
 El teléfono sigue siendo opcional. El pato aprueba.
 
+O, en música:
+
+- **XGH es punk.** Tres acordes, el volumen al máximo, y commit.
+- **CI/CD es el sencillo bien grabado.** Ensayado, a tempo, tres minutos, y suena bien en la radio.
+- **XOK es rock progresivo.** Veinte minutos, un cambio de ritmo que nadie pidió y un solo de flauta porque se podía. A quien le gusta, cada segundo le parece necesario.
+
+Este proyecto podía ser una canción de tres minutos sobre usuarios. Se volvió un álbum conceptual doble, con dos API, dos bases de datos y un pato con corbata en la portada. Los tres son buena música. El arte está en saber cuál pide el momento.
+
 ## Lo que basta para la mayoría de los proyectos
 
 Esta es la parte para llevarte a casa. Tres cosas, y caben en una tarde:
@@ -119,7 +127,7 @@ La lección del marcador: **ningún tipo de prueba basta por sí solo.** Cada un
 
 ## Cuánto cuesta ser robusto
 
-Aquí, cambiar el número de una versión se topa con un contrato, una prueba y un portero. No se volvió más difícil cambiar las cosas. Una API entera en Go, una segunda base de datos y tres imágenes entraron sin que nadie cruzara los dedos en el merge. Se volvió más difícil **equivocarse**.
+Aquí, cambiar el número de una versión se topa con un contrato, una prueba y [Jesús, el portero](#el-portero). No se volvió más difícil cambiar las cosas. Una API entera en Go, una segunda base de datos y tres imágenes entraron sin que nadie cruzara los dedos en el merge. Se volvió más difícil **equivocarse**.
 
 Pero tiene un precio. Cada cambio toma más tiempo. Hay más que mantener: por cada dos líneas de programa, unas tres de pruebas. Y el atajo que serviría en una tarde no pasa.
 
@@ -171,7 +179,7 @@ Y el pato es de hule, ese al que los programadores le explican su código, líne
 
 ### El portero
 
-Dependabot es un robot que propone actualizaciones. Una semana llegó con dos, con el mismo botón verde, y se encontró con las pruebas del proyecto en la puerta:
+Dependabot es un robot que propone actualizaciones. Una semana llegó con dos, con el mismo botón verde. En la puerta estaba Jesús, que es como llamamos a las pruebas que comparan versiones:
 
 > — Buenas tardes, vengo a actualizar uv.<br>
 > — ¿Solo en la imagen? ¿Y en el CI?<br>

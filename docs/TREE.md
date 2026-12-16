@@ -738,7 +738,7 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 - [`test_migrate_from_duckdb.py`](../tests/test_migrate_from_duckdb.py): The copy from a 2.x installation.
 - [`test_migrations.py`](../tests/test_migrations.py): Each migration, up and down, and several at once.
 - [`test_personal_tokens.py`](../tests/test_personal_tokens.py): Personal tokens, and what each one may do on every route.
-- [`test_pins.py`](../tests/test_pins.py): The doorman: a version written in two places is the same in both.
+- [`test_pins.py`](../tests/test_pins.py): [Jethro, the doorman](XOK.md#the-doorman): a version written in two places is the same in both.
 - [`test_project_tree.py`](../tests/test_project_tree.py): This map fails when it should.
 - [`test_properties.py`](../tests/test_properties.py): The rules of each field, with random values.
 - [`test_repository.py`](../tests/test_repository.py): The SQL and the row locks.
