@@ -20,6 +20,8 @@ docker compose --env-file .env -f docker/docker-compose.yml up --build
 The users, the passwords and the sessions go on as they were. The API is down for about 10 seconds. After that you can
 choose the Go API or MySQL, as in [Choose your combination](../README.md#choose-your-combination).
 
+- **Check `BREACHED_PASSWORD_CHECK` and `LOG_LEVEL` in your `.env`.** Compose ignored both in 3.x, and now it obeys. If yours says `off` or `warn`, the check of leaked passwords
+  turns off, or only warns: make sure that this is what you want. Without the line, it stays on.
 - **If `migrate` stops** because a table is in use, end the transaction that somebody left open on the database and run
   the command again. Nothing was changed.
 - **What is new for whoever calls the API:** a body over 16 KB is refused with a 413, and headers over about 16 KB

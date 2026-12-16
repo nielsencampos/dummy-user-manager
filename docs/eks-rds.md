@@ -90,8 +90,8 @@ operator. The chart only reads the Secrets, so it does not matter who writes the
 ## 4. Install
 
 ```bash
-helm install dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
-  --version 4.0.0 --namespace dummy-user-manager --wait \
+helm install dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
+  --version <version> --namespace dummy-user-manager --wait \
   --set auth.existingSecret=dum-api \
   --set api.implementation=go \
   --set database.mode=external \
@@ -112,7 +112,7 @@ From inside a pod of the API, with its own network, this tries to reach port 80 
 pod=$(kubectl -n dummy-user-manager get pod -o name \
   --selector app.kubernetes.io/component=api | head -n 1)
 kubectl -n dummy-user-manager debug --quiet "$pod" --container=check-1 --profile=restricted \
-  --image=ghcr.io/nielsencampos/dummy-user-manager:4.0.0 -- python -c "
+  --image=ghcr.io/<owner>/dummy-user-manager:<version> -- python -c "
 import socket
 try:
     socket.create_connection(('1.1.1.1', 80), 5)

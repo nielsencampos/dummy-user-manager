@@ -257,7 +257,7 @@ Everything comes from environment variables. Docker Compose and `uv run serve` r
 
 | Variable | Default | What it is for |
 |----------|--------|-----------|
-| `DATABASE_URL` | **required** | The database: `postgresql://user:password@host:5432/database` or `mysql://user:password@host:3306/database`. Only letters and digits in the password, or URL-encode it. With a database in a container, Compose builds it by itself |
+| `DATABASE_URL` | **required** | The database: `postgresql://user:password@host:5432/database` or `mysql://user:password@host:3306/database`. Only letters and digits in the password, or URL-encode it. With a database in a container, Compose builds it by itself. `options` in a PostgreSQL URL is ignored, with a warning in the log |
 | `JWT_SECRET_KEY` | **required** | The key that signs the tokens, at least 32 characters. If it changes, the access tokens stop working |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | empty | Create this admin when the API starts and there is none yet |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | How long an access token lives |

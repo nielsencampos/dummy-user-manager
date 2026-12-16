@@ -1490,7 +1490,11 @@ The maintainer approved the order, the cuts and the first screen, which follows 
 English). It keeps a short version of each subject, and five new pages in `docs/` received the rest: `upgrading`, `switch-database`, `mcp-server`, `infrastructure` and `template`.
 
 - **The Helm commands and the MCP image have the real owner and version** (`nielsencampos`, `4.0.0`), so that they can be pasted. Each release changes the number: CLAUDE.md has the `git grep` that
-  finds them. They do not work before the tag.
+  finds them. They do not work before the tag. The release adds a test that fails when one of them differs from the version in `pyproject.toml`. Today they are in the three
+  languages of `README`, `docs/upgrading`, `docs/mcp-server` and `docs/architecture`. `docs/eks-rds` and `docs/switch-database-kubernetes` still have `<owner>` and `<version>`, since 6b edits them: make
+  them the same at the release.
+- **Written before the code of 6b, so check them once it is merged:** Compose obeys `BREACHED_PASSWORD_CHECK` and `LOG_LEVEL` (`docs/upgrading`), and `options` in a PostgreSQL URL is ignored with a warning
+  (settings table). Missing until 6b gives the numbers: the maximum of `ACCESS_TOKEN_EXPIRE_MINUTES` and `REFRESH_TOKEN_EXPIRE_DAYS`, in their rows of the same table.
 - **Memory at rest, measured again** with `docker stats`, 30 seconds after 100 requests. Python: 140 to 150 MB with Compose and 97 without `RELOAD`, whose second process is the difference
   between the two old numbers. Go: 8 to 18. PostgreSQL: 35 to 60. MySQL: 450 to 505. MCP: 73. Images: 479, 18.1 and 345 MB.
 - **Compose cuts an `ADMIN_PASSWORD` at a `$`**, with only a warning: the README asks for single quotes. The examples in `docker/examples/` do not say it.

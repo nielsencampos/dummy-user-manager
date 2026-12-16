@@ -20,8 +20,8 @@ A API fica parada enquanto isso: cerca de um minuto com poucos usuários. A cóp
   ```bash
   alias k='kubectl --namespace dummy-user-manager'
   up() {
-    helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
-      --version 4.0.0 --namespace dummy-user-manager --reset-then-reuse-values --wait "$@"
+    helm upgrade dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
+      --version <versão> --namespace dummy-user-manager --reset-then-reuse-values --wait "$@"
   }
   ```
 

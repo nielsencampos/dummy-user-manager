@@ -20,6 +20,8 @@ docker compose --env-file .env -f docker/docker-compose.yml up --build
 Los usuarios, las contraseñas y las sesiones siguen como estaban. La API queda detenida unos 10 segundos. Después puedes
 elegir la API en Go o MySQL, como en [Elige tu combinación](../README.es-419.md#elige-tu-combinación).
 
+- **Revisa `BREACHED_PASSWORD_CHECK` y `LOG_LEVEL` en tu `.env`.** En 3.x, Compose ignoraba los dos, y ahora los obedece. Si el tuyo dice `off` o `warn`, la verificación de contraseñas filtradas
+  queda desactivada, o solo avisa: asegúrate de que es lo que quieres. Sin esa línea, sigue activada.
 - **Si `migrate` se detiene** porque una tabla está en uso, termina la transacción que alguien dejó abierta en la base de
   datos y ejecuta el comando de nuevo. No se cambió nada.
 - **Qué hay de nuevo para quien llama a la API:** un cuerpo de más de 16 KB se rechaza con un 413, y los encabezados de más

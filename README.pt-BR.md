@@ -257,7 +257,7 @@ Tudo vem de variáveis de ambiente. O Docker Compose e o `uv run serve` leem o `
 
 | Variável | Padrão | Para que serve |
 |----------|--------|-----------|
-| `DATABASE_URL` | **obrigatória** | O banco: `postgresql://user:password@host:5432/database` ou `mysql://user:password@host:3306/database`. Só letras e números na senha, ou codifique-a para URL. Com um banco no contêiner, o Compose a monta sozinho |
+| `DATABASE_URL` | **obrigatória** | O banco: `postgresql://user:password@host:5432/database` ou `mysql://user:password@host:3306/database`. Só letras e números na senha, ou codifique-a para URL. Com um banco no contêiner, o Compose a monta sozinho. `options` numa URL do PostgreSQL é ignorado, com um aviso no log |
 | `JWT_SECRET_KEY` | **obrigatória** | A chave que assina os tokens, com pelo menos 32 caracteres. Se ela mudar, os access tokens deixam de valer |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | vazio | Criam esse admin quando a API sobe e ainda não existe nenhum |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Quanto vive um access token |

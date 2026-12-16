@@ -257,7 +257,7 @@ Todo viene de variables de entorno. Docker Compose y `uv run serve` leen `.env`,
 
 | Variable | Por defecto | Para qué sirve |
 |----------|--------|-----------|
-| `DATABASE_URL` | **obligatoria** | La base de datos: `postgresql://user:password@host:5432/database` o `mysql://user:password@host:3306/database`. Solo letras y números en la contraseña, o codifícala para URL. Con una base de datos en un contenedor, Compose la construye por su cuenta |
+| `DATABASE_URL` | **obligatoria** | La base de datos: `postgresql://user:password@host:5432/database` o `mysql://user:password@host:3306/database`. Solo letras y números en la contraseña, o codifícala para URL. Con una base de datos en un contenedor, Compose la construye por su cuenta. `options` en una URL de PostgreSQL se ignora, con un aviso en el log |
 | `JWT_SECRET_KEY` | **obligatoria** | La clave que firma los tokens, con al menos 32 caracteres. Si cambia, los access tokens dejan de valer |
 | `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD` | vacío | Crean ese admin cuando la API arranca y todavía no existe ninguno |
 | `ACCESS_TOKEN_EXPIRE_MINUTES` | `15` | Cuánto vive un access token |
