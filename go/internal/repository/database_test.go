@@ -298,6 +298,33 @@ func TestDeadConnectionIsReplaced(t *testing.T) {
 	})
 }
 
+// The `options` of a URL do nothing but a warning, as in the Python API: a search_path there would hide the tables,
+// which the migrations make in the default schema.
+func TestOptionsOfPostgreSQLAreIgnored(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		if server.Name != dbtest.PostgreSQL {
+			t.Skip("MySQL takes no options")
+		}
+
+		server.Open(t)
+		log := dbtest.NewLog()
+
+		t.Setenv("PGOPTIONS", "-c search_path=elsewhere")
+
+		address, err := config.ParseDatabase(server.URL, "")
+		require.NoError(t, err)
+
+		database, err := repository.Open(t.Context(), address, log.Logger)
+		require.NoError(t, err)
+
+		defer func() { require.NoError(t, database.Close()) }()
+
+		require.NoError(t, database.CheckSchema(t.Context()))
+		assert.Equal(t, 1, log.Count("are ignored"))
+		assert.NotContains(t, log.String(), "elsewhere")
+	})
+}
+
 // A pod never opens more than 10 connections, which is how people size the database: the eleventh request waits.
 func TestPoolHasALimit(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {

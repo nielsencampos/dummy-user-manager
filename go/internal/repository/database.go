@@ -49,6 +49,10 @@ func Open(ctx context.Context, address config.Database, log *slog.Logger) (*Data
 		chosen = mySQL{address.MySQL}
 	}
 
+	if address.PostgreSQL != nil && address.PostgreSQL.RuntimeParams[optionsParameter] != "" {
+		log.Warn("The `options` of DATABASE_URL, or PGOPTIONS, are ignored: the API sets its own")
+	}
+
 	connector, err := chosen.connector()
 	if err != nil {
 		return nil, err

@@ -234,7 +234,7 @@ Read from the environment on startup. A wrong one stops the API, with a message 
 
 | Variable | Default | Valid |
 |---|---|---|
-| `DATABASE_URL` | required | `postgresql://`, `postgres://` or `mysql://`, which picks the database; never quoted in an error. A MySQL one takes no options |
+| `DATABASE_URL` | required | `postgresql://`, `postgres://` or `mysql://`, which picks the database; never quoted in an error. A MySQL one takes no options. In a PostgreSQL one, `options` is ignored with a warning, and so is `PGOPTIONS` |
 | `MYSQL_SSL_CA` | none | MySQL only: an existing file. With it, the server's certificate and name are checked. Without it, the connection still uses TLS, and a server that has none stops the startup |
 | `JWT_SECRET_KEY` | required | at least 32 characters |
 | `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `MAX_LOGIN_ATTEMPTS` | 15, 7, 5 | ASCII digits, more than 0. At most 52,560,000 and 36,500 (a hundred years), and 2,147,483,647 |
@@ -261,7 +261,7 @@ The levels and what each event carries are part of the contract; the layout of a
 |---|---|
 | `DEBUG` | Users listed (total, limit, offset); a user read (`id`); a transaction run again after a deadlock (attempt) |
 | `INFO` | Start, stop and pool open. A user created (`id`, email, role, pending), updated (`id`, names of the fields), inactivated, reactivated, unblocked or deleted. Login, refresh and password changed (`id`). An invite created or accepted (`id`). A personal token created (`id`, token `id`, scope) or revoked (`id`, token `id`). The first admin created |
-| `WARNING` | Anything refused: a token, an invite or a refresh token (the reason), a login (the email), the state, the role or the scope (`id`), not found, conflicts, a breached password. A block after failed logins, and the last admin not blocked (count, `id`). A reused refresh token (`id`). A breach check with no answer, or a breached password allowed. Not ready (the kind of error) |
+| `WARNING` | Anything refused: a token, an invite or a refresh token (the reason), a login (the email), the state, the role or the scope (`id`), not found, conflicts, a breached password. A block after failed logins, and the last admin not blocked (count, `id`). A reused refresh token (`id`). A breach check with no answer, or a breached password allowed. The `options` of a PostgreSQL URL ignored. Not ready (the kind of error) |
 
 - Never a password, a hash, a token, an invite or the first characters of the SHA-1 digest.
 - A user is an `id`. The email appears only where it is the subject: a creation, a duplicate, a failed login.
