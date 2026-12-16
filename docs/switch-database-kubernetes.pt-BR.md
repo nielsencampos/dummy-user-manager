@@ -50,7 +50,7 @@ Do PostgreSQL para o MySQL, os dois no cluster. Para o sentido contrário, troqu
    O log tem uma linha para cada tabela e termina dizendo que cada linha foi lida de volta e comparada. O conselho dele sobre o
    `.env` é para o Docker.
 
-   **Se este passo terminar em erro, volte atrás** ([abaixo](#se-algo-der-errado)) e comece de novo, mesmo que o Job termine bem um pouco
+   **Se este passo terminar em erro, faça o rollback** ([abaixo](#se-algo-der-errado)) e comece de novo, mesmo que o Job termine bem um pouco
    depois. Depois de um upgrade que falhou, o Helm usa os valores de antes dele, com o banco antigo.
 
 3. Suba a API no banco novo, com o número de réplicas que você tinha:
