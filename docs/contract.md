@@ -237,7 +237,7 @@ Read from the environment on startup. A wrong one stops the API, with a message 
 | `DATABASE_URL` | required | `postgresql://`, `postgres://` or `mysql://`, which picks the database; never quoted in an error. A MySQL one takes no options |
 | `MYSQL_SSL_CA` | none | MySQL only: an existing file. With it, the server's certificate and name are checked. Without it, the connection still uses TLS, and a server that has none stops the startup |
 | `JWT_SECRET_KEY` | required | at least 32 characters |
-| `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `MAX_LOGIN_ATTEMPTS` | 15, 7, 5 | ASCII digits, more than 0 |
+| `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `MAX_LOGIN_ATTEMPTS` | 15, 7, 5 | ASCII digits, more than 0. At most 52,560,000 and 36,500 (a hundred years), and 2,147,483,647 |
 | `BREACHED_PASSWORD_CHECK` | `enforce` | `off`, `warn`, `enforce`; any case, spaces around ignored |
 | `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING`; any case, spaces around ignored |
 | `HOST` | `127.0.0.1` | empty is the default, not every interface; `::` is every address, IPv4 and IPv6, and works on a machine with no IPv6 |
