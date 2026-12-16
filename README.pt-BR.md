@@ -872,7 +872,7 @@ mantém a linha.
 | `is_blocked` | `BOOLEAN` | `TINYINT(1)` | Não | `false` | Verdadeiro depois de senhas erradas demais em sequência, até um admin desbloquear. Enquanto isso, o usuário não consegue fazer login nem usar um token. Nunca acontece com o último admin que consegue fazer login. |
 | `failed_login_attempts` | `INTEGER` | `INT` | Não | `0` | Senhas erradas em sequência; volta a 0 em um login ou quando um admin desbloqueia o usuário. Reativar também zera. Ao chegar em `MAX_LOGIN_ATTEMPTS`, o usuário é bloqueado. Nunca é negativo. Não conta enquanto o usuário está bloqueado, inativo ou pendente. |
 | `created_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Não | `now()` | Quando o usuário foi criado; gravado em UTC. |
-| `updated_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Não | `now()` | Última mudança no usuário, contando os logins, mas não as senhas erradas; gravado em UTC. Quem atualiza é a API, não um trigger: uma mudança feita à mão precisa atualizar também. A senha errada que bloqueia o usuário conta. |
+| `updated_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Não | `now()` | Última mudança no usuário. Um login conta; uma senha errada, só quando bloqueia o usuário. Gravado em UTC. Quem atualiza é a API, não um trigger: uma mudança feita à mão precisa atualizar também. |
 | `is_pending` | `BOOLEAN` | `TINYINT(1)` | Não | `false` | Verdadeiro até o usuário ter uma senha, definida com um convite ou por um admin. Veja [Usuários sem senha](#usuários-sem-senha). |
 
 ### `refresh_tokens`

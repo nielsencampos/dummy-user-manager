@@ -12,8 +12,8 @@ the same requests get the same answers from either, on PostgreSQL and on MySQL.
 [docs/contract.md](../docs/contract.md) has the rest: how to run the cases, and what they cannot show, such as the order of the
 checks and what is stored.
 
-Nothing here is written by hand, except the request of each case. The Python API defines the contract, and a command
-writes the files from it; CI fails when they differ. [CLAUDE.md](../CLAUDE.md#the-contract) has the steps of a change.
+Two things here are written by hand: `cases/setup.json` and the request of each case. Commands write the rest, the schema
+and the answers, from the Python API, which defines the contract; CI fails when they differ. [CLAUDE.md](../CLAUDE.md#the-contract) has the steps of a change.
 
 The routes themselves are somewhere else:
 

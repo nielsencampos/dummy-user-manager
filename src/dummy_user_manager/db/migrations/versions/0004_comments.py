@@ -77,7 +77,10 @@ COLUMNS: Final[dict[str, dict[str, tuple[str, str]]]] = {
         ),
         "updated_at": (
             "DATETIME(6) NOT NULL DEFAULT CURRENT_TIMESTAMP(6)",
-            "Last change to the user, logins included, wrong passwords not; stored in UTC.",
+            (
+                "Last change to the user. A login counts; a wrong password, only when it blocks "
+                "the user. Stored in UTC."
+            ),
         ),
         "is_pending": (
             "BOOLEAN NOT NULL DEFAULT FALSE",

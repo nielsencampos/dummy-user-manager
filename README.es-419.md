@@ -879,7 +879,7 @@ Inactivar conserva la fila.
 | `is_blocked` | `BOOLEAN` | `TINYINT(1)` | No | `false` | Verdadero después de demasiadas contraseñas incorrectas seguidas, hasta que un admin desbloquee al usuario. Mientras tanto, el usuario no puede iniciar sesión ni usar un token. Nunca le pasa al último admin que puede iniciar sesión. |
 | `failed_login_attempts` | `INTEGER` | `INT` | No | `0` | Contraseñas incorrectas seguidas; vuelve a 0 al iniciar sesión o cuando un admin desbloquea al usuario. Reactivar también lo pone en 0. Al llegar a `MAX_LOGIN_ATTEMPTS`, el usuario queda bloqueado. Nunca es negativo. No cuenta mientras el usuario está bloqueado, inactivo o pendiente. |
 | `created_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | Cuándo se creó el usuario; se guarda en UTC. |
-| `updated_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | Último cambio en el usuario, contando los inicios de sesión, pero no las contraseñas incorrectas; se guarda en UTC. Lo actualiza la API, no un trigger: un cambio hecho a mano también tiene que actualizarlo. La contraseña incorrecta que bloquea al usuario sí cuenta. |
+| `updated_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | Último cambio en el usuario. Un inicio de sesión cuenta; una contraseña incorrecta, solo cuando bloquea al usuario. Se guarda en UTC. Lo actualiza la API, no un trigger: un cambio hecho a mano también tiene que actualizarlo. |
 | `is_pending` | `BOOLEAN` | `TINYINT(1)` | No | `false` | Verdadero hasta que el usuario tenga una contraseña, definida con una invitación o por un admin. Consulta [Usuarios sin contraseña](#usuarios-sin-contraseña). |
 
 ### `refresh_tokens`
