@@ -29,7 +29,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 2a | Go: foundation, auth and health | 1a |
 | [x] | 2b | Go: users, tokens and invites | 2a |
 | [ ] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
-| [ ] | 3b | Comments on every table and column; `api/` becomes `contract/` | 3 |
+| [ ] | 3b | Comments on every table and column | 3 |
 | [x] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
 | [ ] | 4 | Images, Helm, Compose | 3b, B4 |
 | [ ] | 5 | Architecture doc, ADRs and site | 4 |
@@ -833,12 +833,10 @@ code. Revision `0004` puts a comment in English on each of the four tables and o
   rules, and what it is for. Then the indexes and the foreign keys, each with its reason. A test compares the names, the types and the
   English sentences with the real database, so the dictionary cannot get old in silence.
 
-**`api/` becomes `contract/`** (asked by the maintainer on 2026-12-16, in its own commit, with `git mv`). The folder at the root
-holds `openapi.yaml` and the recorded cases, and no API. Next to `src/dummy_user_manager/api/` and `go/internal/api/`, which are
-the routes, the name misleads. With the new one the root explains itself: `contract/` says how the API behaves, and `src/` and `go/`
-are the two that follow it. Only the path changes: no case, no answer, and the two folders of routes keep their names. Update
-whatever names it: the exporter, the tests on both sides, the QA, `pyproject.toml` (codespell's `skip`), CLAUDE.md, `docs/contract.md`, the
-session prompt in the three languages, comments, and the rest of this plan. Search for what is left at the end.
+**`api/` keeps its name** (the maintainer's decision, 2026-12-16, after thinking of `contract/`). Many projects, above all in Go,
+keep the OpenAPI file in an `api/` at the root. But next to `src/dummy_user_manager/api/` and `go/internal/api/`, which are the
+routes, the name may confuse who arrives. So the folder gets a short `README.md`, in English, which GitHub shows when somebody opens
+it: this is the contract that both APIs follow, not an API; what is in it; and where the routes are. The map of phase 5 says the same.
 
 ## Phase 4: delivery
 
