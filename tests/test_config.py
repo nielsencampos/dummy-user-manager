@@ -149,17 +149,31 @@ class TestAuthSettings:
         with raises(ConfigurationError, match=f"{variable} must be at most {maximum}, got"):
             load_auth_settings()
 
-    def test_login_attempts_have_a_maximum(self, monkeypatch: MonkeyPatch) -> None:
+    @mark.parametrize("raw", ["2147483648", "9" * 20, "9" * 5000])
+    def test_login_attempts_have_a_maximum(self, monkeypatch: MonkeyPatch, raw: str) -> None:
         """
-        A limit over what the column of the count holds is refused, as in the Go API.
+        A limit over what the column of the count holds is refused, as in the Go API, also with more
+        digits than int() reads.
+
+        Args:
+            monkeypatch (MonkeyPatch): pytest's monkeypatch fixture.
+            raw (str): The limit.
+        """
+        monkeypatch.setenv("MAX_LOGIN_ATTEMPTS", raw)
+
+        with raises(ConfigurationError, match="MAX_LOGIN_ATTEMPTS must be at most 2147483647"):
+            load_max_login_attempts()
+
+    def test_zeros_before_a_number_change_nothing(self, monkeypatch: MonkeyPatch) -> None:
+        """
+        However many there are, as in the Go API.
 
         Args:
             monkeypatch (MonkeyPatch): pytest's monkeypatch fixture.
         """
-        monkeypatch.setenv("MAX_LOGIN_ATTEMPTS", "99999999999999999999")
+        monkeypatch.setenv("MAX_LOGIN_ATTEMPTS", "0" * 5000 + "7")
 
-        with raises(ConfigurationError, match="MAX_LOGIN_ATTEMPTS must be at most 2147483647"):
-            load_max_login_attempts()
+        assert load_max_login_attempts() == 7
 
 
 class TestLogLevel:

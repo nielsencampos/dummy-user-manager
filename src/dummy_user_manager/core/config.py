@@ -104,13 +104,16 @@ def _positive_int(name: str, default: str, maximum: int) -> int:
     raw: str = getenv(name, default)
 
     # ASCII digits only: str.isdigit() alone also accepts "²", which int() refuses.
-    if not (raw.isascii() and raw.isdigit()) or int(raw) <= 0:
+    digits: str = raw.lstrip("0")
+
+    if not (raw.isascii() and raw.isdigit()) or not digits:
         raise ConfigurationError(f"{name} must be a positive integer, got '{raw}'.")
 
-    if int(raw) > maximum:
+    # The length first: int() refuses a text of more than 4,300 digits with an error of its own.
+    if len(digits) > len(str(maximum)) or int(digits) > maximum:
         raise ConfigurationError(f"{name} must be at most {maximum}, got '{raw}'.")
 
-    return int(raw)
+    return int(digits)
 
 
 def parse_mysql_url(url: str, variable: str = "DATABASE_URL") -> MySQLAddress:
