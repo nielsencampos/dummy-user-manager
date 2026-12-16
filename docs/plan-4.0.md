@@ -1197,6 +1197,15 @@ And the golden rule, which closes the manifesto:
 
 The 4.0.0 tag follows it.
 
+- **The last lines of the README and of CONTRIBUTING** (the maintainer's idea, 2026-12-16): an invitation, in the three languages.
+  - pt-BR: "Quer deixar este projeto ainda mais **OverKill**? Abra uma issue ou um PR, e a gente lança a próxima versão."
+  - en: "Want to make this project even more **OverKill**? Open an issue or a pull request, and we will ship the next version."
+  - es-419: "¿Quieres que este proyecto sea aún más **OverKill**? Abre un issue o un PR, y lanzamos la próxima versión."
+
+  One plain line goes with it, since a joke may leave a newcomer in doubt: fixing a typo, an unclear sentence or a question counts as
+  much as code, and for a big idea, an issue comes first. CONTRIBUTING says what stays out (the Non-Goals of CLAUDE.md), so that
+  nobody works for nothing.
+
 ### A statement that is not a joke
 
 From the maintainer, for the README (next to the known limits), the architecture document (the opening of
