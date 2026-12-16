@@ -117,11 +117,11 @@ Excess costs time. Sometimes it pays some back. This is our scoreboard, with wha
 | **Recording every answer of the API** | Each change of a message is a change in a file, and somebody reads it | Two bugs that were already in 3.0.0. Some people could not log in with their email as they had registered it, and a password could end in an invisible line break | Only your own site calls your API |
 | **Removing each lock to see the test fail** | Many runs, one for each lock and database | Tests that passed for the wrong reason: MySQL's own locks hid the one that was missing | Two requests never change the same thing at once |
 | **Asking a person to click** | Half an hour of somebody | With hundreds of tests passing, a question cut in half and a box that confused who had to answer | Never. Always do this one |
-| **A review by a person, before each merge** | Waiting | A date that changed when it should not, and a limit that was missing: five requests could stop a copy of the API | You can skip the ceremony, not the second pair of eyes |
+| **A second review before each merge, by who did not write it** | Waiting | A date that changed when it should not, and a limit that was missing: five requests could stop a copy of the API | You can skip the ceremony, not the second pair of eyes |
 | **Reading the network rules again** | One bad joke | See below | The database is out of the internet, and that is enough for you |
 
 About that last one. Somebody made a joke about `0.0.0.0/0`, the address that means "everybody", and its twin in IPv6. To see whether the joke was right, we read our own rules, and the twin was missing. In a cluster with only IPv6, the check for leaked
-passwords would never have got out, and it would have accepted every password in silence. A pun found a hole that no test had.
+passwords would never have got out, and it would have accepted every password, with only a line in the log to say so. A pun found a hole that no test had.
 
 The lesson of the scoreboard: **no kind of test is enough alone.** Each has a place where it cannot see. And somebody has to test the tests.
 
@@ -162,7 +162,7 @@ means copying it twice.
 **On the inside, agile.** Each phase was a small delivery: built, tested, reviewed and merged on its own. And the plan changed on the way, a lot. The phase that recorded the answers found two bugs, so a phase "0b" was born to fix them before Go copied them. The comments in the database were an idea in the middle.
 The MCP server as a service too. What was decided, and why, was written in the plan as it happened.
 
-**In the middle, a board.** A table with one line for each phase, what it depended on, and a box to tick. A phase started only when the ones it needed were done, and two ran at the same time only when neither touched what the other was doing.
+**In the middle, a board.** A table with one line for each phase, what it depended on, and a box to tick. A phase started only when the ones it needed were done, and some ran at the same time, when they barely touched each other.
 
 **No Scrum.** No sprints, no roles, no daily meeting. With one person deciding, and an AI assistant that wrote much of the code in separate sessions, a daily meeting would be a person talking to a duck. Which, to be fair, also happened.
 
@@ -199,13 +199,13 @@ What it teaches, with no joke: a robot that updates is good company for a test t
 
 Go is clever: if nothing changed since the last time, it shows the old result instead of running the test again. But our recorded answers are outside Go's folder, so it does not see when they change. We broke an answer on purpose, and the tests said: passed.
 
-On the screen, next to it, there was a small word: `(cached)`. It had been there in two reviews before, and nobody had read it. On the CI machine, which starts from zero every time, the tests had always run, so nothing wrong got through. The fix was one option, `-count=1`.
+On the screen, next to it, there was a small word: `(cached)`. It had been there in two reviews before, and nobody had read it. On the CI machine the tests had really run every time, as its logs show, so nothing wrong got through. The fix was one option, `-count=1`.
 
 A test that lies is worse than none. "Passed" is not enough: look whether it ran. And the oldest ritual of the trade, close everything, clear the cache and run it again, just to be sure, was this time the right answer.
 
 ### Faith, with a way back
 
-One script moves the whole installation from one database to the other. To trust it, we made it fail on purpose: at each step, before it, after it, and with somebody pressing Ctrl-C in the middle. 38 times. In all of them, the system came back by itself on the old database. Around the twentieth, it was clear that the work asked for a bit of XGH
+One script moves the whole installation from one database to the other. To trust it, we made it fail on purpose: at each step, before it, after it, and with somebody pressing Ctrl-C in the middle. 38 times. Then 20 more, each one interrupted at a different moment. In all of them, the system came back by itself on the old database. Around the twentieth of that last round, it was clear that the work asked for a bit of XGH
 in the blood, or for faith. One of the rules below comes from there.
 
 ## The manifesto

@@ -258,7 +258,7 @@ As consultas são escritas uma vez só, para os dois. O que não dá para compar
 Poder escolher tem um preço, e estas linhas são parte dele. A maioria dos projetos deveria escolher um banco e ser feliz.
 
 Para mudar depois, levando os dados: [o script para Compose](../README.pt-BR.md#com-o-docker-compose) e
-[os passos para Kubernetes](switch-database-kubernetes.pt-BR.md). Por que a API para enquanto isso está na [decisão 11](adr/0011-changing-databases-stops-the-api.pt-BR.md).
+[os passos para Kubernetes](switch-database-kubernetes.pt-BR.md). O motivo de a API parar enquanto isso está na [decisão 11](adr/0011-changing-databases-stops-the-api.pt-BR.md).
 
 ## Duas requisições ao mesmo tempo
 

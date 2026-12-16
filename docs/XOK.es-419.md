@@ -117,11 +117,11 @@ El exceso cuesta tiempo. A veces devuelve un poco. Este es nuestro marcador, con
 | **Grabar cada respuesta de la API** | Cambiar un mensaje es cambiar un archivo, y alguien lo lee | Dos bugs que ya estaban en la 3.0.0. Algunas personas no podían entrar con su correo tal como lo registraron, y una contraseña podía terminar en un salto de línea invisible | Solo tu sitio llama a tu API |
 | **Quitar cada bloqueo para ver fallar la prueba** | Muchas ejecuciones, una por cada bloqueo y base de datos | Pruebas que pasaban por la razón equivocada: los bloqueos del propio MySQL escondían el que faltaba | Dos solicitudes nunca cambian lo mismo a la vez |
 | **Pedirle a una persona que haga clic** | Media hora de alguien | Con cientos de pruebas pasando, una pregunta cortada por la mitad y una casilla que confundía a quien debía responder | Nunca. Esto hazlo siempre |
-| **Una revisión hecha por una persona, antes de cada merge** | Esperar | Una fecha que cambiaba cuando no debía, y un límite que faltaba: cinco solicitudes podían tumbar una copia de la API | Puedes saltarte la ceremonia, no el segundo par de ojos |
+| **Una segunda revisión antes de cada merge, de quien no lo escribió** | Esperar | Una fecha que cambiaba cuando no debía, y un límite que faltaba: cinco solicitudes podían tumbar una copia de la API | Puedes saltarte la ceremonia, no el segundo par de ojos |
 | **Releer las reglas de red** | Un mal chiste | Mira abajo | La base de datos está fuera de internet, y eso te basta |
 
 Sobre ese último. Alguien hizo un chiste con `0.0.0.0/0`, la dirección que significa "todo el mundo", y su gemelo en IPv6. Para ver si el chiste era correcto, fuimos a leer nuestras propias reglas, y faltaba el gemelo. En un clúster solo con IPv6, la verificación de contraseñas
-filtradas nunca habría podido salir, y habría aceptado cualquier contraseña en silencio. Un juego de palabras encontró un hueco que ninguna prueba había encontrado.
+filtradas nunca habría podido salir, y habría aceptado cualquier contraseña, con solo una línea en el log para contarlo. Un juego de palabras encontró un hueco que ninguna prueba había encontrado.
 
 La lección del marcador: **ningún tipo de prueba basta por sí solo.** Cada uno tiene un punto ciego. Y alguien tiene que probar las pruebas.
 
@@ -162,7 +162,7 @@ se mueve es copiarlo dos veces.
 **Por dentro, ágil.** Cada fase fue una entrega pequeña: construida, probada, revisada y con su propio merge. Y el plan cambió en el camino, bastante. La fase que grabó las respuestas encontró dos bugs, así que nació una fase "0b" para arreglarlos antes de que Go los copiara. Los comentarios en la base de datos fueron una idea de la mitad del camino.
 El servidor MCP como servicio también. Lo que se decidió, y por qué, se escribió en el plan en el momento.
 
-**En el medio, un tablero.** Una tabla con una línea por fase, de qué dependía, y una casilla para marcar. Una fase empezaba solo cuando estaban listas las que necesitaba, y dos avanzaban a la vez solo cuando ninguna tocaba lo que hacía la otra.
+**En el medio, un tablero.** Una tabla con una línea por fase, de qué dependía, y una casilla para marcar. Una fase empezaba solo cuando estaban listas las que necesitaba, y algunas avanzaron a la vez, cuando casi no se tocaban entre sí.
 
 **Nada de Scrum.** Sin sprints, sin roles, sin reunión diaria. Con una persona que decide, y un asistente de IA que escribió buena parte del código en sesiones separadas, una reunión diaria sería una persona hablando con un pato. Lo que, para ser justos, también ocurrió.
 
@@ -199,13 +199,13 @@ Lo que enseña, sin chiste: un robot que actualiza es buena compañía para una 
 
 Go es astuto: si nada cambió desde la última vez, muestra el resultado anterior en vez de ejecutar la prueba otra vez. Pero nuestras respuestas grabadas están fuera de la carpeta de Go, así que no ve cuándo cambian. Rompimos una respuesta a propósito, y las pruebas dijeron: pasó.
 
-En la pantalla, al lado, había una palabrita: `(cached)`. Ya estaba ahí en dos revisiones anteriores, y nadie la había leído. En la máquina del CI, que empieza de cero cada vez, las pruebas siempre se ejecutaron, así que nada incorrecto pasó. El arreglo fue una opción, `-count=1`.
+En la pantalla, al lado, había una palabrita: `(cached)`. Ya estaba ahí en dos revisiones anteriores, y nadie la había leído. En la máquina del CI las pruebas se ejecutaron de verdad todas las veces, como muestran los logs, así que nada incorrecto pasó. El arreglo fue una opción, `-count=1`.
 
 Una prueba que miente es peor que ninguna. "Pasó" no basta: mira si se ejecutó. Y el ritual más antiguo del oficio, cerrar todo, limpiar la caché y ejecutarlo de nuevo, solo por si acaso, esta vez era la respuesta correcta.
 
 ### Fe, con camino de vuelta
 
-Un script pasa la instalación entera de una base de datos a la otra. Para confiar en él, lo hicimos fallar a propósito: en cada paso, antes, después, y con alguien apretando Ctrl-C en el medio. 38 veces. En todas, el sistema volvió solo con la base de datos anterior. Alrededor de la número veinte quedó claro que el trabajo pedía un poco de XGH en la
+Un script pasa la instalación entera de una base de datos a la otra. Para confiar en él, lo hicimos fallar a propósito: en cada paso, antes, después, y con alguien apretando Ctrl-C en el medio. 38 veces. Después, 20 más, cada una interrumpida en un momento distinto. En todas, el sistema volvió solo con la base de datos anterior. Alrededor de la número veinte de esa última ronda quedó claro que el trabajo pedía un poco de XGH en la
 sangre, o fe. De ahí salió una de las reglas de abajo.
 
 ## El manifiesto

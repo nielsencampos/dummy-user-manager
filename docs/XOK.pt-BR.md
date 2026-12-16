@@ -117,11 +117,11 @@ Exagero custa tempo. Às vezes devolve um pouco. Este é o nosso placar, com o q
 | **Gravar toda resposta da API** | Mudar uma mensagem é mudar um arquivo, e alguém o lê | Dois bugs que já estavam na 3.0.0. Algumas pessoas não conseguiam entrar com o e-mail do jeito que o cadastraram, e uma senha podia terminar numa quebra de linha invisível | Só o seu site chama a sua API |
 | **Tirar cada trava para ver o teste falhar** | Muitas execuções, uma para cada trava e banco | Testes que passavam pelo motivo errado: as travas do próprio MySQL escondiam a que faltava | Duas requisições nunca mudam o mesmo dado ao mesmo tempo |
 | **Pedir para uma pessoa clicar** | Meia hora de alguém | Com centenas de testes passando, uma pergunta cortada ao meio e uma caixinha que confundia quem devia responder | Nunca. Este, faça sempre |
-| **Uma revisão feita por gente, antes de cada merge** | Esperar | Uma data que mudava quando não devia, e um limite que faltava: cinco requisições podiam derrubar uma cópia da API | Dá para pular a cerimônia, não o segundo par de olhos |
+| **Uma segunda revisão antes de cada merge, de quem não escreveu** | Esperar | Uma data que mudava quando não devia, e um limite que faltava: cinco requisições podiam derrubar uma cópia da API | Dá para pular a cerimônia, não o segundo par de olhos |
 | **Reler as regras de rede** | Uma piada ruim | Veja abaixo | O banco está fora da internet, e isso basta para você |
 
 Sobre esse último. Alguém fez uma piada com `0.0.0.0/0`, o endereço que significa "todo mundo", e o gêmeo dele no IPv6. Para ver se a piada estava certa, fomos ler as nossas próprias regras, e faltava o gêmeo. Num cluster só com IPv6, a checagem de senhas
-vazadas nunca teria conseguido sair, e teria aceitado qualquer senha em silêncio. Um trocadilho achou um buraco que nenhum teste tinha achado.
+vazadas nunca teria conseguido sair, e teria aceitado qualquer senha, com só uma linha no log para contar. Um trocadilho achou um buraco que nenhum teste tinha achado.
 
 A lição do placar: **nenhum tipo de teste basta sozinho.** Cada um tem um ponto cego. E alguém precisa testar os testes.
 
@@ -162,7 +162,7 @@ mexe é copiar duas vezes.
 **Por dentro, ágil.** Cada fase foi uma entrega pequena: construída, testada, revisada e com o seu próprio merge. E o plano mudou no caminho, bastante. A fase que gravou as respostas achou dois bugs, então nasceu uma fase "0b" para consertá-los antes de o Go copiá-los. Os comentários no banco foram uma ideia do meio do caminho.
 O servidor MCP como serviço também. O que se decidiu, e por quê, foi escrito no plano na hora.
 
-**No meio, um quadro.** Uma tabela com uma linha por fase, do que ela dependia, e uma caixinha para marcar. Uma fase só começava quando as de que precisava estavam prontas, e duas só andavam ao mesmo tempo quando nenhuma mexia no que a outra estava fazendo.
+**No meio, um quadro.** Uma tabela com uma linha por fase, do que ela dependia, e uma caixinha para marcar. Uma fase só começava quando as de que precisava estavam prontas, e algumas andaram ao mesmo tempo, quando quase não encostavam uma na outra.
 
 **Nada de Scrum.** Sem sprints, sem papéis, sem reunião diária. Com uma pessoa decidindo, e um assistente de IA que escreveu boa parte do código em sessões separadas, uma reunião diária seria uma pessoa conversando com um pato. O que, para ser justo, também aconteceu.
 
@@ -171,7 +171,7 @@ escolha certa.
 
 ## Histórias
 
-### Por que "dummy", e por que um pato
+### De onde vêm o "dummy" e o pato
 
 Os usuários são inventados: *dummy data*, dados de mentira. O nome também acena para aqueles velhos livros amarelos que explicavam coisas difíceis em palavras simples, sem vergonha nenhuma de ainda não saber. Este projeto tenta fazer o mesmo com Kubernetes, travas e contratos.
 
@@ -199,13 +199,13 @@ O que ensina, sem piada: um robô que atualiza é boa companhia para um teste qu
 
 O Go é esperto: se nada mudou desde a última vez, ele mostra o resultado antigo em vez de rodar o teste de novo. Mas as nossas respostas gravadas ficam fora da pasta do Go, então ele não vê quando elas mudam. Quebramos uma resposta de propósito, e os testes disseram: passou.
 
-Na tela, ao lado, havia uma palavrinha: `(cached)`. Ela já estava lá em duas revisões anteriores, e ninguém tinha lido. Na máquina do CI, que começa do zero toda vez, os testes sempre rodaram, então nada errado passou. O conserto foi uma opção, `-count=1`.
+Na tela, ao lado, havia uma palavrinha: `(cached)`. Ela já estava lá em duas revisões anteriores, e ninguém tinha lido. Na máquina do CI os testes rodaram de verdade em cada execução, como os logs mostram, então nada errado passou. O conserto foi uma opção, `-count=1`.
 
 Um teste que mente é pior do que nenhum. "Passou" não basta: veja se rodou. E o ritual mais antigo da profissão, fechar tudo, limpar o cache e rodar de novo, só para garantir, desta vez era a resposta certa.
 
 ### Fé, com caminho de volta
 
-Um script muda a instalação inteira de um banco para o outro. Para confiar nele, nós o fizemos falhar de propósito: em cada passo, antes, depois, e com alguém apertando Ctrl-C no meio. 38 vezes. Em todas, o sistema voltou sozinho no banco antigo. Lá pela vigésima, ficou claro que o trabalho pedia um pouco de XGH no
+Um script muda a instalação inteira de um banco para o outro. Para confiar nele, nós o fizemos falhar de propósito: em cada passo, antes, depois, e com alguém apertando Ctrl-C no meio. 38 vezes. Depois, mais 20, cada uma interrompida num momento diferente. Em todas, o sistema voltou sozinho no banco antigo. Lá pela vigésima dessa última rodada, ficou claro que o trabalho pedia um pouco de XGH no
 sangue, ou fé. Daí veio uma das regras abaixo.
 
 ## O manifesto

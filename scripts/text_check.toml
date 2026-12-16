@@ -184,9 +184,6 @@ pt-BR = [
     { text = "pela", rule = "VERB_COMMA_CONJUNCTION" },
     # "removem um ao outro": the suggested "reciprocamente" is not how anybody says it.
     { text = "um ao outro", rule = "PT_WORDINESS_REPLACE_UM_AO_OUTRO" },
-    # Indirect questions and titles ("Por que a API para está na decisão 11").
-    { text = "Por que", rule = "POR_QUE_PORQUE" },
-    { text = ".", rule = "POR_QUE_PORQUE" },
     # Product names: Redis is singular, and Gin is a Go framework.
     { text = "o Redis", rule = "GENERAL_NUMBER_AGREEMENT_ERRORS" },
     { text = "Gin", rule = "PT_BARBARISMS_REPLACE_GIN" },
