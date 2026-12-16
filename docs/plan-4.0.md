@@ -1222,8 +1222,8 @@ Decided while making it (2026-12-16):
   its own name, and that it has no effect when the ruleset asks for zero approvals, as ours does. It is in public preview, so read it again before the apply:
   <https://docs.github.com/en/repositories/configuring-branches-and-merges-in-your-repository/managing-rulesets/available-rules-for-rulesets>
 - **The bypass only leaves with the apply.** The ADR 13, the READMEs and CLAUDE.md already speak of 4.0.0. Until then an admin can still pass over the rule.
-- **`npm audit` gives 6 moderate alerts**, all from one library (`css-what`, through `svgo`) that only runs in the build, on our own files. There was no fix
-  without going back to an old Astro. Dependabot may open an alert for it.
+- **`npm audit` gave 6 moderate alerts**, all from one library (`css-what`, through `svgo`) that only runs in the build, on our own files. 6b forces the version with the
+  fix (`overrides` in `site/package.json`), since svgo still asks for the old one: 0 alerts, and the pages came out the same. It leaves when svgo asks for 8 by itself.
 
 - **The logo** is the same duck, with the choice in large letters and seven badges. `assets/duck.svg` is the duck alone, for the site. The social preview was
   made from it and given to the maintainer as a file. It is not in the repository.

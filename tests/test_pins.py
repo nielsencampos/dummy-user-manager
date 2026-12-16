@@ -264,10 +264,16 @@ def test_ci_runs_every_hook() -> None:
 
 def test_site_packages_are_exact() -> None:
     """
-    The site's packages and its Node are exact versions, as everything else.
+    The site's packages and its Node are exact versions, as everything else. So is an override,
+    which forces a version on the packages of others: css-what 8 has the fix of a security alert,
+    and svgo still asks for 7. It leaves when svgo asks for 8 by itself.
     """
     package: dict[str, Any] = load_json((ROOT / "site/package.json").read_text())
-    versions: list[str] = [package["engines"]["node"], *package["dependencies"].values()]
+    versions: list[str] = [
+        package["engines"]["node"],
+        *package["dependencies"].values(),
+        *package.get("overrides", {}).values(),
+    ]
 
     assert all(fullmatch(r"\d+\.\d+\.\d+", version) for version in versions), versions
 
