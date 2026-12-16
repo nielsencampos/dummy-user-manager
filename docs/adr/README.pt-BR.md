@@ -21,6 +21,8 @@ Aqui estão só as decisões que alguém, com bons motivos, poderia ter tomado d
 | 10 | [A checagem de vazamento falha aberta](0010-the-breach-check-fails-open.pt-BR.md) | Uma queda lá fora não para os admins daqui |
 | 11 | [Trocar de banco exige parar a API](0011-changing-databases-stops-the-api.pt-BR.md) | Um minuto fora do ar, em vez de dois bancos que podem discordar |
 | 12 | [Um pod de banco, e políticas testadas](0012-one-database-pod-and-tested-policies.pt-BR.md) | O chart faz pouco pelo banco, e prova o que diz sobre a rede |
+| 13 | [Ninguém passa por cima da branch main](0013-nobody-bypasses-the-main-branch.pt-BR.md) | O dono também espera o CI |
+| 14 | [Um site que lê os textos onde eles estão](0014-a-site-that-reads-the-texts-where-they-are.pt-BR.md) | Um texto só, no GitHub e no site, sem cópia |
 
 As menores, como por que uv ou por que duas checagens de saúde, estão [no final](#as-perguntas-pequenas).
 

@@ -240,7 +240,8 @@ def main() -> int:
     }
     files: list[Path] = args.paths or sorted(
         path
-        for path in {*ROOT.glob("*.md"), *ROOT.glob("api/*.md"), *ROOT.glob("docs/**/*.md")}
+        for pattern in ("*.md", "api/*.md", "docs/**/*.md", "site/*.md")
+        for path in ROOT.glob(pattern)
         if path.name not in NOT_CHECKED
     )
     errors: int = 0

@@ -21,6 +21,8 @@ Here are only the decisions that somebody could reasonably have made in another 
 | 10 | [The breach check fails open](0010-the-breach-check-fails-open.md) | An outage somewhere else does not stop the admins here |
 | 11 | [Changing databases stops the API](0011-changing-databases-stops-the-api.md) | A minute offline, instead of two databases that may disagree |
 | 12 | [One database pod, and policies that are tested](0012-one-database-pod-and-tested-policies.md) | The chart does little for the database, and proves what it says about the network |
+| 13 | [Nobody bypasses the main branch](0013-nobody-bypasses-the-main-branch.md) | The owner waits for the CI too |
+| 14 | [A site that reads the texts where they are](0014-a-site-that-reads-the-texts-where-they-are.md) | One text, shown on GitHub and on the site, with no copy |
 
 Smaller ones, such as why uv or why two health checks, are [at the end](#the-small-questions).
 

@@ -7,6 +7,8 @@ it, or to decide that they do not need one.
 
 New here? [Follow a login](tree.md#follow-a-login) through the files first: it takes ten minutes, and the rest of this page reads better after it.
 
+The docs are read here and on a site with a search, made from these same files ([decision 14](adr/0014-a-site-that-reads-the-texts-where-they-are.md)).
+
 - [Goals and limits](#goals-and-limits) · [The big picture](#the-big-picture) · [The layers](#the-layers)
 - [What happens in a request](#what-happens-in-a-request): login, refresh, password change, an MCP tool call
 - [Two databases](#two-databases) · [Two requests at once](#two-requests-at-once) · [Migrations](#migrations)
@@ -315,6 +317,7 @@ The README lists [what is done](../README.md#security) and what belongs to the i
 - **The network is closed too.** Each pod reaches only what it needs, and a script proves it by trying what should fail, then by deleting the policies and seeing it
   work ([decision 12](adr/0012-one-database-pod-and-tested-policies.md)).
 - **Nothing changes by itself.** Images by digest, actions by commit, tools by exact version.
+- **Nobody goes around the checks.** Not even the owner of the repository can merge while one is red ([decision 13](adr/0013-nobody-bypasses-the-main-branch.md)).
 
 ## Where it runs
 

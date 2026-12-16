@@ -632,10 +632,13 @@ seu repositório novo:
 - [ ] **Configurações do GitHub:** o `infra/github/terraform.tfvars` tem o dono, o nome, a
   descrição, a homepage e os topics deste repositório, e `is_template = true`; coloque os seus, e
   apague a linha do `main_ruleset_id`, exceto se a sua branch padrão já tiver um ruleset (aí
-  coloque o id dele). Olhe o `main.tf` também: ele espelha este repositório (público, com wiki,
+  coloque o id dele), e a do `import_pages`, exceto se o GitHub Pages já estiver ligado. Olhe o `main.tf` também: ele espelha este repositório (público, com wiki,
   discussions e todos os métodos de merge ligados). Rode `terraform plan`, revise e só depois rode
   `terraform apply` (veja [Configurações do GitHub](#configurações-do-github-infragithub)). Não vai
   usar? Apague o `infra/github/` e as linhas dele no `ci.yml` e no `dependabot.yml`.
+- [ ] **Site:** o `site/` monta um site a partir da documentação, e cada release o leva ao GitHub Pages, que precisa estar
+  ligado. Não vai usar? Apague o `site/`, o `scripts/check_site.py` com o teste dele, os jobs no `ci.yml` (`site` e
+  `site-release`) e as linhas dele no `dependabot.yml` e no `infra/github/`.
 - [ ] **Dependabot:** o `.github/dependabot.yml` abre atualizações semanais agrupadas para o uv, o
   GitHub Actions, as imagens Docker, o chart Helm e os providers do Terraform; mantenha, mude a
   frequência ou tire o que você não usa. Nenhum arquivo `CODEOWNERS` vem junto; crie um se quiser
@@ -961,9 +964,9 @@ de template, os recursos (issues, projects, wiki, discussions), os métodos de m
 de commit deles, apagar a branch depois do merge, as atualizações de segurança e os avisos de vulnerabilidade do
 Dependabot, o secret scanning e a push protection, o token padrão dos workflows só de leitura e o
 ruleset `protect-main` na branch padrão: mudanças só por pull request, o check `ci-ok` precisa
-passar (informado pelo GitHub Actions), sem force push e sem apagar a branch. Os admins do
-repositório podem passar por cima dele, então o mantenedor nunca fica trancado do lado de fora. O
-`ci-ok` é um job do `ci.yml` que espera todos os outros checks e falha se algum deles não deu
+passar (informado pelo GitHub Actions), sem force push e sem apagar a branch.
+[Ninguém pode passar por cima dele](docs/adr/0013-nobody-bypasses-the-main-branch.pt-BR.md), nem o mantenedor. O GitHub Pages também está aqui, e só uma tag `v*`
+pode publicar o site. O `ci-ok` é um job do `ci.yml` que espera todos os outros checks e falha se algum deles não deu
 certo, então o check obrigatório mantém o nome quando a matriz de Python muda.
 
 Tudo isso já existia antes do código: blocos `import` trazem tudo para o state, e o primeiro plan
@@ -980,6 +983,8 @@ com acesso **só a este repositório**, validade curta e estas permissões de re
 | Permissão | Acesso | Para quê |
 |---|---|---|
 | `Administration` | `Read and write` | Configurações, topics, recursos de segurança, permissões dos workflows e rulesets |
+| `Pages` | `Read and write` | Onde o site é publicado |
+| `Actions` | `Read-only` | Ler o environment do site |
 | `Metadata` | `Read-only` | Obrigatória em todo token |
 
 Aplicar é uma ação do mantenedor, depois de ler o plan:

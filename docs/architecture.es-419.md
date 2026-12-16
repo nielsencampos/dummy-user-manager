@@ -7,6 +7,8 @@ que no la necesita.
 
 ¿Acabas de llegar? Primero [sigue un login](tree.es-419.md#sigue-un-login) por los archivos: toma diez minutos, y el resto de esta página se lee mejor después.
 
+La documentación se lee aquí y en un sitio con búsqueda, hecho con estos mismos archivos ([decisión 14](adr/0014-a-site-that-reads-the-texts-where-they-are.es-419.md)).
+
 - [Objetivos y límites](#objetivos-y-límites) · [La vista general](#la-vista-general) · [Las capas](#las-capas)
 - [Qué pasa en una solicitud](#qué-pasa-en-una-solicitud): login, refresh, cambio de contraseña, una llamada a una tool de MCP
 - [Dos bases de datos](#dos-bases-de-datos) · [Dos solicitudes al mismo tiempo](#dos-solicitudes-al-mismo-tiempo) · [Migraciones](#migraciones)
@@ -315,6 +317,7 @@ El README tiene la lista de [lo que se hace](../README.es-419.md#seguridad) y de
 - **La red también está cerrada.** Cada pod solo llega a lo que necesita, y un script lo demuestra: intenta lo que debería fallar, después borra las políticas y ve que
   funciona ([decisión 12](adr/0012-one-database-pod-and-tested-policies.es-419.md)).
 - **Nada cambia solo.** Imágenes por digest, actions por commit, herramientas por versión exacta.
+- **Nadie esquiva las verificaciones.** Ni el dueño del repositorio hace merge con una en rojo ([decisión 13](adr/0013-nobody-bypasses-the-main-branch.es-419.md)).
 
 ## Dónde se ejecuta
 

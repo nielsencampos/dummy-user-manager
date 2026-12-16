@@ -625,11 +625,15 @@ maintainer, though. In your new repository:
   match the chart, or CI refuses to publish it.
 - [ ] **GitHub settings:** `infra/github/terraform.tfvars` holds this repository's owner, name,
   description, homepage and topics, and `is_template = true`; put yours, and delete the
-  `main_ruleset_id` line unless your default branch already has a ruleset (then put its ID). Check
+  `main_ruleset_id` line unless your default branch already has a ruleset (then put its ID), and the
+  `import_pages` line unless GitHub Pages is already on. Check
   `main.tf` too: it mirrors this repository (public, wiki, discussions and every merge method on).
   Run `terraform plan`, review it, and only then `terraform apply` (see
   [GitHub settings](#github-settings-infragithub)). Not using it? Delete `infra/github/` and its
   lines in `ci.yml` and `dependabot.yml`.
+- [ ] **Site:** `site/` makes a site from the docs, and a release publishes it on GitHub Pages, which has to be on. Not using
+  it? Delete `site/`, `scripts/check_site.py` with its test, its jobs in `ci.yml` (`site` and `site-release`), and its lines in
+  `dependabot.yml` and `infra/github/`.
 - [ ] **Dependabot:** `.github/dependabot.yml` opens weekly grouped updates for uv, GitHub Actions,
   the Docker images, the Helm chart and the Terraform providers; keep it, change the schedule, or
   remove what you do not use. No `CODEOWNERS` file ships; add one if you want required reviewers.
@@ -948,8 +952,8 @@ flag, features (issues, projects, wiki, discussions), merge methods and their co
 deleting branches after merge, Dependabot alerts and security updates, secret scanning and push
 protection, the read-only default token of workflows, and the `protect-main` ruleset on the default
 branch: changes through a pull request only, the `ci-ok` check must pass (reported by GitHub
-Actions), no force push, no deletion. Repository admins can bypass it, so the maintainer is never
-locked out. `ci-ok` is a job of `ci.yml` that waits for every other check and fails if any of them
+Actions), no force push, no deletion. [Nobody can bypass it](docs/adr/0013-nobody-bypasses-the-main-branch.md), the maintainer included. GitHub
+Pages is here too, and only a version tag (`v*`) may publish the site. `ci-ok` is a job of `ci.yml` that waits for every other check and fails if any of them
 did not succeed, so the required check keeps its name when the Python matrix changes.
 
 Everything was there before the code: `import` blocks bring it into the state, and the first plan
@@ -966,6 +970,8 @@ with access to **only this repository**, a short expiration, and these repositor
 | Permission | Access | Why |
 |---|---|---|
 | `Administration` | `Read and write` | Settings, topics, security features, workflow permissions and rulesets |
+| `Pages` | `Read and write` | Where the site is published |
+| `Actions` | `Read-only` | Reading the site's environment |
 | `Metadata` | `Read-only` | Mandatory for every token |
 
 Applying is the maintainer's action, after reading the plan:
