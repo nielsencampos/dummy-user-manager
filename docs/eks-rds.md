@@ -184,6 +184,9 @@ the error shows up far from the cause:
 
 - [EKS Auto Mode](https://docs.aws.amazon.com/eks/latest/userguide/automode.html) has the load balancing, the storage and the network policies built in. For `database.mode=local`, it
   still [needs a StorageClass](https://docs.aws.amazon.com/eks/latest/userguide/create-storage-class.html) that you create.
+  Its DNS is [a service of each node](https://docs.aws.amazon.com/eks/latest/userguide/auto-networking.html), with no pods, and the chart's policies allow DNS only to pods: with the
+  policies enforced, no name resolves and `migrate` never connects. Add a NetworkPolicy for the chart's pods that allows port 53, UDP and TCP, to
+  [the cluster's DNS address](https://docs.aws.amazon.com/eks/latest/userguide/auto-net-pol.html). This comes from the documentation: it was not tried.
 - **Logging in to RDS with IAM does not work here.** Its password is
   [a token that lasts 15 minutes](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.IAMDBAuth.html), and the API reads `DATABASE_URL` only once, when it starts.
 - If you change the code so that a pod needs a role, give it one with `serviceAccount` and EKS Pod Identity. Its agent answers on

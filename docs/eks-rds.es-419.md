@@ -184,6 +184,9 @@ el error aparece lejos de la causa:
 
 - [EKS Auto Mode](https://docs.aws.amazon.com/eks/latest/userguide/automode.html) ya trae el balanceo, el almacenamiento y las políticas de red. Para `database.mode=local`,
   todavía [necesita una StorageClass](https://docs.aws.amazon.com/eks/latest/userguide/create-storage-class.html) creada por ti.
+  Su DNS es [un servicio de cada nodo](https://docs.aws.amazon.com/eks/latest/userguide/auto-networking.html), sin pods, y las políticas del chart solo permiten el DNS hacia pods: con las
+  políticas activas, ningún nombre se resuelve y `migrate` nunca se conecta. Crea una NetworkPolicy para los pods del chart que permita el puerto 53, UDP y TCP, hacia
+  [la dirección del DNS del clúster](https://docs.aws.amazon.com/eks/latest/userguide/auto-net-pol.html). Esto viene de la documentación: no se probó.
 - **Entrar a RDS con IAM no funciona aquí.** La contraseña es
   [un token que dura 15 minutos](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.IAMDBAuth.html), y la API lee `DATABASE_URL` una sola vez, cuando arranca.
 - Si cambias el código y un pod pasa a necesitar un rol, dale uno con `serviceAccount` y EKS Pod Identity. Su agente responde en
