@@ -27,7 +27,7 @@ depends_on: Final[str | None] = None
 
 # No text has an apostrophe: they go into the SQL as they are.
 TABLES: Final[dict[str, str]] = {
-    "users": "One row per user of the API, whether or not they can log in now.",
+    "users": "One row per user of the API, including those who cannot log in now.",
     "refresh_tokens": (
         "One row per refresh token, which renews a login without the password and works once."
     ),
