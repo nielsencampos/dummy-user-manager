@@ -999,6 +999,15 @@ it: this is the contract that both APIs follow, not an API; what is in it; and w
   - CI/CD: <https://github.com/resources/articles/ci-cd>, by GitHub. The "CD" has two meanings, and the document keeps them apart:
     delivery leaves the version ready and a person says yes; deployment goes to production by itself. This
     project does **delivery**: a tag publishes the image and the chart, and nothing is installed anywhere by itself.
+  - **How this project was made** (asked by the maintainer on 2026-12-16): a short section of the same document about Agile,
+    Scrum, Kanban and Waterfall, since XGH makes fun of them. It is no course: for each one, what it is in a few sentences, when it works
+    well and when it gets in the way. It says that they are not four of a kind: Agile is a set of values, Scrum and Kanban are
+    ways to work that usually follow them, and Waterfall is a sequence of stages.
+    Then what this project really did, with examples from this plan: Waterfall on the outside (phases in order, a plan written first, one
+    release at the end), iterative on the inside (each phase is built, tested, reviewed and merged, and the plan changes on the way), and
+    a board like Kanban's in the middle (the Status table). Not Scrum: no sprints, roles nor ceremonies. And what the single release at the end costs.
+    Sources to read and link: the Agile Manifesto, the Scrum Guide, a Kanban guide, and Royce's article of 1970. The
+    maintainer gives a true story of each, with no name of a company, and when they would choose it: ask for them when the phase starts.
 - Pages, `homepage`, the description and the topics are Terraform in `infra/github`. The maintainer applies
   it.
 - The same apply removes the admin bypass: delete the `bypass_actors` block in `infra/github/main.tf`
