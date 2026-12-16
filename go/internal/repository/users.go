@@ -6,6 +6,7 @@ import (
 	"errors"
 	"strings"
 	"time"
+	"unicode"
 	"uuid"
 )
 
@@ -42,21 +43,52 @@ type NewUser struct {
 	IsPending    bool // no password yet: the hash is of a secret nobody knows
 }
 
+// UserChanges is what Update writes. An empty field stays as it is: no value of a user is ever empty.
+type UserChanges struct {
+	Name         string
+	Email        string
+	Role         string
+	PasswordHash string // a new password also ends the pending state
+}
+
+// Columns gives the columns that change, each with its new value.
+func (c UserChanges) Columns() (names []string, values []any) {
+	for _, column := range []struct{ name, value string }{
+		{"name", c.Name}, {"email", c.Email}, {"role", c.Role}, {"password", c.PasswordHash},
+	} {
+		if column.value != "" {
+			names, values = append(names, column.name), append(values, column.value)
+		}
+	}
+
+	return names, values
+}
+
+// UserFilter chooses the users of a list. An empty text matches everybody.
+type UserFilter struct {
+	Name     string // part of the name, in any case
+	Email    string // part of the email, in any case
+	IsActive *bool
+	Limit    int
+	Offset   int
+}
+
 // UserRepository has the queries of the users table.
 type UserRepository struct{ database *Database }
+
+// destinations is where a row of userColumns goes.
+func (u *User) destinations() []any {
+	return []any{
+		id{&u.ID}, &u.Name, &u.Email, &u.PasswordHash, &u.Role, &u.IsActive, &u.IsBlocked, &u.IsPending,
+		&u.FailedLoginAttempts, &u.CreatedAt, &u.UpdatedAt,
+	}
+}
 
 // fetch runs a query for one user.
 func (r UserRepository) fetch(ctx context.Context, where string, args ...any) (User, error) {
 	var user User
 
-	err := r.database.QueryRow(
-		ctx,
-		[]any{
-			id{&user.ID}, &user.Name, &user.Email, &user.PasswordHash, &user.Role, &user.IsActive, &user.IsBlocked,
-			&user.IsPending, &user.FailedLoginAttempts, &user.CreatedAt, &user.UpdatedAt,
-		},
-		"SELECT "+userColumns+" FROM users WHERE "+where, args...,
-	)
+	err := r.database.QueryRow(ctx, user.destinations(), "SELECT "+userColumns+" FROM users WHERE "+where, args...)
 	if errors.Is(err, sql.ErrNoRows) {
 		return User{}, ErrUserNotFound
 	}
@@ -79,6 +111,59 @@ func (r UserRepository) GetByEmail(ctx context.Context, email string) (User, err
 	}
 
 	return r.fetch(ctx, "lower(email) = lower(?)", email)
+}
+
+// List returns a page of the users that pass the filter, oldest first, and how many pass it in all.
+func (r UserRepository) List(ctx context.Context, filter UserFilter) (users []User, total int, err error) {
+	// No name or email holds a NUL character, and PostgreSQL refuses one as an argument.
+	if strings.ContainsRune(filter.Name+filter.Email, 0) {
+		return nil, 0, nil
+	}
+
+	var (
+		conditions = []string{"TRUE"}
+		values     []any
+	)
+
+	for _, column := range []struct{ name, text string }{{"name", filter.Name}, {"email", filter.Email}} {
+		if column.text != "" {
+			condition, patterns := r.database.engine.contains(column.name, pattern(column.text), pattern(lowerFilter(column.text)))
+			conditions, values = append(conditions, condition), append(values, patterns...)
+		}
+	}
+
+	if filter.IsActive != nil {
+		conditions, values = append(conditions, "is_active = ?"), append(values, *filter.IsActive)
+	}
+
+	from := " FROM users WHERE " + strings.Join(conditions, " AND ")
+
+	if err := r.database.QueryRow(ctx, []any{&total}, "SELECT COUNT(1)"+from, values...); err != nil {
+		return nil, 0, err
+	}
+
+	err = r.database.Query(ctx, func(rows *sql.Rows) error {
+		var user User
+
+		err := rows.Scan(user.destinations()...)
+		user.CreatedAt, user.UpdatedAt = user.CreatedAt.UTC(), user.UpdatedAt.UTC()
+		users = append(users, user)
+
+		return err
+	}, "SELECT "+userColumns+from+" ORDER BY created_at ASC, id ASC LIMIT ? OFFSET ?",
+		append(values, filter.Limit, filter.Offset)...)
+
+	return users, total, err
+}
+
+// lowerFilter puts a filter in lowercase, one letter at a time. The database does not do it, because each one
+// knows its own letters and the same filter would find different users. Nor does lowerEmail, whose letters
+// depend on their place in the word.
+func lowerFilter(text string) string { return strings.Map(unicode.ToLower, text) }
+
+// pattern is the LIKE pattern of "contains this text", where `%`, `_` and `\` are themselves.
+func pattern(text string) string {
+	return "%" + strings.NewReplacer(`\`, `\\`, `%`, `\%`, `_`, `\_`).Replace(text) + "%"
 }
 
 // Lock locks a user's row until the transaction ends, and returns it as it is now: whoever held the lock
@@ -154,22 +239,43 @@ func (r UserRepository) Create(ctx context.Context, user NewUser) (User, error) 
 	return created, err
 }
 
-// IncrementFailedAttempts counts one more wrong password and returns the new count. The UPDATE locks the
-// row until the count is read, so two at the same moment both count, and each gets its own number. It leaves
-// updated_at alone: see touch.
+// Update writes what changes, and returns the user as they are now. With nothing to change nothing is written,
+// and updated_at stays. It returns ErrUserNotFound, or ErrEmailAlreadyExists when the unique index refuses the
+// email.
+func (r UserRepository) Update(ctx context.Context, userID uuid.UUID, changes UserChanges) (User, error) {
+	names, values := changes.Columns()
+	if len(names) == 0 {
+		return r.GetByID(ctx, userID)
+	}
+
+	assignments := strings.Join(names, " = ?, ") + " = ?, " + touch
+
+	if changes.PasswordHash != "" {
+		assignments += ", is_pending = FALSE"
+	}
+
+	user, err := r.change(ctx, userID, assignments, values...)
+	if r.database.engine.violates(err, emailIndex) {
+		return User{}, ErrEmailAlreadyExists
+	}
+
+	return user, err
+}
+
+// Inactivate makes a user inactive.
+func (r UserRepository) Inactivate(ctx context.Context, userID uuid.UUID) (User, error) {
+	return r.change(ctx, userID, "is_active = FALSE, "+touch)
+}
+
+// Reactivate makes a user active and not blocked, and forgets the wrong passwords.
+func (r UserRepository) Reactivate(ctx context.Context, userID uuid.UUID) (User, error) {
+	return r.change(ctx, userID, "is_active = TRUE, is_blocked = FALSE, failed_login_attempts = 0, "+touch)
+}
+
+// IncrementFailedAttempts counts one more wrong password and returns the new count. It leaves updated_at
+// alone: see touch.
 func (r UserRepository) IncrementFailedAttempts(ctx context.Context, userID uuid.UUID) (int, error) {
-	var user User
-
-	err := r.database.Run(ctx, func(tx *Database) error {
-		err := tx.Users().set(ctx, userID, "failed_login_attempts = failed_login_attempts + 1")
-		if err != nil {
-			return err
-		}
-
-		user, err = tx.Users().GetByID(ctx, userID)
-
-		return err
-	})
+	user, err := r.change(ctx, userID, "failed_login_attempts = failed_login_attempts + 1")
 
 	return user.FailedLoginAttempts, err
 }
@@ -184,10 +290,44 @@ func (r UserRepository) Block(ctx context.Context, userID uuid.UUID) error {
 	return r.set(ctx, userID, "is_blocked = TRUE, "+touch)
 }
 
+// Delete deletes a user. The foreign keys delete their tokens and their invite.
+func (r UserRepository) Delete(ctx context.Context, userID uuid.UUID) error {
+	matched, err := r.database.Execute(ctx, "DELETE FROM users WHERE id = ?", userID)
+
+	if err == nil && matched == 0 {
+		return ErrUserNotFound
+	}
+
+	return err
+}
+
+// change changes one user and reads them back, in one transaction. The UPDATE locks the row until then, so of two
+// at the same moment each one reads what it wrote.
+func (r UserRepository) change(
+	ctx context.Context, userID uuid.UUID, assignments string, values ...any,
+) (User, error) {
+	var user User
+
+	err := r.database.Run(ctx, func(tx *Database) error {
+		if err := tx.Users().set(ctx, userID, assignments, values...); err != nil {
+			return err
+		}
+
+		var err error
+		user, err = tx.Users().GetByID(ctx, userID)
+
+		return err
+	})
+
+	return user, err
+}
+
 // set changes one user, and only the columns that it is told to. The assignments are fixed SQL from this
-// file, never a value.
-func (r UserRepository) set(ctx context.Context, userID uuid.UUID, assignments string) error {
-	matched, err := r.database.Execute(ctx, "UPDATE users SET "+assignments+" WHERE id = ?", userID)
+// file, with `?` for each value.
+func (r UserRepository) set(ctx context.Context, userID uuid.UUID, assignments string, values ...any) error {
+	matched, err := r.database.Execute(
+		ctx, "UPDATE users SET "+assignments+" WHERE id = ?", append(values, userID)...,
+	)
 
 	if err == nil && matched == 0 {
 		return ErrUserNotFound

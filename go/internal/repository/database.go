@@ -112,6 +112,12 @@ func (d *Database) Users() UserRepository { return UserRepository{d} }
 // RefreshTokens gives the queries of the refresh_tokens table.
 func (d *Database) RefreshTokens() RefreshTokenRepository { return RefreshTokenRepository{d} }
 
+// PersonalTokens gives the queries of the personal_access_tokens table.
+func (d *Database) PersonalTokens() PersonalTokenRepository { return PersonalTokenRepository{d} }
+
+// Invites gives the queries of the user_invites table.
+func (d *Database) Invites() InviteRepository { return InviteRepository{d} }
+
 // Run runs a whole unit of work in one transaction: it commits when work returns nil, and undoes
 // everything when work returns an error or panics.
 //

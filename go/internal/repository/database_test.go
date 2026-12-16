@@ -420,10 +420,46 @@ func TestQueryErrorsShowNothing(t *testing.T) {
 // What each write of a user changes, column by column, as the Python repository does. Every write of the users
 // table needs its line here: a date that moves when it should not, or the opposite, shows in GET /users.
 func TestColumnsThatEachWriteChanges(t *testing.T) {
+	update := func(changes repository.UserChanges) func(context.Context, repository.UserRepository, uuid.UUID) error {
+		return func(ctx context.Context, users repository.UserRepository, userID uuid.UUID) error {
+			_, err := users.Update(ctx, userID, changes)
+
+			return err
+		}
+	}
 	writes := map[string]struct {
 		run      func(ctx context.Context, users repository.UserRepository, userID uuid.UUID) error
 		expected []string
 	}{
+		"Update nothing":  {update(repository.UserChanges{}), nil},
+		"Update the same": {update(repository.UserChanges{Name: "Bia Souza"}), []string{"UpdatedAt"}},
+		"Update name":     {update(repository.UserChanges{Name: "Bia Lima"}), []string{"Name", "UpdatedAt"}},
+		"Update email":    {update(repository.UserChanges{Email: "b@example.com"}), []string{"Email", "UpdatedAt"}},
+		"Update role":     {update(repository.UserChanges{Role: "admin"}), []string{"Role", "UpdatedAt"}},
+		"Update password": {
+			update(repository.UserChanges{PasswordHash: "new"}), []string{"PasswordHash", "IsPending", "UpdatedAt"},
+		},
+		"Inactivate": {
+			func(ctx context.Context, users repository.UserRepository, userID uuid.UUID) error {
+				_, err := users.Inactivate(ctx, userID)
+
+				return err
+			}, []string{"IsActive", "UpdatedAt"},
+		},
+		"Reactivate": {
+			func(ctx context.Context, users repository.UserRepository, userID uuid.UUID) error {
+				_, err := users.Reactivate(ctx, userID)
+
+				return err
+			}, []string{"FailedLoginAttempts", "UpdatedAt"},
+		},
+		"Reactivate who lost access": {
+			func(ctx context.Context, users repository.UserRepository, userID uuid.UUID) error {
+				_, err := users.Reactivate(ctx, userID)
+
+				return err
+			}, []string{"IsActive", "IsBlocked", "FailedLoginAttempts", "UpdatedAt"},
+		},
 		"IncrementFailedAttempts": {
 			func(ctx context.Context, users repository.UserRepository, userID uuid.UUID) error {
 				_, err := users.IncrementFailedAttempts(ctx, userID)
@@ -450,9 +486,12 @@ func TestColumnsThatEachWriteChanges(t *testing.T) {
 		require.NoError(t, err)
 
 		for name, write := range writes {
+			isOut := name == "Reactivate who lost access"
+
 			_, err := database.Execute(t.Context(),
-				"UPDATE users SET updated_at = ?, failed_login_attempts = 3, is_blocked = FALSE WHERE id = ?",
-				time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC), created.ID)
+				"UPDATE users SET name = ?, email = ?, password = 'hash', role = 'user', updated_at = ?, "+
+					"failed_login_attempts = 3, is_pending = TRUE, is_active = ?, is_blocked = ? WHERE id = ?",
+				created.Name, created.Email, time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC), !isOut, isOut, created.ID)
 			require.NoError(t, err)
 
 			before, err := database.Users().GetByID(t.Context(), created.ID)
@@ -462,17 +501,118 @@ func TestColumnsThatEachWriteChanges(t *testing.T) {
 			after, err := database.Users().GetByID(t.Context(), created.ID)
 			require.NoError(t, err)
 
-			var changed []string
-
-			for column := range reflect.TypeFor[repository.User]().Fields() {
-				old := reflect.ValueOf(before).FieldByIndex(column.Index).Interface()
-
-				if old != reflect.ValueOf(after).FieldByIndex(column.Index).Interface() {
-					changed = append(changed, column.Name)
-				}
-			}
-
-			assert.Equal(t, write.expected, changed, name)
+			assert.Equal(t, write.expected, changedFields(before, after), name)
 		}
+	})
+}
+
+// changedFields names the fields that differ between two rows of the same table.
+func changedFields[Row any](before, after Row) []string {
+	var changed []string
+
+	for column := range reflect.TypeFor[Row]().Fields() {
+		old := reflect.ValueOf(before).FieldByIndex(column.Index).Interface()
+
+		if !reflect.DeepEqual(old, reflect.ValueOf(after).FieldByIndex(column.Index).Interface()) {
+			changed = append(changed, column.Name)
+		}
+	}
+
+	return changed
+}
+
+// The same for a personal token. None of its writes touches the owner.
+func TestColumnsThatEachWriteOfATokenChanges(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		database := server.Open(t)
+		now := time.Date(2026, 1, 1, 12, 0, 0, 0, time.UTC)
+
+		user, err := database.Users().Create(t.Context(), newUser("bia@example.com"))
+		require.NoError(t, err)
+
+		tokens := database.PersonalTokens()
+		created, err := tokens.Create(t.Context(), repository.PersonalToken{
+			UserID: user.ID, Name: "CI", Scope: "read", ExpiresAt: now,
+		}, "hash")
+		require.NoError(t, err)
+		assert.Equal(t, []any{user.ID, "CI", "read", now}, []any{created.UserID, created.Name, created.Scope, created.ExpiresAt.UTC()})
+		assert.Nil(t, created.LastUsedAt)
+		assert.Nil(t, created.RevokedAt)
+
+		read := func() repository.PersonalToken {
+			token, err := tokens.GetByHash(t.Context(), "hash")
+			require.NoError(t, err)
+
+			return token
+		}
+
+		before := read()
+		require.NoError(t, tokens.RecordUse(t.Context(), created.ID, now, now))
+		used := read()
+		assert.Equal(t, []string{"LastUsedAt"}, changedFields(before, used))
+		assert.True(t, now.Equal(*used.LastUsedAt))
+
+		require.NoError(t, tokens.Revoke(t.Context(), user.ID, created.ID, now))
+		assert.Equal(t, []string{"RevokedAt"}, changedFields(used, read()))
+
+		after, err := database.Users().GetByID(t.Context(), user.ID)
+		require.NoError(t, err)
+		assert.Equal(t, user, after)
+	})
+}
+
+// The filters find the same users on both databases: in any case, accents being letters, and with `%`, `_` and `\`
+// as themselves. The cases of query.json are about the answers; these are about the letters.
+func TestFilters(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		database := server.Open(t)
+		isTrue, isFalse := true, false
+
+		for i, email := range []string{
+			"josé@0.com", "jose@1.com", "a%b@2.com", "a_b@3.com", `a\b@4.com`, "a'b@5.com", `a\%b@6.com`, "xⱥy@7.com",
+			"xοδοσy@8.com", "xꮿy@9.com",
+		} {
+			user, err := database.Users().Create(t.Context(), newUser(email))
+			require.NoError(t, err)
+
+			if i == 0 {
+				_, err = database.Users().Inactivate(t.Context(), user.ID)
+				require.NoError(t, err)
+			}
+		}
+
+		for _, test := range []struct {
+			filter   repository.UserFilter
+			expected int
+		}{
+			{repository.UserFilter{}, 10},
+			{repository.UserFilter{Email: "JOSÉ"}, 1},
+			{repository.UserFilter{Email: "jose"}, 1},
+			{repository.UserFilter{Email: "%"}, 2},
+			{repository.UserFilter{Email: "_"}, 1},
+			{repository.UserFilter{Email: `\`}, 2},
+			{repository.UserFilter{Email: `\%`}, 1},
+			{repository.UserFilter{Email: "'"}, 1},
+			{repository.UserFilter{Email: "a%b"}, 1},
+			{repository.UserFilter{Email: "XȺY"}, 1},
+			{repository.UserFilter{Email: "ΟΔΟΣ"}, 1},
+			{repository.UserFilter{Email: "\x00"}, 0},
+			{repository.UserFilter{Name: "\x00"}, 0},
+			{repository.UserFilter{Name: "SOUZA", Email: "jos", IsActive: &isTrue}, 1},
+			{repository.UserFilter{Name: "a S", IsActive: &isFalse}, 1},
+			{repository.UserFilter{Name: "nobody"}, 0},
+		} {
+			test.filter.Limit = 100
+
+			users, total, err := database.Users().List(t.Context(), test.filter)
+			require.NoError(t, err)
+			assert.Equal(t, test.expected, total, "%+v", test.filter)
+			assert.Len(t, users, test.expected)
+		}
+
+		page, total, err := database.Users().List(t.Context(), repository.UserFilter{Limit: 2, Offset: 1})
+		require.NoError(t, err)
+		assert.Equal(t, 10, total)
+		assert.Equal(t, []string{"jose@1.com", "a%b@2.com"}, []string{page[0].Email, page[1].Email}, "oldest first")
 	})
 }
