@@ -233,7 +233,6 @@ func newContractRunner(t *testing.T) *contractRunner {
 	t.Cleanup(runner.server.Close)
 
 	runner.client = runner.server.Client()
-	runner.client.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
 
 	return runner
 }
@@ -351,7 +350,7 @@ func (c *contractRunner) send(t *testing.T, request contractRequest) contractAns
 	message.URL = &url.URL{Scheme: base.Scheme, Host: base.Host, Opaque: request.Path}
 	message.Header = headers
 
-	response, err := c.client.Do(message)
+	response, err := c.client.Transport.RoundTrip(message) // no redirect is followed, nor even read
 	require.NoError(t, err)
 
 	defer func() { _ = response.Body.Close() }()

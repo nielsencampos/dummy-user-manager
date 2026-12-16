@@ -758,7 +758,7 @@ Found on the way, and fixed in the Python API:
 
 Decided while building 2b, for the phases that test and deploy it:
 
-- **Every case of the contract runs on Go**, 1,423 on each database, and the whole QA suite too. `pendingRoutes()`,
+- **Every case of the contract runs on Go**, 1,424 on each database, and the whole QA suite too. `pendingRoutes()`,
   `pendingCases` and `GO_TESTS` are gone.
 - **Both APIs were compared side by side**, with a throwaway script: each of the 1,415 cases that existed, and 940
   random requests, sent to both on equal databases, comparing the answer and every row of every table after it. 339 of the cases and 331 of the random
@@ -782,6 +782,11 @@ Decided while building 2b, for the phases that test and deploy it:
   lock and no test of it: now it has one.
 - **Deadlocks** are staged with a trigger that fails the first write, so the retry of each write of the API is tested on
   the real databases, with one log line and one hash.
+- **A broken escape stays outside of the contract.** A listener that mended the request line before net/http parsed it was
+  written and dropped: it depended on the internals of net/http (how much it reads, when `ConnState` is called), and still
+  left the 400 for requests sent together. A 400 is a right answer to a path that no normal client sends.
+- **The `Location` of a 307** is quoted as Starlette does, which leaves a `%`, `[` or `!` of the path alone. Go escaped them,
+  in valid paths too, and now there is a case.
 - **Log lines:** in the Python API an ID in the path was logged as it was sent, so a line break in it forged a line. It is
   escaped and cut now, as the username of a login (`loggable()`), and a real ID is logged as the database has it, since
   `UUID()` also takes a line break. Go escaped it already, and now cuts it too.

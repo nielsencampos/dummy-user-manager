@@ -1,6 +1,7 @@
 package api
 
 import (
+	"fmt"
 	"net/http"
 	"net/url"
 	"path"
@@ -105,10 +106,34 @@ func (rt *router) redirects(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 
-	target := url.URL{Scheme: "http", Host: r.Host, Path: trimmed, RawQuery: r.URL.RawQuery}
+	target := "http://" + r.Host + strings.NewReplacer("?", "%3F", "#", "%23").Replace(replaceInvalid(trimmed))
 
-	w.Header().Set("Location", target.String())
+	if r.URL.RawQuery != "" {
+		target += "?" + r.URL.RawQuery
+	}
+
+	w.Header().Set("Location", quoteLocation(target))
 	w.WriteHeader(http.StatusTemporaryRedirect)
 
 	return true
+}
+
+// quoteLocation escapes an address as Starlette does. It leaves a `%` alone, where url.URL would escape it.
+func quoteLocation(address string) string {
+	const untouched = ":/%#?=@[]!$&'()*+,;_.-~"
+
+	var out strings.Builder
+
+	for _, char := range []byte(address) {
+		isPlain := char >= '0' && char <= '9' || char >= 'a' && char <= 'z' || char >= 'A' && char <= 'Z' ||
+			strings.IndexByte(untouched, char) >= 0
+
+		if isPlain {
+			out.WriteByte(char)
+		} else {
+			fmt.Fprintf(&out, "%%%02X", char)
+		}
+	}
+
+	return out.String()
 }

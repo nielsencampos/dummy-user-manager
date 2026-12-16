@@ -838,5 +838,10 @@
     "name": "a line feed after a path: and a trailing slash",
     "request": {"method": "GET", "path": "/users/me%0A/"},
     "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users/me%0A"}}
+  },
+  {
+    "name": "trailing slash: characters that Starlette leaves alone",
+    "request": {"method": "GET", "path": "/users/a%25b%3Fc%23d%20e%5B!/"},
+    "response": {"status": 307, "headers": {"content-type": null, "location": "<base>/users/a%b%3Fc%23d%20e[!"}}
   }
 ]
