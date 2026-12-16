@@ -72,7 +72,8 @@ Regras fáceis de quebrar:
   do ambiente, nunca do código.
 - Quatro tabelas (`users`, `refresh_tokens`, `personal_access_tokens` e `user_invites`), que pertencem
   ao Alembic: mudança de schema é uma migration nova, nunca a edição de uma já lançada, e nenhuma das
-  APIs cria tabelas. Várias réplicas dividem um único banco, PostgreSQL ou MySQL, então uma condição
+  APIs cria tabelas. Uma coluna nova ganha um comentário no banco e uma linha no modelo de dados do
+  README. Várias réplicas dividem um único banco, PostgreSQL ou MySQL, então uma condição
   de corrida se resolve no banco (um índice único, um único comando atômico ou um lock de linha),
   nunca com uma checagem antes da escrita.
 - As convenções de código do CLAUDE.md (tipos anotados nas variáveis locais, formato das

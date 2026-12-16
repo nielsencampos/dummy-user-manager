@@ -195,7 +195,8 @@ tests/
   test_properties.py         # propiedades de los validadores con Hypothesis
   test_database.py           # DATABASE_URL y el lifespan con un pool real
   test_engines.py            # lo que pide código propio en cada base de datos, los deadlocks y TLS
-  test_migrations.py         # ida y vuelta de Alembic y el esquema
+  test_migrations.py         # ida y vuelta de Alembic, el esquema y sus comentarios
+  test_data_dictionary.py    # el modelo de datos del README, comparado con la base de datos real
   test_migrate_db.py         # la copia entre las dos bases de datos, en ambos sentidos
   test_migrate_from_duckdb.py
   test_pins.py               # imágenes de las bases de datos y uv fijados igual en todas partes, y la versión del chart
@@ -314,7 +315,8 @@ uv run serve
   certificado y el nombre del servidor. Sin ella, la conexión sigue cifrada, pero se acepta a quien
   responda. Un servidor sin TLS se rechaza (MySQL lo trae activado). La URL no admite opciones.
 - **Migraciones:** MySQL no puede deshacer un cambio de esquema. Si `migrate` se detiene a la mitad,
-  ejecútalo de nuevo: termina lo que falta.
+  ejecútalo de nuevo: termina lo que falta. Espera a cada transacción abierta en una tabla, y la API espera detrás: si
+  parece detenido, busca una que alguien haya dejado abierta en un cliente de base de datos.
 - **Desde DuckDB:** `migrate-from-duckdb` solo copia a PostgreSQL. Para seguir hasta MySQL, consulta la
   próxima sección.
 
@@ -843,61 +845,111 @@ rechazada no vuelve en la respuesta:
 
 ## Modelo de datos
 
-El esquema pertenece a las migraciones de Alembic en `src/dummy_user_manager/db/migrations/`,
-que crean:
+Son cuatro tablas: los usuarios, los dos tipos de token y las invitaciones. Las crean las migraciones de
+`src/dummy_user_manager/db/migrations/`; la API nunca crea ni cambia una tabla. PostgreSQL y MySQL tienen las mismas
+tablas y columnas, cada uno con sus propios tipos.
 
-```sql
-CREATE TABLE users (
-    id                    UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    name                  TEXT        NOT NULL,
-    email                 TEXT        NOT NULL,   -- índice único en lower(email)
-    password              TEXT        NOT NULL,   -- hash bcrypt
-    role                  TEXT        NOT NULL DEFAULT 'user' CHECK (role IN ('admin', 'user')),
-    is_active             BOOLEAN     NOT NULL DEFAULT TRUE,
-    is_blocked            BOOLEAN     NOT NULL DEFAULT FALSE,
-    is_pending            BOOLEAN     NOT NULL DEFAULT FALSE,   -- todavía sin contraseña definida
-    failed_login_attempts INTEGER     NOT NULL DEFAULT 0 CHECK (failed_login_attempts >= 0),
-    created_at            TIMESTAMPTZ NOT NULL DEFAULT now(),
-    updated_at            TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE UNIQUE INDEX users_email_key ON users (lower(email));
+Las tablas y las columnas también tienen comentarios en la propia base de datos, en inglés, que dicen lo mismo que el
+comienzo de cada descripción de abajo. Así, un cliente o un catálogo de datos ya muestra la explicación: `\d+ users` en
+psql, `SHOW FULL COLUMNS FROM users` en MySQL. El comentario de una tabla empieza con `dummy-user-manager:`, y así es
+como las migraciones de MySQL reconocen sus propias tablas.
 
-CREATE TABLE refresh_tokens (
-    token_hash TEXT        PRIMARY KEY,  -- SHA-256 del token, nunca el token en sí
-    user_id    UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    expires_at TIMESTAMPTZ NOT NULL,
-    revoked_at TIMESTAMPTZ,
-    created_at TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX refresh_tokens_user_id_idx ON refresh_tokens (user_id);
+- **Puede estar vacío** dice si la columna acepta `NULL` y qué significa `NULL` ahí.
+- **Valor por defecto** es lo que la base de datos guarda cuando no se envía nada, tal como lo escribe PostgreSQL. Para la
+  hora actual, MySQL usa `CURRENT_TIMESTAMP(6)`.
+- **Los IDs** son UUID aleatorios, generados por la API. MySQL los guarda en 16 bytes: usa `BIN_TO_UUID(id)` para poder
+  leerlos.
+- **Las fechas y horas** están en UTC. PostgreSQL lo sabe y las muestra en la zona horaria de tu sesión. Las de MySQL no
+  tienen zona horaria: léelas como UTC.
 
-CREATE TABLE personal_access_tokens (
-    id           UUID        PRIMARY KEY DEFAULT gen_random_uuid(),
-    user_id      UUID        NOT NULL REFERENCES users (id) ON DELETE CASCADE,
-    name         TEXT        NOT NULL,
-    token_hash   TEXT        NOT NULL UNIQUE,  -- también en SHA-256
-    scope        TEXT        NOT NULL CHECK (scope IN ('read', 'read:write')),
-    expires_at   TIMESTAMPTZ NOT NULL,
-    last_used_at TIMESTAMPTZ,
-    revoked_at   TIMESTAMPTZ,
-    created_at   TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-CREATE INDEX personal_access_tokens_user_id_idx ON personal_access_tokens (user_id);
+### `users`
 
-CREATE TABLE user_invites (
-    user_id     UUID        PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,  -- una invitación por usuario
-    invite_hash TEXT        NOT NULL UNIQUE,
-    expires_at  TIMESTAMPTZ NOT NULL,
-    created_at  TIMESTAMPTZ NOT NULL DEFAULT now()
-);
-```
+Una fila por usuario de la API, pueda o no iniciar sesión ahora. Los crea un admin, y también `create-admin`, las
+variables `ADMIN_*` y `seed`. Solo un admin elimina uno, de forma definitiva, y sus tokens y su invitación se van con él.
+Inactivar conserva la fila.
 
-Eliminar un usuario elimina todos sus tokens y su invitación mediante las claves foráneas. Las fechas y horas se
-guardan con su zona horaria y se devuelven en UTC.
+| Columna | PostgreSQL | MySQL | Puede estar vacío | Valor por defecto | Qué es |
+|---|---|---|---|---|---|
+| `id` | `UUID` | `BINARY(16)` | No | `gen_random_uuid()`, solo en PostgreSQL | UUID aleatorio del usuario, al que apuntan las otras tablas. Clave primaria; nunca cambia. |
+| `name` | `TEXT` | `VARCHAR(255)` | No | - | Nombre completo: al menos nombre y apellido. Letras y espacios, con acentos. Puede repetirse. |
+| `email` | `TEXT` | `VARCHAR(320)` | No | - | Lo que el usuario escribe para iniciar sesión, en minúsculas; nunca hay dos usuarios con el mismo. El índice en `lower(email)` lo garantiza, aunque otra cosa escriba en la tabla. |
+| `password` | `TEXT` | `VARCHAR(255)` | No | - | Hash bcrypt, nunca la contraseña en sí. Un usuario pendiente también tiene uno, de un secreto aleatorio que se descarta. |
+| `role` | `TEXT` | `VARCHAR(16)` | No | `'user'` | Un `admin` gestiona a todos los usuarios; un `user`, solo su propia cuenta. La base de datos rechaza cualquier otro valor. |
+| `is_active` | `BOOLEAN` | `TINYINT(1)` | No | `true` | Falso cuando un admin inactivó la cuenta. Hasta que un admin lo reactive, el usuario no puede iniciar sesión ni usar un token. Sus refresh tokens se cancelan para siempre. |
+| `is_blocked` | `BOOLEAN` | `TINYINT(1)` | No | `false` | Verdadero después de demasiadas contraseñas incorrectas seguidas, hasta que un admin desbloquee al usuario. Mientras tanto, el usuario no puede iniciar sesión ni usar un token. Nunca le pasa al último admin que puede iniciar sesión. |
+| `failed_login_attempts` | `INTEGER` | `INT` | No | `0` | Contraseñas incorrectas seguidas; vuelve a 0 al iniciar sesión o cuando un admin desbloquea al usuario. Reactivar también lo pone en 0. Al llegar a `MAX_LOGIN_ATTEMPTS`, el usuario queda bloqueado. Nunca es negativo. No cuenta mientras el usuario está bloqueado, inactivo o pendiente. |
+| `created_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | Cuándo se creó el usuario; se guarda en UTC. |
+| `updated_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | Último cambio en el usuario, contando los inicios de sesión, pero no las contraseñas incorrectas; se guarda en UTC. Lo actualiza la API, no un trigger: un cambio hecho a mano también tiene que actualizarlo. La contraseña incorrecta que bloquea al usuario sí cuenta. |
+| `is_pending` | `BOOLEAN` | `TINYINT(1)` | No | `false` | Verdadero hasta que el usuario tenga una contraseña, definida con una invitación o por un admin. Consulta [Usuarios sin contraseña](#usuarios-sin-contraseña). |
 
-Este es el esquema de PostgreSQL. MySQL tiene las mismas tablas y columnas, en sus propios tipos:
-`BINARY(16)` para los IDs, `VARCHAR` con tamaño para los textos y `DATETIME(6)`, siempre en UTC, para las
-fechas y horas.
+### `refresh_tokens`
+
+Una fila por refresh token, que renueva una sesión sin la contraseña y funciona una sola vez. Cada inicio de sesión crea
+uno, y cada renovación también. El siguiente inicio de sesión del mismo usuario elimina los que ya vencieron. Los access
+tokens no están aquí ni en ninguna otra tabla: la API comprueba su firma.
+
+| Columna | PostgreSQL | MySQL | Puede estar vacío | Valor por defecto | Qué es |
+|---|---|---|---|---|---|
+| `token_hash` | `TEXT` | `VARCHAR(64)` | No | - | SHA-256 del token. El token en sí nunca se guarda. Clave primaria: un token siempre se busca por su hash. |
+| `user_id` | `UUID` | `BINARY(16)` | No | - | Quién inició sesión; eliminar al usuario elimina el token. |
+| `expires_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | - | El token deja de funcionar en este momento; se guarda en UTC. Son `REFRESH_TOKEN_EXPIRE_DAYS` días después de su creación. |
+| `revoked_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Sí: ni usado ni cancelado | - | Cuándo se usó o se canceló el token, vacío si no pasó ninguna de las dos cosas; se guarda en UTC. Lo cancelan un cierre de sesión, una contraseña nueva y una inactivación, y también que alguien vuelva a usar un token viejo. |
+| `created_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | Cuándo se creó el token; se guarda en UTC. |
+
+### `personal_access_tokens`
+
+Una fila por token personal, con el que un programa llama a la API en nombre de su dueño. Lo crea el propio dueño. Cuando
+crea otro, se eliminan los suyos que vencieron o fueron revocados. Nadie tiene más de 20 que funcionen.
+
+| Columna | PostgreSQL | MySQL | Puede estar vacío | Valor por defecto | Qué es |
+|---|---|---|---|---|---|
+| `id` | `UUID` | `BINARY(16)` | No | `gen_random_uuid()`, solo en PostgreSQL | UUID aleatorio que identifica al token en listas y logs; no da acceso a nada. Clave primaria. |
+| `user_id` | `UUID` | `BINARY(16)` | No | - | El dueño, en cuyo nombre actúa el token; eliminar al usuario elimina el token. |
+| `name` | `TEXT` | `VARCHAR(100)` | No | - | Nombre que eligió el dueño; puede repetirse. De 1 a 100 caracteres. |
+| `token_hash` | `TEXT` | `VARCHAR(64)` | No | - | SHA-256 del token. El token en sí nunca se guarda. Nunca hay dos iguales. |
+| `scope` | `TEXT` | `VARCHAR(16)` | No | - | Lo que puede hacer el token: `read` solo consulta, `read:write` también modifica. La base de datos rechaza cualquier otro valor. La API pone `read` cuando no se envía ninguno. |
+| `expires_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | - | El token deja de funcionar en este momento; se guarda en UTC. De 1 a 365 días después de su creación, o 90 si el dueño no lo indica. |
+| `last_used_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Sí: nunca usado | - | Último uso, con hasta 5 minutos de retraso, vacío si nunca se usó; se guarda en UTC. Escribirlo en cada solicitud convertiría cada lectura en una escritura. |
+| `revoked_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Sí: no cancelado | - | Cuándo canceló el dueño el token, vacío si no lo hizo; se guarda en UTC. Cambiar la contraseña no lo cancela. |
+| `created_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | Cuándo se creó el token; se guarda en UTC. |
+
+### `user_invites`
+
+Como máximo una invitación por usuario sin contraseña, para que defina la primera. La pide un admin. La fila desaparece
+cuando la invitación se usa, cuando otra la reemplaza, cuando un admin define la contraseña y cuando el usuario es
+inactivado o eliminado. Una invitación vencida se queda ahí hasta que pase una de esas cosas.
+
+| Columna | PostgreSQL | MySQL | Puede estar vacío | Valor por defecto | Qué es |
+|---|---|---|---|---|---|
+| `user_id` | `UUID` | `BINARY(16)` | No | - | Para quién es la invitación; eliminar al usuario elimina la invitación. Clave primaria, así que nadie tiene dos. |
+| `invite_hash` | `TEXT` | `VARCHAR(64)` | No | - | SHA-256 de la invitación. La invitación en sí nunca se guarda. Nunca hay dos iguales. |
+| `expires_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | - | La invitación deja de funcionar en este momento; se guarda en UTC. Son 24 horas después de su creación. |
+| `created_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | Cuándo se creó la invitación; se guarda en UTC. |
+
+### Índices y claves foráneas
+
+MySQL llama `PRIMARY` a todas las claves primarias; lo demás tiene el mismo nombre en las dos.
+
+| Índice | En | Para qué |
+|---|---|---|
+| `users_pkey` | `users (id)` | Clave primaria. |
+| `users_email_key` | `users (lower(email))`, único | Encuentra al usuario cuando inicia sesión y rechaza un segundo con el mismo email, con mayúsculas o sin ellas, aunque dos solicitudes lleguen juntas. |
+| `users_role_idx` | `users (role)`, solo en MySQL | Encuentra a los admins. Para comprobar quién es el último admin, la API bloquea las filas de los admins, y MySQL bloquea cada fila por la que pasa: sin este índice, serían las de todos los usuarios. |
+| `refresh_tokens_pkey` | `refresh_tokens (token_hash)` | Clave primaria. |
+| `refresh_tokens_user_id_idx` | `refresh_tokens (user_id)` | Encuentra los tokens de un usuario, para cancelarlos o eliminarlos. |
+| `personal_access_tokens_pkey` | `personal_access_tokens (id)` | Clave primaria. |
+| `personal_access_tokens_token_hash_key` | `personal_access_tokens (token_hash)`, único | Encuentra el token de cada solicitud. |
+| `personal_access_tokens_user_id_idx` | `personal_access_tokens (user_id)` | Encuentra los tokens de un usuario, para listarlos, contarlos o eliminarlos. |
+| `user_invites_pkey` | `user_invites (user_id)` | Clave primaria. |
+| `user_invites_invite_hash_key` | `user_invites (invite_hash)`, único | Encuentra la invitación que alguien está aceptando. |
+
+| Clave foránea | De | A | Motivo |
+|---|---|---|---|
+| `refresh_tokens_user_id_fkey` | `refresh_tokens (user_id)` | `users (id)` | No queda ninguna sesión de un usuario que ya no existe. |
+| `personal_access_tokens_user_id_fkey` | `personal_access_tokens (user_id)` | `users (id)` | Ningún programa sigue actuando en nombre de un usuario que ya no existe. |
+| `user_invites_user_id_fkey` | `user_invites (user_id)` | `users (id)` | No queda ninguna invitación para un usuario que ya no existe. |
+
+Las tres son `ON DELETE CASCADE`: eliminar un usuario elimina estas filas en la misma sentencia.
 
 ---
 

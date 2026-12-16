@@ -66,7 +66,7 @@ Rules that are easy to break:
   come from the environment, never from the code.
 - Four tables (`users`, `refresh_tokens`, `personal_access_tokens`, `user_invites`), owned by
   Alembic: a schema change is a new migration, never an edit of a released one, and no API creates
-  tables. Several replicas share one database, PostgreSQL or MySQL, so a race is closed in the
+  tables. A new column has a comment in the database and a row in the README's data model. Several replicas share one database, PostgreSQL or MySQL, so a race is closed in the
   database (a unique index, one atomic statement or a row lock), never with a check before writing.
 - The coding conventions in CLAUDE.md (type annotations on locals, docstring format, `Final`
   constants, imports through the package `__init__.py`).
