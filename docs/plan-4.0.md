@@ -36,7 +36,8 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 5a | Architecture doc, ADRs, the map of the project and the XOK document | 4b |
 | [x] | 5b | The site, and the GitHub settings in Terraform | 5a |
 | [ ] | 6 | New README | 5b |
-| [ ] | R | Version bump, release notes, full QA, then the tag | 6 |
+| [ ] | 6b | The audit of the whole project, and its fixes | 5b |
+| [ ] | R | Version bump, release notes, full QA, then the tag | 6, 6b |
 
 1b and 2a can run at the same time. The rest is a line: each phase changes what the next one
 freezes or copies.
@@ -1575,6 +1576,12 @@ rest). Everything here happened; check the numbers again before they are publish
 
 Every command is run and every link checked.
 
+## Phase 6b: the audit
+
+Added on 2026-12-16 (the maintainer's idea). The `ponytail-audit` skill reads the whole project, except the READMEs, while phase 6 writes them: after 5b the code
+is in its final form. It only reports. The maintainer chooses what is fixed before the tag, what becomes an issue and what is a matter of taste. The fixes go in a pull
+request of their own, each with a test that fails without it. Before the tag, `ponytail-review` reads only what changed after the audit: the READMEs and the fixes.
+
 ## Release
 
 Version bump in the four places, notes for 4.0.0 in three languages with the upgrade guide from 3.x,
@@ -1613,17 +1620,11 @@ Before the tag, the project's front window has to show what 4.0 is. 5b leaves it
 **The order of the maintainer's steps, right before and after the tag:**
 
 1. The release PR is merged and `main` is green: from here on, nothing else goes in.
-2. Read the page of the rule about unattributed changes once more (link in [5b](#5b-the-site)).
-3. In `infra/github`: `terraform init`, then `terraform plan -out=github.tfplan`. On 2026-12-16 it said **7 to import, 2 to add, 3 to change, 0 to destroy**: the description
-   and the topics, the ruleset without `bypass_actors`, the environment and its `v*` tag. Anything else: stop and ask.
-4. `terraform apply github.tfplan`, with the token and the permissions of the README (`Pages` and `Actions` are new there, taken from GitHub's docs and not tried).
-5. In Settings, Environments, `github-pages`: take the `main` branch out of the list, so that only `v*` is left.
-6. In Settings, General, Social preview: upload the image that 5b delivered.
-7. Create the tag. The CI publishes the images, then the chart, then the site.
-8. Open the site from the link in the repository's description, in the three languages, and share the link somewhere to see the preview.
+2. In `infra/github`, `terraform plan` says that there is nothing to change. The maintainer already applied it on 2026-12-16, right after 5b was merged, and took `main` out of
+   the `github-pages` environment: the description, the topics, the homepage, the ruleset that nobody bypasses and the `v*` tag were read back from GitHub. Until the
+   tag, the link to the site is a 404 and the description speaks of a version that is not out yet.
+3. In Settings, General, Social preview: upload the image that 5b delivered.
+4. Create the tag. The CI publishes the images, then the chart, then the site.
+5. Open the site from the link in the repository's description, in the three languages, and share the link somewhere to see the preview.
 
-If `site-release` fails, run only that job again: the images and the chart are already out. From step 4 to step 7 the description speaks of 4.0.0 while the last release
-is 3.0.0, so keep them close.
-
-Still open from 3.0.0: the `terraform plan` on `infra/github`, which the maintainer runs with a
-temporary token.
+If `site-release` fails, run only that job again: the images and the chart are already out.
