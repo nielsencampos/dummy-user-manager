@@ -1503,7 +1503,7 @@ Lo que corresponde al borde (ingress, gateway o proxy inverso), no a la app:
 - **Límite de tamaño del cuerpo de la solicitud.** Ninguna de las dos API limita el tamaño del cuerpo, y
   una sola solicitud grande, sin iniciar sesión, basta para agotar la memoria de un pod: 16 MB lo
   lograron con la API en Go y los 256Mi del chart. Nada aquí necesita más que unos pocos KB, así que pon
-  un límite de 1 MB o menos. Algunos proxies no tienen ninguno por defecto.
+  en el proxy un límite de 1 MB o menos: algunos no tienen ninguno por defecto.
 - **Clientes lentos.** La API en Python espera para siempre una solicitud que nunca termina, así que es el
   proxy quien debe abandonarla, como hace nginx después de 60 segundos.
 

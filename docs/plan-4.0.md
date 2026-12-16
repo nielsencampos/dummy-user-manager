@@ -28,7 +28,7 @@ Each row is one branch and one PR. A row starts when the rows it needs are merge
 | [x] | 1b | `migrate-db`, both directions | 1a |
 | [x] | 2a | Go: foundation, auth and health | 1a |
 | [x] | 2b | Go: users, tokens and invites | 2a |
-| [ ] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
+| [x] | 3 | QA matrix over the 4 combinations, TLS, security review | 1b, 2b |
 | [x] | B4 | The MCP server as a service, over HTTP, that the install turns on or off | 1a |
 | [ ] | 4 | Images, Helm, Compose | 3, B4 |
 | [ ] | 5 | Architecture doc, ADRs and site | 4 |
@@ -87,6 +87,15 @@ Waiting for the maintainer:
 | # | Question | Blocks | Recommendation |
 |---|---|---|---|
 | 6 | Site generator | 5 | Decide then; MkDocs Material is near its end of life |
+| 7 | The `Location` of a 307 is `http://` behind an ingress, so a login to `/auth/token/` sends its password again in the clear | 4 | A relative `Location` in both APIs. It changes the contract |
+| 8 | One request of 16 MB, with no login, kills a Go pod of 256 MB when nothing in front of it limits the size | 4 | Refuse more than 1 MB with a 413 in both APIs, since the chart has no ingress. It changes the contract, and the decision that this belongs to the ingress |
+| 9 | An unexpected error in the Python API logs the driver's text: the host and the user on startup, and on PostgreSQL the whole row, hash included, when a constraint refuses it | - | Log the class of the error and where it was, as Go does |
+| 10 | uvicorn's access log has the query of `GET /users`, so the name and the email of a filter | - | Turn it off: Go has none, and an ingress has its own |
+| 11 | `/docs` of the Python API loads Swagger UI as `@5`, whatever version that is, with no hash | - | Serve the pages of the Go API, which have both |
+| 12 | The Python API never stops while a client keeps a request half sent | 4 | `timeout_graceful_shutdown=25`, as Go |
+| 13 | A login for a known email still takes 3 to 5 ms more: the write that counts the wrong password | - | Leave it, and say it in the contract |
+| 14 | The right password of a blocked user gets a 403, so the block does not stop the guessing | - | Leave it: the README says it now |
+| 15 | 23 of 106 odd tokens, all signed with the API's own key, get another answer in each API | - | Leave it out of the contract: only who has the key can make one |
 
 ### Decision 1: the last admin (decided)
 
@@ -805,8 +814,64 @@ last admin, with the same proof as in Python (they fail without the lock).
 - Tokens cross over: a hash, access token, refresh token or personal token made by one API works in
   the other, on the same database.
 - TLS, once per database and per API: the QA against a container with a test CA, plus a wrong CA and a
-  wrong host name that must fail. Today no test covers the PostgreSQL TLS path either.
+  wrong host name that must fail.
 - Security review by hand: logs, constant-time comparison, hashes, scopes.
+
+Decided while building it:
+
+- **The `qa` job** is a matrix of two APIs and two databases. Each one runs the suite as it is and again with `--tls`,
+  and the Go ones also run `--api both`. It costs about 2 minutes of tests on the maintainer's machine, so perhaps 5
+  on a runner, or 20 minutes of runner time for the four. The whole CI takes no longer: `test` already needs more
+  than 5 minutes. The first real run is the one of the pull request.
+- **Crossover:** `crossover_test.go` already had the five things, both ways and on both databases, between the
+  services. What was missing is the same between the real processes, over HTTP: `qa/test_both_qa.py`.
+- **A part of `race.py` stays, as a permanent test.** Changing `api.implementation` is a rolling update, so for a
+  while both APIs write to one database, and each one's own tests never see the other's locks. Kept: the last
+  admin, the limit of 20 tokens, one invite and one refresh. But not as it was: with requests sent at the same moment
+  the Go API always won, and taking its locks away failed no test. Now a trigger makes the first write slow, and each
+  race runs with each API arriving late. With the lock on the admins or the one on the user's row taken away, in
+  either API, a test fails on both databases.
+- **TLS:** the certificates are made by the tests (`tests/tls.py`), and the server refuses anything else. The Python API
+  on PostgreSQL has the tests that MySQL had.
+- **The MCP server is unchanged.** Its 390 tests also run with `--api go`, and 232 of them use the API. By hand, the
+  real commands too, over stdio and over HTTP, with a change that asks first.
+- **`/docs` depends on a CDN**, which failed once in the first four runs of the QA. The test loads the page up to 3
+  times.
+
+### Security review
+
+By hand, on both APIs and both databases, running as they are deployed. "Same" is the same answer from the two.
+
+| Checked | How | Found |
+|---|---|---|
+| Secrets in the logs | Every flow that carries one, well and badly, at `DEBUG`; then each password, token, invite, key, URL and its SHA-256 and SHA-1 searched in both logs | None |
+| Forged log lines | Line breaks in the username, the ID, the path and the header of a JWT | **Fixed:** PyJWT quotes the header in its errors, and the Python API logged it. Anybody, with no login, could write a line such as a login that never was. Go never did |
+| Unexpected errors | A constraint added by hand, a wrong password of the database, a wrong CA | The client gets only the 500. In the log, Go has a code. **Open (9):** Python has the driver's text: host and user, and on PostgreSQL the row with its hash. No route gets there today |
+| Access log | `GET /users?email=...` | **Open (10):** uvicorn logs the query. Go has no access log |
+| SHA-1 prefix | `enforce` with a proxy that does not answer | Not in any log, nor the URL |
+| Comparisons in constant time | Read: the hashes of passwords (bcrypt, and `subtle` in Go when compared again), the signature (PyJWT and golang-jwt). Tokens and invites are found by their SHA-256 | Nothing to fix |
+| Time of a login | 60 logins with a known email and 60 with unknown ones, interleaved | **Fixed:** with more than 72 bytes neither API ran bcrypt, so one request told whether an email exists (0.5 against 2.3 ms in Go, with no overlap). **Open (13):** 3 to 5 ms in 200 are left |
+| 72 bytes of bcrypt | The same, and a stored password of 72 bytes plus one | A wrong password in both |
+| Lockout | 40 wrong passwords at once, then the right one | Blocked. **Open (14):** the right password still gets a 403 that says so |
+| JWT | 106 tokens: other algorithms, `none`, another key, `crit`, `jwk`, `kid`, cut or padded signatures, and odd values in each claim | Every token without the key is refused, the same. **Open (15):** 23 signed with the key differ, and three of them are a 500 in Python |
+| Scopes | Every route with no token, after a login and with each scope, as an admin and as a user: 161 requests to each | Same, and as `docs/contract.md` says. The `read` scope only reads, and no personal token touches a credential |
+| SQL built from input | Read: `LiteralString` in Python, fixed assignments in Go. And 20 texts (quotes, comments, `SLEEP`, placeholders) in every filter, ID, field and login | No 500, no extra row, no delay, and a text stored is the same text read |
+| Size of a body | 100 MB, 1,000,000 keys, 1,000,000 levels, 1,000,000 digits, with no login | Right answers. **Open (8):** the memory is about 3 times the body in Python and 22 times in Go |
+| Slow texts | 1,000,000 characters in each field that is validated | At most 20 ms |
+| Slow clients | 200 connections that send nothing, half a header or half a body, for 90 seconds | The others are answered as before. Go cuts them after 10 and 60 seconds, Python never: it is in the README. **Open (12):** Python does not stop while one is left |
+| Headers | 200, 307, 401, 404, 405, 422, 500 and the HTML pages | Same, but for `Server: uvicorn`. No cookie, no CORS |
+| `Location` of a 307 | As an ingress would send it, from this machine and from another; then followed with curl and httpx2 | **Open (7):** `http://` in both, and both clients sent the password again in the clear |
+| `/docs` | The scripts it loads | Go pins the version and the hash. **Open (11):** Python does not |
+
+For phase 4:
+
+- Nothing new in the settings. `PGSSLMODE`, `PGSSLROOTCERT` and `MYSQL_SSL_CA` are proven in both APIs, over the whole
+  QA, so the chart can use the same Secret for either one.
+- The example of the ingress needs a limit for the body, a timeout for a request that never ends, and `https` in the
+  redirects, unless 7 and 8 are done. The memory of the Go pod has to be chosen with 8 in mind: without a limit, 12 MB
+  fit in 256 MB and 16 MB do not.
+- The job of the images can start from the `qa` one: `--api` would need a way to take an image.
+- `qa` builds Go in each job. If that gets slow, build it once and pass the binary on.
 
 ## Phase 4: delivery
 
