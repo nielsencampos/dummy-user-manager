@@ -76,6 +76,19 @@ def test_errors_get_headers_too(client: TestClient, path: str) -> None:
     assert response.headers["cache-control"] == "no-store"
 
 
+def test_redirect_keeps_the_address_of_the_client(client: TestClient) -> None:
+    """
+    A slash too many goes to a path only. A host sent by the client does not come back in it, and
+    neither does the scheme, which is wrong behind a proxy.
+    """
+    response: Response = client.post(
+        "/auth/token/?a=1&b=%2F", headers={"Host": "evil.example.com"}, follow_redirects=False
+    )
+
+    assert response.status_code == 307
+    assert response.headers["location"] == "/auth/token?a=1&b=%2F"
+
+
 @mark.parametrize("path", ["/docs", "/redoc", "/docs/oauth2-redirect"])
 def test_html_docs_have_no_csp(client: TestClient, path: str) -> None:
     """

@@ -372,14 +372,11 @@ func (c *contractRunner) describe(t *testing.T, response *http.Response) contrac
 		value := response.Header.Get(name)
 		name = strings.ToLower(name)
 
-		switch name {
-		case "allow":
+		if name == "allow" {
 			methods := strings.Split(value, ", ")
 			slices.Sort(methods)
 
 			value = strings.Join(methods, ", ")
-		case "location":
-			value = strings.Replace(value, c.server.URL, "<base>", 1)
 		}
 
 		if !slices.Contains(ignoredHeaders, name) && c.setup.Headers[name] != value {

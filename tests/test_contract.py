@@ -170,8 +170,6 @@ def answer(response: Response) -> dict[str, Any]:
 
     if "allow" in headers:  # a set in Starlette, in no particular order
         headers["allow"] = ", ".join(sorted(response.headers["allow"].split(", ")))
-    if "location" in headers:
-        headers["location"] = response.headers["location"].replace(BASE_URL, "<base>")
 
     different: dict[str, str | None] = {
         name: value for name, value in headers.items() if SETUP["headers"].get(name) != value

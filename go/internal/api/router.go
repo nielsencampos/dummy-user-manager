@@ -94,7 +94,9 @@ func (rt *router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// redirects sends a path with a slash too many to the one without it, when that one exists.
+// redirects sends a path with a slash too many to the one without it, when that one exists. The Location has no
+// scheme and no host: behind a proxy that ends the TLS this server only knows `http`, and the client would send
+// the request again in the clear, a login with its password for one.
 func (rt *router) redirects(w http.ResponseWriter, r *http.Request) bool {
 	trimmed := strings.TrimRight(r.URL.Path, "/")
 
@@ -106,7 +108,7 @@ func (rt *router) redirects(w http.ResponseWriter, r *http.Request) bool {
 		return false
 	}
 
-	target := "http://" + r.Host + strings.NewReplacer("?", "%3F", "#", "%23").Replace(replaceInvalid(trimmed))
+	target := strings.NewReplacer("?", "%3F", "#", "%23").Replace(replaceInvalid(trimmed))
 
 	if r.URL.RawQuery != "" {
 		target += "?" + r.URL.RawQuery

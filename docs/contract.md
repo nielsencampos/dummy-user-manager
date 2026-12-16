@@ -52,7 +52,7 @@ The other files are lists of cases:
   `base64` (bytes); `headers` come last and win.
 - **Response:** `headers` has only what differs from the setup's, and `null` is a header that must be
   missing. No other header may appear, except `Content-Length`, `Date` and `Server`. `Allow` is in
-  alphabetical order, and `<base>` is the address of the server.
+  alphabetical order.
 - **Before:** a few cases have `before`, a list of requests to send first. Each must succeed, or answer exactly
   the `status` it has, when it has one: a login that must fail says 401.
 - **Body:** compared as JSON, with `1`, `1.0` and `true` all different; the order of keys is free.
@@ -197,7 +197,8 @@ Each race has a test that fails without its lock, in `tests/test_concurrency.py`
 
 Every answer has the headers of `setup.json`, with three exceptions. An HTML page has no
 `Content-Security-Policy`, only paths that start with `/auth/` or `/users` have `Cache-Control: no-store`,
-and a 307 has no `Content-Type`.
+and a 307 has no `Content-Type`. Its `Location` is a path, with no scheme and no host: behind an ingress the API only
+knows `http`, and a client that follows it there would send a password or a token in the clear.
 
 An unexpected error is a 500 with the text `Internal Server Error`, the same headers and nothing about
 what happened. There is no CORS, HSTS, rate limit or limit on the size of a body: those belong to the

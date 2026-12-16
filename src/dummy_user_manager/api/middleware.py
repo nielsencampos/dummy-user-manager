@@ -1,16 +1,17 @@
 """
 API Middleware
 
-Adds security headers to every HTTP response, the 500 of an unhandled exception included.
+Adds security headers to every HTTP response, the 500 of an unhandled exception included, and keeps
+a redirect on the address the client used.
 """
 
 from __future__ import annotations
 
 from typing import Final
 
-from starlette.datastructures import MutableHeaders
+from starlette.datastructures import URL, MutableHeaders
 from starlette.requests import Request
-from starlette.responses import PlainTextResponse, Response
+from starlette.responses import PlainTextResponse, RedirectResponse, Response
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 SECURITY_HEADERS: Final[dict[str, str]] = {
@@ -41,6 +42,30 @@ def add_security_headers(headers: MutableHeaders, path: str) -> None:
 
     if path.startswith(NO_STORE_PREFIXES):
         headers["Cache-Control"] = "no-store"
+
+
+def relative_location(scope: Scope) -> str:
+    """
+    Return where a path with a slash too many goes, with no scheme and no host.
+
+    Starlette writes both, and behind a proxy that ends the TLS the scheme it knows is `http`. The
+    client would send the request again in the clear: a login with its password, for one.
+
+    Args:
+        scope (Scope): The ASGI connection scope of the request.
+
+    Returns:
+        str: The `Location`, which starts with a single slash.
+    """
+    target: URL = URL(
+        scope={
+            "path": scope["path"].rstrip("/"),
+            "query_string": scope["query_string"],
+            "headers": [],
+        }
+    )
+
+    return RedirectResponse(target).headers["location"]
 
 
 async def internal_server_error(request: Request, _: Exception) -> Response:
@@ -106,7 +131,12 @@ class SecurityHeadersMiddleware:
                 message (Message): The ASGI message to send.
             """
             if message["type"] == "http.response.start":
-                add_security_headers(MutableHeaders(scope=message), path)
+                headers: MutableHeaders = MutableHeaders(scope=message)
+
+                add_security_headers(headers, path)
+
+                if "location" in headers:  # only Starlette's redirect of a trailing slash
+                    headers["location"] = relative_location(scope)
 
             await send(message)
 
