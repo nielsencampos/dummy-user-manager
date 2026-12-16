@@ -1,19 +1,21 @@
 """
 API Middleware
 
-Adds security headers to every HTTP response, the 500 of an unhandled exception included, keeps a
-redirect on the address the client used, and refuses a body that is too large.
+Adds security headers to every HTTP response, turns an exception nobody expected into a 500, keeps
+a redirect on the address the client used, and refuses a body that is too large.
 """
 
 from __future__ import annotations
 
 from typing import Final
 
+from loguru import logger
 from starlette.datastructures import URL, Headers, MutableHeaders
 from starlette.exceptions import HTTPException
-from starlette.requests import Request
-from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse, Response
+from starlette.responses import JSONResponse, PlainTextResponse, RedirectResponse
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
+
+from dummy_user_manager.utils import describe_error, loggable, where
 
 SECURITY_HEADERS: Final[dict[str, str]] = {
     "X-Content-Type-Options": "nosniff",
@@ -74,26 +76,6 @@ def relative_location(scope: Scope) -> str:
     return RedirectResponse(target).headers["location"]
 
 
-async def internal_server_error(request: Request, _: Exception) -> Response:
-    """
-    Answer 500 to an unhandled exception, with the security headers: Starlette writes this
-    response outside SecurityHeadersMiddleware, then raises the exception again for the server to
-    log.
-
-    Args:
-        request (Request): The request.
-        _ (Exception): What went wrong, never shown to the client.
-
-    Returns:
-        Response: The same 500 as Starlette's own, plus the headers.
-    """
-    response: Response = PlainTextResponse("Internal Server Error", status_code=500)
-
-    add_security_headers(response.headers, request.url.path)
-
-    return response
-
-
 class SecurityHeadersMiddleware:
     """
     Pure ASGI middleware that adds security headers to every HTTP response.
@@ -102,6 +84,9 @@ class SecurityHeadersMiddleware:
     non-HTML responses also get a `Content-Security-Policy` that allows nothing; responses under
     `/auth/` and `/users` get `Cache-Control: no-store`. HSTS is left to the TLS layer (ingress or
     reverse proxy), since the app itself serves plain HTTP.
+
+    An exception that gets here is a bug, or a database that failed, and becomes a 500. It goes no
+    further: the server would log its message, which may have a row of the database in it.
     """
 
     def __init__(self, app: ASGIApp) -> None:
@@ -128,6 +113,7 @@ class SecurityHeadersMiddleware:
             return
 
         path: str = scope["path"]
+        started: bool = False
 
         async def send_with_headers(message: Message) -> None:
             """
@@ -136,7 +122,10 @@ class SecurityHeadersMiddleware:
             Args:
                 message (Message): The ASGI message to send.
             """
+            nonlocal started
+
             if message["type"] == "http.response.start":
+                started = True
                 headers: MutableHeaders = MutableHeaders(scope=message)
 
                 add_security_headers(headers, path)
@@ -146,7 +135,21 @@ class SecurityHeadersMiddleware:
 
             await send(message)
 
-        await self.app(scope, receive, send_with_headers)
+        try:
+            await self.app(scope, receive, send_with_headers)
+        except Exception as exception:
+            logger.error(
+                "Unexpected error — method='{}', path={}, error='{}', at='{}'.",
+                scope["method"],
+                loggable(path),
+                describe_error(exception),
+                where(exception),
+            )
+
+            if not started:
+                await PlainTextResponse("Internal Server Error", 500)(
+                    scope, receive, send_with_headers
+                )
 
 
 class BodyLimitMiddleware:
