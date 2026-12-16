@@ -11,7 +11,7 @@ from logging import LogRecord, getLogger
 from typing import Any, Final, LiteralString
 
 from psycopg import Connection, connect
-from psycopg.errors import DeadlockDetected, UndefinedTable, UniqueViolation
+from psycopg.errors import DeadlockDetected, LockNotAvailable, UndefinedTable, UniqueViolation
 from psycopg.rows import dict_row
 from psycopg.types.string import TextLoader
 from psycopg_pool import ConnectionPool
@@ -206,6 +206,18 @@ class PostgreSQL(Engine):
             bool: True when it did.
         """
         return isinstance(exception, DeadlockDetected)
+
+    def is_lock_timeout(self, exception: BaseException) -> bool:
+        """
+        Tell whether a statement gave up waiting for a lock.
+
+        Args:
+            exception (BaseException): The error.
+
+        Returns:
+            bool: True when it did.
+        """
+        return isinstance(exception, LockNotAvailable)
 
     def is_missing_table(self, exception: BaseException) -> bool:
         """

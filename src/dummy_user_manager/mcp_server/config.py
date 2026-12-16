@@ -180,12 +180,17 @@ def load_mcp_settings() -> McpSettings:
             f"{PERSONAL_TOKEN_PREFIX} (create one with POST /users/me/tokens)."
         )
 
-    return McpSettings(api_url=check_api_url(getenv("DUM_API_URL", DEFAULT_API_URL)), token=token)
+    return McpSettings(
+        api_url=check_api_url(getenv("DUM_API_URL", DEFAULT_API_URL), _load_private_http()),
+        token=token,
+    )
 
 
 def _load_private_http() -> bool:
     """
-    Read DUM_API_ALLOW_PRIVATE_HTTP, off unless it says `true`.
+    Read DUM_API_ALLOW_PRIVATE_HTTP, off unless it says `true`. The service needs it to reach the
+    API next to it, and the stdio server in a container to reach the one on the machine outside
+    (`host.docker.internal`).
 
     Returns:
         bool: Whether plain http may go to a private network.

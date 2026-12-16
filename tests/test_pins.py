@@ -3,7 +3,7 @@ Pin Tests
 
 The PostgreSQL image is pinned (tag and digest) in several files: compose, the Helm chart's
 values, CI's service containers, and the testcontainers of the tests (Python and Go) and the QA.
-The MySQL image, in all but the first two, and in the READMEs. Dependabot bumps only some of them,
+The MySQL image, in all but the chart. Dependabot bumps only some of them,
 so this test fails until every copy says the same thing, and never `latest`.
 The Helm chart's version and appVersion follow the app's, CI's uv is the image's, and Go has one
 version. Every action is a commit, the QA runs on every combination, and no image is published
@@ -26,18 +26,16 @@ ROOT: Final[Path] = Path(__file__).parents[1]
 
 PINNED_IN: Final[dict[str, tuple[str, ...]]] = {
     POSTGRES_IMAGE: (
-        "docker/docker-compose.yml",
+        "docker/docker-compose.db-postgresql.yml",
         ".github/workflows/ci.yml",
         "qa/conftest.py",
         "go/internal/dbtest/dbtest.go",
     ),
     MYSQL_IMAGE: (
+        "docker/docker-compose.db-mysql.yml",
         ".github/workflows/ci.yml",
         "qa/conftest.py",
         "go/internal/dbtest/dbtest.go",
-        "README.md",
-        "README.pt-BR.md",
-        "README.es-419.md",
     ),
 }
 
@@ -131,6 +129,41 @@ def test_one_go_version() -> None:
         for image in findall(r"^FROM golang:(\S+)", dockerfile.read_text(), MULTILINE):
             assert image.startswith(f"{versions[0]}-"), dockerfile.name
             assert "@sha256:" in image, dockerfile.name
+
+
+def test_the_images_tried_are_the_ones_published() -> None:
+    """
+    CI tries the same three images that it publishes: the same Dockerfile, context and target.
+    """
+    jobs: dict[str, Any] = safe_load((ROOT / ".github/workflows/ci.yml").read_text())["jobs"]
+    tried: dict[str, tuple[str, str, str]] = {
+        step["with"]["tags"]: (
+            step["with"]["context"],
+            step["with"]["file"],
+            step["with"].get("target", ""),
+        )
+        for step in jobs["images"]["steps"]
+        if "build-push-action" in step.get("uses", "")
+    }
+    published: dict[str, tuple[str, str, str]] = {
+        f"dummy-user-manager{image['suffix']}:ci": (
+            image["context"],
+            image["file"],
+            # `api` is the last stage of docker/Dockerfile, the one a build with no target gives.
+            image["target"].removeprefix("api"),
+        )
+        for image in jobs["build-and-push"]["strategy"]["matrix"]["include"]
+    }
+
+    assert tried == published
+    assert set(published) == {
+        "dummy-user-manager:ci",
+        "dummy-user-manager-go:ci",
+        "dummy-user-manager-mcp:ci",
+    }
+    assert findall(
+        r"^FROM .* AS (\w+)$", (ROOT / "docker/Dockerfile").read_text(), MULTILINE
+    ).pop() == ("api")
 
 
 def test_chart_follows_the_app_version() -> None:

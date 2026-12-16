@@ -1,0 +1,50 @@
+# DUM_DATABASE=mysql: MySQL in a container. See docker-compose.yml.
+
+# The containers' DATABASE_URL, written once: the host is the mysql service.
+x-database-url: &database-url "mysql://dum:${MYSQL_PASSWORD:?run compose with --env-file .env, which sets MYSQL_PASSWORD}@mysql:3306/dummy_user_manager"
+
+services:
+  mysql:
+    # Pinned by tag and digest; the same reference is in CI and the tests (tests/test_pins.py).
+    image: mysql:9.7.4@sha256:2649e23cc0ddb47550b1d4159662390e43a2326a190ae40365479ef94bded9c0
+    environment:
+      - MYSQL_DATABASE=dummy_user_manager
+      - MYSQL_USER=dum
+      - MYSQL_PASSWORD=${MYSQL_PASSWORD:?run compose with --env-file .env, which sets MYSQL_PASSWORD}
+      # root only logs in from inside the container. A random password would be printed in the log.
+      - MYSQL_ROOT_PASSWORD=${MYSQL_PASSWORD}
+      - MYSQL_ROOT_HOST=localhost
+    # Only on this machine, so `uv run serve` and `uv run migrate` can use it too.
+    ports:
+      - "127.0.0.1:3306:3306"
+    volumes:
+      - mysqldata:/var/lib/mysql
+    # Over TCP: the first boot answers on the socket before it is ready. It needs no password to say
+    # that the server is up.
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "--silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 60s
+    deploy:
+      resources:
+        limits:
+          cpus: "1.00"
+          memory: 1G
+
+  migrate:
+    environment: &database
+      # Overrides the DATABASE_URL of .env, which points to 127.0.0.1 for `uv run serve`. The CA of
+      # .env, if any, is an external server's: this one made its own certificate.
+      DATABASE_URL: *database-url
+      MYSQL_SSL_CA: ""
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+  api:
+    environment: *database
+
+volumes:
+  mysqldata:

@@ -16,7 +16,7 @@ from itertools import cycle
 from json import dumps, loads
 from os import environ
 from signal import SIGTERM
-from socket import socket
+from socket import create_connection, socket
 from subprocess import PIPE, Popen
 from subprocess import run as run_process
 from sys import executable
@@ -1322,6 +1322,15 @@ def test_real_process() -> None:
         }
 
         assert http_post(f"{url}/mcp?t={UNKNOWN_TOKEN}", json=call).status_code == 401
+
+        # The limit of the API: a lot of headers is refused by the server, before the token is read.
+        # Sent by hand and left without an end, so that only their size can be what is wrong.
+        assert http_get(f"{url}/health", headers={"X-Large": "a" * 8192}).status_code == 200
+
+        with create_connection(("127.0.0.1", port), timeout=10) as client:
+            client.sendall(b"GET /health HTTP/1.1\r\nHost: x\r\nX-Large: " + b"a" * 20_000)
+
+            assert client.recv(64).startswith(b"HTTP/1.1 400 ")
 
         answers: list[Response] = []
         caller: Thread = Thread(

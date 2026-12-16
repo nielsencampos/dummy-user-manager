@@ -1,0 +1,47 @@
+# DUM_DATABASE=postgresql, the default: PostgreSQL in a container. See docker-compose.yml.
+
+# The containers' DATABASE_URL, written once: the host is the postgres service.
+x-database-url: &database-url "postgresql://dum:${POSTGRES_PASSWORD:?run compose with --env-file .env, which sets POSTGRES_PASSWORD}@postgres:5432/dummy_user_manager"
+
+services:
+  postgres:
+    # Pinned by tag and digest, like every image here; the same reference is in the Helm chart's
+    # values.yaml, CI and the tests (tests/test_pins.py keeps them equal).
+    image: postgres:19.0-alpine3.25@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
+    environment:
+      - POSTGRES_USER=dum
+      - POSTGRES_DB=dummy_user_manager
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?run compose with --env-file .env, which sets POSTGRES_PASSWORD}
+    # Only on this machine, so `uv run serve` and `uv run migrate` can use it too.
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "dum", "-d", "dummy_user_manager"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+
+  migrate:
+    environment: &database
+      # Overrides the DATABASE_URL of .env, which points to 127.0.0.1 for `uv run serve`. The TLS
+      # settings of .env, if any, are an external server's: this one has no certificate.
+      DATABASE_URL: *database-url
+      PGSSLMODE: prefer
+      PGSSLROOTCERT: ""
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  api:
+    environment: *database
+
+volumes:
+  pgdata:
