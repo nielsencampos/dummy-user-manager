@@ -19,7 +19,7 @@ import (
 
 const (
 	otherEmail  = "otto@example.com"
-	newPassword  = "Novo@12345"
+	newPassword = "Novo@12345"
 )
 
 // removals are the ways in which an admin stops being one who can log in.

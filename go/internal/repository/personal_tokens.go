@@ -8,6 +8,7 @@ import (
 	"uuid"
 )
 
+//nolint:gosec // the names of the columns, and no credential
 const personalTokenColumns = "id, user_id, name, scope, created_at, expires_at, last_used_at, revoked_at"
 
 // ErrPersonalTokenNotFound means that the user has no such token, or that it was already revoked.

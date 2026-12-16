@@ -228,15 +228,15 @@ func TestShowTime(t *testing.T) {
 // `bytes.decode("utf-8", "replace")`.
 func TestReplaceInvalid(t *testing.T) {
 	for text, expected := range map[string]string{
-		"bia é \U0001f986":   "bia é \U0001f986",
-		"\xff\xff":           "��",
-		"\xf0\x9f\x98":       "�",
-		"\xf0\x9f\x98a":      "�a",
-		"\xed\xa0\x80":       "���",
-		"\xe2\x82\xe2\x82":   "��",
-		"\xc3\xc3\xa9":       "�é",
-		"\xf4\x90\x80\x80":   "����",
-		"� stays \xe2!": "� stays �!",
+		"bia é \U0001f986": "bia é \U0001f986",
+		"\xff\xff":         "��",
+		"\xf0\x9f\x98":     "�",
+		"\xf0\x9f\x98a":    "�a",
+		"\xed\xa0\x80":     "���",
+		"\xe2\x82\xe2\x82": "��",
+		"\xc3\xc3\xa9":     "�é",
+		"\xf4\x90\x80\x80": "����",
+		"� stays \xe2!":    "� stays �!",
 	} {
 		assert.Equal(t, expected, replaceInvalid(text), "%q", text)
 	}

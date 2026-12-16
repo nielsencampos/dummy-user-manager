@@ -123,6 +123,47 @@ func TestTheUserIsReadAfterTheLock(t *testing.T) {
 	})
 }
 
+// The same when the promotion is not committed yet, and happens after the admins were looked for: the removal found
+// no other admin, so the role of this user decides, and it waits to know it. Without the lock on their row it would
+// read the old one, and take away the only admin.
+func TestRemovalWaitsForAPromotion(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		for _, action := range []string{"inactivate", "delete", "demote"} {
+			t.Run(action, func(t *testing.T) {
+				w := newWorld(t, server)
+				user, admin := w.create(t, userEmail, RoleUser), w.create(t, otherEmail, RoleUser)
+
+				// MySQL reads the admins by ID, so it already went past this user while it waits for the admin.
+				if user.ID.Compare(admin.ID) > 0 {
+					user, admin = admin, user
+				}
+
+				w.change(t, admin.ID, "role = 'admin'")
+
+				var removal *attempt
+
+				w.inTransaction(t, func(_ context.Context, promotion *repository.Database) {
+					w.inTransaction(t, func(ctx context.Context, tx *repository.Database) {
+						_, err := tx.Users().Inactivate(ctx, admin.ID)
+						require.NoError(t, err)
+
+						removal = start(func() error { return w.removals(t.Context())[action](user.ID) })
+						assert.True(t, removal.isWaiting())
+
+						_, err = promotion.Users().Update(ctx, user.ID, repository.UserChanges{Role: RoleAdmin})
+						require.NoError(t, err)
+					})
+
+					assert.True(t, removal.isWaiting())
+				})
+
+				assert.ErrorIs(t, removal.end(), ErrLastAdmin)
+				assert.True(t, w.read(t, user.ID).IsActive)
+			})
+		}
+	})
+}
+
 // Until a pending admin's password is committed, the other admin is the last one who can log in: that password may
 // be undone. PostgreSQL does not see it yet, and refuses the removal at once. MySQL waits to know how it ends.
 func TestAdminRemovedWhileTheOtherAccepts(t *testing.T) {
@@ -507,10 +548,9 @@ func TestPersonalTokensAtOnce(t *testing.T) {
 	})
 }
 
-// faults makes the database end the first write of a table with a deadlock, as it does with a real one: the API sees
-// the same code. The counter is outside of any transaction, so the second attempt goes through. It returns how many
-// writes there were.
-func faults(t *testing.T, w *world, server dbtest.Server, table, event string) func() int {
+// onWrite makes the database run some statements after each write of a table, in the language of each one, until the
+// test ends.
+func onWrite(t *testing.T, w *world, server dbtest.Server, table, event, postgreSQL, mySQL string) {
 	t.Helper()
 
 	execute := func(statements ...string) {
@@ -519,39 +559,82 @@ func faults(t *testing.T, w *world, server dbtest.Server, table, event string) f
 			require.NoError(t, err)
 		}
 	}
-	read := func(query string) func() int {
-		return func() int {
-			var count int
-
-			require.NoError(t, w.database.QueryRow(t.Context(), []any{&count}, query))
-
-			return count
-		}
-	}
 
 	if server.Name == dbtest.PostgreSQL {
 		execute(
 			"CREATE SEQUENCE faults",
-			"CREATE FUNCTION fail_once() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN IF nextval('faults') = 1 THEN "+
-				"RAISE EXCEPTION 'staged' USING ERRCODE = '40P01'; END IF; RETURN NULL; END $$",
-			"CREATE TRIGGER fail_once AFTER "+event+" ON "+table+" FOR EACH ROW EXECUTE FUNCTION fail_once()",
+			"CREATE FUNCTION staged() RETURNS trigger LANGUAGE plpgsql AS $$ BEGIN "+postgreSQL+" RETURN NULL; END $$",
+			"CREATE TRIGGER staged AFTER "+event+" ON "+table+" FOR EACH ROW EXECUTE FUNCTION staged()",
 		)
 		t.Cleanup(func() {
-			execute("DROP TRIGGER fail_once ON "+table, "DROP FUNCTION fail_once()", "DROP SEQUENCE faults")
+			execute("DROP TRIGGER staged ON "+table, "DROP FUNCTION staged()", "DROP SEQUENCE faults")
 		})
 
-		return read("SELECT last_value FROM faults")
+		return
 	}
 
 	execute(
-		// A number that was given is not taken back with the transaction.
 		"CREATE TABLE faults (number INTEGER AUTO_INCREMENT PRIMARY KEY)",
-		"CREATE TRIGGER fail_once AFTER "+event+" ON "+table+" FOR EACH ROW BEGIN INSERT INTO faults VALUES (); "+
-			"IF LAST_INSERT_ID() = 1 THEN SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213; END IF; END",
+		"CREATE TRIGGER staged AFTER "+event+" ON "+table+" FOR EACH ROW BEGIN "+mySQL+" END",
 	)
-	t.Cleanup(func() { execute("DROP TRIGGER fail_once", "DROP TABLE faults") })
+	t.Cleanup(func() { execute("DROP TRIGGER staged", "DROP TABLE faults") })
+}
 
-	return read("SELECT MAX(number) FROM faults")
+// deadlockOnce makes the database end the first write of a table with a deadlock, as it does with a real one: the API
+// sees the same code. Each write takes a number, which is not given back with the transaction, so the second attempt
+// goes through. It returns how many writes there were.
+func deadlockOnce(t *testing.T, w *world, server dbtest.Server, table, event string) func() int {
+	t.Helper()
+
+	onWrite(t, w, server, table, event,
+		"IF nextval('faults') = 1 THEN RAISE EXCEPTION 'staged' USING ERRCODE = '40P01'; END IF;",
+		"INSERT INTO faults VALUES (); "+
+			"IF LAST_INSERT_ID() = 1 THEN SIGNAL SQLSTATE '40001' SET MYSQL_ERRNO = 1213; END IF;",
+	)
+
+	query := "SELECT last_value FROM faults"
+
+	if server.Name == dbtest.MySQL {
+		query = "SELECT MAX(number) FROM faults"
+	}
+
+	return func() int {
+		var count int
+
+		require.NoError(t, w.database.QueryRow(t.Context(), []any{&count}, query))
+
+		return count
+	}
+}
+
+// The change of a user and what it calls for (the invite canceled, the refresh tokens revoked) happen together or not
+// at all: here the last step always fails.
+func TestNoChangeIsLeftHalfway(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		user := w.create(t, userEmail, RoleUser)
+		w.login(t, userEmail)
+		w.change(t, user.ID, "is_pending = TRUE")
+		invite, before := w.invite(t, user.ID), w.read(t, user.ID)
+
+		onWrite(t, w, server, "refresh_tokens", "UPDATE",
+			"RAISE EXCEPTION 'staged';", "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'staged';")
+
+		_, inactivateErr := w.users.InactivateUser(t.Context(), user.ID)
+		_, updateErr := w.users.UpdateUser(t.Context(), user.ID, UserUpdate{Name: "A B", Password: newPassword})
+
+		for _, err := range []error{
+			inactivateErr, updateErr, w.users.ChangePassword(t.Context(), user.ID, goodPassword, newPassword),
+			w.invites.Accept(t.Context(), invite, newPassword),
+		} {
+			var failure *repository.Error
+
+			require.ErrorAs(t, err, &failure)
+			assert.Equal(t, before, w.read(t, user.ID))
+			assert.Equal(t, 1, w.count(t, "user_invites"))
+			assert.Equal(t, 1, w.liveTokens(t))
+		}
+	})
 }
 
 // Every write of the API starts again when a deadlock ends it, and nobody notices: one result, one line in the log,
@@ -623,7 +706,7 @@ func TestEveryWriteStartsAgain(t *testing.T) {
 					return false, nil
 				})
 
-				writes := faults(t, w, server, test.table, test.event)
+				writes := deadlockOnce(t, w, server, test.table, test.event)
 				before := w.log.Count(test.logged)
 
 				require.NoError(t, test.work(w, pending, user, invite))

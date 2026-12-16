@@ -488,4 +488,3 @@ func TestFirstAdmin(t *testing.T) {
 		assert.Equal(t, 1, strings.Count(strings.Join(logs[:], ""), "First admin created from the environment"))
 	})
 }
-
