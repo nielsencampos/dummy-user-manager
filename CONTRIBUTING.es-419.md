@@ -93,3 +93,26 @@ el asistente. Para una revisión, las skills `ponytail-review` y `ponytail-audit
 
 Usa las plantillas de issues (Bug report o Feature request) al abrir un issue. Una falla de
 seguridad nunca va en un issue, que todos pueden leer: [SECURITY.es-419.md](SECURITY.es-419.md) muestra cómo enviarla en privado.
+
+## Lo que queda afuera
+
+Antes de que gastes tu tiempo, estas son las ideas que rechazaríamos, por bueno que sea el código:
+
+- frontend, envío de emails y registro público: solo un admin crea usuarios
+- microservicios, o más tablas de las que piden usuarios, tokens e invitaciones
+- un ORM para las consultas
+- MariaDB, o cualquier otra base de datos
+- réplicas, failover o respaldos de la base de datos en el chart, o el chart de base de datos de otra persona: para eso existe el modo externo
+- una lista de access tokens revocados: viven 15 minutos
+- una ruta para bloquear a un usuario a mano: solo las contraseñas incorrectas bloquean, e inactivar ya corta el acceso
+
+Las [decisiones](docs/adr/README.es-419.md) dicen por qué. Si crees que una de ellas está mal, abre un issue antes del código.
+
+## ¿Crees que exageramos? Se puede empeorar.
+
+Este proyecto ya tiene dos API, dos bases de datos y un pato con corbata. Si sabes cómo hacerlo todavía más **OverKill**, abre un [issue](../../issues) o manda un pull request: la próxima versión puede llevar tu firma.
+
+Y no hace falta nada grandioso. Corregir una coma, señalar una frase confusa o hacer una pregunta también es contribuir. Si la idea es grande, empieza por un issue, y conversamos antes de que
+gastes tu fin de semana.
+
+*Lo único que no vale es un deploy el viernes por la noche.* 🦆

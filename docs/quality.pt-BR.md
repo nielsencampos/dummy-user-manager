@@ -22,7 +22,7 @@ scripts/go_test.sh            # os testes, nos dois bancos, com cobertura (falha
 ```
 
 O chart Helm também tem os seus testes, `uv run pytest tests/test_chart.py`, que precisam do Helm e de nenhum cluster. As políticas de rede são testadas num cluster de verdade:
-veja [Checagem da network policy](../README.pt-BR.md#checagem-da-network-policy).
+veja [Checagem das regras de rede](infrastructure.pt-BR.md#checagem-das-regras-de-rede).
 
 ## Os testes
 

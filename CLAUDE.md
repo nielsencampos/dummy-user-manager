@@ -690,7 +690,7 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   `LOG_LEVEL`, and refuses `DUM_API_TOKEN`. The 3.x `DUM_API_EMAIL` and `DUM_API_PASSWORD` stop it with an
   error that names the new variable, even when the token is set too. Compose and the chart set the
   service's; `.env.example` lists them commented out, and the
-  README's MCP section documents them.
+  `docs/mcp-server.md` documents them.
 
 ## Docker and Kubernetes
 
@@ -753,7 +753,7 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   - **NetworkPolicies:** one for each pod, always both directions, and each rule with its ports. The API: in on 8000; out to DNS, its database and
     HTTPS on public addresses (`0.0.0.0/0` except `httpsExcept`, `::/0` except `httpsExceptIPv6`; two lists, since 3.x installs may
     have changed the first). A database: in from the API and, during a copy, its Job; nothing out. The MCP server: in on 8001, out to DNS and
-    the API, on the pod's port and on the Service's, which Amazon EKS asks for. A vanilla NetworkPolicy cannot filter by FQDN; the README has a
+    the API, on the pod's port and on the Service's, which Amazon EKS asks for. A vanilla NetworkPolicy cannot filter by FQDN; `docs/infrastructure.md` has a
     Cilium example. A new outbound call needs its own egress rule.
   - The chart never creates the namespace: its Pod Security labels are the installer's (README, `infra/local/app`).
 - `infra/` is the Terraform (HashiCorp, not OpenTofu), one directory per environment.
@@ -907,7 +907,7 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   descriptions are in **English**.
 - The docs are **trilingual**, English, Brazilian Portuguese and Latin American Spanish, side by
   side: `README.md`, `README.pt-BR.md` and `README.es-419.md`, and the same for `CONTRIBUTING`,
-  `CODE_OF_CONDUCT`, `SECURITY`, `docs/SESSION_PROMPT`, `docs/switch-database-kubernetes`, `docs/eks-rds`, `docs/architecture`, `docs/api-reference`, `docs/data-model`, `docs/quality`, `docs/xok`,
+  `CODE_OF_CONDUCT`, `SECURITY`, `docs/SESSION_PROMPT`, `docs/switch-database`, `docs/switch-database-kubernetes`, `docs/eks-rds`, `docs/upgrading`, `docs/mcp-server`, `docs/infrastructure`, `docs/template`, `docs/architecture`, `docs/api-reference`, `docs/data-model`, `docs/quality`, `docs/xok`,
   `docs/tree` and every page of `docs/adr/`. Each file links to the other two
   languages at the top, and its other links go to docs in its own language and to its own heading
   anchors. The release notes of v2.0.0 stay in the two languages they were written in.
@@ -919,6 +919,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   "vos"), and several people as "ustedes" (never "vosotros"); no words used only in Spain
   ("archivo" and "computadora", not "fichero" or "ordenador"). Jargon kept in English is mostly
   masculine ("el branch", "el release", "el deploy"), but "la API", "la URL", "la tool".
+- **The README is for who is going to use the project**: light, and straight to the point. What is looked up once in a while, or explains how it is made, has its page in
+  `docs/`, and the README only has a short version and the link. Security is the exception: what is left to whoever installs stays in the README. `docs/template.md` lists what names this project.
 - **Names in `docs/`** are lowercase, with a hyphen between words, and `check_docs.py` checks it. Uppercase is for the files at the root. Two
   exceptions: the `README` of a folder, which GitHub shows, and `SESSION_PROMPT`, a tool more than a page. The images of the QA go in `docs/qa/`.
 - **`docs/tree.md` is written by `scripts/project_tree.py`**, never by hand, from `git ls-files` and the sentences in `scripts/tree.toml`. A
@@ -968,7 +970,8 @@ code. When the stack changes, update them too.
 - Versions follow SemVer and live in four places: `pyproject.toml`, the `version=` of the FastAPI
   app in `main.py`, and the chart's `version` and `appVersion` in
   `charts/dummy-user-manager/Chart.yaml` (`appVersion` is the default image tag; `chart-release`
-  refuses a tag that does not match both). Run `uv lock` after changing the first.
+  refuses a tag that does not match both). Run `uv lock` after changing the first. The commands in the docs name the version too, so that they can be pasted: change it in
+  the README and in `docs/` (`git grep -nE '(--version |dummy-user-manager(-mcp)?:)[0-9]' -- '*.md' ':!docs/releases'`).
 
 ## Non-Goals
 

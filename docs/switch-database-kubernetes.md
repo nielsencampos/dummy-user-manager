@@ -20,8 +20,8 @@ The API is stopped meanwhile: about a minute with few users. The copy itself too
   ```bash
   alias k='kubectl --namespace dummy-user-manager'
   up() {
-    helm upgrade dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
-      --version <version> --namespace dummy-user-manager --reset-then-reuse-values --wait "$@"
+    helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
+      --version 4.0.0 --namespace dummy-user-manager --reset-then-reuse-values --wait "$@"
   }
   ```
 

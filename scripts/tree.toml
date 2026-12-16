@@ -510,6 +510,11 @@ en = "What to paste at the start of a session with an AI assistant."
 pt-BR = "O que colar no início de uma sessão com um assistente de IA."
 es-419 = "Qué pegar al empezar una sesión con un asistente de IA."
 
+[files."docs/template.md"]
+en = "What to change in a repository made from this template."
+pt-BR = "O que mudar num repositório criado a partir deste template."
+es-419 = "Qué cambiar en un repositorio creado a partir de esta plantilla."
+
 [files."docs/tree.md"]
 en = "This map. Written by `scripts/project_tree.py`."
 pt-BR = "Este mapa. Quem escreve é o `scripts/project_tree.py`."
@@ -519,6 +524,11 @@ es-419 = "Este mapa. Lo escribe `scripts/project_tree.py`."
 en = "The sentences of this map, in the three languages."
 pt-BR = "As frases deste mapa, nas três línguas."
 es-419 = "Las frases de este mapa, en los tres idiomas."
+
+[files."docs/upgrading.md"]
+en = "How to upgrade from 3.x and from 2.x, with the data, and how to go back."
+pt-BR = "Como atualizar a partir da 3.x e da 2.x, com os dados, e como voltar."
+es-419 = "Cómo actualizar desde 3.x y desde 2.x, con los datos, y cómo volver."
 
 [files."docs/xok.md"]
 en = "XGH, CI/CD and XOK, what is enough for most projects, the stories and the manifesto."
@@ -551,6 +561,16 @@ en = "Every route of the API, with examples, the validation rules and the errors
 pt-BR = "Todas as rotas da API, com exemplos, as regras de validação e os erros."
 es-419 = "Todas las rutas de la API, con ejemplos, las reglas de validación y los errores."
 
+[files."docs/infrastructure.md"]
+en = "The test cluster, the check of the network rules, how to tighten them, and GitHub's settings in Terraform."
+pt-BR = "O cluster de teste, a checagem das regras de rede, como apertá-las, e as configurações do GitHub em Terraform."
+es-419 = "El clúster de prueba, la verificación de las reglas de red, cómo ajustarlas, y la configuración de GitHub en Terraform."
+
+[files."docs/mcp-server.md"]
+en = "The MCP server: its tools, its settings, how to run it, and its security notes."
+pt-BR = "O servidor MCP: as ferramentas, as configurações, como rodar, e as notas de segurança."
+es-419 = "El servidor MCP: sus herramientas, su configuración, cómo ejecutarlo, y sus notas de seguridad."
+
 [files."docs/quality.md"]
 en = "The tests, the QA and the other checks, and how to run each one."
 pt-BR = "Os testes, o QA e as outras checagens, e como rodar cada uma."
@@ -570,6 +590,11 @@ es-419 = "Lo que encontró el QA en cada versión, en una imagen."
 en = "The report of the QA of a past version."
 pt-BR = "O relatório de QA de uma versão passada."
 es-419 = "El informe de QA de una versión pasada."
+
+[files."docs/switch-database.md"]
+en = "How to move to the other database with Docker Compose, or by hand."
+pt-BR = "Como mudar para o outro banco com o Docker Compose, ou à mão."
+es-419 = "Cómo pasar a la otra base de datos con Docker Compose, o a mano."
 
 [files."docs/switch-database-kubernetes.md"]
 en = "How to move to the other database in a cluster."

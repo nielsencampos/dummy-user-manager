@@ -93,3 +93,26 @@ ajustadas para este serviço.
 
 Use os templates de issue (Bug report ou Feature request) ao abrir uma issue. Uma falha de
 segurança nunca vai numa issue, que todo mundo pode ler: o [SECURITY.pt-BR.md](SECURITY.pt-BR.md) mostra como enviá-la em particular.
+
+## O que fica de fora
+
+Antes de você gastar o seu tempo, estas são as ideias que a gente recusaria, por melhor que fosse o código:
+
+- frontend, envio de e-mail e cadastro público: só um admin cria usuários
+- microsserviços, ou mais tabelas do que usuários, tokens e convites pedem
+- um ORM para as consultas
+- MariaDB, ou qualquer outro banco
+- réplicas, failover ou backup do banco no chart, ou o chart de banco de outra pessoa: para isso existe o modo externo
+- uma lista de access tokens revogados: eles vivem 15 minutos
+- uma rota para bloquear um usuário à mão: só senhas erradas bloqueiam, e inativar já corta o acesso
+
+As [decisões](docs/adr/README.pt-BR.md) dizem por quê. Se você acha que uma delas está errada, abra uma issue antes do código.
+
+## Achou que exageramos? Dá para piorar.
+
+Este projeto já tem duas APIs, dois bancos e um pato de gravata. Se você sabe como deixá-lo ainda mais **OverKill**, abra uma [issue](../../issues) ou mande um PR: a próxima versão pode levar a sua assinatura.
+
+E não precisa de nada grandioso. Corrigir uma vírgula, apontar uma frase confusa ou fazer uma pergunta também é contribuir. Para uma ideia grande, comece por uma issue, e a gente conversa antes de você
+gastar o seu fim de semana.
+
+*Só não vale deploy na sexta à noite.* 🦆

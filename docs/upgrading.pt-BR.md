@@ -120,7 +120,7 @@ kubectl -n dummy-user-manager delete --ignore-not-found deployment/dummy-user-ma
 # O mesmo nome de release e os Secrets antigos: mesma senha, mesma chave JWT (ninguém é
 # deslogado). O chart monta o DATABASE_URL sozinho; o do Secret antigo é sobrescrito.
 helm install dummy-user-manager charts/dummy-user-manager --namespace dummy-user-manager \
-  --set image.repository=ghcr.io/<owner>/dummy-user-manager \
+  --set image.repository=ghcr.io/nielsencampos/dummy-user-manager \
   --set postgresql.auth.existingSecret=dummy-user-manager-postgres \
   --set postgresql.auth.existingSecretKey=POSTGRES_PASSWORD \
   --set auth.existingSecret=dummy-user-manager-secrets

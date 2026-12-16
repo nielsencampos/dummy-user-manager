@@ -22,7 +22,7 @@ scripts/go_test.sh            # las pruebas, en las dos bases de datos, con cobe
 ```
 
 El chart de Helm también tiene sus pruebas, `uv run pytest tests/test_chart.py`, que necesitan Helm y ningún clúster. Las políticas de red se prueban en uno real:
-consulta [Verificación de las políticas de red](../README.es-419.md#verificación-de-las-políticas-de-red).
+consulta [Verificación de las políticas de red](infrastructure.es-419.md#verificación-de-las-políticas-de-red).
 
 ## Las pruebas
 

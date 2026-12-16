@@ -128,14 +128,18 @@ publica a API. Há dois outros casos:
 O mesmo servidor, com as mesmas tools e perguntas, também pode rodar ao lado da API e atender várias
 pessoas por HTTP. Ele só entra no ar quando você o inicia. Com o Docker Compose, coloque
 `COMPOSE_PROFILES=mcp` e uma `DUM_MCP_STATE_KEY` no `.env` e suba tudo de novo: ele fica em
-`http://127.0.0.1:8001/mcp`, só nesta máquina, com o resto da tabela abaixo já definido. A partir do código:
+`http://127.0.0.1:8001/mcp`, só nesta máquina, com o resto da tabela abaixo já definido. No Kubernetes, instale
+o chart com `mcp.enabled=true`: ele fica no Service `dummy-user-manager-mcp`, porta 80, caminho `/mcp`. Para quem está fora, coloque na frente um ingress com `https`
+que mantenha o cabeçalho `Host`, e o nome dele em `mcp.allowedHosts`.
 
 | | stdio (`mcp-server`) | Serviço (`mcp-server-http`) |
 |---|---|---|
 | Quem inicia | o host de cada pessoa | quem instala a API, uma vez só |
-| O que cada pessoa precisa ter | este repositório e o `uv` | a URL do serviço |
+| O que cada pessoa precisa ter | o Docker, ou este repositório e o `uv` | a URL do serviço |
 | Onde fica o token | no ambiente do servidor | em cada requisição; o serviço não tem um próprio |
 | Quando escolher | é só para você, ou o seu host é o Claude Desktop | várias pessoas usam pelo Claude Code, ou a máquina delas não alcança a API |
+
+A partir do código:
 
 ```bash
 export DUM_MCP_STATE_KEY="$(uv run python -c 'import secrets; print(secrets.token_urlsafe(48))')"

@@ -4,6 +4,9 @@
 
 Um bug vai numa issue, e uma falha de segurança vai num relato privado: uma issue é pública, e todo mundo leria sobre a falha antes de existir uma correção.
 
+Não existe solução sem falhas. Este projeto faz o possível para evitar cada uma, encontrar cedo as que escaparem e limitar o estrago. As que conhecemos estão escritas nos
+[limites conhecidos](docs/architecture.pt-BR.md#limites-conhecidos).
+
 ## Como relatar uma vulnerabilidade
 
 No GitHub, abra a aba **Security** deste repositório e escolha **Report a vulnerability**, ou vá

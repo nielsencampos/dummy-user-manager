@@ -170,7 +170,7 @@ helm install dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-ma
 kubectl -n dummy-user-manager port-forward svc/dummy-user-manager 8000:80
 ```
 
-- **Depois que o admin existir**, tire as chaves `ADMIN_*` do Secret.
+- **Depois que o admin existir**, tire as chaves `ADMIN_*` do Secret. Se ele não estava lá, as notas que o Helm mostra no fim dizem como criar.
 - **Se um pod ficar em `Init:Error`**, o motivo está em `kubectl -n dummy-user-manager logs deploy/dummy-user-manager -c migrate`.
 - **A API roda em duas réplicas** e é atualizada sem sair do ar. Cada pod cria ou atualiza as tabelas antes de subir, um de cada vez.
 - **As regras de rede** já vêm ligadas: cada pod só alcança o que precisa. Elas dependem de um plugin de rede que as aplique.
@@ -205,7 +205,7 @@ Trocar de banco é diferente, porque o outro começa vazio: [estes são os passo
 
 ### Banco no cluster (`database.mode=local`, o padrão)
 
-Um pod, com um volume de 1 GiB na StorageClass padrão do cluster. Serve para uma demonstração: não há réplica, failover nem backup. Para valer, use um banco gerenciado ou um operator como o
+Um pod, com um volume de 1 GiB na StorageClass padrão do cluster (sem uma, o volume fica em `Pending`). Serve para uma demonstração: não há réplica, failover nem backup. Para valer, use um banco gerenciado ou um operator como o
 [CloudNativePG](https://cloudnative-pg.io/), no modo externo.
 
 - **Os dados e a senha sobrevivem ao `helm uninstall`.** Apagar o namespace apaga tudo.
@@ -376,7 +376,7 @@ A API não faz nada disto. Cuide de cada item antes de abri-la para a internet, 
 - **Senhas:** guardadas só como hash bcrypt. Cada senha nova é comparada com as que já vazaram, enviando só 5 caracteres de um hash. Nada disso vai para o log.
 - **Login:** um e-mail desconhecido e uma senha errada recebem a mesma resposta, então ninguém descobre por ali quem tem conta.
 - **Tokens e convites:** só o hash fica no banco. O usuário é lido de novo a cada requisição, então bloquear ou inativar alguém corta o acesso na hora.
-- **Respostas:** cabeçalhos de segurança em todas, e `no-store` em `/auth` e `/users`. Um corpo com mais de 16 KiB é recusado, e cabeçalhos com mais de uns 16 KiB também.
+- **Respostas:** todas levam `X-Content-Type-Options`, `X-Frame-Options` e `Referrer-Policy`. As de JSON têm uma `Content-Security-Policy` que não libera nada, e as de `/auth` e `/users`, `no-store`. Um corpo com mais de 16 KiB é recusado, e cabeçalhos com mais de uns 16 KiB também.
 - **Banco:** todo valor vai como parâmetro, nunca no texto do SQL. A `DATABASE_URL` nunca aparece no log nem num erro.
 - **Contêineres:** as nossas imagens rodam sem root. No Kubernetes, todos os pods, com os bancos, seguem o perfil `restricted`: sem privilégios extras e com o disco somente leitura.
 - **Rede no Kubernetes:** ninguém além da API alcança o banco, e o banco não alcança nada. A API só sai para o DNS, o banco e o HTTPS da internet. Para deixar só o `api.pwnedpasswords.com`, veja
