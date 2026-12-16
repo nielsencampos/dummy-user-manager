@@ -1,0 +1,96 @@
+# What every combination has. Started through docker-compose.yml, never by itself.
+
+services:
+  # Runs the Alembic migrations once the database is up, then exits; the API waits for it. Always the
+  # Python image, whatever the API: the schema has one owner. scripts/switch_database.sh also runs
+  # `migrate-db` in it.
+  # Every image built here is tagged by name and never `latest` (compose would otherwise tag it
+  # <project>-<service>:latest).
+  migrate:
+    image: dummy-user-manager:local
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    command: ["migrate"]
+    environment:
+      # An external server's certificate. .env has the paths on this machine; the files are mounted
+      # below, or /dev/null when there is none.
+      PGSSLMODE: ${PGSSLMODE:-prefer}
+      PGSSLROOTCERT: ${PGSSLROOTCERT:+/run/postgresql-ca.pem}
+      MYSQL_SSL_CA: ${MYSQL_SSL_CA:+/run/mysql-ca.pem}
+    volumes:
+      - type: bind
+        source: ${PGSSLROOTCERT:-/dev/null}
+        target: /run/postgresql-ca.pem
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${MYSQL_SSL_CA:-/dev/null}
+        target: /run/mysql-ca.pem
+        read_only: true
+        bind: { create_host_path: false }
+    restart: "no"
+
+  api:
+    ports:
+      - "8000:8000"
+    env_file:
+      - path: ../.env # JWT_SECRET_KEY, the optional ADMIN_* and the tokens' settings
+        required: false
+    environment:
+      LOG_LEVEL: INFO
+      HOST: 0.0.0.0 # listen on every interface inside the container
+      PORT: 8000 # whatever .env says: the port mapping and the healthcheck use it
+      BREACHED_PASSWORD_CHECK: enforce # off, warn or enforce; needs outbound HTTPS
+    depends_on:
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M
+        reservations:
+          cpus: "0.10"
+          memory: 128M
+
+  # The MCP server as a service, only with COMPOSE_PROFILES=mcp. It has no token: each client sends
+  # its own, in plain http, so it is published on this machine only. For others, put a proxy with
+  # https in front of it and its name in DUM_MCP_ALLOWED_HOSTS.
+  mcp:
+    profiles: [mcp]
+    image: dummy-user-manager-mcp:local
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+      target: mcp
+    command: ["mcp-server-http"]
+    ports:
+      - "127.0.0.1:8001:8001"
+    environment:
+      DUM_API_URL: http://api:8000
+      DUM_API_ALLOW_PRIVATE_HTTP: "true" # only to a private network, such as this one
+      DUM_MCP_HOST: 0.0.0.0
+      DUM_MCP_PORT: 8001
+      DUM_MCP_STATE_KEY: ${DUM_MCP_STATE_KEY:-} # required: it says so and stops without one
+      DUM_MCP_ALLOWED_HOSTS: ${DUM_MCP_ALLOWED_HOSTS:-}
+      LOG_LEVEL: INFO
+    depends_on:
+      - api
+    read_only: true
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8001/health')"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+    deploy:
+      resources:
+        limits:
+          cpus: "0.50"
+          memory: 256M

@@ -272,6 +272,18 @@ class Engine(ABC):
         """
 
     @abstractmethod
+    def is_lock_timeout(self, exception: BaseException) -> bool:
+        """
+        Tell whether a statement gave up waiting for a lock, for as long as its connection allows.
+
+        Args:
+            exception (BaseException): The error.
+
+        Returns:
+            bool: True when it did.
+        """
+
+    @abstractmethod
     def is_missing_table(self, exception: BaseException) -> bool:
         """
         Tell whether an error means that the migrations have not run.

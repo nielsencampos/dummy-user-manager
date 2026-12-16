@@ -1,0 +1,14 @@
+# DUM_API=go: the Go version. A change to its code needs `up --build`. It logs to stdout only. See
+# docker-compose.yml.
+
+services:
+  api:
+    image: dummy-user-manager-go:local
+    build:
+      context: ../go
+      dockerfile: ../docker/go.Dockerfile
+    environment:
+      GOMEMLIMIT: 200MiB # below the 256M of the container: collect garbage sooner near the limit
+    read_only: true
+    healthcheck:
+      test: ["CMD", "/api", "healthcheck"]

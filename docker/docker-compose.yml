@@ -1,96 +1,19 @@
-# Dev stack: PostgreSQL, a one-shot `migrate`, then the API with hot reload. From the project root:
+# The whole stack on one machine: a database, a one-shot `migrate`, then the API. From the project root:
 #   docker compose --env-file .env -f docker/docker-compose.yml up --build
-# .env (copy .env.example) gives JWT_SECRET_KEY and POSTGRES_PASSWORD, the password's only copy;
-# --env-file lets compose build the DATABASE_URL below from it (it would otherwise look for
-# docker/.env).
+#
+# .env chooses the parts. With none of these lines it is Python and PostgreSQL:
+#   DUM_API=python | go
+#   DUM_DATABASE=postgresql | mysql | external   (external: the one in DATABASE_URL)
+#   COMPOSE_PROFILES=mcp                          (also the MCP server, as a service on port 8001)
+# docker/examples/ has a .env for each combination, and .env.example explains every variable.
+#
+# --env-file is needed: compose would otherwise look for docker/.env, and the passwords are written
+# only in .env.
 
-# The containers' DATABASE_URL, written once: the host is the postgres service.
-x-database-url: &database-url "postgresql://dum:${POSTGRES_PASSWORD:?run compose with --env-file .env, which sets POSTGRES_PASSWORD}@postgres:5432/dummy_user_manager"
-
-services:
-  postgres:
-    # Pinned by tag and digest, like every image here; the same reference is in the Helm chart's
-    # values.yaml, CI and the tests (tests/test_pins.py keeps them equal).
-    image: postgres:19.0-alpine3.25@sha256:5ff02674c0b20dbb699e58729e56619dec69c9f3f691f303b629c0326f552c89
-    environment:
-      - POSTGRES_USER=dum
-      - POSTGRES_DB=dummy_user_manager
-      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?run compose with --env-file .env, which sets POSTGRES_PASSWORD}
-    # Only on this machine, so `uv run serve` and `uv run migrate` can use it too.
-    ports:
-      - "127.0.0.1:5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql
-    healthcheck:
-      test: ["CMD", "pg_isready", "-U", "dum", "-d", "dummy_user_manager"]
-      interval: 5s
-      timeout: 5s
-      retries: 10
-      start_period: 10s
-    deploy:
-      resources:
-        limits:
-          cpus: "0.50"
-          memory: 256M
-
-  # Runs the Alembic migrations once the database is up, then exits; the API waits for it.
-  # Both app services run the same local build, tagged by name and never `latest` (compose
-  # would otherwise tag it <project>-<service>:latest).
-  migrate:
-    image: dummy-user-manager:local
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile
-    command: ["migrate"]
-    environment:
-      DATABASE_URL: *database-url
-    depends_on:
-      postgres:
-        condition: service_healthy
-    restart: "no"
-
-  api:
-    image: dummy-user-manager:local
-    build:
-      context: ..
-      dockerfile: docker/Dockerfile
-    ports:
-      - "8000:8000"
-    # Dev setup: only src/ is mounted, for hot reload (the image installs the project in editable
-    # mode, and its own .venv stays in place, so nothing is synced at startup). A change to the
-    # dependencies needs `up --build`. logs/ is mounted to keep the log files on the host.
-    volumes:
-      - ../src:/app/src
-      - ../logs:/app/logs
-    env_file:
-      - path: ../.env # JWT_SECRET_KEY, POSTGRES_PASSWORD and the optional ADMIN_* (copy .env.example)
-        required: false
-    environment:
-      # Overrides the DATABASE_URL of .env, which points to 127.0.0.1 for `uv run serve`.
-      DATABASE_URL: *database-url
-      LOGS_PATH: /app/logs
-      LOG_LEVEL: INFO
-      HOST: 0.0.0.0 # listen on every interface inside the container
-      PORT: 8000 # whatever .env says: the port mapping and the healthcheck use it
-      RELOAD: "true"
-      BREACHED_PASSWORD_CHECK: enforce # off, warn or enforce; needs outbound HTTPS
-    depends_on:
-      migrate:
-        condition: service_completed_successfully
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 10s
-    deploy:
-      resources:
-        limits:
-          cpus: "0.50"
-          memory: 256M
-        reservations:
-          cpus: "0.10"
-          memory: 128M
-
-volumes:
-  pgdata:
+include:
+  # One list, so the files are merged: the base, then what each choice adds to it. The names are the
+  # ones Dependabot looks for (docker-compose.<word>.yml).
+  - path:
+      - docker-compose.base.yml
+      - docker-compose.api-${DUM_API:-python}.yml
+      - docker-compose.db-${DUM_DATABASE:-postgresql}.yml

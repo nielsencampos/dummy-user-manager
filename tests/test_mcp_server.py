@@ -501,7 +501,13 @@ def clean_env(monkeypatch: MonkeyPatch) -> MonkeyPatch:
     Returns:
         MonkeyPatch: The same fixture, to set what the test needs.
     """
-    for name in ("DUM_API_URL", "DUM_API_TOKEN", "DUM_API_EMAIL", "DUM_API_PASSWORD"):
+    for name in (
+        "DUM_API_URL",
+        "DUM_API_TOKEN",
+        "DUM_API_ALLOW_PRIVATE_HTTP",
+        "DUM_API_EMAIL",
+        "DUM_API_PASSWORD",
+    ):
         monkeypatch.delenv(name, raising=False)
 
     return monkeypatch
@@ -518,6 +524,27 @@ def test_settings_from_env(clean_env: MonkeyPatch) -> None:
     assert settings.api_url == API_URL
     assert settings.token == UNKNOWN_TOKEN
     assert UNKNOWN_TOKEN not in repr(settings)
+
+
+def test_container_reaches_the_machine_outside(clean_env: MonkeyPatch) -> None:
+    """
+    In a container, this machine's API is at `host.docker.internal`: plain http goes there only when
+    asked, and never to a public host.
+    """
+    clean_env.setenv("DUM_API_TOKEN", UNKNOWN_TOKEN)
+    clean_env.setenv("DUM_API_URL", "http://host.docker.internal:8000")
+
+    with raises(ConfigurationError, match="must use https"):
+        load_mcp_settings()
+
+    clean_env.setenv("DUM_API_ALLOW_PRIVATE_HTTP", "true")
+
+    assert load_mcp_settings().api_url == "http://host.docker.internal:8000"
+
+    clean_env.setenv("DUM_API_URL", "http://api.example.com")
+
+    with raises(ConfigurationError, match="must use https"):
+        load_mcp_settings()
 
 
 @mark.parametrize("token", [None, "eyJhbGciOi.secret.jwt", UNKNOWN_TOKEN[:-1], f"{UNKNOWN_TOKEN}é"])

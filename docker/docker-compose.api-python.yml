@@ -1,0 +1,19 @@
+# DUM_API=python, the default: the FastAPI version, with hot reload. See docker-compose.yml.
+
+services:
+  api:
+    image: dummy-user-manager:local
+    build:
+      context: ..
+      dockerfile: docker/Dockerfile
+    # Dev setup: only src/ is mounted, for hot reload (the image installs the project in editable
+    # mode, and its own .venv stays in place, so nothing is synced at startup). A change to the
+    # dependencies needs `up --build`. logs/ is mounted to keep the log files on the host.
+    volumes:
+      - ../src:/app/src
+      - ../logs:/app/logs
+    environment:
+      LOGS_PATH: /app/logs
+      RELOAD: "true"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health')"]

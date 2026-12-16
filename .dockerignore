@@ -10,4 +10,5 @@ bin/
 data/
 logs/
 .env
+.env.*
 go/

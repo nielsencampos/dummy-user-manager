@@ -18,6 +18,7 @@ from sqlalchemy.engine import URL, make_url
 
 from dummy_user_manager.core import load_database_url
 from dummy_user_manager.db.engines import Engine, MySQL, engine_for
+from dummy_user_manager.db.migrate import LOCK_WAIT_SECONDS
 
 # Any constant shared by every migration run: each replica's init container migrates on start, and
 # this lock makes them take turns, so the second one finds the schema already at head.
@@ -55,6 +56,8 @@ def _run_on_postgresql(connection: Connection) -> None:
 
     with context.begin_transaction():
         connection.execute(text("SELECT pg_advisory_xact_lock(:id)"), {"id": MIGRATION_LOCK_ID})
+        # After the advisory lock, which it would cut too. The default is to wait forever.
+        connection.execute(text(f"SET LOCAL lock_timeout = '{LOCK_WAIT_SECONDS}s'"))
         context.run_migrations()
 
 
@@ -76,6 +79,8 @@ def _run_on_mysql(connection: Connection) -> None:
         raise RuntimeError("Could not take the migrations' lock.")
 
     try:
+        # The default is a year.
+        connection.execute(text(f"SET SESSION lock_wait_timeout = {LOCK_WAIT_SECONDS}"))
         context.configure(connection=connection)
 
         with context.begin_transaction():

@@ -1,0 +1,26 @@
+# DUM_DATABASE=external: a PostgreSQL or MySQL that already runs somewhere else, in DATABASE_URL. The
+# scheme of the URL says which one. See docker-compose.yml.
+
+services:
+  migrate:
+    environment:
+      DATABASE_URL: &url ${DATABASE_URL:?set DATABASE_URL in .env to the external database}
+
+  api:
+    environment:
+      DATABASE_URL: *url
+      # As in `migrate` (docker-compose.base.yml): the server's certificate
+      PGSSLMODE: ${PGSSLMODE:-prefer}
+      PGSSLROOTCERT: ${PGSSLROOTCERT:+/run/postgresql-ca.pem}
+      MYSQL_SSL_CA: ${MYSQL_SSL_CA:+/run/mysql-ca.pem}
+    volumes:
+      - type: bind
+        source: ${PGSSLROOTCERT:-/dev/null}
+        target: /run/postgresql-ca.pem
+        read_only: true
+        bind: { create_host_path: false }
+      - type: bind
+        source: ${MYSQL_SSL_CA:-/dev/null}
+        target: /run/mysql-ca.pem
+        read_only: true
+        bind: { create_host_path: false }

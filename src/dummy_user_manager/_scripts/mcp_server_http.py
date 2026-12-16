@@ -27,6 +27,8 @@ from dummy_user_manager.mcp_server import (
     load_service_settings,
 )
 
+from .serve import MAX_HEADER_BYTES
+
 # How long a stop waits for the requests in progress; Kubernetes kills a pod after 30 seconds.
 SHUTDOWN_SECONDS: Final[int] = 20
 
@@ -52,6 +54,8 @@ async def _serve(settings: ServiceSettings, log_level: str) -> None:
                 server_header=False,
                 ws="none",
                 timeout_graceful_shutdown=SHUTDOWN_SECONDS,
+                http="h11",  # the only parser with a limit of the headers, the same as the API's
+                h11_max_incomplete_event_size=MAX_HEADER_BYTES,
             )
         ).serve()
     finally:

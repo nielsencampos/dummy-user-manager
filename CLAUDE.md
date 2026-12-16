@@ -13,6 +13,8 @@ assistant, paste [docs/SESSION_PROMPT.md](docs/SESSION_PROMPT.md).
 ```bash
 uv sync                          # install everything, dev tools included
 docker compose --env-file .env -f docker/docker-compose.yml up -d postgres   # local PostgreSQL
+docker compose --env-file .env -f docker/docker-compose.yml up --build   # everything .env chooses
+scripts/switch_database.sh local   # a Compose install to the other database (or external)
 uv run --env-file .env migrate   # alembic upgrade head (the API never creates the schema)
 uv run serve                     # API on http://localhost:8000, Swagger UI at /docs (reads .env)
 uv run --env-file .env seed      # create the 26 dummy users (skips existing ones)
@@ -33,6 +35,7 @@ uv run pytest qa --engine mysql     # the same on MySQL (PostgreSQL is the defau
 uv run pytest qa --api go           # the same on the Go API (also with --engine mysql)
 uv run pytest qa --tls              # the same with the database over TLS (any --api and --engine)
 uv run pytest qa --api both         # both APIs at once on one database, and nothing else
+uv run pytest qa --image dummy-user-manager:local   # on the images (also -go and -mcp, same tag)
 uv run pytest tests/test_mcp_server.py tests/test_mcp_write_tools.py tests/test_mcp_http.py --api go
 uv run python scripts/export_openapi.py   # write api/openapi.yaml and Go's copy again, after a route changes
 uv run pytest tests/test_contract.py --record-cases   # write the answers in api/cases/ again
@@ -65,14 +68,15 @@ workflow. `test` has `postgres` and `mysql` service containers (the pinned image
 coverage. `go-lint` (golangci-lint, `go vet`, `go mod tidy -diff`, govulncheck, all by exact version) and
 `go-test` (`scripts/go_test.sh`, with the same two service containers and uv for the migrations, then the MCP
 server's tests with `--api go`) check the Go API. `qa` runs the QA for each API on each database (a matrix of four),
-with and without `--tls`, and `--api both` in the Go ones; it keeps the report of a run that failed. A `helm` job (Helm and kubeconform pinned by version and checksum)
+with and without `--tls`, and `--api both` in the Go ones; it keeps the report of a run that failed. `images`
+builds the three images, never pushed, and runs the QA with `--image` on the four combinations. A `helm` job (Helm and kubeconform pinned by version and checksum)
 runs `helm lint --strict` and `helm template` for both database modes (external with dummy
 Secret names) and `kubeconform -strict` on the output. `ci-ok` (`if: always()`) needs every other
 check job and fails unless all of them succeeded: it is the one check the `main` ruleset requires,
 so the required name never depends on the matrix. A new check job goes in its `needs` and in
-`build-and-push`'s. CI builds and pushes the image to GHCR only
+`build-and-push`'s. CI builds and pushes the three images to GHCR (`<repo>`, `<repo>-go` and `<repo>-mcp`) only
 on a push to `main` (the commit SHA) and on a push of a `v*` tag (the version, e.g. `3.0.0`, and
-the commit SHA); never a `latest` tag (`flavor: latest=false`). On a `v*` tag only, after the
+the commit SHA); never a `latest` tag (`flavor: latest=false`). A test compares them with the ones `images` tries. On a `v*` tag only, after the
 image, `chart-release` checks that the chart's `version` and `appVersion` match the tag, sets the
 packaged chart's `image.repository` to `ghcr.io/<owner>/<repo>` (lowercased, from the running
 repository: no owner is written in the repo), and pushes it with `helm push` to
@@ -82,14 +86,14 @@ requests never publish.
 **Never `latest`, anywhere** (maintainer rule): images pinned by tag and digest, runners by
 version (`ubuntu-24.04`), tools and actions by exact version or SHA, and the project's own image
 deployed by version. The PostgreSQL image (`postgres:19.0-alpine3.25@sha256:...`) is pinned in
-`docker/docker-compose.yml`, `charts/dummy-user-manager/values.yaml` (split into `repository`,
+`docker/docker-compose.db-postgresql.yml`, `charts/dummy-user-manager/values.yaml` (split into `repository`,
 `tag` and `digest`), `ci.yml`, `tests/conftest.py`, `qa/conftest.py` and
 `go/internal/dbtest/dbtest.go`; `tests/test_pins.py`
 fails until all six match (Dependabot bumps only the first two). The MySQL image
-(`mysql:9.7.4@sha256:...`) is pinned in `ci.yml`, `tests/conftest.py`, `qa/conftest.py`,
-`go/internal/dbtest/dbtest.go` and the three
-READMEs, and the same test compares them; Dependabot bumps none of these. The version of Go is in `go/go.mod`,
-patch included, and `setup-go` reads it there; Dependabot (`gomod`) bumps the libraries, not Go itself. uv is pinned twice, in
+(`mysql:9.7.4@sha256:...`) is pinned in `docker/docker-compose.db-mysql.yml`, `ci.yml`, `tests/conftest.py`,
+`qa/conftest.py` and `go/internal/dbtest/dbtest.go`, and the same test compares them; Dependabot bumps only the first. The
+version of Go is in `go/go.mod`, patch included, and `setup-go` reads it there; Dependabot bumps the `golang` image in
+`docker/go.Dockerfile`, and the test fails until `go.mod` follows. uv is pinned twice, in
 `docker/Dockerfile` and in `ci.yml` (`UV_VERSION`, used by every `setup-uv` step), and the same test
 compares them. The pre-commit hooks run ruff, codespell and pyright from `uv.lock`, so they never
 disagree with CI.
@@ -267,8 +271,8 @@ Each layer talks only to its direct neighbor:
 
 ### The Go API
 
-`go/` is the same API in Go, with every route (phase 2 of [docs/plan-4.0.md](docs/plan-4.0.md)); no image nor
-deployment has it until phase 4. `docs/contract.md` and `api/cases/` say what it must do, and the Python code is
+`go/` is the same API in Go, with every route (phase 2 of [docs/plan-4.0.md](docs/plan-4.0.md)). It has an image and
+Compose starts it; the chart does not have it until phase 4b. `docs/contract.md` and `api/cases/` say what it must do, and the Python code is
 right when they disagree. The layers and most names are the Python ones:
 
 ```text
@@ -276,7 +280,8 @@ cmd/api → internal/api → internal/service → internal/repository → Postgr
 ```
 
 - **`cmd/api`**: settings, pool, schema check, first admin, server, and a stop that waits for the requests in
-  progress. The version comes from `-ldflags "-X main.version=..."`.
+  progress. The version comes from `-ldflags "-X main.version=..."`. `/api healthcheck` asks `/health` of the same container,
+  for Docker: the image has no shell nor curl.
 - **`internal/api`**: `routes.go` is the table of routes (method, path, who may call, fields of the body and of
   the query, handler). **The zero value of `access` is the safe one**: a login is needed and a personal token is
   refused. `api.go` runs the checks in the contract's order, and refuses a `password` sent with a personal token on
@@ -377,7 +382,9 @@ whoever writes locks the row and compares first.
   accepts an invite while being removed is usable when their row is read, but was not when the admins
   were locked. Accepting takes no admins' lock, since it only adds a usable one. **Lock order:** the admins first, then the user's row;
   a transaction that already holds a user's row never asks for the admins.
-- **Migrations:** `env.py` takes `pg_advisory_xact_lock`, or `GET_LOCK` on MySQL, before running them.
+- **Migrations:** `env.py` takes `pg_advisory_xact_lock`, or `GET_LOCK` on MySQL, before running them. After it, each
+  statement waits at most `LOCK_WAIT_SECONDS` (10) for a table that another transaction uses, on both: every request of the
+  API waits behind it, so it is below the pool's 30. Then `migrate` ends with one line that says what to look for.
 
 Connections are autocommit: each statement outside a transaction commits on its own.
 
@@ -637,18 +644,19 @@ All configuration comes from environment variables: `LOGS_PATH`, `LOG_LEVEL`, `H
 `JWT_SECRET_KEY` (both required: the app does not start without them; the key has at least 32
 characters), `MYSQL_SSL_CA` (optional, MySQL only), `SOURCE_DATABASE_URL` (only for
 `migrate-db`) and the optional `ADMIN_NAME`, `ADMIN_EMAIL`, `ADMIN_PASSWORD`. The pool sizes are
-constants in `db/engines/base.py`, not settings. Until phase 4 of 4.0.0, the compose file and the chart know
-PostgreSQL only, so `MYSQL_SSL_CA` and `SOURCE_DATABASE_URL` are in neither.
+constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_API`, `DUM_DATABASE`,
+`COMPOSE_PROFILES` and `MYSQL_PASSWORD`. Until phase 4b of 4.0.0, the chart knows Python and PostgreSQL only.
 
 - Locally, `uv run serve` reads a `.env` file when there is one, its own `HOST`, `PORT`,
   `LOG_LEVEL` and `RELOAD` included (a variable already set wins); the other scripts read it through
   `uv run --env-file .env`. `.env.example` lists every variable. `.env` is never committed.
-- The PostgreSQL password is written once: `POSTGRES_PASSWORD` in `.env`. Its `DATABASE_URL`
-  expands `${POSTGRES_PASSWORD}` (uv and python-dotenv both do), and Docker Compose builds the
+- The database's password is written once: `POSTGRES_PASSWORD` or `MYSQL_PASSWORD` in `.env`. Its `DATABASE_URL`
+  expands the variable, which has to come before it (uv and python-dotenv both do), and Docker Compose builds the
   containers' URL from it once, through the `x-database-url` YAML anchor.
-- Docker Compose sets the plain settings in `docker/docker-compose.yml` (`HOST` and `PORT`
+- Docker Compose sets the plain settings in its files (`HOST` and `PORT`
   included, whatever `.env` says), reads the secrets from
-  `../.env`, and needs `--env-file .env` to put `POSTGRES_PASSWORD` into `DATABASE_URL`.
+  `../.env`, and needs `--env-file .env` to put the password into `DATABASE_URL`. **A `.env` of 3.x must keep giving the
+  3.x stack**: `tests/test_compose.py` checks it, and every choice.
 - Kubernetes (the Helm chart): plain settings in the `config` values (the chart's ConfigMap; the
   chart sets `HOST` and `LOGS_PATH`). `JWT_SECRET_KEY` (and the optional `ADMIN_*`) in
   `auth.existingSecret`, or a Secret the chart generates once. `DATABASE_URL`: in local mode the
@@ -658,36 +666,52 @@ PostgreSQL only, so `MYSQL_SSL_CA` and `SOURCE_DATABASE_URL` are in neither.
   letters and digits only. No secret is ever a value.
 - `HOST` defaults to `127.0.0.1`, so `uv run serve` is reachable only from the machine; the
   Docker image (`ENV HOST=0.0.0.0`), the compose file and the chart set `0.0.0.0`.
-- When you add a variable, update the README (all three languages), `.env.example`, the compose
-  file and the chart (`config` in `values.yaml` and `values.schema.json`; a secret goes through a
+- When you add a variable, update the README (all three languages), `.env.example`, the Compose
+  files and the chart (`config` in `values.yaml` and `values.schema.json`; a secret goes through a
   Secret, never a value).
 - The MCP server reads its own variables, `DUM_API_URL` (default `http://127.0.0.1:8000`; plain
-  `http` only to a loopback host) and `DUM_API_TOKEN` (a personal token), from the environment its
-  MCP host passes, not from `.env`. The service (`load_service_settings()`) reads `DUM_API_URL`,
-  `DUM_API_ALLOW_PRIVATE_HTTP` (plain `http` to a private network, never to a public host nor a cloud's metadata service),
+  `http` only to a loopback host), `DUM_API_ALLOW_PRIVATE_HTTP` (plain `http` also to a private network, never to a
+  public host nor a cloud's metadata service: how the stdio image reaches `host.docker.internal`)
+  and `DUM_API_TOKEN` (a personal token), from the environment its
+  MCP host passes, not from `.env`. The service (`load_service_settings()`) reads the first two,
   `DUM_MCP_STATE_KEY` (required), `DUM_MCP_HOST`, `DUM_MCP_PORT`, `DUM_MCP_ALLOWED_HOSTS` and
   `LOG_LEVEL`, and refuses `DUM_API_TOKEN`. The 3.x `DUM_API_EMAIL` and `DUM_API_PASSWORD` stop it with an
-  error that names the new variable, even when the token is set too. Neither is deployed until phase 4
-  of 4.0.0, so they stay out of the compose file and the chart; `.env.example` lists them commented out, and the
+  error that names the new variable, even when the token is set too. Compose sets the
+  service's, and the chart does not have it until phase 4b of 4.0.0; `.env.example` lists them commented out, and the
   README's MCP section documents them.
 
 ## Docker and Kubernetes
 
-- Build context is always the project root:
-  `docker build -f docker/Dockerfile -t dummy-user-manager:local .` (never tag a build `latest`)
+- Three images, never tagged `latest`:
+  `docker build -f docker/Dockerfile -t dummy-user-manager:local .`,
+  the same with `--target mcp` for `dummy-user-manager-mcp:local`, and, with `go/` as the context,
+  `docker build -f docker/go.Dockerfile -t dummy-user-manager-go:local go`. All run as UID/GID 1000 with a read-only root.
 - `docker/Dockerfile`: `python:X.Y-slim@sha256:...` and the uv image, both pinned by tag and
   digest (Dependabot bumps both; the uv image is a `FROM ... AS uv` stage so Dependabot sees it,
-  and CI reads the Python minor from the `FROM python:X.Y-slim` line, so keep that shape),
+  and CI reads the Python minor from the `FROM python:X.Y-slim` line, so keep that shape). The `api` stage is the last
+  one, what a build with no target gives:
   `uv sync --frozen --no-dev`, non-root `appuser` with UID/GID 1000, and `CMD ["serve"]` from
-  `/app/.venv/bin` (no `uv run` at runtime, so a read-only root works).
-- `docker/docker-compose.yml`: dev setup. `postgres` (the pinned image, a healthcheck, the
-  `pgdata` named volume on `/var/lib/postgresql`, published on `127.0.0.1:5432` only), `migrate`
-  (the app image running `migrate` once `postgres` is healthy) and `api` (hot reload, healthcheck,
-  resource limits CPU 0.5 and memory 256M, bind mounts for `src/` and `logs/` only, started once
-  `migrate` completed). Both app services build the same image and tag it
-  `dummy-user-manager:local`, never compose's default `<project>-<service>:latest`. The API runs the image's `serve` from its own `.venv`; never mount the
-  whole repo or use `uv run` there: uv would sync the dev dependencies into the mounted `.venv` and
-  exceed the memory limit. A dependency change needs `up --build`.
+  `/app/.venv/bin` (no `uv run` at runtime, so a read-only root works). It also has `migrate` and `migrate-db`, for both
+  APIs. The `mcp` stage adds the `mcp` extra, with uv only mounted: `CMD ["mcp-server"]`, or `mcp-server-http`.
+- `docker/go.Dockerfile`: a static binary on `scratch`, with the CA certificates. `VERSION` is a build argument; CI gives it
+  the version in `pyproject.toml`.
+- **Compose** (2.24 or later): `docker/docker-compose.yml` is the entry and only includes, merged in this order,
+  `docker-compose.base.yml`, `docker-compose.api-${DUM_API}.yml` and `docker-compose.db-${DUM_DATABASE}.yml`. Dependabot only
+  sees files named `docker-compose.<word>.yml`. `docker/examples/` has a `.env` per combination, with no secret.
+  - The database (a healthcheck, a named volume, published on `127.0.0.1` only): `postgres` with `pgdata`, 256M, or `mysql`
+    with `mysqldata`, 1G (it takes 450 MB at rest). MySQL's root has the same password and only logs in from inside:
+    `MYSQL_RANDOM_ROOT_PASSWORD` would print it in the log. `external` starts none, and mounts the CA whose path is in `.env`.
+  - `migrate` (the Python image, once the database is healthy), then `api` (a healthcheck,
+    resource limits CPU 0.5 and memory 256M, started once `migrate` completed; `GOMEMLIMIT` for Go). Images are tagged
+    `<name>:local`, never compose's default `<project>-<service>:latest`. The Python API has hot reload, with bind mounts for
+    `src/` and `logs/` only, and runs the image's `serve` from its own `.venv`; never mount the
+    whole repo or use `uv run` there: uv would sync the dev dependencies into the mounted `.venv` and
+    exceed the memory limit. A dependency change needs `up --build`.
+  - `mcp`: the service, with the profile `mcp` only, on `127.0.0.1:8001`.
+- `scripts/switch_database.sh` moves a Compose install to the other engine. Every failure goes back to the old database,
+  which is only read, unless somebody already wrote to the new one. No password in an argument: in `docker run`, `-e NAME` with
+  no value. `tests/test_switch_database.py` makes each call to `docker` fail, with one that pretends; a new step that calls
+  it moves the numbers there. After changing the script, also run it for real, both ways.
 - `charts/dummy-user-manager/` is the Helm chart and the only Kubernetes source (`k8s/` is gone).
   `values.yaml` is fully commented and `values.schema.json` validates it (`additionalProperties:
   false`, `database.mode` enum, `externalDatabase.existingSecret` required in external mode);
@@ -817,8 +841,9 @@ PostgreSQL only, so `MYSQL_SSL_CA` and `SOURCE_DATABASE_URL` are in neither.
   stdio loop replaced, `seed` and `create-admin` on the test database, prompts through monkeypatched
   `input`/`getpass`), `test_config.py` the settings and `setup_logger()`, `test_contract.py` the frozen contract (every case runs on the rows of `api/cases/setup.json`, in a
   transaction that is rolled back), `test_properties.py` the
-  Hypothesis properties of the validators and `_to_response()`, and `test_pins.py` the database image
-  and uv pins, the chart's version and the jobs the image waits for.
+  Hypothesis properties of the validators and `_to_response()`, `test_compose.py` what Compose makes
+  of each `.env` (only `config`: nothing starts), `test_switch_database.py` the script that moves an install, and
+  `test_pins.py` the database image and uv pins, the chart's version and the jobs the image waits for.
 - Hypothesis profiles live in `tests/conftest.py`: `dev` (50 examples) locally, `ci` (200) when
   `CI` is set, both without a deadline. A strategy that must cross a boundary (the 72-byte cap)
   draws its way there on purpose; check that both sides come up.
@@ -845,6 +870,8 @@ PostgreSQL only, so `MYSQL_SSL_CA` and `SOURCE_DATABASE_URL` are in neither.
   - `--tls`: the database takes nothing but TLS, with a certificate that `tests/tls.py` makes on the spot (never
     one in the repository), and the API checks it. `test_tls_qa.py` runs only then: a wrong CA and a wrong name stop
     the startup, and what is printed has no secret.
+  - `--image NAME:TAG` runs the images (that one, and `-go` and `-mcp` with the same tag), with a read-only root and no
+    capability. `test_image_qa.py` runs only then: no root, and the MCP image over stdio and as a service.
   - `--api both` runs only `test_both_qa.py`: the Python and the Go API on one database, as in a deploy that changes
     from one to the other. What one makes works in the other, and each race runs with each API arriving late. The
     trigger that makes the first write slow is what proves the locks: the Go API is faster, so without it the Go side

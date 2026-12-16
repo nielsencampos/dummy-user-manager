@@ -374,6 +374,85 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  # The three images, built as build-and-push does but never pushed, and then the release QA on them, on
+  # both databases: each one starts with a read-only root, is not root and answers, and the MCP server lists
+  # its tools over stdio and as a service (qa/test_image_qa.py). One job, so that they are built once.
+  images:
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Read the version
+        id: version
+        run: echo "version=$(sed -nE 's/^version = "([^"]+)"$/\1/p' pyproject.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Build the image of the Python API
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          load: true
+          tags: dummy-user-manager:ci
+          cache-from: type=gha,scope=api
+          cache-to: type=gha,mode=max,scope=api
+
+      - name: Build the image of the Go API
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: go
+          file: docker/go.Dockerfile
+          build-args: |
+            VERSION=${{ steps.version.outputs.version }}
+          load: true
+          tags: dummy-user-manager-go:ci
+          cache-from: type=gha,scope=go
+          cache-to: type=gha,mode=max,scope=go
+
+      - name: Build the image of the MCP server
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/Dockerfile
+          target: mcp
+          load: true
+          tags: dummy-user-manager-mcp:ci
+          cache-from: type=gha,scope=mcp
+          cache-to: type=gha,mode=max,scope=mcp
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: ${{ env.UV_VERSION }}
+
+      - name: Install dependencies
+        run: uv sync --frozen
+
+      - name: Install the browser
+        run: uv run playwright install --only-shell chromium
+
+      - name: Run the QA on the images
+        run: |
+          for api in python go; do
+            for engine in postgresql mysql; do
+              uv run pytest qa --image dummy-user-manager:ci --api "$api" --engine "$engine" \
+                --qa-report "qa/output/$api-$engine.png"
+            done
+          done
+
+      - name: Keep the report of a run that failed
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: qa-images
+          path: qa/output/
+          if-no-files-found: ignore
+          retention-days: 7
+
   # The docs in English, Brazilian Portuguese and Latin American Spanish: links, anchors and the
   # same structure in every language (check_docs.py, no network), then grammar and spelling.
   # LanguageTool runs here and not in pre-commit because it needs Java and takes a while to start.
@@ -417,7 +496,7 @@ jobs:
   # depends on the matrix (test (Python X.Y) changes when Dependabot bumps the image's Python).
   # A new check job goes in needs here.
   ci-ok:
-    needs: [python-versions, lint, helm, test, go-lint, go-test, qa, text]
+    needs: [python-versions, lint, helm, test, go-lint, go-test, qa, images, text]
     if: always()
     runs-on: ubuntu-24.04
 
@@ -434,15 +513,23 @@ jobs:
             exit 1
           fi
 
-  # Publishes the image only from main (the commit SHA) and from v* tags (the version and the commit
+  # Publishes the three images: <repo> (Python), <repo>-go and <repo>-mcp. Only from main (the commit SHA) and from v* tags (the version and the commit
   # SHA). Never a `latest` tag: deployments pin an exact version (flavor latest=false turns off
   # metadata-action's latest=auto on tags).
   build-and-push:
-    needs: [lint, helm, test, go-lint, go-test, qa, text]
+    needs: [lint, helm, test, go-lint, go-test, qa, images, text]
     runs-on: ubuntu-24.04
     if: >-
       github.event_name == 'push' &&
       (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    strategy:
+      fail-fast: false # so that only what failed has to run again
+      matrix:
+        include:
+          - { suffix: "", cache: api, context: ., file: docker/Dockerfile, target: api }
+          - { suffix: -go, cache: go, context: go, file: docker/go.Dockerfile, target: "" }
+          - { suffix: -mcp, cache: mcp, context: ., file: docker/Dockerfile, target: mcp }
+    name: build-and-push (dummy-user-manager${{ matrix.suffix }})
     permissions:
       contents: read
       packages: write
@@ -461,7 +548,7 @@ jobs:
         id: meta
         uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
         with:
-          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}${{ matrix.suffix }}
           flavor: |
             latest=false
           tags: |
@@ -471,15 +558,22 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
 
-      - name: Build and push dummy-user-manager
+      - name: Read the version
+        id: version
+        run: echo "version=$(sed -nE 's/^version = "([^"]+)"$/\1/p' pyproject.toml)" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
         with:
-          context: .
-          file: docker/Dockerfile
+          context: ${{ matrix.context }}
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
           push: true
           tags: ${{ steps.meta.outputs.tags }}
-          cache-from: type=gha
-          cache-to: type=gha,mode=max
+          # Only the Go image reads it; the Python ones take the version from the package.
+          build-args: ${{ matrix.suffix == '-go' && format('VERSION={0}', steps.version.outputs.version) || '' }}
+          cache-from: type=gha,scope=${{ matrix.cache }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.cache }}
 
   # On a v* tag only, after the image is published: packages the chart and pushes it to GHCR as an
   # OCI artifact, oci://ghcr.io/<owner>/charts/dummy-user-manager:<version>. The owner comes from
