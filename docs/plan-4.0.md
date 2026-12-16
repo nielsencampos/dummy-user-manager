@@ -1293,6 +1293,17 @@ Split in two on 2026-12-16 (the maintainer agreed), one PR each:
 
 ## Phase 6: the README
 
+**The rule** (the maintainer, 2026-12-16, after reading the PR of 5a): the README is the front door, and what people look up lives in `docs/`. It has more than
+1,800 lines today. What it keeps is what somebody needs in the first minutes: what this is, whom it is for, the choices, running it in a few commands, where
+to go next, and the invitation at the end. Everything else is a page of its own in `docs/`, in the three languages, and the README has a line and a link.
+
+- Already moved in 5a: the decisions (`docs/adr/`), the project tree (`docs/TREE.md`) and the data model (`docs/data-model.md`).
+- For this phase: the reference of the API, the settings, the MCP server, running and upgrading on Kubernetes, moving to the other database, the security
+  notes, the infrastructure, and the code quality and QA. A page for each subject that a reader would look for, and not one for each old heading.
+- Nothing is copied: a subject has one home. Links from outside to the old headings break, so the release notes say where each one went.
+- What nobody would miss is cut, and listed in the report for the maintainer.
+- 5b comes first, so it makes the site for pages that do not exist yet: its menu follows the folders, and a new page shows up by itself.
+
 Rewritten from zero in the three languages: what it is, "built overkill on purpose", logo, site link,
 "Use this template", a quick start in 3 commands, the table of combinations with the command for each
 (API, database, local or external), then the rest by subject with a table of contents. Long details
