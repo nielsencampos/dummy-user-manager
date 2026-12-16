@@ -21,7 +21,7 @@ The API is stopped meanwhile: about a minute with few users. The copy itself too
   alias k='kubectl --namespace dummy-user-manager'
   up() {
     helm upgrade dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
-      --version <version> --namespace dummy-user-manager --reset-then-reuse-values --wait "$@"
+      --version <version> --namespace dummy-user-manager --reset-then-reuse-values --wait --timeout 20m "$@"
   }
   ```
 
@@ -50,14 +50,27 @@ From PostgreSQL to MySQL, both in the cluster. For the opposite direction, chang
    The log has a line for each table and ends by saying that every row was read back and compared. Its advice about
    `.env` is for Docker.
 
+   **If this step ends in an error, go back** ([below](#if-something-goes-wrong)) and start again, even if the Job ends well a bit
+   later. After an upgrade that failed, Helm takes the values from before it, with the old database.
+
 3. Start the API on the new database, with the number of replicas that you had:
 
    ```bash
-   up --set copyFrom.mode= --set replicaCount=2
+   up --set copyFrom.mode= --set replicaCount=2 --set database.engine=mysql
    ```
+
+   It says the new database again on purpose: the chart refuses to start the API on the other one.
 
 4. Log in and look around. The old database no longer runs, but its volume and its Secret are still there. Once you are sure that you
    will not need them, delete them. There is no way back from this one:
+
+   First make sure that the API is on the new one. This has to say `engine: mysql`:
+
+   ```bash
+   helm get values dummy-user-manager --namespace dummy-user-manager --all | grep engine:
+   ```
+
+   Then delete the old one:
 
    ```bash
    k delete pvc data-dummy-user-manager-postgres-0
@@ -66,7 +79,7 @@ From PostgreSQL to MySQL, both in the cluster. For the opposite direction, chang
 
 ## When one of them is outside the cluster
 
-The steps are the same, and only the second one changes. First make the Secrets with the URL and the CA of the external
+The steps are the same. The second one changes, and the third one repeats its `database` and `externalDatabase` values. First make the Secrets with the URL and the CA of the external
 database, as in [External database](../README.md#external-database-databasemodeexternal).
 
 | From | To | What step 2 sets |
@@ -102,7 +115,8 @@ opposite direction.
 | What you see | What it is |
 |---|---|
 | `copyFrom needs the API stopped` | Step 1 is missing, or a pod is still finishing: wait for it |
-| `the Job ... has not copied the data` | Step 3 came too early, or the copy failed: its log says which |
+| `the Job ... has not copied the data` | Step 3 came too early, or the copy failed: its log says which. If it is left over from another move, the message has the command that deletes it |
+| `the Job ... copied to ..., and database.engine is ...` | Step 3 would start the API on the old database: say the new one again, with all its values |
 | `The destination is not empty` in the log | The new database has other rows, often from an older move. Rows are never merged: roll back, delete that volume (step 4) and start again |
 | `database.engine=... would start on an empty database` | `copyFrom.mode` is missing in step 2 |
 | `the URL in the Secret ... is not of ...` | `database.engine` says one database and the URL another |

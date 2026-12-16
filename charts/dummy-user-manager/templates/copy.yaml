@@ -29,6 +29,8 @@ metadata:
   name: {{ $name }}-{{ .Release.Revision }}
   labels:
     {{- include "dum.copy.labels" . | nindent 4 }}
+  annotations:
+    dummy-user-manager/copies-to: {{ .Values.database.engine }} # read by checks.yaml
 spec:
   backoffLimit: 3
   template:
@@ -41,6 +43,9 @@ spec:
       {{- with .Values.imagePullSecrets }}
       imagePullSecrets:
         {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with include "dum.placement" . }}
+      {{- . | nindent 6 }}
       {{- end }}
       {{- range $step := list "migrate" "migrate-db" }}
       {{- if eq $step "migrate" }}

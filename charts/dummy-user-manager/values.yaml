@@ -103,9 +103,11 @@ podDisruptionBudget:
 
 # -- Extra annotations of the API pods.
 podAnnotations: {}
-# -- Node selector, tolerations and affinity of the API pods.
+# -- Node selector and tolerations of the pods of this project: the API, the MCP server and the copy
+# between databases. Not of the databases in the cluster.
 nodeSelector: {}
 tolerations: []
+# -- Affinity of the API pods.
 affinity: {}
 
 # ─── Database ───────────────────────────────────────────────────────────────────

@@ -67,6 +67,9 @@ spec:
           labelSelector:
             matchLabels:
               {{- include "dum.mcp.selectorLabels" . | nindent 14 }}
+      {{- with include "dum.placement" . }}
+      {{- . | nindent 6 }}
+      {{- end }}
       containers:
         - name: mcp
           image: {{ include "dum.mcp.image" . | quote }}

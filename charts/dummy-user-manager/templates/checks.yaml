@@ -19,12 +19,31 @@ checks that use it are skipped.
 {{- end }}
 {{- end }}
 {{- end }}
-{{- /* The API would start on a database without its data. */}}
-{{- if not .Values.copyFrom.mode }}
+{{- /*
+The end of a move: the API is stopped, and starts where the newest copy went, once that copy is complete.
+Only while it is stopped, since the Job of an upgrade that failed stays behind, and Helm never deletes it.
+After an upgrade that failed, --reset-then-reuse-values also brings back the database from before it.
+*/}}
+{{- $api := lookup "apps/v1" "Deployment" .Release.Namespace $name }}
+{{- if and (not .Values.copyFrom.mode) $api (eq (int (dig "spec" "replicas" 1 $api)) 0) }}
+{{- $copy := dict }}
+{{- $revision := -1 }}
 {{- range (lookup "batch/v1" "Job" .Release.Namespace "").items }}
 {{- $labels := .metadata.labels | default dict }}
-{{- if and (eq (index $labels "app.kubernetes.io/component" | default "") "copy") (eq (index $labels "app.kubernetes.io/instance" | default "") $.Release.Name) (not .status.succeeded) }}
-{{- fail (printf "the Job %s has not copied the data: read its log, then wait for it, upgrade again with copyFrom, or go back with helm rollback" .metadata.name) }}
+{{- $its := regexFind "[0-9]+$" .metadata.name | int }}
+{{- if and (eq (index $labels "app.kubernetes.io/component" | default "") "copy") (eq (index $labels "app.kubernetes.io/instance" | default "") $.Release.Name) (gt $its $revision) }}
+{{- $copy = . }}
+{{- $revision = $its }}
+{{- end }}
+{{- end }}
+{{- if $copy }}
+{{- $to := index ($copy.metadata.annotations | default dict) "dummy-user-manager/copies-to" | default "" }}
+{{- $delete := printf "kubectl -n %s delete job %s" .Release.Namespace $copy.metadata.name }}
+{{- if and (ne $to .Values.database.engine) (gt (int .Values.replicaCount) 0) }}
+{{- fail (printf "the Job %s copied to %s, and database.engine is %s: set the new database again in this step, with all its values, or go back with helm rollback. To stay on %s without a rollback, delete that Job first: %s" $copy.metadata.name $to .Values.database.engine .Values.database.engine $delete) }}
+{{- end }}
+{{- if and (eq $to .Values.database.engine) (not (dig "status" "succeeded" 0 $copy)) }}
+{{- fail (printf "the Job %s has not copied the data: read its log, then wait for it, upgrade again with copyFrom, or go back with helm rollback. If the database already has the data, delete that Job: %s" $copy.metadata.name $delete) }}
 {{- end }}
 {{- end }}
 {{- end }}

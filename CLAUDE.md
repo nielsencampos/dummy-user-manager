@@ -730,7 +730,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
     `serviceName` and the claim templates never change (`tests/test_chart.py` has them written down).
   - **`values.yaml`** is fully commented and `values.schema.json` validates it (`additionalProperties: false`). What two values say
     together is next to the object that needs it (`required`, `fail`), or in `templates/checks.yaml`, which renders nothing: the scheme of
-    an external URL against the engine, an engine that changes without `copyFrom`, a copy that did not end. Those read the cluster
+    an external URL against the engine, an engine that changes without `copyFrom`, and, while the API
+    is stopped, a copy that did not end or that went to another engine than the one it would start on (`copies-to`, on the Job). Those read the cluster
     with `lookup`, which finds nothing under `helm template` and Argo CD.
   - **`_helpers.tpl`:** `dum.database` and `dum.sourceDatabase` describe a database in the same way, and `dum.databaseEnv`,
     `dum.databaseEgress` and `dum.databaseCaVolume` take one. So an engine's port, variables and labels are in one place. `dum.imageOf` builds the three
@@ -748,6 +749,7 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   - **External mode** renders no database. With `externalDatabase.tls.existingSecret`, the CA is mounted read-only and
     `PGSSLMODE=verify-full` and `PGSSLROOTCERT`, or `MYSQL_SSL_CA`, are set. `externalDatabase.port` is empty for the engine's.
   - **The generated passwords** are kept on uninstall (`helm.sh/resource-policy: keep`), since the volume outlives the release.
+  - **`dum.placement`:** `nodeSelector` and `tolerations`, for every pod of this project and never a database.
   - **`mcp.yaml`:** a Deployment of two replicas, its Service (80 to 8001), its Secret. **`copy.yaml`:** a Job per revision with
     `migrate` and `migrate-db`, only with the API at zero replicas. `docs/switch-database-kubernetes.md` has the steps.
   - **NetworkPolicies:** one for each pod, always both directions, and each rule with its ports. The API: in on 8000; out to DNS, its database and

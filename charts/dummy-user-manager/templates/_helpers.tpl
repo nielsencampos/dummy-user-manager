@@ -335,6 +335,20 @@ the external addresses, always on its port only.
 {{- end }}
 
 {{/*
+Which nodes may run the pods of this project: the API, the MCP server and the copy.
+*/}}
+{{- define "dum.placement" -}}
+{{- with .Values.nodeSelector }}
+nodeSelector:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- with .Values.tolerations }}
+tolerations:
+  {{- toYaml . | nindent 2 }}
+{{- end }}
+{{- end }}
+
+{{/*
 To DNS, only to the cluster's DNS pods.
 */}}
 {{- define "dum.dnsEgress" -}}
