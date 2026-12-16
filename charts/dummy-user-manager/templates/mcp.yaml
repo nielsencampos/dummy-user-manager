@@ -144,5 +144,9 @@ spec:
       ports:
         - protocol: TCP
           port: 8000
+        # The Service's port, for a network plugin that looks at it before the pod's, as Amazon EKS's
+        # says it does. The API's pods have nothing there.
+        - protocol: TCP
+          port: {{ .Values.service.port }}
 {{- end }}
 {{- end }}

@@ -11,8 +11,8 @@ test CA, and the API checks it. `--api both` is another suite: both APIs at once
 (test_both_qa.py), and no other test. With `--image` the API, the migrations and the MCP server run
 from their images, as a deploy runs them. With `--url` the API already runs somewhere, such as a
 cluster: nothing is started, and its first admin is in QA_ADMIN_EMAIL and QA_ADMIN_PASSWORD. It must
-be a throwaway one, with MAX_LOGIN_ATTEMPTS=5 and BREACHED_PASSWORD_CHECK=off. The report goes to `qa/output/report.png` unless
-`--qa-report` says otherwise.
+be a throwaway one, with MAX_LOGIN_ATTEMPTS=5 and BREACHED_PASSWORD_CHECK=off. The report goes to
+`qa/output/report.png` unless `--qa-report` says otherwise.
 """
 
 from __future__ import annotations
@@ -130,8 +130,8 @@ def pytest_addoption(parser: Parser) -> None:
     )
     parser.addoption(
         "--url",
-        help="Test an API that already runs, at this URL, instead of starting one. --api and --engine "
-        "then only say what it is, in the report.",
+        help="Test an API that already runs, at this URL, instead of starting one. --api and "
+        "--engine then only say what it is, in the report.",
     )
 
 

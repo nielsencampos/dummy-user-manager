@@ -134,7 +134,7 @@ same() {
 attach() {
   k -n "$NS" debug --quiet "pod/$1" --container=netpol --profile=restricted \
     --image="$PROBE_IMAGE" --image-pull-policy=Never -- \
-    sh -c "trap exit TERM; python -m http.server $EXTRA_PORT -d /tmp & wait"
+    sh -c "trap exit TERM; python -m http.server $EXTRA_PORT --bind :: -d /tmp & wait"
   for _ in $(seq 60); do
     k -n "$NS" exec "$1" -c netpol -- true 2>/dev/null && return
     sleep 0.5
@@ -200,7 +200,7 @@ docker run -d --name "$MYSQL" --network kind -v "$WORK:/tls:ro" \
   "$(image_of mysql)" --ssl-ca=/tls/ca.pem "--ssl-cert=/tls/$MYSQL.pem" "--ssl-key=/tls/$MYSQL-key.pem" \
   --require-secure-transport=ON >/dev/null
 docker run -d --name "$OTHER" --network kind --user 0 "$PROBE_IMAGE" sh -c \
-  "python -m http.server 5432 -d /tmp & python -m http.server 3306 -d /tmp & wait" >/dev/null
+  "python -m http.server 5432 --bind :: -d /tmp & python -m http.server 3306 --bind :: -d /tmp & wait" >/dev/null
 
 # count_users ENGINE: how many the database outside the cluster has; nothing while it starts.
 count_users() {
@@ -246,7 +246,7 @@ spec:
     - name: netpol
       image: $PROBE_IMAGE
       imagePullPolicy: Never
-      command: ["sh", "-c", "for p in 8080 443 53; do python -m http.server \$p -d /tmp & done; wait"]
+      command: ["sh", "-c", "for p in 8080 443 53; do python -m http.server \$p --bind :: -d /tmp & done; wait"]
 EOF
 k -n "$PROBE_NS" wait --for=condition=Ready pod/probe --timeout=120s >/dev/null
 mapfile -t PROBE_IPS < <(k -n "$PROBE_NS" get pod probe -o jsonpath='{range .status.podIPs[*]}{.ip}{"\n"}{end}')
