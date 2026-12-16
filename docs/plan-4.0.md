@@ -1253,6 +1253,11 @@ rest). Everything here happened; check the numbers again before they are publish
   `-count=1`. What it teaches: a test that lies is worse than none, and "passed" is not enough, look whether it ran.
   Next to it, the maintainer's joke, from the days of Java: something is wrong? Close everything, clear the cache and run it again, just to
   be sure. It is the oldest ritual of the trade, XGH in its method, and this time it was the right answer.
+- **Faith, with a way back.** Born while the switch of database was being interrupted on purpose, twenty times, and the maintainer said
+  that a bit of XGH in the blood, or faith, was needed. A line for `docs/XOK.md`:
+  - pt-BR: "XGH é ter fé. XOK é ter fé e um script que volta sozinho."
+  - en: "XGH is having faith. XOK is having faith, and a script that rolls back by itself."
+  - es-419: "XGH es tener fe. XOK es tener fe y un script que vuelve atrás solo."
 
 Every command is run and every link checked.
 
