@@ -1,47 +1,81 @@
-{{ include "dum.fullname" . }} {{ .Chart.AppVersion }} is installed in the namespace {{ .Release.Namespace }}
-(image {{ include "dum.image" . }}, database: {{ .Values.database.mode }}).
+{{- $name := include "dum.fullname" . }}
+{{- $namespace := .Release.Namespace }}
+{{- $engine := eq .Values.database.engine "mysql" | ternary "MySQL" "PostgreSQL" }}
+{{- $local := eq .Values.database.mode "local" }}
+{{ $name }} {{ .Chart.AppVersion }} is installed in the namespace {{ $namespace }}
+(API: {{ .Values.api.implementation }}, image {{ include "dum.api.image" . }}; database: {{ $engine }}, {{ .Values.database.mode }}).
+{{- if .Values.copyFrom.mode }}
+
+The API is stopped while the Job copies the data to {{ $engine }}. Wait for it and read what it did:
+
+   kubectl -n {{ $namespace }} wait --for=condition=Complete --timeout=10m job -l app.kubernetes.io/component=copy
+   kubectl -n {{ $namespace }} logs -l app.kubernetes.io/component=copy -c migrate-db
+
+Then upgrade again with copyFrom.mode="" and your replicaCount. The old database was only read: if
+anything failed, `helm rollback` goes back to it. See docs/switch-database-kubernetes.md.
+{{- else }}
 
 1. Wait for the API (its migrate init container runs the migrations first):
 
-   kubectl -n {{ .Release.Namespace }} rollout status deployment/{{ include "dum.fullname" . }}
-{{- if include "dum.localDatabase" . }}
-   kubectl -n {{ .Release.Namespace }} rollout status statefulset/{{ include "dum.postgresql.fullname" . }}
+{{- if $local }}
+   kubectl -n {{ $namespace }} rollout status statefulset/{{ include (printf "dum.%s.fullname" .Values.database.engine) . }}
 {{- end }}
+   kubectl -n {{ $namespace }} rollout status deployment/{{ $name }}
 
 2. Reach it from your machine, then open http://127.0.0.1:8000/docs:
 
-   kubectl -n {{ .Release.Namespace }} port-forward service/{{ include "dum.fullname" . }} 8000:{{ .Values.service.port }}
+   kubectl -n {{ $namespace }} port-forward service/{{ $name }} 8000:{{ .Values.service.port }}
 
 3. The first admin. With ADMIN_NAME, ADMIN_EMAIL and ADMIN_PASSWORD in auth.existingSecret, the
    API created it on startup (remove them from the Secret afterwards). Otherwise, create it:
 
-   kubectl -n {{ .Release.Namespace }} exec -it deployment/{{ include "dum.fullname" . }} -c api -- /app/.venv/bin/create-admin
-{{- if include "dum.localDatabase" . }}
+{{- if eq .Values.api.implementation "go" }}
+   # The Go image has no create-admin: write the three in a file, as they are in admin.yaml below,
+   # give them to the API, and delete the file once you log in
+   #   stringData:
+   #     ADMIN_NAME: Ana Admin
+   #     ADMIN_EMAIL: ana@example.com
+   #     ADMIN_PASSWORD: "..."
+   kubectl -n {{ $namespace }} patch secret {{ include "dum.secretName" . }} --patch-file admin.yaml
+   kubectl -n {{ $namespace }} rollout restart deployment/{{ $name }}
+{{- else }}
+   kubectl -n {{ $namespace }} exec -it deployment/{{ $name }} -c api -- /app/.venv/bin/create-admin
+{{- end }}
+{{- end }}
+{{- if $local }}
 
-PostgreSQL runs in the cluster: one instance, no replicas, no backups. Fine for a demo; for
-production, use a managed database or an operator such as CloudNativePG with database.mode=external.
-{{- if not .Values.postgresql.auth.existingSecret }}
-Its password was generated into the Secret {{ include "dum.postgresql.fullname" . }}, which `helm uninstall`
+{{ $engine }} runs in the cluster: one instance, no replicas, no backups. Fine for a demo; for
+production, use a managed database or an operator with database.mode=external.
+{{- if not (index .Values .Values.database.engine).auth.existingSecret }}
+Its password was generated into the Secret {{ include (printf "dum.%s.secretName" .Values.database.engine) . }}, which `helm uninstall`
 keeps, like the data volume, so a reinstall finds both.
 {{- end }}
 {{- else }}
 
 The database URL comes from the Secret {{ .Values.externalDatabase.existingSecret }} (key {{ .Values.externalDatabase.existingSecretKey }}).
 {{- if .Values.externalDatabase.tls.existingSecret }}
-TLS: sslmode=verify-full with the CA in the Secret {{ .Values.externalDatabase.tls.existingSecret }}.
+TLS: the server's certificate and name are checked with the CA in the Secret {{ .Values.externalDatabase.tls.existingSecret }}.
 {{- else }}
-No CA was given (externalDatabase.tls.existingSecret): the connection follows the URL's sslmode,
-which may not verify the server. Set it for anything beyond a test.
+No CA was given (externalDatabase.tls.existingSecret), so nothing checks that the server is the right
+one. Set it for anything beyond a test.
 {{- end }}
+{{- end }}
+{{- if .Values.mcp.enabled }}
+
+The MCP server runs too. From your machine, http://127.0.0.1:8001/mcp:
+
+   kubectl -n {{ $namespace }} port-forward service/{{ include "dum.mcp.fullname" . }} 8001:80
+
+For other people, put an ingress with https in front of it and its name in mcp.allowedHosts: each
+request carries a personal token.
 {{- end }}
 {{- if .Values.networkPolicy.enabled }}
 
-NetworkPolicy: ingress only on 8000; egress only to DNS, the database{{ if include "dum.httpsEgress" . }} and HTTPS to public
-addresses (the breached password check){{ end }}. Enforced only if the cluster's network plugin supports it.
+NetworkPolicy: each pod reaches only what it needs. Enforced only if the cluster's network plugin
+supports it, and nothing says when it does not.
 {{- end }}
-{{- if or (not .Values.auth.existingSecret) (and (include "dum.localDatabase" .) (not .Values.postgresql.auth.existingSecret)) }}
+{{- if or (not .Values.auth.existingSecret) (and $local (not (index .Values .Values.database.engine).auth.existingSecret)) (and .Values.mcp.enabled (not .Values.mcp.existingSecret)) }}
 
 Generated secrets are read back with `lookup` on upgrades. `helm template` and Argo CD cannot do
-that and would generate new ones on every render: there, use auth.existingSecret and
-postgresql.auth.existingSecret.
+that and would generate new ones on every render: there, use the existingSecret values.
 {{- end }}

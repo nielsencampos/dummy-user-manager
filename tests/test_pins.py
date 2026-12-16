@@ -3,7 +3,7 @@ Pin Tests
 
 The PostgreSQL image is pinned (tag and digest) in several files: compose, the Helm chart's
 values, CI's service containers, and the testcontainers of the tests (Python and Go) and the QA.
-The MySQL image, in all but the chart. Dependabot bumps only some of them,
+The MySQL image too. Dependabot bumps only some of them,
 so this test fails until every copy says the same thing, and never `latest`.
 The Helm chart's version and appVersion follow the app's, CI's uv is the image's, and Go has one
 version. Every action is a commit, the QA runs on every combination, and no image is published
@@ -47,7 +47,7 @@ IMAGE_PATTERN: Final[str] = (
 # The chart's values split the reference into repository, tag and digest, as charts do.
 CHART_VALUES: Final[str] = "charts/dummy-user-manager/values.yaml"
 CHART_PATTERN: Final[str] = (
-    r"\n(\s+)repository: (postgres)\n\1tag: ([\w.\-]+)\n\1digest: (sha256:[0-9a-f]{64})\n"
+    r"\n(\s+)repository: (postgres|mysql)\n\1tag: ([\w.\-]+)\n\1digest: (sha256:[0-9a-f]{64})\n"
 )
 
 
@@ -81,15 +81,15 @@ def test_same_database_image_everywhere(image: str) -> None:
         assert references((ROOT / path).read_text(), image.split(":")[0]) == {image}, path
 
 
-def test_same_postgres_image_in_the_chart() -> None:
+def test_same_database_images_in_the_chart() -> None:
     """
-    The chart's values pin the same repository, tag and digest, once.
+    The chart's values pin the same repository, tag and digest of each database, once.
     """
     pins: list[tuple[str, str, str, str]] = findall(
         CHART_PATTERN, (ROOT / CHART_VALUES).read_text()
     )
 
-    assert [f"{name}:{tag}@{digest}" for _, name, tag, digest in pins] == [POSTGRES_IMAGE]
+    assert [f"{name}:{tag}@{digest}" for _, name, tag, digest in pins] == list(PINNED_IN)
 
 
 def test_same_uv_in_ci_and_in_the_image() -> None:

@@ -1,5 +1,5 @@
 {{- /*
-PostgreSQL for the API (database.mode=local): one instance, a StatefulSet with its own
+PostgreSQL in the cluster (database.mode=local with database.engine=postgresql): one instance, a StatefulSet with its own
 PersistentVolumeClaim, and a headless Service that gives the pod a stable DNS name, the host in
 DATABASE_URL.
 
@@ -11,7 +11,7 @@ read-only; the data volume, the socket directory and /tmp are the only writable 
 One replica, no failover, no backups. For production, run an operator such as CloudNativePG (or a
 managed PostgreSQL) and use database.mode=external.
 */ -}}
-{{- if include "dum.localDatabase" . }}
+{{- if include "dum.runs" (list . "postgresql") }}
 {{- $name := include "dum.postgresql.fullname" . }}
 {{- $ready := list "pg_isready" "-U" .Values.postgresql.auth.username "-d" .Values.postgresql.auth.database "-h" "127.0.0.1" }}
 apiVersion: v1
@@ -44,20 +44,15 @@ spec:
       {{- include "dum.postgresql.selectorLabels" . | nindent 6 }}
   template:
     metadata:
+      # Only what the selector needs: the chart's version here would restart the database on every
+      # upgrade, and the API would be without it meanwhile.
       labels:
-        {{- include "dum.postgresql.labels" . | nindent 8 }}
+        {{- include "dum.postgresql.selectorLabels" . | nindent 8 }}
     spec:
-      automountServiceAccountToken: false
-      securityContext:
-        runAsNonRoot: true
-        runAsUser: 70
-        runAsGroup: 70
-        fsGroup: 70
-        seccompProfile:
-          type: RuntimeDefault
+      {{- include "dum.podSecurity" (dict "root" . "user" 70) | nindent 6 }}
       containers:
         - name: postgres
-          image: {{ include "dum.postgresql.image" . | quote }}
+          image: {{ include "dum.databaseImage" .Values.postgresql.image | quote }}
           imagePullPolicy: {{ .Values.postgresql.image.pullPolicy }}
           securityContext:
             {{- include "dum.containerSecurityContext" . | nindent 12 }}
@@ -137,9 +132,7 @@ spec:
     - Egress
   ingress:
     - from:
-        - podSelector:
-            matchLabels:
-              {{- include "dum.api.selectorLabels" . | nindent 14 }}
+        {{- include "dum.databaseClients" . | nindent 8 }}
       ports:
         - protocol: TCP
           port: 5432

@@ -16,14 +16,19 @@ variable "kubeconfig_path" {
   default     = ""
 }
 
-variable "image" {
-  description = "Locally built API image to load into the cluster's node, e.g. dummy-user-manager:local. Empty loads nothing."
+variable "ip_family" {
+  description = "Addresses of the pods and of the Services: ipv4, ipv6 or dual."
   type        = string
-  default     = ""
+  default     = "ipv4"
+
+  validation {
+    condition     = contains(["ipv4", "ipv6", "dual"], var.ip_family)
+    error_message = "ip_family must be ipv4, ipv6 or dual."
+  }
 }
 
-variable "image_id" {
-  description = "Image ID of var.image (docker image inspect --format '{{.Id}}'). A new ID loads the image again, so a rebuild with the same tag reaches the node."
-  type        = string
-  default     = ""
+variable "images" {
+  description = "Locally built images to load into the cluster's node: the name of each one, e.g. dummy-user-manager:local, and its ID (docker image inspect --format '{{.Id}}'). A new ID loads it again, so a rebuild with the same tag reaches the node."
+  type        = map(string)
+  default     = {}
 }

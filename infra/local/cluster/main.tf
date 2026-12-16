@@ -20,14 +20,22 @@ resource "terraform_data" "cluster" {
     name       = var.cluster_name
     node_image = var.node_image
     kubeconfig = local.kubeconfig_path
+    config = yamlencode({
+      kind       = "Cluster"
+      apiVersion = "kind.x-k8s.io/v1alpha4"
+      networking = { ipFamily = var.ip_family }
+    })
   }
 
   provisioner "local-exec" {
+    environment = { CONFIG = self.input.config }
     command = join(" ", compact([
+      "printf '%s' \"$CONFIG\" |",
       "kind create cluster",
       "--name '${self.input.name}'",
       "--kubeconfig '${self.input.kubeconfig}'",
       self.input.node_image != "" ? "--image '${self.input.node_image}'" : "",
+      "--config -",
       "--wait 180s",
     ]))
   }
@@ -39,11 +47,11 @@ resource "terraform_data" "cluster" {
 }
 
 resource "terraform_data" "image" {
-  count = var.image != "" ? 1 : 0
+  for_each = var.images
 
-  triggers_replace = [terraform_data.cluster.id, var.image, var.image_id]
+  triggers_replace = [terraform_data.cluster.id, each.value]
 
   provisioner "local-exec" {
-    command = "kind load docker-image '${var.image}' --name '${var.cluster_name}'"
+    command = "kind load docker-image '${each.key}' --name '${var.cluster_name}'"
   }
 }

@@ -1,9 +1,9 @@
 {{- /*
-The API's NetworkPolicy. Its outbound calls are the database (TCP 5432 to the PostgreSQL pods of
-this release, or to externalDatabase.cidrs in external mode) and the breached password check
+The API's NetworkPolicy. Its outbound calls are the database (the pod of this release, or
+externalDatabase.cidrs in external mode, always on its port only) and the breached password check
 (BREACHED_PASSWORD_CHECK), an HTTPS request to api.pwnedpasswords.com when a password is set. So
 egress allows DNS (only to the cluster's DNS pods), the database, and HTTPS (TCP 443) to public
-addresses only: networkPolicy.httpsExcept leaves out the private ranges and the link-local one
+addresses only: httpsExcept and httpsExceptIPv6 leave out the private ranges and the link-local one
 (cloud metadata endpoints), so a request cannot reach the cluster network. Ingress is allowed only
 on the API port.
 
@@ -13,10 +13,6 @@ database's host name. For that, use a network plugin with FQDN policies (Cilium'
 README) or an egress proxy (the client honors HTTPS_PROXY).
 */ -}}
 {{- if .Values.networkPolicy.enabled }}
-{{- $local := include "dum.localDatabase" . }}
-{{- if and (not $local) (empty .Values.externalDatabase.cidrs) }}
-{{- fail "database.mode=external with networkPolicy.enabled needs externalDatabase.cidrs: the addresses of the database, e.g. [\"10.20.0.5/32\"]" }}
-{{- end }}
 apiVersion: networking.k8s.io/v1
 kind: NetworkPolicy
 metadata:
@@ -36,44 +32,22 @@ spec:
           port: 8000
   egress:
     # DNS, only to the cluster's DNS pods.
-    - to:
-        - namespaceSelector:
-            matchLabels:
-              kubernetes.io/metadata.name: {{ .Values.networkPolicy.dns.namespace }}
-          podSelector:
-            matchLabels:
-              {{- toYaml .Values.networkPolicy.dns.podLabels | nindent 14 }}
-      ports:
-        - protocol: UDP
-          port: 53
-        - protocol: TCP
-          port: 53
-    {{- if $local }}
-    # PostgreSQL, only this release's pod.
-    - to:
-        - podSelector:
-            matchLabels:
-              {{- include "dum.postgresql.selectorLabels" . | nindent 14 }}
-      ports:
-        - protocol: TCP
-          port: 5432
-    {{- else }}
-    # The external database, only at its addresses and port.
-    - to:
-        {{- range .Values.externalDatabase.cidrs }}
-        - ipBlock:
-            cidr: {{ . }}
-        {{- end }}
-      ports:
-        - protocol: TCP
-          port: {{ .Values.externalDatabase.port }}
-    {{- end }}
+    {{- include "dum.dnsEgress" . | nindent 4 }}
+    # The database, only its pod or its addresses, and only its port.
+    {{- include "dum.databaseEgress" (dict "root" . "db" (include "dum.database" . | fromYaml)) | nindent 4 }}
     {{- if include "dum.httpsEgress" . }}
-    # HTTPS to public addresses, for api.pwnedpasswords.com.
+    # HTTPS to public addresses, for api.pwnedpasswords.com. An IPv6 cluster needs the second one:
+    # without it the check never gets out, and then accepts every password.
     - to:
         - ipBlock:
             cidr: 0.0.0.0/0
             {{- with .Values.networkPolicy.httpsExcept }}
+            except:
+              {{- toYaml . | nindent 14 }}
+            {{- end }}
+        - ipBlock:
+            cidr: "::/0"
+            {{- with .Values.networkPolicy.httpsExceptIPv6 }}
             except:
               {{- toYaml . | nindent 14 }}
             {{- end }}

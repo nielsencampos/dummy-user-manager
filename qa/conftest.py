@@ -9,7 +9,9 @@ Run with `uv run pytest qa`, or `uv run pytest qa --engine mysql`. With `--api g
 one, built from `go/` on the spot. With `--tls` the database only takes TLS, with a certificate of a
 test CA, and the API checks it. `--api both` is another suite: both APIs at once on one database
 (test_both_qa.py), and no other test. With `--image` the API, the migrations and the MCP server run
-from their images, as a deploy runs them. The report goes to `qa/output/report.png` unless
+from their images, as a deploy runs them. With `--url` the API already runs somewhere, such as a
+cluster: nothing is started, and its first admin is in QA_ADMIN_EMAIL and QA_ADMIN_PASSWORD. It must
+be a throwaway one, with MAX_LOGIN_ATTEMPTS=5 and BREACHED_PASSWORD_CHECK=off. The report goes to `qa/output/report.png` unless
 `--qa-report` says otherwise.
 """
 
@@ -125,6 +127,11 @@ def pytest_addoption(parser: Parser) -> None:
         "--image",
         help="Run the images instead of the source: the name and tag of the Python one, such as "
         "dummy-user-manager:local. The others have the same tag, and -go and -mcp after the name.",
+    )
+    parser.addoption(
+        "--url",
+        help="Test an API that already runs, at this URL, instead of starting one. --api and --engine "
+        "then only say what it is, in the report.",
     )
 
 
@@ -472,26 +479,36 @@ def running(command: list[str], settings: dict[str, str], log: Path) -> Iterator
 
 
 @fixture(scope="session")
-def server(
-    request: FixtureRequest, tmp_path_factory: TempPathFactory, database: DatabaseServer
-) -> Iterator[Server]:
+def server(request: FixtureRequest, tmp_path_factory: TempPathFactory) -> Iterator[Server]:
     """
-    Start the API on a free port, the throwaway database and a random key and admin password.
+    Start the API on a free port, the throwaway database and a random key and admin password. Or
+    find the one that already runs, with --url.
 
     Args:
         request (FixtureRequest): pytest's request fixture, for the --api option.
         tmp_path_factory (TempPathFactory): pytest's temporary directories.
-        database (DatabaseServer): The migrated throwaway database.
 
     Yields:
         Server: The running API.
     """
     api: str = str(request.config.getoption("--api"))
+    url: str | None = request.config.getoption("--url")
+
+    QA_REPORT.api = "Go" if api == "go" else "Python (FastAPI)"
+
+    if url:
+        QA_REPORT.api += f", at {url}"
+        QA_REPORT.database = (
+            "MySQL" if request.config.getoption("--engine") == "mysql" else "PostgreSQL"
+        )
+
+        yield Server(url, environ["QA_ADMIN_EMAIL"], environ["QA_ADMIN_PASSWORD"])
+        return
+
+    database: DatabaseServer = request.getfixturevalue("database")
     workdir: Path = tmp_path_factory.mktemp("qa-server")
     port: int = free_port()
     settings: dict[str, str] = api_settings(database, port, workdir / "logs")
-
-    QA_REPORT.api = "Go" if api == "go" else "Python (FastAPI)"
 
     if request.config.getoption("--image"):
         QA_REPORT.api += ", from its image"

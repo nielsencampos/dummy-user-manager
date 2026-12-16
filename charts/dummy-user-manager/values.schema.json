@@ -30,6 +30,63 @@
     "cidr": {
       "type": "string",
       "pattern": "^[0-9a-fA-F:.]+/[0-9]{1,3}$"
+    },
+    "projectImage": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "repository": { "type": "string" },
+        "tag": { "type": "string" },
+        "digest": { "type": "string", "pattern": "^$|^sha256:[0-9a-f]{64}$" }
+      }
+    },
+    "databasePort": {
+      "description": "Empty is the engine's port.",
+      "oneOf": [{ "type": "integer", "minimum": 1, "maximum": 65535 }, { "const": "" }]
+    },
+    "databaseTls": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "existingSecret": { "$ref": "#/definitions/name" },
+        "caKey": { "$ref": "#/definitions/secretKey" }
+      }
+    },
+    "localDatabase": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "image": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["repository", "tag"],
+          "properties": {
+            "repository": { "type": "string", "minLength": 1 },
+            "tag": { "type": "string", "minLength": 1, "not": { "const": "latest" } },
+            "digest": { "type": "string", "pattern": "^$|^sha256:[0-9a-f]{64}$" },
+            "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
+          }
+        },
+        "auth": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "username": { "type": "string", "pattern": "^[a-z_][a-z0-9_]*$" },
+            "database": { "type": "string", "pattern": "^[a-z_][a-z0-9_]*$" },
+            "existingSecret": { "$ref": "#/definitions/name" },
+            "existingSecretKey": { "$ref": "#/definitions/secretKey" }
+          }
+        },
+        "persistence": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "size": { "type": "string", "pattern": "^[0-9]+(Mi|Gi|Ti)$" },
+            "storageClass": { "type": "string" }
+          }
+        },
+        "resources": { "$ref": "#/definitions/resources" }
+      }
     }
   },
   "properties": {
@@ -46,8 +103,7 @@
         },
         "tag": {
           "type": "string",
-          "not": { "const": "latest" },
-          "description": "An exact version; empty means the chart's appVersion. Never latest."
+          "description": "An exact version; empty means the chart's appVersion. The templates refuse latest."
         },
         "digest": { "type": "string", "pattern": "^$|^sha256:[0-9a-f]{64}$" },
         "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
@@ -61,7 +117,25 @@
         "properties": { "name": { "type": "string", "minLength": 1 } }
       }
     },
-    "replicaCount": { "type": "integer", "minimum": 1 },
+    "serviceAccount": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "create": { "type": "boolean" },
+        "name": { "$ref": "#/definitions/name" },
+        "annotations": { "type": "object", "additionalProperties": { "type": "string" } }
+      }
+    },
+    "api": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "implementation": { "enum": ["python", "go"] },
+        "goImage": { "$ref": "#/definitions/projectImage" },
+        "goMemLimit": { "type": "string", "pattern": "^[1-9][0-9]*(B|KiB|MiB|GiB)$" }
+      }
+    },
+    "replicaCount": { "type": "integer", "minimum": 0 },
     "config": {
       "type": "object",
       "additionalProperties": false,
@@ -114,64 +188,55 @@
       "additionalProperties": false,
       "required": ["mode"],
       "properties": {
+        "engine": { "enum": ["postgresql", "mysql"] },
         "mode": {
           "enum": ["local", "external"],
-          "description": "local: the chart's PostgreSQL StatefulSet; external: externalDatabase."
+          "description": "local: a StatefulSet of the chart; external: externalDatabase."
         }
       }
     },
-    "postgresql": {
-      "type": "object",
-      "additionalProperties": false,
-      "properties": {
-        "image": {
-          "type": "object",
-          "additionalProperties": false,
-          "required": ["repository", "tag"],
-          "properties": {
-            "repository": { "type": "string", "minLength": 1 },
-            "tag": { "type": "string", "minLength": 1, "not": { "const": "latest" } },
-            "digest": { "type": "string", "pattern": "^$|^sha256:[0-9a-f]{64}$" },
-            "pullPolicy": { "enum": ["Always", "IfNotPresent", "Never"] }
-          }
-        },
-        "auth": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "username": { "type": "string", "pattern": "^[a-z_][a-z0-9_]*$" },
-            "database": { "type": "string", "pattern": "^[a-z_][a-z0-9_]*$" },
-            "existingSecret": { "$ref": "#/definitions/name" },
-            "existingSecretKey": { "$ref": "#/definitions/secretKey" }
-          }
-        },
-        "persistence": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "size": { "type": "string", "pattern": "^[0-9]+(Mi|Gi|Ti)$" },
-            "storageClass": { "type": "string" }
-          }
-        },
-        "resources": { "$ref": "#/definitions/resources" }
-      }
-    },
+    "postgresql": { "$ref": "#/definitions/localDatabase" },
+    "mysql": { "$ref": "#/definitions/localDatabase" },
     "externalDatabase": {
       "type": "object",
       "additionalProperties": false,
       "properties": {
         "existingSecret": { "$ref": "#/definitions/name" },
         "existingSecretKey": { "$ref": "#/definitions/secretKey" },
-        "tls": {
-          "type": "object",
-          "additionalProperties": false,
-          "properties": {
-            "existingSecret": { "$ref": "#/definitions/name" },
-            "caKey": { "$ref": "#/definitions/secretKey" }
+        "tls": { "$ref": "#/definitions/databaseTls" },
+        "port": { "$ref": "#/definitions/databasePort" },
+        "cidrs": { "type": "array", "items": { "$ref": "#/definitions/cidr" } }
+      }
+    },
+    "copyFrom": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "mode": { "enum": ["", "local", "external"] },
+        "existingSecret": { "$ref": "#/definitions/name" },
+        "existingSecretKey": { "$ref": "#/definitions/secretKey" },
+        "tls": { "$ref": "#/definitions/databaseTls" },
+        "port": { "$ref": "#/definitions/databasePort" },
+        "cidrs": { "type": "array", "items": { "$ref": "#/definitions/cidr" } }
+      }
+    },
+    "mcp": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "image": { "$ref": "#/definitions/projectImage" },
+        "replicaCount": { "type": "integer", "minimum": 1 },
+        "existingSecret": { "$ref": "#/definitions/name" },
+        "allowedHosts": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$",
+            "description": "A name, with no scheme, path nor wildcard."
           }
         },
-        "port": { "type": "integer", "minimum": 1, "maximum": 65535 },
-        "cidrs": { "type": "array", "items": { "$ref": "#/definitions/cidr" } }
+        "resources": { "$ref": "#/definitions/resources" }
       }
     },
     "networkPolicy": {
@@ -192,7 +257,11 @@
           }
         },
         "allowHttpsEgress": { "type": "boolean" },
-        "httpsExcept": { "type": "array", "items": { "$ref": "#/definitions/cidr" } }
+        "httpsExcept": { "type": "array", "items": { "$ref": "#/definitions/cidr" } },
+        "httpsExceptIPv6": {
+          "type": "array",
+          "items": { "type": "string", "pattern": "^[0-9a-fA-F.]*:[0-9a-fA-F:.]*/[0-9]{1,3}$" }
+        }
       }
     }
   },
@@ -209,6 +278,15 @@
             "properties": { "existingSecret": { "minLength": 1 } }
           }
         }
+      }
+    },
+    {
+      "if": {
+        "required": ["copyFrom"],
+        "properties": { "copyFrom": { "properties": { "mode": { "const": "external" } } } }
+      },
+      "then": {
+        "properties": { "copyFrom": { "properties": { "existingSecret": { "minLength": 1 } } } }
       }
     }
   ]
