@@ -107,6 +107,8 @@ class TestServe:
                     "port": 8000,
                     "log_level": "info",
                     "reload": False,
+                    "access_log": False,
+                    "timeout_graceful_shutdown": 25,
                 },
             )
         ]
@@ -169,6 +171,8 @@ class TestServe:
             "port": 9001,
             "log_level": "debug",
             "reload": True,
+            "access_log": False,
+            "timeout_graceful_shutdown": 25,
         }
         assert environ["MAX_LOGIN_ATTEMPTS"] == "3"
 

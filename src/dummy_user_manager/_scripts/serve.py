@@ -15,11 +15,16 @@ import sys
 from os import getenv
 from pathlib import Path
 from sys import exit as sys_exit
+from typing import Final
 
 from dotenv import load_dotenv
 from uvicorn import run
 
 from dummy_user_manager.core import ConfigurationError, load_log_level, load_port
+
+# How long a stop waits for the requests in progress. With no limit, a client that never finishes
+# its request keeps the process alive. Below the 30 seconds that Kubernetes waits before it kills it.
+SHUTDOWN_TIMEOUT_SECONDS: Final[int] = 25
 
 
 def main() -> None:
@@ -48,6 +53,8 @@ def main() -> None:
         port=port,
         log_level=log_level,
         reload=reload,
+        access_log=False,  # its lines have the query, and so the name or email of a filter
+        timeout_graceful_shutdown=SHUTDOWN_TIMEOUT_SECONDS,
     )
 
 
