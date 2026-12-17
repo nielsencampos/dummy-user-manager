@@ -58,7 +58,7 @@ As cinco linhas do `.env`:
 
 Abra <http://localhost:8000/docs>, clique em **Authorize** e entre com o e-mail (no campo `username`) e a senha. Pronto, a API é sua.
 
-Quer companhia? Este comando cria 26 usuários inventados, um para cada letra do alfabeto. As senhas deles são públicas, então é só para brincar na sua máquina:
+Quer companhia? Em outro terminal, este comando cria 26 usuários inventados, um para cada letra do alfabeto. As senhas deles são públicas, então é só para brincar na sua máquina:
 
 ```bash
 docker compose --env-file .env -f docker/docker-compose.yml run --rm migrate seed
@@ -98,7 +98,7 @@ O `.env` decide o que sobe:
 |---|---|---|
 | `DUM_API` | `python` (padrão), `go` | A API |
 | `DUM_DATABASE` | `postgresql` (padrão), `mysql`, `external` | O banco: um contêiner aqui ou um que já roda em outro lugar |
-| `COMPOSE_PROFILES` | vazio (padrão), `mcp` | Se o [servidor MCP](#servidor-mcp) também sobe |
+| `COMPOSE_PROFILES` | vazio (padrão), `mcp` | Se o [servidor MCP](#servidor-mcp) também sobe. Ele precisa ainda da `DUM_MCP_STATE_KEY`, um segredo aleatório |
 
 - **Para trocar de API**, mude o `DUM_API` e rode o mesmo comando. Os usuários, as senhas e as sessões ficam no banco.
 - **Para trocar de banco**, não mude só o `.env`: o outro começaria vazio. [Um script leva os dados](#mudando-para-o-outro-banco).
@@ -135,7 +135,7 @@ uv run --env-file .env create-admin   # pergunta nome, e-mail e senha
 uv run serve                          # http://localhost:8000
 ```
 
-- **No MySQL:** no `.env`, defina `DUM_DATABASE=mysql` e `MYSQL_PASSWORD`, e use a linha `DATABASE_URL` do MySQL que já está lá, comentada. Depois, `up -d mysql` no lugar de
+- **No MySQL:** no `.env`, defina `DUM_DATABASE=mysql` e `MYSQL_PASSWORD`, e use a linha `DATABASE_URL` do MySQL no lugar da do PostgreSQL: ela já está lá, comentada. Depois, `up -d mysql` no lugar de
   `up -d postgres`.
 - **A API em Go** está em [`go/`](go). Com as tabelas já criadas, `(cd go && go run ./cmd/api)` a inicia. Ela lê as variáveis do ambiente, nunca o `.env`.
 - **Se o `migrate` parar**, rode de novo: ele termina o que faltou. Se a mensagem falar de uma tabela em uso, encerre antes a transação que alguém deixou aberta no banco.
@@ -209,7 +209,7 @@ Um pod, com um volume de 1 GiB na StorageClass padrão do cluster (sem uma, o vo
 [CloudNativePG](https://cloudnative-pg.io/), no modo externo.
 
 - **Os dados e a senha sobrevivem ao `helm uninstall`.** Apagar o namespace apaga tudo.
-- **Com Argo CD ou `helm template`, crie todos os Secrets você mesmo.** Eles renderizam sem olhar o cluster, então cada vez geraria segredos novos:
+- **Com Argo CD ou `helm template`, crie todos os Secrets você mesmo.** Eles renderizam sem olhar o cluster, então gerariam segredos novos a cada vez:
 
   ```bash
   umask 077
@@ -347,7 +347,7 @@ Com ele, um assistente de IA consulta os usuários e, se você permitir, altera.
 
 3. Pergunte: "quantos usuários estão bloqueados?"
 
-- **Com um token `read:write` de um admin**, ele também cria, edita, inativa, reativa e muda papéis. Antes de mudar quem consegue entrar, ele pergunta a você, e o modelo não pode responder no seu lugar.
+- **Com um token `read:write` de um admin**, ele também cria, edita, inativa e reativa usuários, e muda papéis. Antes de mudar quem consegue entrar, ele pergunta a você, e o modelo não pode responder no seu lugar.
 - **Não faça commit desse arquivo:** quem tiver o token pode usar a API como você.
 
 [Servidor MCP](docs/mcp-server.pt-BR.md) tem cada ferramenta, como rodar sem Docker ou como um serviço para várias pessoas, e as [notas de segurança](docs/mcp-server.pt-BR.md#notas-de-segurança).

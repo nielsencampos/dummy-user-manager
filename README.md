@@ -58,7 +58,7 @@ The five lines of `.env`:
 
 Open <http://localhost:8000/docs>, click **Authorize** and log in with the email (in the `username` field) and the password. That is it, the API is yours.
 
-Want some company? This command creates 26 made-up users, one for each letter of the alphabet. Their passwords are public, so it is only for playing on your own machine:
+Want some company? In another terminal, this command creates 26 made-up users, one for each letter of the alphabet. Their passwords are public, so it is only for playing on your own machine:
 
 ```bash
 docker compose --env-file .env -f docker/docker-compose.yml run --rm migrate seed
@@ -98,7 +98,7 @@ At rest, each one takes about this much:
 |---|---|---|
 | `DUM_API` | `python` (default), `go` | The API |
 | `DUM_DATABASE` | `postgresql` (default), `mysql`, `external` | The database: a container here, or one that already runs somewhere else |
-| `COMPOSE_PROFILES` | empty (default), `mcp` | Whether the [MCP server](#mcp-server) also starts |
+| `COMPOSE_PROFILES` | empty (default), `mcp` | Whether the [MCP server](#mcp-server) also starts. It needs `DUM_MCP_STATE_KEY` too, a random secret |
 
 - **To change the API**, change `DUM_API` and run the same command. The users, the passwords and the sessions are in the database.
 - **To change the database**, do not just edit `.env`: the other one would start empty. [A script takes the data along](#move-to-the-other-database).
@@ -135,7 +135,7 @@ uv run --env-file .env create-admin   # asks for the name, the email and the pas
 uv run serve                          # http://localhost:8000
 ```
 
-- **On MySQL:** in `.env`, set `DUM_DATABASE=mysql` and `MYSQL_PASSWORD`, and use the MySQL `DATABASE_URL` line that is already there, commented out. Then `up -d mysql` instead of
+- **On MySQL:** in `.env`, set `DUM_DATABASE=mysql` and `MYSQL_PASSWORD`, and use the MySQL `DATABASE_URL` line in place of the PostgreSQL one: it is already there, commented out. Then `up -d mysql` instead of
   `up -d postgres`.
 - **The Go API** is in [`go/`](go). Once the tables exist, `(cd go && go run ./cmd/api)` starts it. It reads the variables of the environment, never `.env`.
 - **If `migrate` stops**, run it again: it finishes what is missing. If the message is about a table in use, first end the transaction that somebody left open on the database.

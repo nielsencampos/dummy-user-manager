@@ -157,7 +157,7 @@ sequenceDiagram
 - **No connection waits for bcrypt.** Each copy of the API has 10 connections. Held for 200 milliseconds each, they would be gone with 50 logins a second.
 - **So the user is read twice.** Between the first read and the lock, somebody may have changed the password or blocked the user. The second look, with
   the row locked, decides.
-- **The state is told only to who knows the password.** "User is blocked" to anybody else would confirm that the account exists.
+- **The state is told only to whoever knows the password.** "User is blocked" to anybody else would confirm that the account exists.
 
 ### A refresh
 
@@ -382,7 +382,7 @@ flowchart TB
   answering for 5 seconds: without that, some requests were lost in every deployment.
 - **One pod of the database.** Two would need replication, failover and backups, which is the work of a managed service or of an operator. If this pod stops, so does the
   system. For a demo that is fine, and for anything serious there is the next view.
-- **Two health checks.** `/health` says that the process is alive, and Kubernetes restarts who fails it. `/health/ready` asks the database, and who
+- **Two health checks.** `/health` says that the process is alive, and Kubernetes restarts a pod that fails it. `/health/ready` asks the database, and a pod that
   fails it just gets no traffic: a restart would not bring a database back.
 
 ### A managed cloud: EKS with RDS, as a reference
@@ -533,7 +533,7 @@ No solution is free of bugs. This project does what it can to prevent each one, 
 | | With what |
 |---|---|
 | **Prevent** | Locks in the database, the contract, pinned versions |
-| **Find early** | Tests on both databases, the readiness check, a review of each phase before the merge |
+| **Find early** | Tests on both databases, the readiness check, a review of each change before the merge |
 | **Limit the damage** | Network policies, short tokens, an admin who can always log in, no secret in a log |
 
 What we know, and left as it is:

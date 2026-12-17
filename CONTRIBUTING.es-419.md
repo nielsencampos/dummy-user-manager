@@ -61,7 +61,7 @@ el asistente. Para una revisión, las skills `ponytail-review` y `ponytail-audit
   Los hooks de pre-commit ejecutan codespell (ortografía en inglés), Ruff (lint y formato), Pyright
   y verificaciones básicas de los archivos en cada commit. El CI ejecuta las mismas verificaciones.
 - Las pruebas corren sobre un PostgreSQL y un MySQL desechables que levanta testcontainers (Docker debe
-  estar en ejecución; `--engine postgresql` basta mientras trabajas). Agrega o actualiza pruebas para cualquier cambio en una regla, en el SQL o en quién puede llamar una ruta. Un cambio en el esquema de la base de datos es una migración nueva de
+  estar en ejecución; `--engine postgresql` basta mientras trabajas). Agrega o actualiza pruebas para cualquier cambio en una regla, en el SQL o en quién puede llamar a una ruta. Un cambio en el esquema de la base de datos es una migración nueva de
   Alembic (`uv run --env-file .env alembic revision -m "..."`), nunca la edición de una ya publicada.
 - Antes de un release, ejecuta la suite de QA de Playwright contra la API en vivo
   (`uv run pytest qa`; consulta [Calidad](docs/quality.es-419.md#qa), que tiene todas las verificaciones).
@@ -79,7 +79,7 @@ el asistente. Para una revisión, las skills `ponytail-review` y `ponytail-audit
   scripts/languagetool.sh --background && uv run python scripts/check_text.py
   uv run python scripts/check_docs.py
   ```
-  El CI también ejecuta ambas. Si LanguageTool señala algo que no es un error real, como el nombre
+  El CI también ejecuta las dos verificaciones. Si LanguageTool señala algo que no es un error real, como el nombre
   de un producto, permítelo en `scripts/text_check.toml` con un comentario.
 
 ## Enviar un pull request

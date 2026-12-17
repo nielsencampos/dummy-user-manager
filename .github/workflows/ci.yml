@@ -6,7 +6,7 @@ on:
 
 # Every action is pinned to a full commit SHA (the version in the comment), so a moved or hijacked
 # tag cannot change what runs here; Dependabot updates the SHA and the comment together.
-# Read-only by default; only build-and-push gets more (packages: write, to push to GHCR).
+# Read-only by default; only the jobs that publish get more (build-and-push, chart-release and site-release).
 permissions:
   contents: read
 

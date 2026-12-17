@@ -23,7 +23,7 @@ Antes de escrever qualquer código, se situe no projeto `dummy-user-manager`. N�
    - `git status`, a branch atual e `git log origin/main -5`
    - os pull requests abertos e o CI de cada um, incluindo os do Dependabot: `gh pr list`
    - se os testes passam: `uv sync && uv run pytest` (o Docker precisa estar rodando: os testes
-     sobem um container do PostgreSQL e um do MySQL)
+     sobem um contêiner do PostgreSQL e um do MySQL)
    - se a API sobe: PostgreSQL no ar
      (`docker compose --env-file .env -f docker/docker-compose.yml up -d postgres`),
      `uv run --env-file .env migrate`, `uv run serve` e depois `curl localhost:8000/health`
@@ -83,8 +83,8 @@ Regras fáceis de quebrar:
   por um Secret, nunca por um value).
 - Nunca `latest`: imagens fixadas por tag e digest; runners, ferramentas e actions pela versão
   exata.
-- Toda mudança num documento traduzido (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, este
-  prompt) atualiza as versões em inglês, em português do Brasil e em espanhol latino-americano no
+- Toda mudança num documento traduzido (os da raiz, este prompt e quase toda
+  página de `docs/`) atualiza as versões em inglês, em português do Brasil e em espanhol latino-americano no
   mesmo PR.
 
 Para uma revisão, use a skill `ponytail-review` (uma mudança) ou a `ponytail-audit` (o repo

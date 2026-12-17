@@ -2,7 +2,7 @@
 
 [English](quality.md) · **Português (Brasil)** · [Español (Latinoamérica)](quality.es-419.md)
 
-Como conferimos o projeto, e como rodar cada checagem na sua máquina. O CI roda tudo isto a cada mudança:
+Como conferimos o projeto, e como rodar cada checagem na sua máquina. O CI roda tudo isto a cada mudança, menos a checagem das políticas de rede:
 [CI/CD](xok.pt-BR.md#cicd) mostra o caminho, passo a passo. O Docker precisa estar rodando para os testes e para o QA.
 
 ## Os comandos

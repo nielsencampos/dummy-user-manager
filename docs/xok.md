@@ -34,7 +34,7 @@ This one is serious. When several people change the same code, or one person doe
   - **Continuous delivery:** after the tests, the version is ready to be installed. A person decides when.
   - **Continuous deployment:** there is no person. Whatever passes the tests goes to production by itself.
 
-For who writes code, it means that "it works on my machine" is no longer an argument, and that releasing stops being an event. GitHub has [a good introduction](https://github.com/resources/articles/ci-cd).
+For whoever writes code, it means that "it works on my machine" is no longer an argument, and that releasing stops being an event. GitHub has [a good introduction](https://github.com/resources/articles/ci-cd).
 
 **This project does continuous delivery.** From a push to something you can install:
 
@@ -81,7 +81,7 @@ Or, as music:
 
 - **XGH is punk.** Three chords, the volume at the top, and commit.
 - **CI/CD is the well-recorded single.** Rehearsed, in time, three minutes long, and it works on the radio.
-- **XOK is progressive rock.** Twenty minutes, a change of rhythm that nobody asked for, and a flute solo because it was possible. Who likes it finds every second necessary.
+- **XOK is progressive rock.** Twenty minutes, a change of rhythm that nobody asked for, and a flute solo because it was possible. Whoever likes it finds every second necessary.
 
 This project could have been a three-minute song about users. It became a double concept album, with two APIs, two databases, and a duck in a tie on the cover. All three are good music. The art is in knowing which one the moment asks for.
 
@@ -103,7 +103,7 @@ With these, updating a package becomes what it should be: boring. Then, subject 
 | **The database** | The one in the tutorial | Two, with the same behavior, and a tool to move between them | One. With no preference, PostgreSQL. Learn it well |
 | **Network rules** | Everything open, until the day it matters | A policy for each pod, tried from the inside in 8 combinations | The database out of the internet. That alone is most of it |
 | **Versions** | `latest`, and a surprise on a Monday | Digests, and tests that compare where they are written | A lock file, committed, and a robot that proposes updates |
-| **Documentation** | "The code is the documentation", says who wrote it | Three languages, with checks of links, grammar and structure | A README that takes somebody from zero to running, tried by somebody else |
+| **Documentation** | "The code is the documentation", says whoever wrote it | Three languages, with checks of links, grammar and structure | A README that takes somebody from zero to running, tried by somebody else |
 | **Deploy on a Friday** | At 6 p.m., with the phone off | Never, and it is in the [manifesto](#the-manifesto) | Not if going back is hard. If going back is easy and tested, it is a day like any other |
 
 Sometimes the right point is closer to XGH than to us. A script that you will use once needs no test. A prototype to find out whether anybody wants the thing can be ugly, as long as **it is thrown away later**, which is the part that never happens.
@@ -117,7 +117,7 @@ Excess costs time. Sometimes it pays some back. This is our scoreboard, with wha
 | **Recording every answer of the API** | Each change of a message is a change in a file, and somebody reads it | Two bugs that were already in 3.0.0. Some people could not log in with their email as they had registered it, and a password could end in an invisible line break | Only your own site calls your API |
 | **Removing each lock to see the test fail** | Many runs, one for each lock and database | Tests that passed for the wrong reason: MySQL's own locks hid the one that was missing | Two requests never change the same thing at once |
 | **Asking a person to click** | Half an hour of somebody | With hundreds of tests passing, a question cut in half and a box that confused who had to answer | Never. Always do this one |
-| **A second review before each merge, by who did not write it** | Waiting | A date that changed when it should not, and a limit that was missing: five requests could stop a copy of the API | You can skip the ceremony, not the second pair of eyes |
+| **A second review before each merge, by somebody who did not write it** | Waiting | A date that changed when it should not, and a limit that was missing: five requests could stop a copy of the API | You can skip the ceremony, not the second pair of eyes |
 | **Reading the network rules again** | One bad joke | See below | The database is out of the internet, and that is enough for you |
 
 About that last one. Somebody made a joke about `0.0.0.0/0`, the address that means "everybody", and its twin in IPv6. To see whether the joke was right, we read our own rules, and the twin was missing. In a cluster with only IPv6, the check for leaked
@@ -222,7 +222,7 @@ With due solemnity, the rules of eXtreme OverKill engineering:
 6. **`latest` is not a version. It is a mood.**
 7. **XGH is having faith. XOK is having faith, and a script that rolls back by itself.**
 8. **Every "Are you sure?" was written by someone nobody asked.**<br>
-   Our script that changes databases asks once, and never deletes the old one: it only shows the command.
+   Our script that changes databases asks once, and never deletes the old one: it only says where it is.
 9. **In case of emergency, break the glass. Behind it there is a note: fix the CI.**
 
 And the golden rule:

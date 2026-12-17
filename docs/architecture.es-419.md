@@ -110,7 +110,7 @@ rutas. Un usuario que debía borrarse y sigue ahí está en los services. Y la p
 
 Las dos API solo difieren donde difieren sus lenguajes:
 
-- **Quién puede llamar una ruta.** En Python es el tipo de un parámetro (`CurrentUser`, `AdminUser`). En Go es una columna de la tabla de rutas. En las dos,
+- **Quién puede llamar a una ruta.** En Python es el tipo de un parámetro (`CurrentUser`, `AdminUser`). En Go es una columna de la tabla de rutas. En las dos,
   **una ruta que no dice nada queda cerrada para los tokens personales**: para abrirla, alguien tiene que escribirlo.
 - **La transacción.** En Python, el objeto `Database` guarda la conexión actual, una por hilo. En Go, la transacción es un valor (`tx`) que la
   función recibe, y así se ve en el código qué participa en ella.
@@ -126,7 +126,7 @@ Antes de la ruta, toda solicitud pasa por las mismas verificaciones, en el mismo
 
 ### Un login
 
-La contraseña se guarda como un hash [bcrypt](https://es.wikipedia.org/wiki/Bcrypt): un cálculo lento a propósito, de unos 200 milisegundos, para que adivinar salga caro. Ese paso
+La contraseña se guarda como un hash [bcrypt](https://en.wikipedia.org/wiki/Bcrypt): un cálculo lento a propósito, de unos 200 milisegundos, para que adivinar salga caro. Ese paso
 lento le da forma a todo lo demás.
 
 ```mermaid
@@ -435,7 +435,7 @@ se abren, y casi todas fallan de la misma manera: en silencio.
 
 ```mermaid
 flowchart TB
-    pod["Pod de la API"] --> dns["1. El nombre resuelve"]
+    pod["Pod de la API"] --> dns["1. El nombre se resuelve"]
     dns --> route["2. Hay una ruta, de ida y de vuelta"]
     route --> policy["3. La NetworkPolicy deja salir"]
     policy --> firewall["4. El firewall deja entrar"]
@@ -465,7 +465,7 @@ kubectl -n dummy-user-manager logs "$pod" --container=way-1   # para repetirlo, 
 
 | Dice | Significa | Ve a |
 |---|---|---|
-| `gaierror` | El nombre no resuelve | Paso 1 |
+| `gaierror` | El nombre no se resuelve | Paso 1 |
 | `TimeoutError` | Nadie respondió: algo en el camino descarta los paquetes | Pasos 2, 3 y 4 |
 | `OSError`, junto a una dirección IPv6 | El pod no tiene IPv6 | Nada que hacer, si también hay una IPv4 |
 | `ConnectionRefusedError` | Una máquina respondió, y nada escucha en ese puerto | La dirección y el puerto |
@@ -533,7 +533,7 @@ No existe una solución sin fallas. Este proyecto busca evitar cada una, encontr
 | | Con qué |
 |---|---|
 | **Evitar** | Bloqueos en la base de datos, el contrato, versiones fijas |
-| **Encontrar pronto** | Pruebas en las dos bases de datos, la verificación de readiness, una revisión de cada fase antes del merge |
+| **Encontrar pronto** | Pruebas en las dos bases de datos, la verificación de readiness, una revisión de cada cambio antes del merge |
 | **Limitar el daño** | Políticas de red, tokens cortos, un admin que siempre puede entrar, ningún secreto en el log |
 
 Lo que conocemos, y se quedó como está:

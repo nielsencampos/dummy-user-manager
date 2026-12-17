@@ -2,7 +2,7 @@
 
 [English](quality.md) · [Português (Brasil)](quality.pt-BR.md) · **Español (Latinoamérica)**
 
-Cómo se verifica el proyecto, y cómo ejecutar cada verificación en tu máquina. El CI ejecuta todo esto en cada cambio:
+Cómo se verifica el proyecto, y cómo ejecutar cada verificación en tu máquina. El CI ejecuta todo esto en cada cambio, menos la verificación de las políticas de red:
 [CI/CD](xok.es-419.md#cicd) muestra el camino, paso a paso. Docker debe estar en ejecución para las pruebas y para el QA.
 
 ## Los comandos
@@ -27,7 +27,7 @@ consulta [Verificación de las políticas de red](infrastructure.es-419.md#verif
 ## Las pruebas
 
 Usan un PostgreSQL y un MySQL reales, nunca uno de mentira. [testcontainers](https://testcontainers.com/) inicia los dos una vez por ejecución, con imágenes fijadas, y los borra al
-final. `--engine postgresql` o `--engine mysql` ejecuta solo una de las dos. El CI da las suyas, en `TEST_DATABASE_URL` y `TEST_MYSQL_DATABASE_URL`.
+final. `--engine postgresql` o `--engine mysql` ejecuta las pruebas en uno solo de los dos. El CI da los suyos, en `TEST_DATABASE_URL` y `TEST_MYSQL_DATABASE_URL`.
 
 Qué miran:
 

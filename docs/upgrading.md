@@ -24,7 +24,7 @@ choose the Go API or MySQL, as in [Choose your combination](../README.md#choose-
   turns off, or only warns: make sure that this is what you want. Without the line, it stays on.
 - **If `migrate` stops** because a table is in use, end the transaction that somebody left open on the database and run
   the command again. Nothing was changed.
-- **What is new for whoever calls the API:** a body over 16 KB is refused with a 413, and headers over about 16 KB
+- **What is new for whoever calls the API:** a body over 16 KiB is refused with a 413, and headers over about 16 KiB
   with a 400. The log no longer has a line for each request.
 - **The MCP server** no longer logs in with an email and a password: create a [personal token](api-reference.md#personal-tokens) and
   set `DUM_API_TOKEN` in the host's configuration.
@@ -84,7 +84,7 @@ that you can choose the Go API, MySQL or the MCP server, as in
    (`postgresql://user:password@host:5432/database`). On Kubernetes, the Helm chart builds it
    (in-cluster database) or reads it from a Secret (external database): see
    [Run on Kubernetes](../README.md#run-on-kubernetes).
-2. **Schema:** the API no longer creates tables on startup. Run `uv run migrate` (Alembic) before
+2. **Schema:** the API no longer creates tables on startup. Run `uv run --env-file .env migrate` (Alembic) before
    starting it, and after every upgrade; compose and the Kubernetes init container do it for you.
 3. **Data:** copy the users and refresh tokens of your DuckDB file, once, into the migrated
    database. Ids, password hashes and sessions are kept, and running it again copies nothing twice:
@@ -100,7 +100,7 @@ that you can choose the Go API, MySQL or the MCP server, as in
 4. **Network:** 2.0.0 had no NetworkPolicy; the chart adds one to the API and one to PostgreSQL. Only
    port 8000 of the API accepts traffic, and it can reach only the database, DNS and public HTTPS
    (the breached password check).
-5. **Image tags:** CI no longer publishes `latest`; pin a version (`:3.0.0`).
+5. **Image tags:** CI no longer publishes `latest`; pin a version (`:4.0.0`).
 6. **Kubernetes:** the `k8s/` manifests became a Helm chart; see
    [From the raw manifests](#from-the-raw-manifests-k8s).
 

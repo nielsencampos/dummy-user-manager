@@ -231,7 +231,7 @@ straight to the database, so it never runs the check.
 | `403 Forbidden` | User is blocked or inactive (at login, only with the right password); route is for admins only; the personal token does not allow it |
 | `404 Not Found` | User does not exist; you have no personal token with this ID |
 | `409 Conflict` | Email already registered; the action would leave no admin who can log in; you already have 20 personal tokens; an invite for a user who has a password, is blocked or is inactive |
-| `413 Content Too Large` | The body of the request is over 16 KB |
+| `413 Content Too Large` | The body of the request is over 16 KiB |
 | `422 Unprocessable Entity` | Invalid request; the new password appears in a data breach |
 | `503 Service Unavailable` | Only on `/health/ready`: the database does not answer |
 

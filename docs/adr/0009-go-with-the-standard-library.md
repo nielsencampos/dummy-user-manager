@@ -6,7 +6,7 @@
 
 ## The situation
 
-The second API had to be natural for who writes Go, and equal to the first down to the messages. The two wishes pull to different sides.
+The second API had to be natural for whoever writes Go, and equal to the first down to the messages. The two wishes pull in different directions.
 
 ## The options
 

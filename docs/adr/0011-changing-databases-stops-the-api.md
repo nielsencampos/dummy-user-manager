@@ -6,7 +6,7 @@
 
 ## The situation
 
-Who can choose a database may also want to change it later, from PostgreSQL to MySQL or back, with the users, the sessions and the tokens.
+Whoever can choose a database may also want to change it later, from PostgreSQL to MySQL or back, with the users, the sessions and the tokens.
 
 ## The options
 
@@ -25,5 +25,5 @@ Around it, a script does the whole move with Compose, and the chart does it in a
 
 - **There is never a doubt about which one is right**, and going back is easy until somebody writes to the new one.
 - **The API is offline:** about a minute in a cluster with few users. The copy of 100,000 users took less than 40 seconds on one machine.
-- **The time grows with the data.** For millions of users, or for who cannot stop, this is the wrong tool.
+- **The time grows with the data.** For millions of users, or for those who cannot stop, this is the wrong tool.
 - **The new tables have to be known by the copy.** A test fails when a migration adds a column that it does not copy.

@@ -7,7 +7,7 @@ Python API defines it, and CI fails when that API changes without it. English on
 | Where | What it says |
 |---|---|
 | `api/openapi.yaml` | Routes, bodies, statuses and descriptions |
-| `api/cases/` | The exact answer to about 1,400 requests |
+| `api/cases/` | The exact answer to more than 1,400 requests |
 | This page | What neither can say: what is stored, in which order, how long, what is logged |
 
 All of it holds on PostgreSQL and on MySQL: the tests run every case on both, and no case says which
@@ -75,17 +75,17 @@ until every status a route declares, and a 422 for each field, has a case.
 - The segments `.` and `..` in a path, encoded or not: clients and proxies remove them on the way.
 - A path with a broken escape, such as `/users/%zz`. Python takes it as text; Go's HTTP server answers 400 before
   the API sees it.
-- A request whose headers are over about 16 KB. It is refused before the API sees it: 431 in Go and 400 in Python.
+- A request whose headers are over about 16 KiB. It is refused before the API sees it: 431 in Go and 400 in Python.
   Neither limit is exact.
 - The HTML of `/docs` and `/redoc`, though both APIs serve the same files.
 - An access token signed with the right key whose claims neither API writes, such as an `exp` that is a text. Only
-  who has the key can make one.
+  whoever has the key can make one.
 
 ## Order of the checks
 
 The cases in `access.json` prove it. The first that fails gives the answer:
 
-1. The size of the body: 413 when the request declares more than 16 KB (16,384 bytes), on any route, the ones that
+1. The size of the body: 413 when the request declares more than 16 KiB (16,384 bytes), on any route, the ones that
    ignore it too. When the size is not declared, the same 413 comes in step 3, once too much of it was read.
 2. The route: 404, 405, or 307 for a trailing slash.
 3. The body as JSON or as a form: 422 for malformed JSON, 400 for one that cannot be decoded. This
@@ -107,7 +107,7 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
 - A new password cannot have a line feed, not even at the end. One stored before 4.0 may end in one: the
   login and `current_password` take any text, so it still works.
 - An unknown email costs one bcrypt comparison with a fixed hash of the same cost, so the time of bcrypt does not
-  tell which emails exist. Counting a wrong password adds 3 to 5 ms to about 200: who can
+  tell which emails exist. Counting a wrong password adds 3 to 5 ms to about 200: whoever can
   measure that, over many logins, still learns it. The rate limit of the ingress is what stops them. A pending user has the hash of a secret nobody keeps.
 - Neither a connection nor a transaction stays open during bcrypt or the breach check. What was read before is
   compared again under the row's lock. See `UserService.login()` and `change_password()`, and
@@ -234,7 +234,7 @@ Read from the environment on startup. A wrong one stops the API, with a message 
 
 | Variable | Default | Valid |
 |---|---|---|
-| `DATABASE_URL` | required | `postgresql://`, `postgres://` or `mysql://`, which picks the database; never quoted in an error. A MySQL one takes no options. In a PostgreSQL one, `options` is ignored with a warning, and so is `PGOPTIONS` |
+| `DATABASE_URL` | required | `postgresql://`, `postgres://` or `mysql://`, which picks the database; never quoted in an error. A MySQL one takes no options. In a PostgreSQL one, `options` is ignored with a warning, and so is `PGOPTIONS`. Go refuses, by name, the few options of libpq that its driver does not have and that matter for security, such as `sslcrl` and `requirepeer` |
 | `MYSQL_SSL_CA` | none | MySQL only: an existing file. With it, the server's certificate and name are checked. Without it, the connection still uses TLS, and a server that has none stops the startup |
 | `JWT_SECRET_KEY` | required | at least 32 characters |
 | `ACCESS_TOKEN_EXPIRE_MINUTES`, `REFRESH_TOKEN_EXPIRE_DAYS`, `MAX_LOGIN_ATTEMPTS` | 15, 7, 5 | ASCII digits, more than 0. At most 52,560,000 and 36,500 (a hundred years), and 2,147,483,647 |

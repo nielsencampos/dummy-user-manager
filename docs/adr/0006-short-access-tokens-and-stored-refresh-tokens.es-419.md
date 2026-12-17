@@ -26,4 +26,4 @@ La API igual lee al usuario en cada solicitud, así que el JWT ahorra la búsque
 - **Un refresh token robado se delata** la segunda vez que se usa.
 - **Un logout termina el refresh token**, y el access token sigue hasta 15 minutos más. Una lista de tokens rechazados lo arreglaría, y sería la sesión guardada que evitamos.
 - **Un cliente que pierde la respuesta de un refresh tiene que hacer login otra vez.** Intentar con el mismo token parece un robo.
-- **Una sola clave de firma para todas las copias de la API.** Quien la tiene puede ser cualquiera. Cambiarla termina los access tokens, pero las sesiones sobreviven, por los refresh tokens.
+- **Una sola clave de firma para todas las copias de la API.** Quien la tenga puede hacerse pasar por cualquiera. Cambiarla termina los access tokens, pero las sesiones sobreviven, por los refresh tokens.

@@ -232,7 +232,7 @@ aviso (`warn`). O `uv run seed` grava direto no banco, então nunca passa pela c
 | `403 Forbidden` | Usuário bloqueado ou inativo (no login, só com a senha certa); rota só para admins; o token pessoal não permite |
 | `404 Not Found` | O usuário não existe; você não tem nenhum token pessoal com esse ID |
 | `409 Conflict` | E-mail já cadastrado; a ação deixaria o sistema sem nenhum admin que consiga entrar; você já tem 20 tokens pessoais; um convite para quem já tem senha, está bloqueado ou está inativo |
-| `413 Content Too Large` | O corpo da requisição passa de 16 KB |
+| `413 Content Too Large` | O corpo da requisição passa de 16 KiB |
 | `422 Unprocessable Entity` | Requisição inválida; a senha nova aparece em um vazamento |
 | `503 Service Unavailable` | Só em `/health/ready`: o banco não responde |
 

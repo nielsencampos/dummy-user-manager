@@ -80,11 +80,11 @@ disso, você pode escolher a API em Go, o MySQL ou o servidor MCP, como em
 
 A 3.0.0 troca o DuckDB pelo PostgreSQL. Nada migra sozinho:
 
-1. **Configuração:** o `DB_PATH` saiu; defina o `DATABASE_URL`
-   (`postgresql://user:password@host:5432/database`). No Kubernetes, o chart Helm o monta (banco
-   no cluster) ou o lê de um Secret (banco externo): veja
+1. **Configuração:** o `DB_PATH` saiu; defina a `DATABASE_URL`
+   (`postgresql://user:password@host:5432/database`). No Kubernetes, o chart Helm a monta (banco
+   no cluster) ou a lê de um Secret (banco externo): veja
    [Rodando no Kubernetes](../README.pt-BR.md#rodando-no-kubernetes).
-2. **Schema:** a API não cria mais as tabelas na subida. Rode o `uv run migrate` (Alembic) antes de
+2. **Schema:** a API não cria mais as tabelas na subida. Rode o `uv run --env-file .env migrate` (Alembic) antes de
    subir a API e a cada atualização; o Compose e o init container do Kubernetes fazem isso por você.
 3. **Dados:** copie os usuários e os refresh tokens do seu arquivo DuckDB, uma vez só, para o banco
    já migrado. Os IDs, os hashes das senhas e as sessões são mantidos, e rodar de novo não duplica
@@ -101,7 +101,7 @@ A 3.0.0 troca o DuckDB pelo PostgreSQL. Nada migra sozinho:
 4. **Rede:** a 2.0.0 não tinha NetworkPolicy; o chart cria uma para a API e outra para o PostgreSQL.
    Só a porta 8000 da API recebe tráfego, e ela só alcança o banco, o DNS e o HTTPS público (a
    checagem de senhas vazadas).
-5. **Tags da imagem:** o CI não publica mais a `latest`; fixe uma versão (`:3.0.0`).
+5. **Tags da imagem:** o CI não publica mais a `latest`; fixe uma versão (`:4.0.0`).
 6. **Kubernetes:** os manifests do `k8s/` viraram um chart Helm; veja
    [Dos manifests puros](#dos-manifests-puros-k8s).
 
@@ -120,7 +120,7 @@ kubectl -n dummy-user-manager delete --ignore-not-found deployment/dummy-user-ma
   networkpolicy/dummy-user-manager networkpolicy/dummy-user-manager-postgres
 
 # O mesmo nome de release e os Secrets antigos: mesma senha, mesma chave JWT (ninguém é
-# deslogado). O chart monta o DATABASE_URL sozinho; o do Secret antigo é sobrescrito.
+# deslogado). O chart monta a DATABASE_URL sozinho; a do Secret antigo é sobrescrita.
 helm install dummy-user-manager charts/dummy-user-manager --namespace dummy-user-manager \
   --set image.repository=ghcr.io/nielsencampos/dummy-user-manager \
   --set postgresql.auth.existingSecret=dummy-user-manager-postgres \

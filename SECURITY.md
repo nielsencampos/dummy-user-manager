@@ -10,7 +10,7 @@ No solution is free of bugs. This project does what it can to prevent each one, 
 ## Reporting a Vulnerability
 
 On GitHub, open the **Security** tab of this repository and choose **Report a vulnerability**, or go
-[straight to the form](../../security/advisories/new). Only you and who maintains the project can read it.
+[straight to the form](../../security/advisories/new). Only you and whoever maintains the project can read it.
 
 Please include:
 - A clear description of the issue

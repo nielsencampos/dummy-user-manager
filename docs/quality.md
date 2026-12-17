@@ -2,7 +2,7 @@
 
 **English** · [Português (Brasil)](quality.pt-BR.md) · [Español (Latinoamérica)](quality.es-419.md)
 
-How the project is checked, and how to run each check on your machine. CI runs all of this on every change:
+How the project is checked, and how to run each check on your machine. CI runs all of this on every change, except the check of the network policies:
 [CI/CD](xok.md#cicd) shows the path, step by step. Docker must be running for the tests and for the QA.
 
 ## The commands

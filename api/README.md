@@ -6,7 +6,7 @@ the same requests get the same answers from either, on PostgreSQL and on MySQL.
 | What | Says |
 |---|---|
 | [openapi.yaml](openapi.yaml) | Routes, bodies, statuses and descriptions |
-| [cases/](cases/) | The exact answer to about 1,400 requests |
+| [cases/](cases/) | The exact answer to more than 1,400 requests |
 | [cases/setup.json](cases/setup.json) | The users, tokens and settings that every case starts from |
 
 [docs/contract.md](../docs/contract.md) has the rest: how to run the cases, and what they cannot show, such as the order of the

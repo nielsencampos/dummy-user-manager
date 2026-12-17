@@ -105,7 +105,7 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 <summary><b>workflows/</b>: What runs by itself on GitHub.</summary>
 <blockquote>
 
-- [`ci.yml`](../.github/workflows/ci.yml): The checks of every change, and the publishing of the images and of the chart.
+- [`ci.yml`](../.github/workflows/ci.yml): The checks of every change, and the publishing of the images, the chart and the site.
 - [`netpol.yml`](../.github/workflows/netpol.yml): The check of the network policies in a real cluster. It starts by hand.
 
 </blockquote>
@@ -224,7 +224,6 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 - [`eks-rds.md`](../docs/eks-rds.md): How to install on Amazon EKS with the database on RDS.
 - [`infrastructure.md`](../docs/infrastructure.md): The test cluster, the check of the network rules, how to tighten them, and GitHub's settings in Terraform.
 - [`mcp-server.md`](../docs/mcp-server.md): The MCP server: its tools, its settings, how to run it, and its security notes.
-- `plan-4.0.md`: The working plan of version 4.0. Temporary: it leaves with the release.
 - [`quality.md`](../docs/quality.md): The tests, the QA and the other checks, and how to run each one.
 - [`switch-database-kubernetes.md`](../docs/switch-database-kubernetes.md): How to move to the other database in a cluster.
 - [`switch-database.md`](../docs/switch-database.md): How to move to the other database with Docker Compose, or by hand.
@@ -256,7 +255,7 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 <summary><b>releases/</b>: What changed in each version.</summary>
 <blockquote>
 
-- [`v2.0.0.md`](../docs/releases/v2.0.0.md), [`v3.0.0.md`](../docs/releases/v3.0.0.md): The notes of that version.
+- [`v2.0.0.md`](../docs/releases/v2.0.0.md), [`v3.0.0.md`](../docs/releases/v3.0.0.md), [`v4.0.0.md`](../docs/releases/v4.0.0.md): The notes of that version.
 
 </blockquote>
 </details>
@@ -506,7 +505,7 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 </details>
 
 <details>
-<summary><b>scripts/</b>: Tools for who works on the project. Nothing here runs in production.</summary>
+<summary><b>scripts/</b>: Tools for whoever works on the project. Nothing here runs in production.</summary>
 <blockquote>
 
 - [`check_docs.py`](../scripts/check_docs.py): Checks the links of the docs, and that the three languages have the same structure.

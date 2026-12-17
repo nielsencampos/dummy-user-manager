@@ -46,7 +46,7 @@ seu repositório novo:
 
 - [ ] **Versões:** a versão fica no `pyproject.toml`, na aplicação FastAPI do `main.py` e no `version` e
   no `appVersion` do `charts/dummy-user-manager/Chart.yaml`. Redefina todas juntas se quiser começar a
-  sua própria numeração (e rode `uv lock`): a tag da release (`vX.Y.Z`) precisa bater com o chart,
+  sua própria numeração (e rode `uv lock`), com a versão nos comandos do README e de `docs/`: a tag da release (`vX.Y.Z`) precisa bater com o chart,
   senão o CI se recusa a publicá-la.
 - [ ] **Configurações do GitHub:** o `infra/github/terraform.tfvars` tem o dono, o nome, a
   descrição, a homepage e os topics deste repositório, e `is_template = true`; coloque os seus, e
@@ -56,7 +56,7 @@ seu repositório novo:
   `terraform apply` (veja [Configurações do GitHub](infrastructure.pt-BR.md#configurações-do-github-infragithub)). Não vai
   usar? Apague o `infra/github/` e as linhas dele no `ci.yml` e no `dependabot.yml`.
 - [ ] **Site:** o `site/` monta um site a partir da documentação, e cada release o leva ao GitHub Pages, que precisa estar
-  ligado. Não vai usar? Apague o `site/`, o `scripts/check_site.py` com o teste dele, os jobs no `ci.yml` (`site` e
+  ligado. Não vai usar? Apague o `site/`, o `scripts/check_site.py` com o teste dele, o que o `tests/test_pins.py` diz do site, os jobs no `ci.yml` (`site` e
   `site-release`) e as linhas dele no `dependabot.yml` e no `infra/github/`.
 - [ ] **Dependabot:** o `.github/dependabot.yml` abre atualizações semanais agrupadas para o uv, o Go, o
   GitHub Actions, as imagens Docker, o chart Helm, os providers do Terraform e o site; mantenha, mude a

@@ -6,7 +6,7 @@
 
 ## The situation
 
-The Helm chart has to work for who wants to try it in five minutes, and for who already has a managed database. And it creates network policies, which have a trap: on a cluster whose network does not enforce them, they are accepted, block nothing, and nobody is told.
+The Helm chart has to work for whoever wants to try it in five minutes, and for whoever already has a managed database. And it creates network policies, which have a trap: on a cluster whose network does not enforce them, they are accepted, block nothing, and nobody is told.
 
 ## The options
 

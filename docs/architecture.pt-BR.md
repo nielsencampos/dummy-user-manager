@@ -533,7 +533,7 @@ Não existe solução sem falhas. Este projeto faz o possível para evitar cada 
 | | Com o quê |
 |---|---|
 | **Evitar** | Travas no banco, o contrato, versões fixadas |
-| **Encontrar cedo** | Testes nos dois bancos, a checagem de readiness, uma revisão de cada fase antes do merge |
+| **Encontrar cedo** | Testes nos dois bancos, a checagem de readiness, uma revisão de cada mudança antes do merge |
 | **Limitar o estrago** | Políticas de rede, tokens curtos, um admin que sempre consegue entrar, nenhum segredo no log |
 
 O que conhecemos, e ficou como está:

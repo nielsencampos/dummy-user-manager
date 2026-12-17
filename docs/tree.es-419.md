@@ -105,7 +105,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 <summary><b>workflows/</b>: Lo que se ejecuta solo en GitHub.</summary>
 <blockquote>
 
-- [`ci.yml`](../.github/workflows/ci.yml): Las verificaciones de cada cambio, y la publicación de las imágenes y del chart.
+- [`ci.yml`](../.github/workflows/ci.yml): Las verificaciones de cada cambio, y la publicación de las imágenes, del chart y del sitio.
 - [`netpol.yml`](../.github/workflows/netpol.yml): La verificación de las políticas de red en un clúster real. Se inicia a mano.
 
 </blockquote>
@@ -224,7 +224,6 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 - [`eks-rds.es-419.md`](../docs/eks-rds.es-419.md): Cómo instalar en Amazon EKS con la base de datos en RDS.
 - [`infrastructure.es-419.md`](../docs/infrastructure.es-419.md): El clúster de prueba, la verificación de las reglas de red, cómo ajustarlas, y la configuración de GitHub en Terraform.
 - [`mcp-server.es-419.md`](../docs/mcp-server.es-419.md): El servidor MCP: sus herramientas, su configuración, cómo ejecutarlo, y sus notas de seguridad.
-- `plan-4.0.md`: El plan de trabajo de la versión 4.0. Temporal: se va con el release.
 - [`quality.es-419.md`](../docs/quality.es-419.md): Las pruebas, el QA y las otras verificaciones, y cómo ejecutar cada una.
 - [`switch-database-kubernetes.es-419.md`](../docs/switch-database-kubernetes.es-419.md): Cómo pasar a la otra base de datos en un clúster.
 - [`switch-database.es-419.md`](../docs/switch-database.es-419.md): Cómo pasar a la otra base de datos con Docker Compose, o a mano.
@@ -256,7 +255,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 <summary><b>releases/</b>: Qué cambió en cada versión.</summary>
 <blockquote>
 
-- [`v2.0.0.md`](../docs/releases/v2.0.0.md), [`v3.0.0.es-419.md`](../docs/releases/v3.0.0.es-419.md): Las notas de esa versión.
+- [`v2.0.0.md`](../docs/releases/v2.0.0.md), [`v3.0.0.es-419.md`](../docs/releases/v3.0.0.es-419.md), [`v4.0.0.es-419.md`](../docs/releases/v4.0.0.es-419.md): Las notas de esa versión.
 
 </blockquote>
 </details>
@@ -314,7 +313,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 - [`personal_tokens.go`](../go/internal/api/personal_tokens.go): Las rutas de los tokens personales.
 - [`responses.go`](../go/internal/api/responses.go): Escribe las respuestas, y convierte los errores en ellas.
 - [`router.go`](../go/internal/api/router.go): Encuentra la ruta de una solicitud, con el 404 y el 405 del contrato.
-- [`routes.go`](../go/internal/api/routes.go): La tabla de rutas, y quién puede llamar cada una.
+- [`routes.go`](../go/internal/api/routes.go): La tabla de rutas, y quién puede llamar a cada una.
 - [`schemas.go`](../go/internal/api/schemas.go): Los campos que recibe cada ruta.
 - [`users.go`](../go/internal/api/users.go): Las rutas de los usuarios.
 - [`validation.go`](../go/internal/api/validation.go): Verifica cada campo, con los mensajes del contrato.
@@ -769,7 +768,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 
 - [`__init__.py`](../tests/__init__.py): Hace de la carpeta un paquete de Python.
 - [`conftest.py`](../tests/conftest.py): Lo que comparten las pruebas: las bases de datos, los usuarios y un Pwned Passwords de mentira.
-- [`test_api.py`](../tests/test_api.py): Quién puede llamar cada ruta.
+- [`test_api.py`](../tests/test_api.py): Quién puede llamar a cada ruta.
 - [`test_breached_passwords.py`](../tests/test_breached_passwords.py): Contraseñas filtradas, y cuando la verificación no responde.
 - [`test_chart.py`](../tests/test_chart.py): Lo que crea el chart para cada opción.
 - [`test_check_site.py`](../tests/test_check_site.py): Se encuentra un enlace roto del sitio.
