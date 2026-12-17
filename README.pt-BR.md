@@ -170,7 +170,7 @@ helm install dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-ma
 kubectl -n dummy-user-manager port-forward svc/dummy-user-manager 8000:80
 ```
 
-- **Depois que o admin existir**, tire as chaves `ADMIN_*` do Secret. Se ele não estava lá, as notas que o Helm mostra no fim dizem como criar.
+- **Depois que o admin existir**, tire as chaves `ADMIN_*` do Secret. Se você instalou sem essas chaves, as notas que o Helm mostra no fim dizem como criar o admin.
 - **Se um pod ficar em `Init:Error`**, o motivo está em `kubectl -n dummy-user-manager logs deploy/dummy-user-manager -c migrate`.
 - **A API roda em duas réplicas** e é atualizada sem sair do ar. Cada pod cria ou atualiza as tabelas antes de subir, um de cada vez.
 - **As regras de rede** já vêm ligadas: cada pod só alcança o que precisa. Elas dependem de um plugin de rede que as aplique.
@@ -313,7 +313,7 @@ scripts/switch_database.sh local      # para o outro banco, em um contêiner aqu
 scripts/switch_database.sh external   # para um que roda em outro lugar: ele pede a URL
 ```
 
-- **Ele pergunta uma vez**, depois de conferir tudo com a API ainda no ar. Com poucos usuários, ela para por uns 10 segundos.
+- **Ele pergunta uma vez**, depois de conferir tudo com a API ainda no ar. Com poucos usuários, ela para por uns 10 segundos (o script avisa 30, por garantia).
 - **Se algo falhar, tudo volta sozinho ao banco antigo**, que só é lido e nunca é apagado.
 
 [Mudar para o outro banco](docs/switch-database.pt-BR.md) tem os detalhes e os passos à mão, para quem não usa o Compose. [No Kubernetes](docs/switch-database-kubernetes.pt-BR.md), quem faz a mudança é o chart.
@@ -378,7 +378,7 @@ A API não faz nada disto. Cuide de cada item antes de abri-la para a internet, 
 - **Tokens e convites:** só o hash fica no banco. O usuário é lido de novo a cada requisição, então bloquear ou inativar alguém corta o acesso na hora.
 - **Respostas:** todas levam `X-Content-Type-Options`, `X-Frame-Options` e `Referrer-Policy`. As de JSON têm uma `Content-Security-Policy` que não libera nada, e as de `/auth` e `/users`, `no-store`. Um corpo com mais de 16 KiB é recusado, e cabeçalhos com mais de uns 16 KiB também.
 - **Banco:** todo valor vai como parâmetro, nunca no texto do SQL. A `DATABASE_URL` nunca aparece no log nem num erro.
-- **Contêineres:** as nossas imagens rodam sem root. No Kubernetes, todos os pods, com os bancos, seguem o perfil `restricted`: sem privilégios extras e com o disco só para leitura.
+- **Contêineres:** as nossas imagens rodam sem root. No Kubernetes, todos os pods, inclusive os dos bancos, seguem o perfil `restricted`: sem privilégios extras e com o disco só para leitura.
 - **Rede no Kubernetes:** só a API alcança o banco, e o banco não alcança nada. A API só sai para o DNS, o banco e o HTTPS da internet. Para deixar só o `api.pwnedpasswords.com`, veja
   [como apertar a saída](docs/infrastructure.pt-BR.md#como-apertar-a-saída-da-api).
 - **Versões:** imagens fixadas por digest e actions por commit. Nada muda sozinho.

@@ -246,7 +246,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 <summary><b>qa/</b>: Lo que encontró el QA en cada versión, en una imagen.</summary>
 <blockquote>
 
-- [`qa-v1.0.0.png`](../docs/qa/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa/qa-v3.0.0.png): El informe de QA de una versión pasada.
+- [`qa-v1.0.0.png`](../docs/qa/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa/qa-v3.0.0.png), [`qa-v4.0.0.png`](../docs/qa/qa-v4.0.0.png): El informe de QA de una versión pasada.
 
 </blockquote>
 </details>

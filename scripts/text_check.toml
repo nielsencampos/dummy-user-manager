@@ -177,6 +177,8 @@ pt-BR = [
     { text = "v2.0", rule = "MORFOLOGIK_RULE_PT_BR" },
     { text = "v3.0", rule = "MORFOLOGIK_RULE_PT_BR" },
     { text = "v4.0", rule = "MORFOLOGIK_RULE_PT_BR" },
+    # At the end of a sentence it is "por quê", with the accent: "Entender como ele é feito, e por quê".
+    { text = "por quê", rule = "POR_QUE_PORQUE" },
     { text = "v1.0", rule = "MORFOLOGIK_RULE_PT_BR" },
     # "o CI publica": the verb, not the adjective "pública".
     { text = "o CI publica", rule = "PARONYM_PUBLICA_535" },

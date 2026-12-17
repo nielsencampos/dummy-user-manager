@@ -69,9 +69,9 @@ Por onde ele passa:
 - **Estado:** uma inativação corta o acesso na hora, mesmo de um token anterior; cinco senhas erradas bloqueiam; o último admin não pode ser removido nem bloqueado
 - **A página `/docs`:** o botão **Authorize** faz login, num navegador de verdade
 
-Este é o relatório da 3.0.0, quando havia uma API e um banco. Os da [1.0.0](qa/qa-v1.0.0.png) e da [2.0.0](qa/qa-v2.0.0.png) também estão aqui.
+Este é o relatório da 4.0.0, com a API em Python no PostgreSQL. As outras combinações passam pelo mesmo. Os da [1.0.0](qa/qa-v1.0.0.png), da [2.0.0](qa/qa-v2.0.0.png) e da [3.0.0](qa/qa-v3.0.0.png) também estão aqui.
 
-![Relatório de QA da versão 3.0.0](qa/qa-v3.0.0.png)
+![Relatório de QA da versão 4.0.0](qa/qa-v4.0.0.png)
 
 ## A documentação
 

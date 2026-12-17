@@ -246,7 +246,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 <summary><b>qa/</b>: O que o QA encontrou em cada versão, numa imagem.</summary>
 <blockquote>
 
-- [`qa-v1.0.0.png`](../docs/qa/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa/qa-v3.0.0.png): O relatório de QA de uma versão passada.
+- [`qa-v1.0.0.png`](../docs/qa/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa/qa-v3.0.0.png), [`qa-v4.0.0.png`](../docs/qa/qa-v4.0.0.png): O relatório de QA de uma versão passada.
 
 </blockquote>
 </details>

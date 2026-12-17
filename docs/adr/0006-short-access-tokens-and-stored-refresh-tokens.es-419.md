@@ -11,8 +11,8 @@ Después del login, cada solicitud tiene que demostrar quién la envió. Lo que 
 ## Las opciones
 
 - **Una sesión guardada en la base de datos, y una cookie.** Simple, y fácil de terminar. Es la mejor opción para la mayoría de los sitios. Aquí los clientes también son programas, y una cookie pide sus propios cuidados con las solicitudes falsificadas por otros sitios.
-- **Un token largo que se demuestra solo** (un JWT, que lleva una firma). Ninguna consulta para verificarlo, y ninguna manera de terminarlo antes de tiempo.
-- **Dos tokens:** uno corto que se demuestra solo, y uno largo que se guarda y funciona una vez.
+- **Un token de larga duración que se valida solo** (un JWT, que lleva una firma). Ninguna consulta para verificarlo, y ninguna manera de terminarlo antes de tiempo.
+- **Dos tokens:** uno de corta duración que se valida solo, y uno de larga duración que se guarda y funciona una vez.
 
 ## La decisión
 

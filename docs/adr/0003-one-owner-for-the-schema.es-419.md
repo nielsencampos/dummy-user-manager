@@ -10,7 +10,7 @@ Dos API usan las mismas tablas, y varias copias de ellas arrancan al mismo tiemp
 
 ## Las opciones
 
-- **La propia API lo hace al arrancar.** Simple, y era así hasta la 2.x. Con varias copias, todas lo intentan a la vez, y la API necesita permiso para cambiar tablas para siempre.
+- **La propia API lo hace al arrancar.** Simple, y era así hasta la 2.x. Con varias copias, todas lo intentan a la vez, y la API necesita, para siempre, permiso para cambiar tablas.
 - **Cada API con sus migraciones.** Entonces hay dos descripciones de una misma cosa, y un día no coinciden.
 - **Una sola herramienta, en un paso propio**, antes de cualquier API.
 

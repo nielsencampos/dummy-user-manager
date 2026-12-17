@@ -35,8 +35,8 @@ o projeto publicamente.
 
 ## Como denunciar
 
-Se você sofrer ou presenciar um comportamento inaceitável, denuncie entrando em contato com
-o mantenedor do projeto.
+Se você sofrer ou presenciar um comportamento inaceitável, denuncie em privado, pelo
+[mesmo formulário](../../security/advisories/new) das falhas de segurança. O relato só é lido por você e por quem mantém o projeto.
 
 ## Aplicação
 

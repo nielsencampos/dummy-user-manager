@@ -313,7 +313,7 @@ scripts/switch_database.sh local      # to the other database, in a container he
 scripts/switch_database.sh external   # to one that runs somewhere else: it asks for the URL
 ```
 
-- **It asks once**, after checking everything with the API still up. With few users, the API stops for about 10 seconds.
+- **It asks once**, after checking everything with the API still up. With few users, the API stops for about 10 seconds (the script says 30, to be safe).
 - **If something fails, everything goes back by itself to the old database**, which is only read and never deleted.
 
 [Move to the other database](docs/switch-database.md) has the details, and the steps by hand for whoever does not use Compose. [On Kubernetes](docs/switch-database-kubernetes.md), the chart does the move.

@@ -27,7 +27,7 @@ eso los objetivos hablan de comportamiento y no de funcionalidades:
 4. **Fácil de leer.** Una sola manera de hacer cada cosa, pocas capas, SQL a la vista.
 
 No es un framework ni un producto con soporte. No tiene frontend, registro público, envío de correos ni microservicios. Los
-motivos están en las [decisiones](adr/README.es-419.md), y si necesitas algo de esto es el tema de [XOK](xok.es-419.md).
+motivos están en las [decisiones](adr/README.es-419.md), y la pregunta de si necesitas algo de esto es el tema de [XOK](xok.es-419.md).
 
 ## La vista general
 
@@ -308,7 +308,7 @@ Actualizar, [con Docker](upgrading.es-419.md#desde-3x-con-docker) y [con Helm](u
 
 El README tiene la lista de [lo que se hace](../README.es-419.md#seguridad) y de lo que le toca al ingress, la puerta del clúster. Las ideas detrás de esa lista:
 
-- **Cuenta con que algo se filtra.** Los tokens y las invitaciones se guardan como hash, así que una copia de la base de datos no abre ninguna sesión. Un access token muere en 15 minutos. Un token personal
+- **Da por hecho que algo se va a filtrar.** Los tokens y las invitaciones se guardan como hash, así que una copia de la base de datos no abre ninguna sesión. Un access token muere en 15 minutos. Un token personal
   se puede revocar, y no puede crear otro ni definir una contraseña.
 - **Di poco.** Una sola respuesta para cada login incorrecto, y una sola para cada token malo. El motivo va al log, y ningún secreto va con él.
 - **Verifica otra vez.** El usuario se lee en cada solicitud, así que un bloqueo o una inactivación vale al instante, y no cuando el token expire.

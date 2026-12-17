@@ -27,7 +27,7 @@ isso os objetivos são sobre comportamento, não sobre funcionalidades:
 4. **Fácil de ler.** Um jeito só de fazer cada coisa, poucas camadas, SQL à vista.
 
 Não é um framework, nem um produto com suporte. Não tem frontend, cadastro público, envio de e-mail nem microsserviços. Os
-motivos estão nas [decisões](adr/README.pt-BR.md), e se você precisa de algo disso é o assunto do [XOK](xok.pt-BR.md).
+motivos estão nas [decisões](adr/README.pt-BR.md), e saber se você precisa disso tudo é o assunto do [XOK](xok.pt-BR.md).
 
 ## A visão geral
 
@@ -141,14 +141,14 @@ sequenceDiagram
     Note over S: compara com bcrypt<br/>sem usar conexão
     alt senha errada, ou usuário que não existe
         S->>D: conta a falha
-        opt a conta chegou ao limite
+        opt a contagem chegou ao limite
             S->>D: trava os admins, depois o usuário, e o bloqueia,<br/>a não ser que seja o último admin que consegue entrar
         end
         S-->>C: 401, sempre igual
     else senha certa
         S->>D: abre a transação e trava a linha do usuário
         Note over S: ainda é o mesmo hash?<br/>nem bloqueado, nem inativo?
-        S->>D: zera a conta, guarda o hash<br/>do refresh token, commit
+        S->>D: zera a contagem, guarda o hash<br/>do refresh token, commit
         S-->>C: 200, um access token e um refresh token
     end
 ```

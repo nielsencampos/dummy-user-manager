@@ -313,7 +313,7 @@ scripts/switch_database.sh local      # a la otra base de datos, en un contenedo
 scripts/switch_database.sh external   # a una que corre en otro lugar: te pide la URL
 ```
 
-- **Pregunta una vez**, después de verificar todo con la API todavía en marcha. Con pocos usuarios, la API se detiene unos 10 segundos.
+- **Pregunta una vez**, después de verificar todo con la API todavía en marcha. Con pocos usuarios, la API se detiene unos 10 segundos (el script avisa 30, por si acaso).
 - **Si algo falla, todo vuelve solo a la base de datos anterior**, que solo se lee y nunca se borra.
 
 [Pasar a la otra base de datos](docs/switch-database.es-419.md) tiene los detalles y los pasos a mano, para quien no usa Compose. [En Kubernetes](docs/switch-database-kubernetes.es-419.md), el cambio lo hace el chart.
