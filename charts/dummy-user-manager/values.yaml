@@ -46,7 +46,7 @@ serviceAccount:
 # ─── API ────────────────────────────────────────────────────────────────────────
 api:
   # -- python (FastAPI) or go: the same answers on the same tables, so it can change at any time, with
-  # a rolling update. Go takes about 6 MB of memory at rest, and Python 140 MB.
+  # a rolling update. Go takes about 3 MB of memory at rest, and Python 100 MB.
   implementation: python
   # -- The Go image. Empty: image.repository with -go after it, and image.tag.
   goImage:
@@ -103,9 +103,11 @@ podDisruptionBudget:
 
 # -- Extra annotations of the API pods.
 podAnnotations: {}
-# -- Node selector, tolerations and affinity of the API pods.
+# -- Node selector and tolerations of the pods of this project: the API, the MCP server and the copy
+# between databases. Not of the databases in the cluster.
 nodeSelector: {}
 tolerations: []
+# -- Affinity of the API pods.
 affinity: {}
 
 # ─── Database ───────────────────────────────────────────────────────────────────

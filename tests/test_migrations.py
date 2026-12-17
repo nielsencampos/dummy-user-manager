@@ -642,6 +642,33 @@ class TestCommandLine:
         with open_connection(empty_database_url) as connection:
             assert "users" in tables(connection)
 
+    def test_database_of_a_newer_version(
+        self, empty_database_url: str, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
+    ) -> None:
+        """
+        On a database that a newer version migrated, as after going back to an old image, the
+        command ends in one line that says it, with no traceback.
+
+        Args:
+            empty_database_url (str): A new database with no schema.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+            capsys (CaptureFixture[str]): Pytest's output capture.
+        """
+        monkeypatch.setenv("DATABASE_URL", empty_database_url)
+        upgrade(empty_database_url)
+
+        with open_connection(empty_database_url) as connection:
+            connection.execute("UPDATE alembic_version SET version_num = '9999'")
+
+        with raises(SystemExit) as exit_info:
+            migrate.main()
+
+        error: str = capsys.readouterr().err
+
+        assert exit_info.value.code == 1
+        assert error.startswith("  ✗ Can't locate revision identified by '9999': this version ")
+        assert error.count("\n") == 1
+
     def test_gives_up_on_a_table_in_use(
         self, empty_database_url: str, monkeypatch: MonkeyPatch, capsys: CaptureFixture[str]
     ) -> None:

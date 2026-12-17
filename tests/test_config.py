@@ -9,6 +9,7 @@ test_breached_passwords.py.
 from __future__ import annotations
 
 from collections.abc import Iterator
+from datetime import timedelta
 from pathlib import Path
 from sys import stderr
 from typing import Any
@@ -22,7 +23,9 @@ from dummy_user_manager.core import (
     admin_from_env,
     load_auth_settings,
     load_log_level,
+    load_max_login_attempts,
 )
+from dummy_user_manager.services import utc_now
 from dummy_user_manager.utils import setup_logger
 
 KEY_32: str = "k" * 32
@@ -116,6 +119,61 @@ class TestAuthSettings:
 
         with raises(ConfigurationError, match=f"{variable} must be a positive integer"):
             load_auth_settings()
+
+    @mark.parametrize(
+        ("variable", "maximum"),
+        [("ACCESS_TOKEN_EXPIRE_MINUTES", 52_560_000), ("REFRESH_TOKEN_EXPIRE_DAYS", 36_500)],
+    )
+    def test_lifetimes_have_a_maximum(
+        self, auth_env: MonkeyPatch, variable: str, maximum: int
+    ) -> None:
+        """
+        The longest lifetime still gives a date that exists, and one more is refused on startup: it
+        used to start, and then every login was a 500.
+
+        Args:
+            auth_env (MonkeyPatch): The environment fixture.
+            variable (str): The lifetime variable.
+            maximum (int): Its maximum.
+        """
+        auth_env.setenv(variable, str(maximum))
+
+        settings: AuthSettings = load_auth_settings()
+
+        assert utc_now() + timedelta(
+            days=settings.refresh_token_days, minutes=settings.access_token_minutes
+        )
+
+        auth_env.setenv(variable, str(maximum + 1))
+
+        with raises(ConfigurationError, match=f"{variable} must be at most {maximum}, got"):
+            load_auth_settings()
+
+    @mark.parametrize("raw", ["2147483648", "9" * 20, "9" * 5000])
+    def test_login_attempts_have_a_maximum(self, monkeypatch: MonkeyPatch, raw: str) -> None:
+        """
+        A limit over what the column of the count holds is refused, as in the Go API, also with more
+        digits than int() reads.
+
+        Args:
+            monkeypatch (MonkeyPatch): pytest's monkeypatch fixture.
+            raw (str): The limit.
+        """
+        monkeypatch.setenv("MAX_LOGIN_ATTEMPTS", raw)
+
+        with raises(ConfigurationError, match="MAX_LOGIN_ATTEMPTS must be at most 2147483647"):
+            load_max_login_attempts()
+
+    def test_zeros_before_a_number_change_nothing(self, monkeypatch: MonkeyPatch) -> None:
+        """
+        However many there are, as in the Go API.
+
+        Args:
+            monkeypatch (MonkeyPatch): pytest's monkeypatch fixture.
+        """
+        monkeypatch.setenv("MAX_LOGIN_ATTEMPTS", "0" * 5000 + "7")
+
+        assert load_max_login_attempts() == 7
 
 
 class TestLogLevel:

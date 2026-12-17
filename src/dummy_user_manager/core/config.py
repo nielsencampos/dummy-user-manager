@@ -28,6 +28,11 @@ ADMIN_VARIABLES: Final[tuple[str, ...]] = ("ADMIN_NAME", "ADMIN_EMAIL", "ADMIN_P
 LOG_LEVELS: Final[tuple[str, ...]] = ("DEBUG", "INFO", "WARNING")
 DEFAULT_LOG_LEVEL: Final[str] = "INFO"
 MAX_PORT: Final[int] = 65535
+# A hundred years: above what anybody means, and below where a date no longer exists, which would
+# be a 500 at every login.
+MAX_TOKEN_DAYS: Final[int] = 36_500
+MAX_TOKEN_MINUTES: Final[int] = MAX_TOKEN_DAYS * 24 * 60
+MAX_LOGIN_ATTEMPTS_LIMIT: Final[int] = 2_147_483_647  # what the column of the count holds
 
 
 class BreachCheckMode(StrEnum):
@@ -81,27 +86,34 @@ class MySQLAddress:
     database: str
 
 
-def _positive_int(name: str, default: str) -> int:
+def _positive_int(name: str, default: str, maximum: int) -> int:
     """
     Read a positive integer from the environment.
 
     Args:
         name (str): The environment variable.
         default (str): The value used when the variable is not set.
+        maximum (int): The largest value accepted.
 
     Returns:
         int: The parsed value.
 
     Raises:
-        ConfigurationError: If the value is not a positive integer.
+        ConfigurationError: If the value is not a positive integer, or is over the maximum.
     """
     raw: str = getenv(name, default)
 
     # ASCII digits only: str.isdigit() alone also accepts "²", which int() refuses.
-    if not (raw.isascii() and raw.isdigit()) or int(raw) <= 0:
+    digits: str = raw.lstrip("0")
+
+    if not (raw.isascii() and raw.isdigit()) or not digits:
         raise ConfigurationError(f"{name} must be a positive integer, got '{raw}'.")
 
-    return int(raw)
+    # The length first: int() refuses a text of more than 4,300 digits with an error of its own.
+    if len(digits) > len(str(maximum)) or int(digits) > maximum:
+        raise ConfigurationError(f"{name} must be at most {maximum}, got '{raw}'.")
+
+    return int(digits)
 
 
 def parse_mysql_url(url: str, variable: str = "DATABASE_URL") -> MySQLAddress:
@@ -255,12 +267,7 @@ def load_port(name: str = "PORT", default: str = "8000") -> int:
     Raises:
         ConfigurationError: If the value is not a port number, 1 to 65535.
     """
-    port: int = _positive_int(name, default)
-
-    if port > MAX_PORT:
-        raise ConfigurationError(f"{name} must be at most {MAX_PORT}, got '{port}'.")
-
-    return port
+    return _positive_int(name, default, MAX_PORT)
 
 
 def load_max_login_attempts() -> int:
@@ -273,7 +280,7 @@ def load_max_login_attempts() -> int:
     Raises:
         ConfigurationError: If the value is not a positive integer.
     """
-    return _positive_int("MAX_LOGIN_ATTEMPTS", "5")
+    return _positive_int("MAX_LOGIN_ATTEMPTS", "5", MAX_LOGIN_ATTEMPTS_LIMIT)
 
 
 def load_auth_settings() -> AuthSettings:
@@ -296,8 +303,8 @@ def load_auth_settings() -> AuthSettings:
 
     return AuthSettings(
         secret_key=secret_key,
-        access_token_minutes=_positive_int("ACCESS_TOKEN_EXPIRE_MINUTES", "15"),
-        refresh_token_days=_positive_int("REFRESH_TOKEN_EXPIRE_DAYS", "7"),
+        access_token_minutes=_positive_int("ACCESS_TOKEN_EXPIRE_MINUTES", "15", MAX_TOKEN_MINUTES),
+        refresh_token_days=_positive_int("REFRESH_TOKEN_EXPIRE_DAYS", "7", MAX_TOKEN_DAYS),
     )
 
 

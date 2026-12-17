@@ -286,6 +286,47 @@ def test_pool_gives_up_dead_connections(engine: str, database_url: str) -> None:
     pool.close()
 
 
+@mark.only_on("postgresql")
+@mark.parametrize("place", ["url", "PGOPTIONS", None])
+def test_options_are_ignored_with_a_warning(
+    database_url: str, monkeypatch: MonkeyPatch, place: str | None
+) -> None:
+    """
+    The `options` of a URL never had an effect, since the app sets its own. Now the log says so,
+    without the value.
+
+    Args:
+        database_url (str): The session's database URL.
+        monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        place (str | None): Where the options are, if anywhere.
+    """
+    url: str = database_url
+    options: str = "-csearch_path=elsewhere"
+
+    monkeypatch.delenv("PGOPTIONS", raising=False)
+
+    if place == "url":
+        url = make_url(url).update_query_dict({"options": options}).render_as_string(False)
+    elif place:
+        monkeypatch.setenv(place, options)
+
+    messages: list[str] = []
+    sink: int = logger.add(messages.append, format="{message}", level="WARNING")
+
+    try:
+        pool: Pool = open_pool(url)
+
+        with pool.connection() as connection:
+            assert connection.execute("SELECT COUNT(1) FROM users").fetchone() is not None
+
+        pool.close()
+    finally:
+        logger.remove(sink)
+
+    assert len(messages) == (1 if place else 0)
+    assert "elsewhere" not in "".join(messages)
+
+
 class TestLifespan:
     """
     Tests for the application started as in production, on a real pool.

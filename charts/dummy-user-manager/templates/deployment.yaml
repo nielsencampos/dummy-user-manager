@@ -135,13 +135,8 @@ spec:
             {{- . | nindent 12 }}
             {{- end }}
           {{- end }}
-      {{- with .Values.nodeSelector }}
-      nodeSelector:
-        {{- toYaml . | nindent 8 }}
-      {{- end }}
-      {{- with .Values.tolerations }}
-      tolerations:
-        {{- toYaml . | nindent 8 }}
+      {{- with include "dum.placement" . }}
+      {{- . | nindent 6 }}
       {{- end }}
       {{- with .Values.affinity }}
       affinity:

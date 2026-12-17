@@ -14,6 +14,8 @@ from typing import Final
 
 from alembic import command
 from alembic.config import Config
+from alembic.script.revision import ResolutionError
+from alembic.util import CommandError
 from sqlalchemy.exc import DBAPIError
 
 from dummy_user_manager.core import ConfigurationError, load_database_url
@@ -52,18 +54,27 @@ def alembic_config(url: str | None = None) -> Config:
 
 
 @contextmanager
-def _explained_lock_wait() -> Iterator[None]:
+def _explained_errors() -> Iterator[None]:
     """
-    Turn a wait for a table that was too long into an error that says what to look for.
+    Turn what may go wrong in a migration into an error that says what to look for.
 
     Yields:
         None: While the migrations run.
 
     Raises:
-        ConfigurationError: If a table was still in use after LOCK_WAIT_SECONDS.
+        ConfigurationError: If a table was still in use after LOCK_WAIT_SECONDS, or this version
+            does not know the revision of the database.
     """
     try:
         yield
+    except CommandError as exception:
+        if not isinstance(exception.__cause__, ResolutionError):
+            raise
+
+        raise ConfigurationError(
+            f"{exception}: this version does not know it, so a newer one migrated the database. "
+            "Use that version, or downgrade the database with it first. Nothing was changed."
+        ) from None
     except DBAPIError as exception:
         error: BaseException | None = exception.orig
 
@@ -89,7 +100,7 @@ def upgrade(url: str | None = None, revision: str = "head") -> None:
         ConfigurationError: If url is None and DATABASE_URL is missing or invalid, or a table was in
             use for too long.
     """
-    with _explained_lock_wait():
+    with _explained_errors():
         command.upgrade(alembic_config(url), revision)
 
 
@@ -105,5 +116,5 @@ def downgrade(url: str | None = None, revision: str = "base") -> None:
         ConfigurationError: If url is None and DATABASE_URL is missing or invalid, or a table was in
             use for too long.
     """
-    with _explained_lock_wait():
+    with _explained_errors():
         command.downgrade(alembic_config(url), revision)

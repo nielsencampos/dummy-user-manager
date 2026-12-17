@@ -86,7 +86,7 @@ so the required name never depends on the matrix. A new check job goes in its `n
 `build-and-push`'s. CI builds and pushes the three images to GHCR (`<repo>`, `<repo>-go` and `<repo>-mcp`) only
 on a push to `main` (the commit SHA) and on a push of a `v*` tag (the version, e.g. `3.0.0`, and
 the commit SHA); never a `latest` tag (`flavor: latest=false`). A test compares them with the ones `images` tries. On a `v*` tag only, after the
-image, `chart-release` checks that the chart's `version` and `appVersion` match the tag, sets the
+image, whose job checks first that the chart's `version` and `appVersion` match the tag, `chart-release` sets the
 packaged chart's `image.repository` to `ghcr.io/<owner>/<repo>` (lowercased, from the running
 repository: no owner is written in the repo), and pushes it with `helm push` to
 `oci://ghcr.io/<owner>/charts` (`packages: write` on that job only). After it, also on a `v*` tag only, `site-release` publishes the same
@@ -107,7 +107,8 @@ version of Go is in `go/go.mod`, patch included, and `setup-go` reads it there; 
 `docker/Dockerfile` and in `ci.yml` (`UV_VERSION`, used by every `setup-uv` step), and the same test
 compares them. The pre-commit hooks run ruff, codespell and pyright from `uv.lock`, so they never
 disagree with CI. The site's Node is in `site/package.json` (`engines`), which CI reads, and its packages are exact there and
-locked in `package-lock.json`.
+locked in `package-lock.json`. `overrides` there forces `css-what` 8, which has the fix of three security alerts, since svgo still asks for 7:
+it leaves when svgo asks for 8 by itself.
 
 ## Architecture
 
@@ -529,7 +530,7 @@ path of `migrate-from-duckdb`; git ignores `*.duckdb`, and the image's build ign
 
 Public:
 
-- `GET /health`: liveness, the process is up; never touches the database
+- `GET /health`: liveness, the process is up; never touches the database, nor waits for a thread (`async`, as `get_db()` is)
 - `GET /health/ready`: readiness, a query with a 2-second deadline kept by the app (it also holds for
   a database that accepts connections and never answers); 503 when it fails. One query at a time, on
   its own thread: the route is public, so a hung query must not cost one thread per check
@@ -665,8 +666,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
 - The database's password is written once: `POSTGRES_PASSWORD` or `MYSQL_PASSWORD` in `.env`. Its `DATABASE_URL`
   expands the variable, which has to come before it (uv and python-dotenv both do), and Docker Compose builds the
   containers' URL from it once, through the `x-database-url` YAML anchor.
-- Docker Compose sets the plain settings in its files (`HOST` and `PORT`
-  included, whatever `.env` says), reads the secrets from
+- Docker Compose sets `HOST` and `PORT` in its files, whatever `.env` says, and takes `LOG_LEVEL` and
+  `BREACHED_PASSWORD_CHECK` from it (3.x ignored both). It reads the secrets from
   `../.env`, and needs `--env-file .env` to put the password into `DATABASE_URL`. **A `.env` of 3.x must keep giving the
   3.x stack**: `tests/test_compose.py` checks it, and every choice.
 - Kubernetes (the Helm chart): plain settings in the `config` values (the chart's ConfigMap; the
@@ -722,7 +723,7 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   - `mcp`: the service, with the profile `mcp` only, on `127.0.0.1:8001`.
 - `scripts/switch_database.sh` moves a Compose install to the other engine. Every failure goes back to the old database,
   which is only read, unless somebody already wrote to the new one. No password in an argument: in `docker run`, `-e NAME` with
-  no value. `tests/test_switch_database.py` makes each call to `docker` fail, with one that pretends; a new step that calls
+  no value. One run at a time: `.env.switch.pid`, a link to the process, is the lock. `tests/test_switch_database.py` makes each call to `docker` fail, with one that pretends; a new step that calls
   it moves the numbers there. After changing the script, also run it for real, both ways.
 - `charts/dummy-user-manager/` is the Helm chart and the only Kubernetes source (`k8s/` is gone).
   - **The choices:** `api.implementation` (`python`, `go`), `database.engine` (`postgresql`, `mysql`), `database.mode` (`local`,
@@ -730,7 +731,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
     `serviceName` and the claim templates never change (`tests/test_chart.py` has them written down).
   - **`values.yaml`** is fully commented and `values.schema.json` validates it (`additionalProperties: false`). What two values say
     together is next to the object that needs it (`required`, `fail`), or in `templates/checks.yaml`, which renders nothing: the scheme of
-    an external URL against the engine, an engine that changes without `copyFrom`, a copy that did not end. Those read the cluster
+    an external URL against the engine, an engine that changes without `copyFrom`, and, while the API
+    is stopped, a copy that did not end or that went to another engine than the one it would start on (`copies-to`, on the Job). Those read the cluster
     with `lookup`, which finds nothing under `helm template` and Argo CD.
   - **`_helpers.tpl`:** `dum.database` and `dum.sourceDatabase` describe a database in the same way, and `dum.databaseEnv`,
     `dum.databaseEgress` and `dum.databaseCaVolume` take one. So an engine's port, variables and labels are in one place. `dum.imageOf` builds the three
@@ -748,6 +750,7 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   - **External mode** renders no database. With `externalDatabase.tls.existingSecret`, the CA is mounted read-only and
     `PGSSLMODE=verify-full` and `PGSSLROOTCERT`, or `MYSQL_SSL_CA`, are set. `externalDatabase.port` is empty for the engine's.
   - **The generated passwords** are kept on uninstall (`helm.sh/resource-policy: keep`), since the volume outlives the release.
+  - **`dum.placement`:** `nodeSelector` and `tolerations`, for every pod of this project and never a database.
   - **`mcp.yaml`:** a Deployment of two replicas, its Service (80 to 8001), its Secret. **`copy.yaml`:** a Job per revision with
     `migrate` and `migrate-db`, only with the API at zero replicas. `docs/switch-database-kubernetes.md` has the steps.
   - **NetworkPolicies:** one for each pod, always both directions, and each rule with its ports. The API: in on 8000; out to DNS, its database and
@@ -969,7 +972,7 @@ code. When the stack changes, update them too.
   (next item). The tag `vX.Y.Z` publishes the image and then the chart.
 - Versions follow SemVer and live in four places: `pyproject.toml`, the `version=` of the FastAPI
   app in `main.py`, and the chart's `version` and `appVersion` in
-  `charts/dummy-user-manager/Chart.yaml` (`appVersion` is the default image tag; `chart-release`
+  `charts/dummy-user-manager/Chart.yaml` (`appVersion` is the default image tag; `build-and-push`
   refuses a tag that does not match both). Run `uv lock` after changing the first. The commands in the docs name the version too, so that they can be pasted: change it in
   the README and in `docs/` (`git grep -nE '(--version |dummy-user-manager(-mcp)?:)[0-9]' -- '*.md' ':!docs/releases'`).
 

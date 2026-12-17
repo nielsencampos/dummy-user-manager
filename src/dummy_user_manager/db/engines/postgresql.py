@@ -8,9 +8,12 @@ from __future__ import annotations
 
 from contextlib import AbstractContextManager
 from logging import LogRecord, getLogger
+from os import getenv
 from typing import Any, Final, LiteralString
 
+from loguru import logger
 from psycopg import Connection, connect
+from psycopg.conninfo import conninfo_to_dict
 from psycopg.errors import DeadlockDetected, LockNotAvailable, UndefinedTable, UniqueViolation
 from psycopg.rows import dict_row
 from psycopg.types.string import TextLoader
@@ -131,6 +134,11 @@ class PostgreSQL(Engine):
             psycopg_pool.PoolTimeout: If no connection could be made in time.
         """
         getLogger("psycopg.pool").addFilter(_hide_server)  # once, however many times it is called
+
+        if conninfo_to_dict(url).get("options") or getenv("PGOPTIONS"):
+            logger.warning(
+                "The `options` of DATABASE_URL, or PGOPTIONS, are ignored: the API sets its own."
+            )
 
         pool: ConnectionPool = ConnectionPool(
             url,

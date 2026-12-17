@@ -21,7 +21,7 @@ La API queda detenida mientras tanto: alrededor de un minuto con pocos usuarios.
   alias k='kubectl --namespace dummy-user-manager'
   up() {
     helm upgrade dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
-      --version <version> --namespace dummy-user-manager --reset-then-reuse-values --wait "$@"
+      --version <version> --namespace dummy-user-manager --reset-then-reuse-values --wait --timeout 20m "$@"
   }
   ```
 
@@ -50,14 +50,27 @@ De PostgreSQL a MySQL, las dos en el clúster. Para el sentido contrario, cambia
    El log tiene una línea por cada tabla y termina diciendo que cada fila se volvió a leer y se comparó. Su consejo sobre
    `.env` es para Docker.
 
+   **Si este paso termina en un error, vuelve atrás** ([más abajo](#si-algo-sale-mal)) y empieza de nuevo, aunque el Job termine bien un poco
+   después. Después de un upgrade que falló, Helm usa los valores de antes, con la base de datos vieja.
+
 3. Levanta la API con la base de datos nueva y el número de réplicas que tenías:
 
    ```bash
-   up --set copyFrom.mode= --set replicaCount=2
+   up --set copyFrom.mode= --set replicaCount=2 --set database.engine=mysql
    ```
+
+   La base de datos nueva aparece otra vez a propósito: el chart se niega a levantar la API con la otra.
 
 4. Inicia sesión y revisa. La base de datos vieja ya no se ejecuta, pero su volumen y su Secret siguen ahí. Cuando tengas la certeza de que
    no los vas a necesitar, bórralos. De este paso no hay vuelta atrás:
+
+   Antes, confirma que la API usa la nueva. Este comando tiene que mostrar `engine: mysql`:
+
+   ```bash
+   helm get values dummy-user-manager --namespace dummy-user-manager --all | grep engine:
+   ```
+
+   Después, borra la vieja:
 
    ```bash
    k delete pvc data-dummy-user-manager-postgres-0
@@ -66,7 +79,7 @@ De PostgreSQL a MySQL, las dos en el clúster. Para el sentido contrario, cambia
 
 ## Cuando una de ellas está fuera del clúster
 
-Los pasos son los mismos, y solo cambia el segundo. Antes, crea los Secrets con la URL y la CA de la base de datos externa, como en
+Los pasos son los mismos. Cambia el segundo, y el tercero repite sus valores de `database` y `externalDatabase`. Antes, crea los Secrets con la URL y la CA de la base de datos externa, como en
 [Base de datos externa](../README.es-419.md#base-de-datos-externa-databasemodeexternal).
 
 | De | A | Qué define el paso 2 |
@@ -102,7 +115,8 @@ sentido contrario.
 | Lo que ves | Lo que es |
 |---|---|
 | `copyFrom needs the API stopped` | Faltó el paso 1, o un pod todavía está terminando: espéralo |
-| `the Job ... has not copied the data` | El paso 3 llegó demasiado pronto, o la copia falló: su log dice cuál de las dos cosas |
+| `the Job ... has not copied the data` | El paso 3 llegó demasiado pronto, o la copia falló: su log dice cuál de las dos cosas. Si el Job quedó de otro cambio, el mensaje trae el comando que lo borra |
+| `the Job ... copied to ..., and database.engine is ...` | El paso 3 levantaría la API con la base de datos vieja: indica otra vez la nueva, con todos sus valores |
 | `The destination is not empty` en el log | La base de datos nueva tiene otras filas, muchas veces de un cambio anterior. Las filas nunca se mezclan: haz el rollback, borra ese volumen (paso 4) y empieza de nuevo |
 | `database.engine=... would start on an empty database` | Faltó `copyFrom.mode` en el paso 2 |
 | `the URL in the Secret ... is not of ...` | `database.engine` dice una base de datos y la URL dice otra |

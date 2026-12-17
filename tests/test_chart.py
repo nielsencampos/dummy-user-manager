@@ -3,20 +3,24 @@ Chart Tests
 
 What the Helm chart renders for each choice: the API, the database, where it runs, the MCP server
 and a copy between databases. `helm template` only renders, so no cluster is needed; what depends on
-one (`lookup`) is tried by hand, in a cluster. CI runs them in the `helm` job, with the pinned Helm.
+one (`lookup`) asks a server that only pretends. CI runs them in the `helm` job.
 """
 
 from __future__ import annotations
 
 from base64 import b64decode
 from collections.abc import Iterator
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from itertools import product
+from json import dumps
+from os import environ
 from pathlib import Path
 from shutil import which
 from subprocess import CompletedProcess, run
+from threading import Thread
 from typing import Any, Final
 
-from pytest import mark
+from pytest import fixture, mark
 from yaml import safe_load_all
 
 pytestmark = mark.skipif(which("helm") is None, reason="Helm is not installed")
@@ -53,13 +57,14 @@ CHOICES: Final[list[tuple[str, ...]]] = [
 type Object = dict[str, Any]
 
 
-def helm(command: str, *values: str) -> CompletedProcess[str]:
+def helm(command: str, *values: str, server: str = "") -> CompletedProcess[str]:
     """
     Run a Helm command on the chart.
 
     Args:
         command (str): `template` or `lint --strict`.
         *values (str): The `--set` values, on top of the image.
+        server (str): The address of a cluster for `lookup`, or none.
 
     Returns:
         CompletedProcess[str]: The result.
@@ -72,7 +77,15 @@ def helm(command: str, *values: str) -> CompletedProcess[str]:
         for argument in ("--set", value)
     ]
 
-    return run(["helm", *command.split(), *name, CHART, *options], capture_output=True, text=True)
+    if server:
+        options += ["--dry-run=server", "--disable-openapi-validation", "--kube-apiserver", server]
+
+    return run(
+        ["helm", *command.split(), *name, CHART, *options],
+        env={**environ, "KUBECONFIG": "/dev/null"},
+        capture_output=True,
+        text=True,
+    )
 
 
 def render(*values: str) -> dict[tuple[str, str], Object]:
@@ -481,3 +494,211 @@ def test_wrong_values_are_refused(values: tuple[str, ...], message: str) -> None
 
     assert result.returncode != 0
     assert message in result.stderr
+
+
+@fixture()
+def cluster() -> Iterator[tuple[str, dict[str, list[Object]]]]:
+    """
+    A server that answers as much of the Kubernetes API as `lookup` needs.
+
+    Yields:
+        tuple[str, dict[str, list[Object]]]: Its address, and its Deployments and Jobs, to fill in.
+    """
+    objects: dict[str, list[Object]] = {"deployments": [], "jobs": []}
+    groups: dict[str, dict[str, str]] = {
+        "/api/v1": {
+            "configmaps": "ConfigMap",
+            "pods": "Pod",
+            "secrets": "Secret",
+            "services": "Service",
+        },
+        "/apis/apps/v1": {"deployments": "Deployment", "statefulsets": "StatefulSet"},
+        "/apis/batch/v1": {"jobs": "Job"},
+        "/apis/networking.k8s.io/v1": {"networkpolicies": "NetworkPolicy"},
+        "/apis/policy/v1": {"poddisruptionbudgets": "PodDisruptionBudget"},
+    }
+
+    class Api(BaseHTTPRequestHandler):
+        """
+        The answers.
+        """
+
+        def do_GET(self) -> None:
+            """
+            Answer with a list, one object, a 404 or what the cluster has.
+            """
+            path: str = self.path.partition("?")[0]
+            status: int = 200
+            body: Object = {}
+            *_, last = path.split("/")
+            group: str = path.partition("/namespaces/")[0]
+
+            if path == "/version":
+                body = {"major": "1", "minor": "34", "gitVersion": "v1.34.0"}
+            elif path == "/api":
+                body = {"kind": "APIVersions", "versions": ["v1"]}
+            elif path == "/apis":
+                versions: list[str] = [key.removeprefix("/apis/") for key in list(groups)[1:]]
+                body = {
+                    "kind": "APIGroupList",
+                    "groups": [
+                        {
+                            "name": version.split("/")[0],
+                            "versions": [{"groupVersion": version, "version": "v1"}],
+                            "preferredVersion": {"groupVersion": version, "version": "v1"},
+                        }
+                        for version in versions
+                    ],
+                }
+            elif path in groups:
+                body = {
+                    "kind": "APIResourceList",
+                    "groupVersion": path.split("/", 2)[2],
+                    "resources": [
+                        {"name": name, "kind": kind, "namespaced": True, "verbs": ["get", "list"]}
+                        for name, kind in groups[path].items()
+                    ],
+                }
+            elif last in groups.get(group, {}):
+                body = {
+                    "kind": f"{groups[group][last]}List",
+                    "apiVersion": group.split("/", 2)[2],
+                    "metadata": {},
+                    "items": objects.get(last, []),
+                }
+            else:
+                found: list[Object] = [
+                    item
+                    for item in objects.get(path.split("/")[-2], [])
+                    if item["metadata"]["name"] == last
+                ]
+                status = 200 if found else 404
+                body = (
+                    found[0]
+                    if found
+                    else {"kind": "Status", "apiVersion": "v1", "reason": "NotFound", "code": 404}
+                )
+
+            text: bytes = dumps(body).encode()
+            self.send_response(status)
+            self.send_header("Content-Type", "application/json")
+            self.send_header("Content-Length", str(len(text)))
+            self.end_headers()
+            self.wfile.write(text)
+
+        def log_message(self, format: str, *args: Any) -> None:
+            """
+            Say nothing.
+
+            Args:
+                format (str): The text.
+                *args (Any): Its values.
+            """
+
+    server: ThreadingHTTPServer = ThreadingHTTPServer(("127.0.0.1", 0), Api)
+    Thread(target=server.serve_forever, daemon=True).start()
+
+    yield f"http://127.0.0.1:{server.server_port}", objects
+
+    server.shutdown()
+    server.server_close()
+
+
+@mark.parametrize(
+    ("replicas", "jobs", "values", "message"),
+    [
+        # Step 2 ran out of time, its copy ended well, and the values are those from before it.
+        (0, {3: ("mysql", True)}, (), "copied to mysql, and database.engine is postgresql"),
+        (0, {3: ("mysql", True)}, ("database.engine=mysql",), None),
+        (0, {3: ("mysql", False)}, ("database.engine=mysql",), "has not copied the data"),
+        # A copy that failed, and the next one, which worked.
+        (0, {9: ("mysql", False), 10: ("mysql", True)}, ("database.engine=mysql",), None),
+        (0, {9: ("mysql", True), 10: ("mysql", False)}, ("database.engine=mysql",), "copy-10 has"),
+        # The API already runs, after the move or after a rollback: the Job left behind is history.
+        (2, {3: ("mysql", False)}, (), None),
+        (2, {3: ("mysql", False)}, ("database.engine=mysql",), None),
+        # Stopped for another reason.
+        (0, {}, (), None),
+        (0, {3: ("mysql", True)}, ("replicaCount=0",), None),
+    ],
+)
+def test_the_end_of_a_move(
+    cluster: tuple[str, dict[str, list[Object]]],
+    replicas: int,
+    jobs: dict[int, tuple[str, bool]],
+    values: tuple[str, ...],
+    message: str | None,
+) -> None:
+    """
+    The API starts only where the newest copy went, once it is complete. A Job that an upgrade left
+    behind stops nothing once the API runs.
+
+    Args:
+        cluster (tuple[str, dict[str, list[Object]]]): The pretended cluster.
+        replicas (int): The replicas of the API now.
+        jobs (dict[int, tuple[str, bool]]): The Jobs by revision: where to, and whether it worked.
+        values (tuple[str, ...]): The values of the upgrade.
+        message (str | None): A part of the refusal, or None.
+    """
+    server, objects = cluster
+    objects["deployments"].append(
+        {
+            "kind": "Deployment",
+            "apiVersion": "apps/v1",
+            # As Helm leaves what it made, or it would refuse to change it.
+            "metadata": {
+                "name": "dummy-user-manager",
+                "labels": {"app.kubernetes.io/managed-by": "Helm"},
+                "annotations": {
+                    "meta.helm.sh/release-name": "dummy-user-manager",
+                    "meta.helm.sh/release-namespace": "users",
+                },
+            },
+            "spec": {"replicas": replicas},
+        }
+    )
+
+    for revision, (engine, worked) in jobs.items():
+        copy: Object = render(f"database.engine={engine}", *COPIES["local"])["Job", "-copy-1"]
+        copy["metadata"]["name"] = f"dummy-user-manager-copy-{revision}"
+        copy["status"] = {"succeeded": 1} if worked else {}
+        objects["jobs"].append(copy)
+
+    result: CompletedProcess[str] = helm("template", *values, server=server)
+
+    assert (result.returncode == 0) == (message is None), result.stderr
+
+    if message:
+        assert message in result.stderr
+        assert "kubectl -n users delete job" in result.stderr
+
+
+def test_placement_of_the_pods() -> None:
+    """
+    The node selector and the tolerations are of every pod of this project, and never of a database.
+    The affinity, which may name the labels of the API, is only of the API.
+    """
+    placed: dict[str, bool] = {}
+    affine: list[str] = []
+
+    for choice in (("mcp.enabled=true",), ("database.engine=mysql", *COPIES["local"])):
+        objects: dict[tuple[str, str], Object] = render(
+            *choice, "nodeSelector.disk=fast", "tolerations[0].operator=Exists", "affinity.x=y"
+        )
+
+        for (kind, name), item in objects.items():
+            if kind in {"Deployment", "StatefulSet", "Job"}:
+                spec: Object = item["spec"]["template"]["spec"]
+                placed[name] = spec.get("nodeSelector") == {"disk": "fast"} and bool(
+                    spec.get("tolerations")
+                )
+                affine += [name] if "affinity" in spec else []
+
+    assert placed == {
+        "": True,
+        "-mcp": True,
+        "-copy-1": True,
+        "-postgres": False,
+        "-mysql": False,
+    }
+    assert set(affine) == {""}

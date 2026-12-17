@@ -226,7 +226,7 @@ straight to the database, so it never runs the check.
 
 | Status | Scenario |
 |--------|----------|
-| `400 Bad Request` | Wrong current password on a password change; the invite does not work |
+| `400 Bad Request` | Wrong current password on a password change; the invite does not work; a body that cannot be read, such as one with broken characters |
 | `401 Unauthorized` | Invalid email or password; missing, invalid, expired or revoked token |
 | `403 Forbidden` | User is blocked or inactive (at login, only with the right password); route is for admins only; the personal token does not allow it |
 | `404 Not Found` | User does not exist; you have no personal token with this ID |

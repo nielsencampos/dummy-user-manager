@@ -56,7 +56,7 @@ func TestDefaults(t *testing.T) {
 func TestEverythingSet(t *testing.T) {
 	setEnv(t, map[string]string{
 		"DATABASE_URL": "mysql://d%40m:p%2Fw%3A@[::1]:3307/dum", "JWT_SECRET_KEY": strings.Repeat("é", 32),
-		"ACCESS_TOKEN_EXPIRE_MINUTES": "1", "REFRESH_TOKEN_EXPIRE_DAYS": "30", "MAX_LOGIN_ATTEMPTS": "010",
+		"ACCESS_TOKEN_EXPIRE_MINUTES": "1", "REFRESH_TOKEN_EXPIRE_DAYS": "30", "MAX_LOGIN_ATTEMPTS": strings.Repeat("0", 5000) + "10",
 		"BREACHED_PASSWORD_CHECK": " Warn ", "LOG_LEVEL": " warning ", "HOST": "0.0.0.0", "PORT": "65535",
 		"ADMIN_NAME": "Ana Admin", "ADMIN_EMAIL": "ana@example.com", "ADMIN_PASSWORD": "Admin@1234",
 	})
@@ -89,6 +89,10 @@ func TestWrongSettings(t *testing.T) {
 		{"JWT_SECRET_KEY", key[1:], "JWT_SECRET_KEY must be set to at least 32 characters. "},
 		{"ACCESS_TOKEN_EXPIRE_MINUTES", "1.5", "ACCESS_TOKEN_EXPIRE_MINUTES must be a positive integer, got '1.5'."},
 		{"REFRESH_TOKEN_EXPIRE_DAYS", "-1", "REFRESH_TOKEN_EXPIRE_DAYS must be a positive integer, got '-1'."},
+		{"ACCESS_TOKEN_EXPIRE_MINUTES", "52560001", "ACCESS_TOKEN_EXPIRE_MINUTES must be at most 52560000, got '52560001'."},
+		{"REFRESH_TOKEN_EXPIRE_DAYS", "36501", "REFRESH_TOKEN_EXPIRE_DAYS must be at most 36500, got '36501'."},
+		{"MAX_LOGIN_ATTEMPTS", "99999999999999999999", "MAX_LOGIN_ATTEMPTS must be at most 2147483647, got '99999999999999999999'."},
+		{"MAX_LOGIN_ATTEMPTS", strings.Repeat("9", 5000), "MAX_LOGIN_ATTEMPTS must be at most 2147483647, got '999"},
 		{"MAX_LOGIN_ATTEMPTS", "²", "MAX_LOGIN_ATTEMPTS must be a positive integer, got '²'."},
 		{"MAX_LOGIN_ATTEMPTS", " 5", "MAX_LOGIN_ATTEMPTS must be a positive integer, got ' 5'."},
 		{"BREACHED_PASSWORD_CHECK", "", "BREACHED_PASSWORD_CHECK must be one of off, warn, enforce, got ''."},

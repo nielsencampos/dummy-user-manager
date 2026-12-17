@@ -20,6 +20,9 @@ const (
 	pgUndefinedTable  = "42P01"
 )
 
+// optionsParameter is what `options` in the URL and PGOPTIONS become.
+const optionsParameter = "options"
+
 // postgreSQL is PostgreSQL, through pgx.
 type postgreSQL struct{ address *pgx.ConnConfig }
 
@@ -34,6 +37,9 @@ func (e postgreSQL) connector() (driver.Connector, error) {
 	if address.RuntimeParams == nil {
 		address.RuntimeParams = map[string]string{}
 	}
+
+	// Ignored as in the Python API, whose own settings take its place. Open says so in the log.
+	delete(address.RuntimeParams, optionsParameter)
 
 	address.RuntimeParams["timezone"] = "UTC"
 	address.RuntimeParams["default_transaction_isolation"] = "read committed"

@@ -3,8 +3,10 @@
 package config
 
 import (
+	"errors"
 	"fmt"
 	"log/slog"
+	"math"
 	"os"
 	"slices"
 	"strconv"
@@ -15,6 +17,10 @@ import (
 const (
 	minSecretKeyLength = 32
 	maxPort            = 65535
+	// A hundred years: above what anybody means, and below where a date no longer exists.
+	maxTokenDays     = 36_500
+	maxTokenMinutes  = maxTokenDays * 24 * 60
+	maxLoginAttempts = math.MaxInt32 // what the column of the count holds
 )
 
 // Error is a setting that is missing or wrong. It stops the startup, and its message names the
@@ -75,7 +81,7 @@ func Load() (Settings, error) {
 		return Settings{}, err
 	}
 
-	if settings.Port, err = loadPort(); err != nil {
+	if settings.Port, err = positiveInt("PORT", 8000, maxPort); err != nil {
 		return Settings{}, err
 	}
 
@@ -92,7 +98,7 @@ func Load() (Settings, error) {
 		return Settings{}, err
 	}
 
-	if settings.MaxLoginAttempts, err = positiveInt("MAX_LOGIN_ATTEMPTS", 5); err != nil {
+	if settings.MaxLoginAttempts, err = positiveInt("MAX_LOGIN_ATTEMPTS", 5, maxLoginAttempts); err != nil {
 		return Settings{}, err
 	}
 
@@ -107,8 +113,8 @@ func Load() (Settings, error) {
 	return settings, nil
 }
 
-// positiveInt reads a number above zero, in ASCII digits only. Set but empty is an error.
-func positiveInt(name string, fallback int) (int, error) {
+// positiveInt reads a number above zero and not over a maximum, in ASCII digits only. Set but empty is an error.
+func positiveInt(name string, fallback, maximum int) (int, error) {
 	raw, isSet := os.LookupEnv(name)
 	if !isSet {
 		return fallback, nil
@@ -116,26 +122,18 @@ func positiveInt(name string, fallback int) (int, error) {
 
 	isDigit := func(r rune) bool { return r >= '0' && r <= '9' }
 	number, err := strconv.Atoi(raw)
+	isTooLarge := errors.Is(err, strconv.ErrRange) || number > maximum
 
 	// Atoi also takes a sign, which is why the digits are checked.
-	if err != nil || number <= 0 || strings.TrimFunc(raw, isDigit) != "" {
+	if err != nil && !isTooLarge || number <= 0 || strings.TrimFunc(raw, isDigit) != "" {
 		return 0, errorf("%s must be a positive integer, got '%s'.", name, raw)
 	}
 
+	if isTooLarge {
+		return 0, errorf("%s must be at most %d, got '%s'.", name, maximum, raw)
+	}
+
 	return number, nil
-}
-
-func loadPort() (int, error) {
-	port, err := positiveInt("PORT", 8000)
-	if err != nil {
-		return 0, err
-	}
-
-	if port > maxPort {
-		return 0, errorf("PORT must be at most %d, got '%d'.", maxPort, port)
-	}
-
-	return port, nil
 }
 
 func loadLogLevel() (slog.Level, error) {
@@ -167,12 +165,12 @@ func loadAuth() (Auth, error) {
 		)
 	}
 
-	minutes, err := positiveInt("ACCESS_TOKEN_EXPIRE_MINUTES", 15)
+	minutes, err := positiveInt("ACCESS_TOKEN_EXPIRE_MINUTES", 15, maxTokenMinutes)
 	if err != nil {
 		return Auth{}, err
 	}
 
-	days, err := positiveInt("REFRESH_TOKEN_EXPIRE_DAYS", 7)
+	days, err := positiveInt("REFRESH_TOKEN_EXPIRE_DAYS", 7, maxTokenDays)
 	if err != nil {
 		return Auth{}, err
 	}

@@ -261,9 +261,12 @@ async def validation_error(_: Request, exception: RequestValidationError) -> JSO
     summary="Health check",
     description="Tell whether the API process is running. It does not check the database.",
 )
-def health_check() -> HealthResponse:
+async def health_check() -> HealthResponse:
     """
     Answer that the process is up (the liveness check).
+
+    Async on purpose: a plain function would wait for one of the threads that the requests use, and
+    while a frozen database holds them all, Kubernetes would restart a process that is fine.
 
     Returns:
         HealthResponse: Always `ok`.
