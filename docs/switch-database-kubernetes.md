@@ -20,8 +20,8 @@ The API is stopped meanwhile: about a minute with few users. The copy itself too
   ```bash
   alias k='kubectl --namespace dummy-user-manager'
   up() {
-    helm upgrade dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
-      --version <version> --namespace dummy-user-manager --reset-then-reuse-values --wait --timeout 20m "$@"
+    helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
+      --version 4.0.0 --namespace dummy-user-manager --reset-then-reuse-values --wait --timeout 20m "$@"
   }
   ```
 
@@ -30,7 +30,7 @@ The API is stopped meanwhile: about a minute with few users. The copy itself too
 
 ## The steps
 
-From PostgreSQL to MySQL, both in the cluster. For the opposite direction, change `mysql` to `postgresql`.
+From PostgreSQL to MySQL, both in the cluster. For the opposite direction, change `mysql` to `postgresql` in steps 2 and 3, and mind what step 4 deletes.
 
 1. Stop the API, and wait until its pods are gone. What it wrote after the copy started would be left behind, so the chart
    refuses the next step until then:
@@ -62,19 +62,24 @@ From PostgreSQL to MySQL, both in the cluster. For the opposite direction, chang
    It says the new database again on purpose: the chart refuses to start the API on the other one.
 
 4. Log in and look around. The old database no longer runs, but its volume and its Secret are still there. Once you are sure that you
-   will not need them, delete them. There is no way back from this one:
+   will not need them, you can delete them, and there is no way back from that.
 
-   First make sure that the API is on the new one. This has to say `engine: mysql`:
+   First see which database the API is on. This has to say the **new** one, `engine: mysql`, or `engine: postgresql` in the opposite direction:
 
    ```bash
    helm get values dummy-user-manager --namespace dummy-user-manager --all | grep engine:
    ```
 
-   Then delete the old one:
+   Then delete the **old** one, with only the two lines of your direction:
 
    ```bash
+   # From PostgreSQL to MySQL: the old one is PostgreSQL
    k delete pvc data-dummy-user-manager-postgres-0
    k delete secret dummy-user-manager-postgres
+
+   # From MySQL to PostgreSQL: the old one is MySQL
+   k delete pvc data-dummy-user-manager-mysql-0
+   k delete secret dummy-user-manager-mysql
    ```
 
 ## When one of them is outside the cluster

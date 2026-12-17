@@ -70,7 +70,7 @@ GRANT ALL ON dummy_user_manager.* TO 'dum'@'%';
 
 ## 3. Os Secrets
 
-O namespace e o Secret `dum-api` são os de [Rodando no Kubernetes](../README.pt-BR.md#rodando-no-kubernetes). O banco precisa de mais dois: o URL, com o nome do
+O namespace e o Secret `dum-api` são os de [Rodando no Kubernetes](../README.pt-BR.md#rodando-no-kubernetes). O banco precisa de mais dois: a URL, com o nome do
 endpoint, e os [certificados do RDS](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.SSL.html).
 
 ```bash
@@ -90,8 +90,8 @@ Secrets. O chart só lê os Secrets, então não importa quem os grava. Esse cam
 ## 4. Instale
 
 ```bash
-helm install dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
-  --version <versão> --namespace dummy-user-manager --wait \
+helm install dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
+  --version 4.0.0 --namespace dummy-user-manager --wait \
   --set auth.existingSecret=dum-api \
   --set api.implementation=go \
   --set database.mode=external \
@@ -112,7 +112,7 @@ A partir de um pod da API, com a rede dele, isto tenta chegar à porta 80 de um 
 pod=$(kubectl -n dummy-user-manager get pod -o name \
   --selector app.kubernetes.io/component=api | head -n 1)
 kubectl -n dummy-user-manager debug --quiet "$pod" --container=check-1 --profile=restricted \
-  --image=ghcr.io/<owner>/dummy-user-manager:<versão> -- python -c "
+  --image=ghcr.io/nielsencampos/dummy-user-manager:4.0.0 -- python -c "
 import socket
 try:
     socket.create_connection(('1.1.1.1', 80), 5)
@@ -188,7 +188,7 @@ o erro aparece longe da causa:
   políticas valendo, nenhum nome é resolvido e o `migrate` nunca conecta. Crie uma NetworkPolicy para os pods do chart que libere a porta 53, UDP e TCP, para
   [o endereço do DNS do cluster](https://docs.aws.amazon.com/eks/latest/userguide/auto-net-pol.html). Isto vem da documentação: não foi testado.
 - **Entrar no RDS com o IAM não funciona aqui.** A senha é
-  [um token que dura 15 minutos](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.IAMDBAuth.html), e a API lê o `DATABASE_URL` uma vez só, quando sobe.
+  [um token que dura 15 minutos](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/UsingWithRDS.IAMDBAuth.html), e a API lê a `DATABASE_URL` uma vez só, quando sobe.
 - Se você mudar o código e um pod passar a precisar de uma role, dê a ele uma com o `serviceAccount` e o EKS Pod Identity. O agente dele responde em
   [`169.254.170.23`](https://docs.aws.amazon.com/eks/latest/userguide/pod-id-agent-setup.html), porta 80, que a política do chart bloqueia de propósito: crie uma NetworkPolicy que libere só esse endereço.
 
@@ -197,8 +197,8 @@ o erro aparece longe da causa:
 | O que você vê | Onde olhar |
 |---|---|
 | Os pods ficam em `Init`, e o log do `migrate` tem `Database not ready yet` a cada 6 segundos | Ninguém responde: uma das duas portas do passo 2, quase sempre o security group da instância |
-| O mesmo, a cada segundo | O servidor responde e recusa: o usuário, a senha, a CA em `dum-database-ca`, ou um URL com outro nome que não o do endpoint |
-| `the URL in the Secret ... is not of ...` | O `database.engine` diz um banco e o URL diz outro |
+| O mesmo, a cada segundo | O servidor responde e recusa: o usuário, a senha, a CA em `dum-database-ca`, ou uma URL com outro nome que não o do endpoint |
+| `the URL in the Secret ... is not of ...` | O `database.engine` diz um banco e a URL diz outro |
 | Os pods ficam em `ImagePullBackOff` | Os nós não têm caminho até o GHCR, ou o pacote é privado: veja `imagePullSecrets` |
 | Toda senha é aceita, com um aviso no log | Não há saída para a internet na 443, ou o `allowHttpsEgress` está desligado |
 | Funciona por um instante quando o pod sobe e depois para | As políticas chegaram ao nó: uma das regras do pod não bate, quase sempre o `externalDatabase.cidrs` |

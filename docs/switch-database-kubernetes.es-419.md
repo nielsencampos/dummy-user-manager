@@ -20,8 +20,8 @@ La API queda detenida mientras tanto: alrededor de un minuto con pocos usuarios.
   ```bash
   alias k='kubectl --namespace dummy-user-manager'
   up() {
-    helm upgrade dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
-      --version <version> --namespace dummy-user-manager --reset-then-reuse-values --wait --timeout 20m "$@"
+    helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
+      --version 4.0.0 --namespace dummy-user-manager --reset-then-reuse-values --wait --timeout 20m "$@"
   }
   ```
 
@@ -30,7 +30,7 @@ La API queda detenida mientras tanto: alrededor de un minuto con pocos usuarios.
 
 ## Los pasos
 
-De PostgreSQL a MySQL, las dos en el clúster. Para el sentido contrario, cambia `mysql` por `postgresql`.
+De PostgreSQL a MySQL, las dos en el clúster. Para el sentido contrario, cambia `mysql` por `postgresql` en los pasos 2 y 3, y fíjate bien en lo que borra el paso 4.
 
 1. Detén la API y espera a que sus pods desaparezcan. Lo que escribiera después de empezar la copia se quedaría atrás, así que el chart
    rechaza el paso siguiente hasta entonces:
@@ -62,19 +62,24 @@ De PostgreSQL a MySQL, las dos en el clúster. Para el sentido contrario, cambia
    La base de datos nueva aparece otra vez a propósito: el chart se niega a levantar la API con la otra.
 
 4. Inicia sesión y revisa. La base de datos vieja ya no se ejecuta, pero su volumen y su Secret siguen ahí. Cuando tengas la certeza de que
-   no los vas a necesitar, bórralos. De este paso no hay vuelta atrás:
+   no los vas a necesitar, puedes borrarlos, y de eso no hay vuelta atrás.
 
-   Antes, confirma que la API usa la nueva. Este comando tiene que mostrar `engine: mysql`:
+   Antes, mira qué base de datos usa la API. Este comando tiene que mostrar la **nueva**, `engine: mysql`, o `engine: postgresql` en el sentido contrario:
 
    ```bash
    helm get values dummy-user-manager --namespace dummy-user-manager --all | grep engine:
    ```
 
-   Después, borra la vieja:
+   Después, borra la **vieja**, solo con las dos líneas de tu sentido:
 
    ```bash
+   # De PostgreSQL a MySQL: la vieja es PostgreSQL
    k delete pvc data-dummy-user-manager-postgres-0
    k delete secret dummy-user-manager-postgres
+
+   # De MySQL a PostgreSQL: la vieja es MySQL
+   k delete pvc data-dummy-user-manager-mysql-0
+   k delete secret dummy-user-manager-mysql
    ```
 
 ## Cuando una de ellas está fuera del clúster
