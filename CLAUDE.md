@@ -107,7 +107,8 @@ version of Go is in `go/go.mod`, patch included, and `setup-go` reads it there; 
 `docker/Dockerfile` and in `ci.yml` (`UV_VERSION`, used by every `setup-uv` step), and the same test
 compares them. The pre-commit hooks run ruff, codespell and pyright from `uv.lock`, so they never
 disagree with CI. The site's Node is in `site/package.json` (`engines`), which CI reads, and its packages are exact there and
-locked in `package-lock.json`.
+locked in `package-lock.json`. `overrides` there forces `css-what` 8, which has the fix of three security alerts, since svgo still asks for 7:
+it leaves when svgo asks for 8 by itself.
 
 ## Architecture
 
