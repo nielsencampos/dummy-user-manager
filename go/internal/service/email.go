@@ -14,8 +14,8 @@ import (
 )
 
 // The rules here are those of Python's email-validator, through Pydantic, so that both APIs accept the same
-// addresses and store them in the same form. The cases in api/cases/emails.json prove the edges, and phase 0
-// compared the two on every character of Unicode.
+// addresses and store them in the same form. The cases in api/cases/emails.json prove the edges, and the two
+// were compared once on every character of Unicode.
 
 const (
 	maxEmailInput  = 2048 // characters, before anything is read

@@ -10,7 +10,6 @@ const ROOT = join(import.meta.dirname, '..');
 const PAGES = join(import.meta.dirname, 'src/content/docs');
 const PUBLIC = join(import.meta.dirname, 'public');
 const HOME = 'site/home.md';
-const LEFT_OUT = new Set(['docs/plan-4.0.md']); // Temporary: the release deletes it.
 
 const LANGUAGE = /\.(pt-BR|es-419)\.md$/;
 const CODE = /(^[ \t]*```[\s\S]*?^[ \t]*```[ \t]*$|`[^`]*`)/m;
@@ -18,7 +17,7 @@ const DIAGRAM = /^```mermaid\n([\s\S]*?)^```$/gm;
 
 /** Every English text that the site shows, by its path in the repository. */
 const texts = globSync(['README.md', 'CONTRIBUTING.md', 'SECURITY.md', 'CODE_OF_CONDUCT.md', HOME, 'docs/**/*.md'], { cwd: ROOT })
-  .filter((path) => !LANGUAGE.test(path) && !LEFT_OUT.has(path));
+  .filter((path) => !LANGUAGE.test(path));
 
 /** The address of each text inside a language: `docs/adr/README.md` is `adr`. */
 const slugs = new Map(texts.map((path) => [path, slugOf(path)]));

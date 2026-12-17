@@ -187,7 +187,7 @@ API en `DUM_API_URL`.
   Code, con cualquier número de réplicas y sin sesiones fijas en el balanceador. Con un protocolo
   anterior, un cambio que pregunta antes se rechaza y nada cambia; el resto funciona. Una pregunta vence
   a los 10 minutos.
-- **Límites:** 64 KiB, 60 segundos y unos 16 KB de encabezados por solicitud. `GET /health` dice que el proceso está activo, sin
+- **Límites:** 64 KiB, 60 segundos y unos 16 KiB de encabezados por solicitud. `GET /health` dice que el proceso está activo, sin
   pedir token, y no revisa la API.
 - **TLS y el límite de solicitudes van en el ingress.** Los tokens viajan en cada solicitud: nunca
   expongas el servicio sin `https`.

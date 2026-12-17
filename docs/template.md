@@ -45,7 +45,7 @@ maintainer, though. In your new repository:
 
 - [ ] **Versions:** the version lives in `pyproject.toml`, the FastAPI app in `main.py`, and the
   chart's `version` and `appVersion` in `charts/dummy-user-manager/Chart.yaml`. Reset them
-  together if you want to start your own numbering (and run `uv lock`): the release tag (`vX.Y.Z`) must
+  together if you want to start your own numbering (and run `uv lock`), with the version in the commands of the README and of `docs/`: the release tag (`vX.Y.Z`) must
   match the chart, or CI refuses to publish it.
 - [ ] **GitHub settings:** `infra/github/terraform.tfvars` holds this repository's owner, name,
   description, homepage and topics, and `is_template = true`; put yours, and delete the
@@ -56,7 +56,7 @@ maintainer, though. In your new repository:
   [GitHub settings](infrastructure.md#github-settings-infragithub)). Not using it? Delete `infra/github/` and its
   lines in `ci.yml` and `dependabot.yml`.
 - [ ] **Site:** `site/` makes a site from the docs, and a release publishes it on GitHub Pages, which has to be on. Not using
-  it? Delete `site/`, `scripts/check_site.py` with its test, its jobs in `ci.yml` (`site` and `site-release`), and its lines in
+  it? Delete `site/`, `scripts/check_site.py` with its test, what `tests/test_pins.py` says about the site, its jobs in `ci.yml` (`site` and `site-release`), and its lines in
   `dependabot.yml` and `infra/github/`.
 - [ ] **Dependabot:** `.github/dependabot.yml` opens weekly grouped updates for uv, Go, GitHub Actions,
   the Docker images, the Helm chart, the Terraform providers and the site; keep it, change the schedule, or

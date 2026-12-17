@@ -21,7 +21,7 @@ Porque este proyecto es una vitrina de dos extremos: el descuido y el exceso. Al
 XGH significa *eXtreme Go Horse*. Es una broma brasileña: un método de trabajo de mentira, con su propia lista de reglas, que se ríe de programar con prisa y sin cuidado. Sus ideas, en nuestras palabras: la primera solución que se te ocurre es
 la correcta. Un bug solo existe cuando alguien lo ve. Si compila, está listo. Cada arreglo trae problemas nuevos, y esos quedan para después.
 
-La gente se ríe porque todos lo hemos hecho. Nadie lo planea. Es jueves, el cliente está esperando, y el comentario `TODO: arreglar esto` se lleva la culpa.
+La gente se ríe porque todos lo hemos hecho. Nadie lo planea. Es jueves, el cliente está esperando, y el comentario `TODO: arreglar esto` te deja la conciencia tranquila.
 
 El [texto original](https://gohorse.com.br/extreme-go-horse-xgh.html) tiene 22 reglas. Está solo en portugués, y su lenguaje es grosero, con insultos que no repetimos ni compartimos.
 
@@ -127,7 +127,7 @@ La lección del marcador: **ningún tipo de prueba basta por sí solo.** Cada un
 
 ## Cuánto cuesta ser robusto
 
-Aquí, cambiar el número de una versión se topa con un contrato, una prueba y [Jesús, el portero](#el-portero). No se volvió más difícil cambiar las cosas. Una API entera en Go, una segunda base de datos y tres imágenes entraron sin que nadie cruzara los dedos en el merge. Se volvió más difícil **equivocarse**.
+Aquí, cambiar el número de una versión se topa con un contrato y con un portero: [Jesús](#el-portero), la prueba que compara versiones. No se volvió más difícil cambiar las cosas. Una API entera en Go, una segunda base de datos y tres imágenes entraron sin que nadie cruzara los dedos en el merge. Se volvió más difícil **equivocarse**.
 
 Pero tiene un precio. Cada cambio toma más tiempo. Hay más que mantener: por cada dos líneas de programa, unas tres de pruebas. Y el atajo que serviría en una tarde no pasa.
 
@@ -222,7 +222,7 @@ Con la debida solemnidad, las reglas de eXtreme OverKill engineering:
 6. **`latest` no es una versión. Es un estado de ánimo.**
 7. **XGH es tener fe. XOK es tener fe y un script que vuelve atrás solo.**
 8. **Todo "¿estás seguro?" lo escribió alguien a quien nadie se lo preguntó.**<br>
-   Nuestro script que cambia de base de datos pregunta una vez, y nunca borra la anterior: solo muestra el comando.
+   Nuestro script que cambia de base de datos pregunta una vez, y nunca borra la anterior: solo dice dónde está.
 9. **En caso de emergencia, rompe el vidrio. Detrás hay una nota: arregla el CI.**
 
 Y la regla de oro:

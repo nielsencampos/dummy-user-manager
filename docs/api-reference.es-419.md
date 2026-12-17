@@ -236,7 +236,7 @@ directamente en la base de datos, así que nunca hace la verificación.
 | `403 Forbidden` | El usuario está bloqueado o inactivo (en el login, solo con la contraseña correcta); la ruta es solo para admins; el token personal no lo permite |
 | `404 Not Found` | El usuario no existe; no tienes ningún token personal con ese ID |
 | `409 Conflict` | El email ya está registrado; la acción dejaría el sistema sin ningún admin que pueda iniciar sesión; ya tienes 20 tokens personales; una invitación para quien ya tiene contraseña, está bloqueado o está inactivo |
-| `413 Content Too Large` | El cuerpo de la solicitud pasa de 16 KB |
+| `413 Content Too Large` | El cuerpo de la solicitud pasa de 16 KiB |
 | `422 Unprocessable Entity` | La solicitud es inválida; la contraseña nueva aparece en una filtración de datos |
 | `503 Service Unavailable` | Solo en `/health/ready`: la base de datos no responde |
 

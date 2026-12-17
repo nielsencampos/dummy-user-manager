@@ -7,10 +7,12 @@ description: >-
   Kubernetes, with Helm and Terraform. Overkill on purpose.
 type: application
 # Both follow the app's version (pyproject.toml): each release bumps them with the image tag.
-version: 3.0.0
-appVersion: "3.0.0"
+version: 4.0.0
+appVersion: "4.0.0"
 kubeVersion: ">=1.29.0-0"
 keywords:
   - fastapi
+  - go
   - postgresql
+  - mysql
   - user-management

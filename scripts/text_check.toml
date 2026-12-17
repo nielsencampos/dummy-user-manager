@@ -159,7 +159,7 @@ es-419 = [
     "deadlock", "deadlocks", "collation", "locale", "linter", "handler", "lockfile", "frontend", "stack",
     "Deploy", "deploys", "Hashes", "Digests", "readiness", "diff", "service", "services", "operator", "actions",
     "transit",
-    # A key on the keyboard, and the name of a phase of the plan.
+    # A key on the keyboard, and the phase of 4.0 that docs/xok.md tells about.
     "Ctrl", "0b",
     # The button and the tab of GitHub's private report, as the page names them.
     "Security", "Report",
@@ -176,6 +176,9 @@ pt-BR = [
     # The version number in the release notes title.
     { text = "v2.0", rule = "MORFOLOGIK_RULE_PT_BR" },
     { text = "v3.0", rule = "MORFOLOGIK_RULE_PT_BR" },
+    { text = "v4.0", rule = "MORFOLOGIK_RULE_PT_BR" },
+    # At the end of a sentence it is "por quê", with the accent: "Entender como ele é feito, e por quê".
+    { text = "por quê", rule = "POR_QUE_PORQUE" },
     { text = "v1.0", rule = "MORFOLOGIK_RULE_PT_BR" },
     # "o CI publica": the verb, not the adjective "pública".
     { text = "o CI publica", rule = "PARONYM_PUBLICA_535" },
@@ -212,6 +215,7 @@ es-419 = [
     # The version number in the QA section.
     { text = "v2.0", rule = "MORFOLOGIK_RULE_ES" },
     { text = "v3.0", rule = "MORFOLOGIK_RULE_ES" },
+    { text = "v4.0", rule = "MORFOLOGIK_RULE_ES" },
     { text = "v1.0", rule = "MORFOLOGIK_RULE_ES" },
     # "private vulnerability reporting" is a GitHub setting, not a form of "privar".
     { text = "private", rule = "VOSEO" },

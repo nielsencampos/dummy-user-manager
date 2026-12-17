@@ -105,7 +105,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 <summary><b>workflows/</b>: O que roda sozinho no GitHub.</summary>
 <blockquote>
 
-- [`ci.yml`](../.github/workflows/ci.yml): As checagens de cada mudança, e a publicação das imagens e do chart.
+- [`ci.yml`](../.github/workflows/ci.yml): As checagens de cada mudança, e a publicação das imagens, do chart e do site.
 - [`netpol.yml`](../.github/workflows/netpol.yml): A checagem das políticas de rede num cluster de verdade. Começa à mão.
 
 </blockquote>
@@ -224,7 +224,6 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 - [`eks-rds.pt-BR.md`](../docs/eks-rds.pt-BR.md): Como instalar no Amazon EKS com o banco no RDS.
 - [`infrastructure.pt-BR.md`](../docs/infrastructure.pt-BR.md): O cluster de teste, a checagem das regras de rede, como apertá-las, e as configurações do GitHub em Terraform.
 - [`mcp-server.pt-BR.md`](../docs/mcp-server.pt-BR.md): O servidor MCP: as ferramentas, as configurações, como rodar, e as notas de segurança.
-- `plan-4.0.md`: O plano de trabalho da versão 4.0. Temporário: sai com a release.
 - [`quality.pt-BR.md`](../docs/quality.pt-BR.md): Os testes, o QA e as outras checagens, e como rodar cada uma.
 - [`switch-database-kubernetes.pt-BR.md`](../docs/switch-database-kubernetes.pt-BR.md): Como mudar para o outro banco num cluster.
 - [`switch-database.pt-BR.md`](../docs/switch-database.pt-BR.md): Como mudar para o outro banco com o Docker Compose, ou à mão.
@@ -247,7 +246,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 <summary><b>qa/</b>: O que o QA encontrou em cada versão, numa imagem.</summary>
 <blockquote>
 
-- [`qa-v1.0.0.png`](../docs/qa/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa/qa-v3.0.0.png): O relatório de QA de uma versão passada.
+- [`qa-v1.0.0.png`](../docs/qa/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa/qa-v3.0.0.png), [`qa-v4.0.0.png`](../docs/qa/qa-v4.0.0.png): O relatório de QA de uma versão passada.
 
 </blockquote>
 </details>
@@ -256,7 +255,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 <summary><b>releases/</b>: O que mudou em cada versão.</summary>
 <blockquote>
 
-- [`v2.0.0.pt-BR.md`](../docs/releases/v2.0.0.pt-BR.md), [`v3.0.0.pt-BR.md`](../docs/releases/v3.0.0.pt-BR.md): As notas daquela versão.
+- [`v2.0.0.pt-BR.md`](../docs/releases/v2.0.0.pt-BR.md), [`v3.0.0.pt-BR.md`](../docs/releases/v3.0.0.pt-BR.md), [`v4.0.0.pt-BR.md`](../docs/releases/v4.0.0.pt-BR.md): As notas daquela versão.
 
 </blockquote>
 </details>
@@ -434,7 +433,7 @@ Clique numa pasta para abri-la. Um documento em três línguas aparece uma vez, 
 
 - [`.terraform.lock.hcl`](../infra/github/.terraform.lock.hcl): A versão exata dos providers.
 - [`imports.tf`](../infra/github/imports.tf): Traz o que já existia, em vez de criar de novo.
-- [`main.tf`](../infra/github/main.tf): As configurações, as opções de segurança, onde o site é publicado e a proteção do branch principal.
+- [`main.tf`](../infra/github/main.tf): As configurações, as opções de segurança, onde o site é publicado e a proteção da branch principal.
 - [`outputs.tf`](../infra/github/outputs.tf): O que ele conta no final.
 - [`terraform.tfvars`](../infra/github/terraform.tfvars): Os valores: o nome, a descrição e os topics.
 - [`variables.tf`](../infra/github/variables.tf): O que você pode escolher.

@@ -2,7 +2,7 @@
 
 [English](quality.md) · **Português (Brasil)** · [Español (Latinoamérica)](quality.es-419.md)
 
-Como conferimos o projeto, e como rodar cada checagem na sua máquina. O CI roda tudo isto a cada mudança:
+Como conferimos o projeto, e como rodar cada checagem na sua máquina. O CI roda tudo isto a cada mudança, menos a checagem das políticas de rede:
 [CI/CD](xok.pt-BR.md#cicd) mostra o caminho, passo a passo. O Docker precisa estar rodando para os testes e para o QA.
 
 ## Os comandos
@@ -69,9 +69,9 @@ Por onde ele passa:
 - **Estado:** uma inativação corta o acesso na hora, mesmo de um token anterior; cinco senhas erradas bloqueiam; o último admin não pode ser removido nem bloqueado
 - **A página `/docs`:** o botão **Authorize** faz login, num navegador de verdade
 
-Este é o relatório da 3.0.0, quando havia uma API e um banco. Os da [1.0.0](qa/qa-v1.0.0.png) e da [2.0.0](qa/qa-v2.0.0.png) também estão aqui.
+Este é o relatório da 4.0.0, com a API em Python no PostgreSQL. As outras combinações passam pelo mesmo. Os da [1.0.0](qa/qa-v1.0.0.png), da [2.0.0](qa/qa-v2.0.0.png) e da [3.0.0](qa/qa-v3.0.0.png) também estão aqui.
 
-![Relatório de QA da versão 3.0.0](qa/qa-v3.0.0.png)
+![Relatório de QA da versão 4.0.0](qa/qa-v4.0.0.png)
 
 ## A documentação
 

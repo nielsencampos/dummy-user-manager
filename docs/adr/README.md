@@ -52,3 +52,9 @@ It installs the dependencies from `uv.lock`, so everybody gets the same versions
 
 **Why loguru, and what does Go use?**
 In Python, loguru writes to the screen and to a file that rotates, with one call for each, where the standard `logging` asks for more. Go already has `log/slog` in its standard library, and writes only to the screen, where containers expect a log.
+
+**Why PyMySQL, and not Oracle's driver?**
+PyMySQL is the most used one, its license is MIT as ours, and it accepts a connection that we open. That is how the API notices in about 10 seconds that a server is gone, with no limit on a slow query. Oracle's driver and `mysqlclient` are GPL.
+
+**Why does the Python image have 480 MB?**
+It has Python, uv, and the packages twice, since giving the files to another user stores a second copy. It could be smaller. We left it as it is, because its recipe is simple to read, and it also runs the migrations and the other commands for both APIs. Whoever wants a small image already has one, in Go, with 18 MB.

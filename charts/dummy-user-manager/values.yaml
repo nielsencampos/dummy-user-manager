@@ -201,7 +201,7 @@ externalDatabase:
   # -- The addresses the API may reach the database at, as CIDRs (e.g. ["10.20.0.5/32"]):
   # required in external mode when networkPolicy.enabled. A NetworkPolicy filters by IP, never by
   # host name: for a managed database whose address changes, use its subnet or a network plugin
-  # with FQDN policies (see the README).
+  # with FQDN policies (see docs/infrastructure.md).
   cidrs: []
 
 # Only while you move the data to the other database, from PostgreSQL to MySQL or back: a Job copies
@@ -258,7 +258,7 @@ networkPolicy:
       k8s-app: kube-dns
   # -- The HTTPS egress rule (TCP 443 to public addresses), for the breached password check. Set it
   # to false when something narrower allows that traffic instead, such as a Cilium policy with
-  # toFQDNs for api.pwnedpasswords.com or an egress proxy (see the README). Left out anyway with
+  # toFQDNs for api.pwnedpasswords.com or an egress proxy (see docs/infrastructure.md). Left out anyway with
   # BREACHED_PASSWORD_CHECK=off.
   allowHttpsEgress: true
   # -- HTTPS egress (for the breached password check) goes to 0.0.0.0/0 except these ranges: the

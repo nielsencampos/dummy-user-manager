@@ -9,8 +9,8 @@ on the API port.
 
 A vanilla NetworkPolicy filters by IP and port, never by host name: it cannot restrict the 443 rule
 to api.pwnedpasswords.com (CDN addresses that change), nor the database rule to a managed
-database's host name. For that, use a network plugin with FQDN policies (Cilium's toFQDNs, see the
-README) or an egress proxy (the client honors HTTPS_PROXY).
+database's host name. For that, use a network plugin with FQDN policies (Cilium's toFQDNs, see
+docs/infrastructure.md) or an egress proxy (the client honors HTTPS_PROXY).
 */ -}}
 {{- if .Values.networkPolicy.enabled }}
 apiVersion: networking.k8s.io/v1

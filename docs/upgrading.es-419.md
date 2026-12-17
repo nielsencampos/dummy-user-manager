@@ -24,8 +24,8 @@ elegir la API en Go o MySQL, como en [Elige tu combinación](../README.es-419.md
   queda desactivada, o solo avisa: asegúrate de que es lo que quieres. Sin esa línea, sigue activada.
 - **Si `migrate` se detiene** porque una tabla está en uso, termina la transacción que alguien dejó abierta en la base de
   datos y ejecuta el comando de nuevo. No se cambió nada.
-- **Qué hay de nuevo para quien llama a la API:** un cuerpo de más de 16 KB se rechaza con un 413, y los encabezados de más
-  de unos 16 KB, con un 400. El log ya no tiene una línea por cada solicitud.
+- **Qué hay de nuevo para quien llama a la API:** un cuerpo de más de 16 KiB se rechaza con un 413, y los encabezados de más
+  de unos 16 KiB, con un 400. El log ya no tiene una línea por cada solicitud.
 - **El servidor MCP** ya no inicia sesión con un email y una contraseña: crea un [token personal](api-reference.es-419.md#tokens-personales) y
   define `DUM_API_TOKEN` en la configuración del host.
 - **Para volver a 3.x:** si pasaste a MySQL, vuelve antes a PostgreSQL. La versión anterior no conoce las tablas nuevas, así
@@ -84,7 +84,7 @@ La versión 3.0.0 reemplaza DuckDB por PostgreSQL. Nada se migra solo:
    (`postgresql://user:password@host:5432/database`). En Kubernetes, el chart de Helm la construye
    (base de datos en el clúster) o la lee de un Secret (base de datos externa): consulta
    [Ejecutar en Kubernetes](../README.es-419.md#ejecutar-en-kubernetes).
-2. **Esquema:** la API ya no crea tablas al arrancar. Ejecuta `uv run migrate` (Alembic) antes de
+2. **Esquema:** la API ya no crea tablas al arrancar. Ejecuta `uv run --env-file .env migrate` (Alembic) antes de
    levantarla y después de cada actualización; Compose y el init container de Kubernetes lo hacen
    por ti.
 3. **Datos:** copia los usuarios y los refresh tokens de tu archivo DuckDB, una sola vez, a la base
@@ -101,7 +101,7 @@ La versión 3.0.0 reemplaza DuckDB por PostgreSQL. Nada se migra solo:
 4. **Red:** 2.0.0 no tenía ninguna NetworkPolicy; el chart crea una para la API y otra para
    PostgreSQL. Solo el puerto 8000 de la API recibe tráfico, y la API solo llega a la base de datos,
    al DNS y al HTTPS público (la verificación de contraseñas filtradas).
-5. **Tags de la imagen:** el CI ya no publica `latest`; fija una versión (`:3.0.0`).
+5. **Tags de la imagen:** el CI ya no publica `latest`; fija una versión (`:4.0.0`).
 6. **Kubernetes:** los manifiestos de `k8s/` se convirtieron en un chart de Helm; consulta
    [Desde los manifiestos sueltos](#desde-los-manifiestos-sueltos-k8s).
 

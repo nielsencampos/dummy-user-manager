@@ -20,8 +20,8 @@ A API fica parada enquanto isso: cerca de um minuto com poucos usuários. A cóp
   ```bash
   alias k='kubectl --namespace dummy-user-manager'
   up() {
-    helm upgrade dummy-user-manager oci://ghcr.io/<owner>/charts/dummy-user-manager \
-      --version <versão> --namespace dummy-user-manager --reset-then-reuse-values --wait --timeout 20m "$@"
+    helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
+      --version 4.0.0 --namespace dummy-user-manager --reset-then-reuse-values --wait --timeout 20m "$@"
   }
   ```
 
@@ -30,7 +30,7 @@ A API fica parada enquanto isso: cerca de um minuto com poucos usuários. A cóp
 
 ## Os passos
 
-Do PostgreSQL para o MySQL, os dois no cluster. Para o sentido contrário, troque `mysql` por `postgresql`.
+Do PostgreSQL para o MySQL, os dois no cluster. Para o sentido contrário, troque `mysql` por `postgresql` nos passos 2 e 3, e preste atenção no que o passo 4 apaga.
 
 1. Pare a API e espere os pods dela sumirem. O que ela gravasse depois do começo da cópia ficaria para trás, então o chart
    recusa o próximo passo até lá:
@@ -62,24 +62,29 @@ Do PostgreSQL para o MySQL, os dois no cluster. Para o sentido contrário, troqu
    O banco novo aparece de novo de propósito: o chart se recusa a subir a API no outro.
 
 4. Faça login e dê uma olhada. O banco antigo não roda mais, mas o volume e o Secret dele continuam lá. Quando tiver certeza de que
-   não vai precisar deles, apague. Deste passo não há volta:
+   não vai precisar deles, dá para apagar, e disso não há volta.
 
-   Antes, confirme que a API está no banco novo. Este comando tem que mostrar `engine: mysql`:
+   Antes, veja em qual banco a API está. Este comando tem que mostrar o **novo**, `engine: mysql`, ou `engine: postgresql` no sentido contrário:
 
    ```bash
    helm get values dummy-user-manager --namespace dummy-user-manager --all | grep engine:
    ```
 
-   Depois, apague o antigo:
+   Depois, apague o **antigo**, só com as duas linhas do seu sentido:
 
    ```bash
+   # Do PostgreSQL para o MySQL: o antigo é o PostgreSQL
    k delete pvc data-dummy-user-manager-postgres-0
    k delete secret dummy-user-manager-postgres
+
+   # Do MySQL para o PostgreSQL: o antigo é o MySQL
+   k delete pvc data-dummy-user-manager-mysql-0
+   k delete secret dummy-user-manager-mysql
    ```
 
 ## Quando um deles está fora do cluster
 
-Os passos são os mesmos. O segundo muda, e o terceiro repete os valores de `database` e `externalDatabase` dele. Antes, crie os Secrets com o URL e a CA do banco externo, como em
+Os passos são os mesmos. O segundo muda, e o terceiro repete os valores de `database` e `externalDatabase` dele. Antes, crie os Secrets com a URL e a CA do banco externo, como em
 [Banco externo](../README.pt-BR.md#banco-externo-databasemodeexternal).
 
 | De | Para | O que o passo 2 define |
@@ -119,7 +124,7 @@ sentido contrário.
 | `the Job ... copied to ..., and database.engine is ...` | O passo 3 subiria a API no banco antigo: informe o novo de novo, com todos os valores dele |
 | `The destination is not empty` no log | O banco novo tem outras linhas, muitas vezes de uma mudança antiga. As linhas nunca são misturadas: faça o rollback, apague aquele volume (passo 4) e comece de novo |
 | `database.engine=... would start on an empty database` | Faltou o `copyFrom.mode` no passo 2 |
-| `the URL in the Secret ... is not of ...` | O `database.engine` diz um banco e o URL diz outro |
+| `the URL in the Secret ... is not of ...` | O `database.engine` diz um banco e a URL diz outro |
 | O Job espera e depois não consegue conectar | O banco externo: o endereço dele não está em `cidrs`, ou o firewall dele não deixa o cluster entrar |
 
 Com o Argo CD, que renderiza sem cluster, o chart não enxerga o que está rodando, então não consegue recusar um passo

@@ -37,7 +37,7 @@ scripts/switch_database.sh external   # a una que se ejecuta en otro lugar: te p
 
 1. Detén la API, con todas sus réplicas. Lo que escriba después de que empiece la copia se queda atrás.
 2. En `.env`, cambia el nombre de la línea `DATABASE_URL` a `SOURCE_DATABASE_URL` y escribe un nuevo `DATABASE_URL`,
-   con la base de datos nueva y vacía. Si nunca cambiaste la línea anterior, usa `POSTGRES_PASSWORD`: conserva esa también.
+   con la base de datos nueva y vacía. Si nunca cambiaste la línea vieja, ella usa el valor de `POSTGRES_PASSWORD`: conserva también esa variable.
 3. Crea el esquema, verifica y copia:
 
    ```bash

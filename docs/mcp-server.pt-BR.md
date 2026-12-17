@@ -33,7 +33,7 @@ Estas tools só aparecem quando o token tem o escopo `read:write` e o dono dele 
 
 - **A pergunta vem antes.** Antes de uma alteração que decide quem consegue entrar, o host mostra uma
   pergunta com o nome, o e-mail, o papel e o estado do usuário, e com o que vai acontecer. Aceitar é o
-  seu “sim”, sem nada para preencher; se você recusar ou fechar a pergunta, nada muda. O modelo não
+  seu "sim", sem nada para preencher; se você recusar ou fechar a pergunta, nada muda. O modelo não
   pode responder por você e, se o usuário mudar enquanto a pergunta está aberta, nada é gravado ou
   você recebe a pergunta de novo. O host precisa suportar a `elicitation` do MCP; sem isso, a tool se
   recusa a alterar.

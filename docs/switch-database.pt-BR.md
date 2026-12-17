@@ -36,7 +36,7 @@ scripts/switch_database.sh external   # para um que roda em outro lugar: ele ped
 ## À mão
 
 1. Pare a API, com todas as réplicas. O que ela gravar depois do início da cópia fica para trás.
-2. No `.env`, renomeie a linha do `DATABASE_URL` para `SOURCE_DATABASE_URL` e escreva um novo `DATABASE_URL`,
+2. No `.env`, renomeie a linha da `DATABASE_URL` para `SOURCE_DATABASE_URL` e escreva uma nova `DATABASE_URL`,
    com o banco novo e vazio. Se a linha antiga nunca foi alterada, ela usa a `POSTGRES_PASSWORD`: mantenha essa também.
 3. Crie o schema, confira e copie:
 
@@ -46,7 +46,7 @@ scripts/switch_database.sh external   # para um que roda em outro lugar: ele ped
    uv run --env-file .env migrate-db           # a cópia
    ```
 
-4. Suba a API, veja se está tudo funcionando e tire o `SOURCE_DATABASE_URL` do `.env`: ele ainda tem a senha do
+4. Suba a API, veja se está tudo funcionando e tire a `SOURCE_DATABASE_URL` do `.env`: ela ainda tem a senha do
    banco antigo.
 
 - **Tudo ou nada:** a cópia é uma transação só e, antes do commit, cada linha é lida de volta e

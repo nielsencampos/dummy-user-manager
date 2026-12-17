@@ -183,7 +183,7 @@ service would have to be on the public internet. Use stdio there, with the API's
 - **The confirmation needs a recent host.** It works with the MCP protocol 2026-07-28, which Claude Code
   uses, with any number of replicas and no sticky sessions. With an older protocol, a change that asks
   first is refused and nothing is changed; everything else works. A question expires after 10 minutes.
-- **Limits:** 64 KiB, 60 seconds and about 16 KB of headers per request. `GET /health` says that the process is up, with no
+- **Limits:** 64 KiB, 60 seconds and about 16 KiB of headers per request. `GET /health` says that the process is up, with no
   token, and does not check the API.
 - **TLS and the rate limit belong to the ingress.** The tokens travel in every request: never expose the
   service without `https`.

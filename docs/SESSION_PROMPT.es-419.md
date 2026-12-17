@@ -83,8 +83,8 @@ Reglas que es fácil romper:
   va en un Secret, nunca en un value).
 - Nunca `latest`: las imágenes se fijan por tag y digest; los runners, las herramientas y las
   actions, por versión exacta.
-- Todo cambio en un documento traducido (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, este
-  prompt) actualiza las versiones en inglés, en portugués de Brasil y en español latinoamericano en
+- Todo cambio en un documento traducido (los de la raíz, este prompt y casi todas las
+  páginas de `docs/`) actualiza las versiones en inglés, en portugués de Brasil y en español latinoamericano en
   el mismo PR.
 
 Para una revisión, usa la skill `ponytail-review` (un cambio) o `ponytail-audit` (todo el repo).

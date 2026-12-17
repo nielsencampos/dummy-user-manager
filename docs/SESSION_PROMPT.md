@@ -74,7 +74,7 @@ Rules that are easy to break:
   the Compose files in `docker/` and the Helm chart's `config` values and schema (a secret goes
   through a Secret, never a value).
 - Never `latest`: images pinned by tag and digest, runners, tools and actions by exact version.
-- Every change to a translated doc (README, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY, this prompt)
+- Every change to a translated doc (those at the root, this prompt and almost every page of `docs/`)
   updates the English, Brazilian Portuguese and Latin American Spanish versions in the same PR.
 
 For a review, use the `ponytail-review` skill (a change) or `ponytail-audit` (the whole repo).

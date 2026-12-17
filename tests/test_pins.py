@@ -5,9 +5,9 @@ The PostgreSQL image is pinned (tag and digest) in several files: compose, the H
 values, CI's service containers, and the testcontainers of the tests (Python and Go) and the QA.
 The MySQL image too. Dependabot bumps only some of them,
 so this test fails until every copy says the same thing, and never `latest`.
-The Helm chart's version and appVersion follow the app's, CI's uv is the image's, and Go has one
-version. Every action is a commit, the QA runs on every combination, and no image is published
-unless every check passed.
+The Helm chart's version and appVersion follow the app's, and so do the commands in the docs. CI's
+uv is the image's, and Go has one version. Every action is a commit, the QA runs on every
+combination, and no image is published unless every check passed.
 """
 
 from __future__ import annotations
@@ -179,6 +179,28 @@ def test_chart_follows_the_app_version() -> None:
 
     assert findall(r'^version: "?([^"\s]+)"?$', chart, MULTILINE) == [app_version]
     assert findall(r'^appVersion: "?([^"\s]+)"?$', chart, MULTILINE) == [app_version]
+
+
+def test_commands_in_the_docs_have_the_app_version() -> None:
+    """
+    The commands that the docs give to paste install this version: the chart, with
+    `--version`, and the images. Not the notes of past releases, nor a tag of somebody's own build.
+    """
+    version: str = loads((ROOT / "pyproject.toml").read_text())["project"]["version"]
+    written: dict[str, list[str]] = {
+        str(path.relative_to(ROOT)): findall(
+            r"(?:--version |dummy-user-manager(?:-go|-mcp)?:)([\d<][^\s`\"]*)",
+            path.read_text(),
+        )
+        for path in [*ROOT.glob("*.md"), *(ROOT / "docs").rglob("*.md")]
+        if path.parent.name != "releases" and path.name != "CLAUDE.md"
+    }
+    wrong: dict[str, list[str]] = {
+        path: versions for path, versions in written.items() if set(versions) - {version}
+    }
+
+    assert not wrong
+    assert sum(map(len, written.values())) >= 30  # ten commands in each language
 
 
 def test_the_image_needs_every_check() -> None:

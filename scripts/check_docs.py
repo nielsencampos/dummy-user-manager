@@ -10,8 +10,8 @@ Checks what holds the docs together in their three languages, with no network an
 - the name of a page in `docs/` is lowercase, with hyphens.
 
 The release notes under `docs/releases/` belong to their time: a language they were not written
-in is not missing. CLAUDE.md, the contract's two pages and the 4.0 plan are in English only, so only
-their links are checked.
+in is not missing. CLAUDE.md and the contract's two pages are in English only, so only their links
+are checked.
 Grammar and spelling are the job of `scripts/check_text.py`.
 
     uv run python scripts/check_docs.py
@@ -29,7 +29,7 @@ from urllib.parse import unquote
 ROOT: Final[Path] = Path(__file__).resolve().parent.parent
 TRANSLATIONS: Final[tuple[str, ...]] = ("pt-BR", "es-419")
 ENGLISH_ONLY: Final[frozenset[Path]] = frozenset(
-    ROOT / name for name in ("CLAUDE.md", "api/README.md", "docs/contract.md", "docs/plan-4.0.md")
+    ROOT / name for name in ("CLAUDE.md", "api/README.md", "docs/contract.md")
 )
 # Uppercase is for the files at the root. GitHub shows a README when somebody opens its folder, and
 # the session prompt is a tool more than a page.

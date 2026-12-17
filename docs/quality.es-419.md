@@ -2,7 +2,7 @@
 
 [English](quality.md) · [Português (Brasil)](quality.pt-BR.md) · **Español (Latinoamérica)**
 
-Cómo se verifica el proyecto, y cómo ejecutar cada verificación en tu máquina. El CI ejecuta todo esto en cada cambio:
+Cómo se verifica el proyecto, y cómo ejecutar cada verificación en tu máquina. El CI ejecuta todo esto en cada cambio, menos la verificación de las políticas de red:
 [CI/CD](xok.es-419.md#cicd) muestra el camino, paso a paso. Docker debe estar en ejecución para las pruebas y para el QA.
 
 ## Los comandos
@@ -27,7 +27,7 @@ consulta [Verificación de las políticas de red](infrastructure.es-419.md#verif
 ## Las pruebas
 
 Usan un PostgreSQL y un MySQL reales, nunca uno de mentira. [testcontainers](https://testcontainers.com/) inicia los dos una vez por ejecución, con imágenes fijadas, y los borra al
-final. `--engine postgresql` o `--engine mysql` ejecuta solo una de las dos. El CI da las suyas, en `TEST_DATABASE_URL` y `TEST_MYSQL_DATABASE_URL`.
+final. `--engine postgresql` o `--engine mysql` ejecuta las pruebas en uno solo de los dos. El CI da los suyos, en `TEST_DATABASE_URL` y `TEST_MYSQL_DATABASE_URL`.
 
 Qué miran:
 
@@ -69,9 +69,9 @@ Por dónde pasa:
 - **Estado:** una inactivación corta el acceso al instante, incluso de un token anterior; cinco contraseñas incorrectas bloquean; al último admin no se lo puede quitar ni bloquear
 - **La página `/docs`:** el botón **Authorize** inicia sesión, en un navegador real
 
-Este es el informe de la 3.0.0, cuando había una API y una base de datos. Los de la [1.0.0](qa/qa-v1.0.0.png) y la [2.0.0](qa/qa-v2.0.0.png) también están aquí.
+Este es el informe de la 4.0.0, con la API en Python y PostgreSQL. Las otras combinaciones pasan por lo mismo. Los de la [1.0.0](qa/qa-v1.0.0.png), la [2.0.0](qa/qa-v2.0.0.png) y la [3.0.0](qa/qa-v3.0.0.png) también están aquí.
 
-![Informe de QA de la versión 3.0.0](qa/qa-v3.0.0.png)
+![Informe de QA de la versión 4.0.0](qa/qa-v4.0.0.png)
 
 ## La documentación
 

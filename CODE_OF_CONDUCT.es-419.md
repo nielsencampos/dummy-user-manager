@@ -32,7 +32,7 @@ Este Código de Conducta se aplica en todos los espacios del proyecto y cuando s
 
 ## Cómo reportar
 
-Si sufres o presencias un comportamiento inaceptable, por favor repórtalo al administrador del proyecto.
+Si sufres o presencias un comportamiento inaceptable, repórtalo en privado, con el [mismo formulario](../../security/advisories/new) de las fallas de seguridad. Solo tú y quien mantiene el proyecto pueden leerlo.
 
 ## Aplicación
 

@@ -21,7 +21,7 @@ Porque este projeto é uma vitrine de dois extremos: o descuido e o exagero. Ven
 XGH quer dizer *eXtreme Go Horse*. É uma piada brasileira: um método de trabalho de mentira, com a sua própria lista de regras, que ri de quem programa com pressa e sem cuidado. As ideias dele, nas nossas palavras: a primeira solução que vem à cabeça é
 a certa. Um bug só existe quando alguém o vê. Se compilou, está pronto. Cada conserto traz problemas novos, e esses ficam para depois.
 
-A gente ri porque todo mundo já fez. Ninguém planeja. É quinta-feira, o cliente está esperando, e o comentário `TODO: arrumar isto` leva a culpa embora.
+A gente ri porque todo mundo já fez. Ninguém planeja fazer. É quinta-feira, o cliente está esperando, e o comentário `TODO: arrumar isto` leva a culpa embora.
 
 O [texto original](https://gohorse.com.br/extreme-go-horse-xgh.html) tem 22 regras. A linguagem é grosseira, com ofensas que não repetimos nem apoiamos.
 
@@ -62,7 +62,7 @@ A tarefa: **acrescentar um telefone ao usuário.**
 **XGH.** São 17h40 de uma sexta-feira. Você abre o banco de produção e cria a coluna na mão. Muda o código direto no servidor, que é mais rápido. Funciona de primeira, com o seu próprio telefone. O commit diz `agora vai`, e o
 seguinte, às 18h15, diz `agora foi`. Na segunda, alguém pergunta por que ninguém sem telefone consegue entrar.
 
-**Com CI/CD.** Você cria um branch. A coluna vai numa migration, e é opcional. Você escreve um teste para um usuário com telefone e um para um sem. A máquina roda tudo, um colega lê, você aperta um botão. Na
+**Com CI/CD.** Você cria uma branch. A coluna vai numa migration, e é opcional. Você escreve um teste para um usuário com telefone e um para um sem. A máquina roda tudo, um colega lê, você aperta um botão. Na
 terça está em produção, e a única novidade é que não há novidade.
 
 **XOK.** Você respira fundo, e então:
@@ -222,7 +222,7 @@ Com a devida solenidade, as regras do eXtreme OverKill engineering:
 6. **`latest` não é versão. É estado de espírito.**
 7. **XGH é ter fé. XOK é ter fé e um script que volta sozinho.**
 8. **Todo "tem certeza?" foi escrito por alguém a quem ninguém perguntou.**<br>
-   O nosso script que troca de banco pergunta uma vez, e nunca apaga o antigo: só mostra o comando.
+   O nosso script que troca de banco pergunta uma vez, e nunca apaga o antigo: só diz onde ele está.
 9. **Em caso de emergência, quebre o vidro. Atrás dele tem um bilhete: conserte o CI.**
 
 E a regra de ouro:

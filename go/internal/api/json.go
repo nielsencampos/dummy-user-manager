@@ -12,7 +12,7 @@ import (
 
 // The body of a request is read here, and not with encoding/json, because the contract has the exact answer
 // to a malformed one: the position of the error is counted in characters, as Python's json does, and a few
-// texts that one accepts the other refuses (NaN, a lone surrogate, UTF-16). Phase 0 compared this scanner with
+// texts that one accepts the other refuses (NaN, a lone surrogate, UTF-16). This scanner was compared once with
 // Python's on 1,200,000 random texts.
 
 // The values of a JSON document: nil, bool, jsonText, jsonNumber, jsonArray and jsonObject.

@@ -221,9 +221,9 @@ pt-BR = "O que roda sozinho no GitHub."
 es-419 = "Lo que se ejecuta solo en GitHub."
 
 [files.".github/workflows/ci.yml"]
-en = "The checks of every change, and the publishing of the images and of the chart."
-pt-BR = "As checagens de cada mudança, e a publicação das imagens e do chart."
-es-419 = "Las verificaciones de cada cambio, y la publicación de las imágenes y del chart."
+en = "The checks of every change, and the publishing of the images, the chart and the site."
+pt-BR = "As checagens de cada mudança, e a publicação das imagens, do chart e do site."
+es-419 = "Las verificaciones de cada cambio, y la publicación de las imágenes, del chart y del sitio."
 
 [files.".github/workflows/netpol.yml"]
 en = "The check of the network policies in a real cluster. It starts by hand."
@@ -550,12 +550,6 @@ en = "How to install on Amazon EKS with the database on RDS."
 pt-BR = "Como instalar no Amazon EKS com o banco no RDS."
 es-419 = "Cómo instalar en Amazon EKS con la base de datos en RDS."
 
-[files."docs/plan-4.0.md"]
-en = "The working plan of version 4.0. Temporary: it leaves with the release."
-pt-BR = "O plano de trabalho da versão 4.0. Temporário: sai com a release."
-es-419 = "El plan de trabajo de la versión 4.0. Temporal: se va con el release."
-link = false
-
 [files."docs/api-reference.md"]
 en = "Every route of the API, with examples, the validation rules and the errors."
 pt-BR = "Todas as rotas da API, com exemplos, as regras de validação e os erros."
@@ -684,7 +678,7 @@ es-419 = "Las verificaciones por las que pasa cada solicitud, en orden, antes de
 [files."go/internal/api/routes.go"]
 en = "The table of routes, and who may call each one."
 pt-BR = "A tabela de rotas, e quem pode chamar cada uma."
-es-419 = "La tabla de rutas, y quién puede llamar cada una."
+es-419 = "La tabla de rutas, y quién puede llamar a cada una."
 
 [files."go/internal/api/auth.go"]
 en = "Login, refresh and logout."
@@ -1033,7 +1027,7 @@ es-419 = "La configuración de este repositorio en GitHub. Solo quien mantiene e
 
 [files."infra/github/main.tf"]
 en = "The settings, the security options, where the site is published and the protection of the main branch."
-pt-BR = "As configurações, as opções de segurança, onde o site é publicado e a proteção do branch principal."
+pt-BR = "As configurações, as opções de segurança, onde o site é publicado e a proteção da branch principal."
 es-419 = "La configuración, las opciones de seguridad, dónde se publica el sitio y la protección del branch principal."
 
 [files."infra/github/imports.tf"]
@@ -1127,7 +1121,7 @@ pt-BR = "A API se recusa a subir com o certificado errado."
 es-419 = "La API se niega a arrancar con el certificado equivocado."
 
 [files."scripts/"]
-en = "Tools for who works on the project. Nothing here runs in production."
+en = "Tools for whoever works on the project. Nothing here runs in production."
 pt-BR = "Ferramentas para quem trabalha no projeto. Nada daqui roda em produção."
 es-419 = "Herramientas para quien trabaja en el proyecto. Nada de aquí se ejecuta en producción."
 
@@ -1639,7 +1633,7 @@ es-419 = "Crea certificados en el momento, para que no haya ninguno en el reposi
 [files."tests/test_api.py"]
 en = "Who may call each route."
 pt-BR = "Quem pode chamar cada rota."
-es-419 = "Quién puede llamar cada ruta."
+es-419 = "Quién puede llamar a cada ruta."
 
 [files."tests/test_breached_passwords.py"]
 en = "Leaked passwords, and when the check does not answer."

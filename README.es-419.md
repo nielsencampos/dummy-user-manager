@@ -58,7 +58,7 @@ Las cinco líneas de `.env`:
 
 Abre <http://localhost:8000/docs>, haz clic en **Authorize** y entra con el email (en el campo `username`) y la contraseña. Listo, la API es tuya.
 
-¿Quieres compañía? Este comando crea 26 usuarios inventados, uno por cada letra del alfabeto. Sus contraseñas son públicas, así que es solo para jugar en tu máquina:
+¿Quieres compañía? En otra terminal, este comando crea 26 usuarios inventados, uno por cada letra del alfabeto, menos la eñe. Sus contraseñas son públicas, así que es solo para jugar en tu máquina:
 
 ```bash
 docker compose --env-file .env -f docker/docker-compose.yml run --rm migrate seed
@@ -98,7 +98,7 @@ En reposo, cada parte ocupa más o menos esto:
 |---|---|---|
 | `DUM_API` | `python` (por defecto), `go` | La API |
 | `DUM_DATABASE` | `postgresql` (por defecto), `mysql`, `external` | La base de datos: un contenedor aquí o una que ya corre en otro lugar |
-| `COMPOSE_PROFILES` | vacío (por defecto), `mcp` | Si también se levanta el [servidor MCP](#servidor-mcp) |
+| `COMPOSE_PROFILES` | vacío (por defecto), `mcp` | Si también se levanta el [servidor MCP](#servidor-mcp). Necesita además `DUM_MCP_STATE_KEY`, un secreto aleatorio |
 
 - **Para cambiar de API**, cambia `DUM_API` y ejecuta el mismo comando. Los usuarios, las contraseñas y las sesiones están en la base de datos.
 - **Para cambiar de base de datos**, no edites solo `.env`: la otra empezaría vacía. [Un script se lleva los datos](#pasar-a-la-otra-base-de-datos).
@@ -135,12 +135,12 @@ uv run --env-file .env create-admin   # pide el nombre, el email y la contraseñ
 uv run serve                          # http://localhost:8000
 ```
 
-- **Con MySQL:** en `.env`, define `DUM_DATABASE=mysql` y `MYSQL_PASSWORD`, y usa la línea `DATABASE_URL` de MySQL que ya está ahí, comentada. Después, `up -d mysql` en lugar de
+- **Con MySQL:** en `.env`, define `DUM_DATABASE=mysql` y `MYSQL_PASSWORD`, y usa la línea `DATABASE_URL` de MySQL en lugar de la de PostgreSQL: ya está ahí, comentada. Después, `up -d mysql` en lugar de
   `up -d postgres`.
 - **La API en Go** está en [`go/`](go). Con las tablas ya creadas, `(cd go && go run ./cmd/api)` la inicia. Lee las variables del entorno, nunca `.env`.
 - **Si `migrate` se detiene**, ejecútalo de nuevo: termina lo que faltó. Si el mensaje habla de una tabla en uso, termina antes la transacción que alguien dejó abierta en la base de datos.
 
-Los otros comandos: `uv run --env-file .env seed` crea los 26 usuarios inventados, y `uv run clean` borra los cachés y los logs del proyecto. Las pruebas están en [Calidad](docs/quality.es-419.md).
+Los otros comandos: `uv run --env-file .env seed` crea los 26 usuarios inventados, y `uv run clean` borra las cachés y los logs del proyecto. Las pruebas están en [Calidad](docs/quality.es-419.md).
 
 ## Ejecutar en Kubernetes
 
@@ -313,7 +313,7 @@ scripts/switch_database.sh local      # a la otra base de datos, en un contenedo
 scripts/switch_database.sh external   # a una que corre en otro lugar: te pide la URL
 ```
 
-- **Pregunta una vez**, después de verificar todo con la API todavía en marcha. Con pocos usuarios, la API se detiene unos 10 segundos.
+- **Pregunta una vez**, después de verificar todo con la API todavía en marcha. Con pocos usuarios, la API se detiene unos 10 segundos (el script avisa 30, por si acaso).
 - **Si algo falla, todo vuelve solo a la base de datos anterior**, que solo se lee y nunca se borra.
 
 [Pasar a la otra base de datos](docs/switch-database.es-419.md) tiene los detalles y los pasos a mano, para quien no usa Compose. [En Kubernetes](docs/switch-database-kubernetes.es-419.md), el cambio lo hace el chart.

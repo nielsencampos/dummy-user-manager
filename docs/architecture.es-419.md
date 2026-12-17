@@ -27,7 +27,7 @@ eso los objetivos hablan de comportamiento y no de funcionalidades:
 4. **Fácil de leer.** Una sola manera de hacer cada cosa, pocas capas, SQL a la vista.
 
 No es un framework ni un producto con soporte. No tiene frontend, registro público, envío de correos ni microservicios. Los
-motivos están en las [decisiones](adr/README.es-419.md), y si necesitas algo de esto es el tema de [XOK](xok.es-419.md).
+motivos están en las [decisiones](adr/README.es-419.md), y la pregunta de si necesitas algo de esto es el tema de [XOK](xok.es-419.md).
 
 ## La vista general
 
@@ -110,7 +110,7 @@ rutas. Un usuario que debía borrarse y sigue ahí está en los services. Y la p
 
 Las dos API solo difieren donde difieren sus lenguajes:
 
-- **Quién puede llamar una ruta.** En Python es el tipo de un parámetro (`CurrentUser`, `AdminUser`). En Go es una columna de la tabla de rutas. En las dos,
+- **Quién puede llamar a una ruta.** En Python es el tipo de un parámetro (`CurrentUser`, `AdminUser`). En Go es una columna de la tabla de rutas. En las dos,
   **una ruta que no dice nada queda cerrada para los tokens personales**: para abrirla, alguien tiene que escribirlo.
 - **La transacción.** En Python, el objeto `Database` guarda la conexión actual, una por hilo. En Go, la transacción es un valor (`tx`) que la
   función recibe, y así se ve en el código qué participa en ella.
@@ -126,7 +126,7 @@ Antes de la ruta, toda solicitud pasa por las mismas verificaciones, en el mismo
 
 ### Un login
 
-La contraseña se guarda como un hash [bcrypt](https://es.wikipedia.org/wiki/Bcrypt): un cálculo lento a propósito, de unos 200 milisegundos, para que adivinar salga caro. Ese paso
+La contraseña se guarda como un hash [bcrypt](https://en.wikipedia.org/wiki/Bcrypt): un cálculo lento a propósito, de unos 200 milisegundos, para que adivinar salga caro. Ese paso
 lento le da forma a todo lo demás.
 
 ```mermaid
@@ -308,7 +308,7 @@ Actualizar, [con Docker](upgrading.es-419.md#desde-3x-con-docker) y [con Helm](u
 
 El README tiene la lista de [lo que se hace](../README.es-419.md#seguridad) y de lo que le toca al ingress, la puerta del clúster. Las ideas detrás de esa lista:
 
-- **Cuenta con que algo se filtra.** Los tokens y las invitaciones se guardan como hash, así que una copia de la base de datos no abre ninguna sesión. Un access token muere en 15 minutos. Un token personal
+- **Da por hecho que algo se va a filtrar.** Los tokens y las invitaciones se guardan como hash, así que una copia de la base de datos no abre ninguna sesión. Un access token muere en 15 minutos. Un token personal
   se puede revocar, y no puede crear otro ni definir una contraseña.
 - **Di poco.** Una sola respuesta para cada login incorrecto, y una sola para cada token malo. El motivo va al log, y ningún secreto va con él.
 - **Verifica otra vez.** El usuario se lee en cada solicitud, así que un bloqueo o una inactivación vale al instante, y no cuando el token expire.
@@ -435,7 +435,7 @@ se abren, y casi todas fallan de la misma manera: en silencio.
 
 ```mermaid
 flowchart TB
-    pod["Pod de la API"] --> dns["1. El nombre resuelve"]
+    pod["Pod de la API"] --> dns["1. El nombre se resuelve"]
     dns --> route["2. Hay una ruta, de ida y de vuelta"]
     route --> policy["3. La NetworkPolicy deja salir"]
     policy --> firewall["4. El firewall deja entrar"]
@@ -465,7 +465,7 @@ kubectl -n dummy-user-manager logs "$pod" --container=way-1   # para repetirlo, 
 
 | Dice | Significa | Ve a |
 |---|---|---|
-| `gaierror` | El nombre no resuelve | Paso 1 |
+| `gaierror` | El nombre no se resuelve | Paso 1 |
 | `TimeoutError` | Nadie respondió: algo en el camino descarta los paquetes | Pasos 2, 3 y 4 |
 | `OSError`, junto a una dirección IPv6 | El pod no tiene IPv6 | Nada que hacer, si también hay una IPv4 |
 | `ConnectionRefusedError` | Una máquina respondió, y nada escucha en ese puerto | La dirección y el puerto |
@@ -533,7 +533,7 @@ No existe una solución sin fallas. Este proyecto busca evitar cada una, encontr
 | | Con qué |
 |---|---|
 | **Evitar** | Bloqueos en la base de datos, el contrato, versiones fijas |
-| **Encontrar pronto** | Pruebas en las dos bases de datos, la verificación de readiness, una revisión de cada fase antes del merge |
+| **Encontrar pronto** | Pruebas en las dos bases de datos, la verificación de readiness, una revisión de cada cambio antes del merge |
 | **Limitar el daño** | Políticas de red, tokens cortos, un admin que siempre puede entrar, ningún secreto en el log |
 
 Lo que conocemos, y se quedó como está:

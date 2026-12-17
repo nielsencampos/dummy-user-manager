@@ -21,7 +21,7 @@ texto, y una de ellas vieja.
 Starlight, con su propio aspecto y nuestros colores. El sitio se adapta a los textos, y nunca al revés: no tienen nada que solo el sitio conozca. Un script pequeño, [`site/prepare.mjs`](../../site/prepare.mjs), arma las páginas
 durante el build, a partir de los archivos del repositorio. Git ignora lo que escribe, así que no hay una segunda copia que envejezca.
 
-El CI construye el sitio en cada cambio, sigue cada enlace como lo haría un visitante y dibuja cada diagrama en un navegador real. Solo una versión lo publica: lo que está en línea nunca describe algo que nadie puede instalar todavía.
+El CI construye el sitio en cada cambio, sigue cada enlace como lo haría un visitante y dibuja cada diagrama en un navegador real. Solo se publica con un release: lo que está en línea nunca describe algo que nadie puede instalar todavía.
 
 ## Lo que cuesta y lo que da
 

@@ -36,7 +36,7 @@ Estas não precisam de uma página só para elas, e valem para as duas APIs e os
 Abrir uma conexão custa uma ida e volta na rede e trabalho no servidor do banco, então cada cópia da API mantém um pool, com no máximo 10 conexões, e os repositórios pegam uma emprestada para cada comando ou transação. Em autocommit, um comando fora de uma transação é salvo na hora: um login que falhou continua contado depois que a requisição termina com 401. O que precisa ser tudo ou nada abre uma transação, à vista de todos.
 
 **Por que `unblock` faz o mesmo que `reactivate`?**
-Os dois deixam o usuário ativo, desbloqueado e com a conta de logins errados em zero. A diferença é para quem servem: `reactivate` é para quem um admin inativou, e `unblock`, para quem errou a senha vezes demais. Como o resultado é o mesmo, `unblock` chama `reactivate`.
+Os dois deixam o usuário ativo, desbloqueado e com a contagem de logins errados em zero. A diferença é para quem servem: `reactivate` é para quem um admin inativou, e `unblock`, para quem errou a senha vezes demais. Como o resultado é o mesmo, `unblock` chama `reactivate`.
 
 **Por que não existe uma rota para bloquear um usuário?**
 Bloquear não é algo que um admin faz. Acontece sozinho, depois de `MAX_LOGIN_ATTEMPTS` senhas erradas seguidas. Para tirar o acesso de alguém, um admin inativa a pessoa.
@@ -52,3 +52,9 @@ Ele instala as dependências a partir de um lockfile, então todo mundo fica com
 
 **Por que loguru, e o que o Go usa?**
 Em Python, o loguru escreve na tela e num arquivo com rotação, com uma chamada para cada um, onde o `logging` padrão pede mais. O Go já tem o `log/slog` na biblioteca padrão, e escreve só na tela, onde os contêineres esperam um log.
+
+**Por que o PyMySQL, e não o driver da Oracle?**
+O PyMySQL é o mais usado, tem a licença MIT, como a nossa, e aceita uma conexão aberta por nós. É assim que a API percebe em uns 10 segundos que um servidor sumiu, sem pôr limite numa consulta lenta. O driver da Oracle e o `mysqlclient` são GPL.
+
+**Por que a imagem em Python tem 480 MB?**
+Ela tem o Python, o uv e os pacotes duas vezes, porque passar os arquivos para outro usuário guarda uma segunda cópia. Dava para ser menor. Ficou assim porque a receita é simples de ler e a imagem também roda as migrations e os outros comandos para as duas APIs. Quem quer uma imagem pequena já tem uma, em Go, com 18 MB.
