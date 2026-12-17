@@ -278,13 +278,16 @@ Each layer talks only to its direct neighbor:
     the arguments, so any replica can take the answer. Only the 2026-07-28 protocol can ask: the older one
     needs a session, so `_question()` refuses. Answers are plain JSON, not streams, which the SDK cuts
     when the process stops.
+    Two things were accepted: the same yes sent twice within its 10 minutes counts again if the user is word for word
+    as the person saw them (the caller has the token, and could call the API with no question), and a host that looks private is not
+    resolved, so a name that points to a public address passes: the NetworkPolicy is the real limit.
 
   The `mcp` SDK is the optional extra `mcp` (also pulled into the dev group), so `uv sync
   --no-dev` in the image never installs it. Logs go to stderr: stdout is the protocol.
 
 ### The Go API
 
-`go/` is the same API in Go, with every route (phase 2 of [docs/plan-4.0.md](docs/plan-4.0.md)). It has an image, and
+`go/` is the same API in Go, with every route. It has an image, and
 Compose and the chart start it. `docs/contract.md` and `api/cases/` say what it must do, and the Python code is
 right when they disagree. The layers and most names are the Python ones:
 
@@ -773,8 +776,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   local and ignored. `infra/local/` is a throwaway kind cluster
   in two stacks: `cluster/` (the kind CLI through `terraform_data`, plus `kind load docker-image`;
   kindnet enforces NetworkPolicy) and `app/`, which installs the chart with `helm_release`
-  (`hashicorp/helm` pinned, like the other providers) after creating the namespace (Pod Security
-  labels) and the labels) and the Secrets: a generated test `JWT_SECRET_KEY` and test admin, and, by
+  (`hashicorp/helm` pinned, like the other providers) after creating the namespace (with the Pod Security
+  labels) and the Secrets: a generated test `JWT_SECRET_KEY` and test admin, and, by
   `database_mode` (`local` or `external`), a generated password or the sensitive
   `external_database_url` (with `external_database_ca` and `external_database_cidrs`). The images are the
   local ones (`pullPolicy: Never`). `ip_family` chooses the cluster's addresses. Providers are pinned and `.terraform.lock.hcl` is committed;
@@ -940,8 +943,7 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   becomes the buttons. Keep it small: the default look, no plugin, as little code as possible.
 - In code blocks, both translations translate the comments, the placeholders and the session
   prompt's `text` block; commands, names and output stay as in English.
-- This file (`CLAUDE.md`), `api/README.md`, `docs/contract.md` and `docs/plan-4.0.md` are English only. The plan is temporary: read it
-  before working on 4.0.0, and the release PR deletes it.
+- This file (`CLAUDE.md`), `api/README.md` and `docs/contract.md` are English only.
 - After changing any doc, run `scripts/check_docs.py` (links, anchors, and the same headings, code
   blocks and tables in every language) and the LanguageTool check. When LanguageTool flags
   something that is not a real error (a product name, accepted jargon), allow it in
@@ -964,17 +966,23 @@ code. When the stack changes, update them too.
   an assistant may run `terraform plan` and show it, never apply. A ruleset that requires a check
   is applied only after the job that reports it is on `main`.
 - If something contradicts the code or is ambiguous, ask instead of guessing.
-- Release checklist: `uv run pre-commit run --all-files`, `uv run pytest`, the Playwright QA
-  (`uv run pytest qa --qa-report docs/qa/qa-vX.Y.Z.png`, and once more with `--engine mysql`) and the network
-  check
-  (`scripts/k8s_netpol_check.sh`, the 8 combinations, or the **Network policy check** workflow), `tests/test_chart.py`
-  and `kubeconform -strict`, all passing; then bump the version
-  (next item). The tag `vX.Y.Z` publishes the image and then the chart.
+- Release checklist, in this order:
+  1. Bump the version (next item) and write the notes, `docs/releases/vX.Y.Z.*`, in the three languages, naming who contributed.
+  2. All passing, after the last change: `uv run pre-commit run --all-files`, `uv run pytest --cov`, `scripts/go_test.sh` and the Go checks, the docs
+     checks, the site, `tests/test_chart.py` and `kubeconform -strict`, the Playwright QA
+     (`uv run pytest qa --qa-report docs/qa/qa-vX.Y.Z.png`, then the four combinations, `--tls`, `--api both` and `--image`), and the network check
+     (`scripts/k8s_netpol_check.sh`, the 8 combinations, or the **Network policy check** workflow).
+  3. An upgrade for real from the last version, with Compose and with Helm, and the way back in `docs/upgrading.md`.
+  4. A person tries it by hand, on throwaway data: the MCP tools that change users in a real host, one change declined and one accepted, and an invite from its
+     creation to the first login.
+  5. The PR is merged and `main` is green: nothing else goes in. The maintainer creates the tag `vX.Y.Z`, which publishes the images, then the chart, then the
+     site. If `site-release` fails, run only that job again. The GitHub release is written by hand, after it.
+  6. Install the published chart, with each API and the MCP server, and open the site.
 - Versions follow SemVer and live in four places: `pyproject.toml`, the `version=` of the FastAPI
   app in `main.py`, and the chart's `version` and `appVersion` in
   `charts/dummy-user-manager/Chart.yaml` (`appVersion` is the default image tag; `build-and-push`
   refuses a tag that does not match both). Run `uv lock` after changing the first. The commands in the docs name the version too, so that they can be pasted: change it in
-  the README and in `docs/` (`git grep -nE '(--version |dummy-user-manager(-mcp)?:)[0-9]' -- '*.md' ':!docs/releases'`).
+  the README and in `docs/`. `tests/test_pins.py` fails, and lists the pages, until all of them are the version in `pyproject.toml`.
 
 ## Non-Goals
 

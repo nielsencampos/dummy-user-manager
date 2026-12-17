@@ -52,3 +52,9 @@ Ele instala as dependências a partir de um lockfile, então todo mundo fica com
 
 **Por que loguru, e o que o Go usa?**
 Em Python, o loguru escreve na tela e num arquivo com rotação, com uma chamada para cada um, onde o `logging` padrão pede mais. O Go já tem o `log/slog` na biblioteca padrão, e escreve só na tela, onde os contêineres esperam um log.
+
+**Por que o PyMySQL, e não o driver da Oracle?**
+O PyMySQL é o mais usado, tem a licença MIT, como a nossa, e aceita uma conexão aberta por nós. É assim que a API percebe em uns 10 segundos que um servidor sumiu, sem pôr limite numa consulta lenta. O driver da Oracle e o `mysqlclient` são GPL.
+
+**Por que a imagem em Python tem 480 MB?**
+Ela tem o Python, o uv e os pacotes duas vezes, porque passar os arquivos para outro usuário guarda uma segunda cópia. Dava para ser menor. Ficou assim porque a receita é simples de ler e a imagem também roda as migrations e os outros comandos para as duas APIs. Quem quer uma imagem pequena já tem uma, em Go, com 18 MB.
