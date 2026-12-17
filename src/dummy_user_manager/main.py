@@ -218,7 +218,7 @@ app: FastAPI = FastAPI(
         "**Authorize** button) to call the protected routes. A program can use a personal token "
         "instead, created at `/users/me/tokens`."
     ),
-    version="3.0.0",
+    version="4.0.0",
     lifespan=lifespan,
     docs_url=None,  # see add_docs()
     redoc_url=None,
