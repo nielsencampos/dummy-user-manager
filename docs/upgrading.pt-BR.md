@@ -2,10 +2,34 @@
 
 [English](upgrading.md) · **Português (Brasil)** · [Español (Latinoamérica)](upgrading.es-419.md)
 
-Como trazer uma instalação antiga para a 4.0.0, com os dados, e como voltar. Faça um backup do banco antes, como antes de qualquer atualização.
+Como trazer uma instalação antiga para a 4.0.1, com os dados, e como voltar. Faça um backup do banco antes, como antes de qualquer atualização.
 
+- [Da 4.0.0](#da-400): o mesmo comando, e nada a desfazer para voltar
 - [Da 3.x, com Docker](#da-3x-com-docker) · [Da 3.x, com Helm](#da-3x-com-helm): um comando, e nada muda na sua configuração
 - [Da 2.x](#da-2x) · [Dos manifests puros (`k8s/`)](#dos-manifests-puros-k8s): mais alguns passos
+
+## Da 4.0.0
+
+Nada muda na sua configuração, nos seus valores nem no schema: não há migração. Com Docker, o mesmo comando
+[da 3.x](#da-3x-com-docker), e a API fica fora do ar por uns 10 segundos. Com Helm, os pods da API são trocados um de cada vez e
+ninguém percebe:
+
+```bash
+helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
+  --version 4.0.1 --namespace dummy-user-manager --reset-then-reuse-values --wait
+```
+
+- **Alguns usuários podem ter que fazer login de novo, uma vez.** A 4.0.0 marcava um refresh token encerrado por um logout, uma
+  senha nova, uma inativação ou um refresh recusado do mesmo jeito que um token trocado por um
+  refresh, e nada os diferencia. Então, quando
+  um aparelho antigo manda um desses, num refresh ou num logout, a 4.0.1 o toma por uma cópia roubada e apaga todos os refresh
+  tokens daquele usuário. Acontece uma vez por usuário, já que não sobra nada para repetir, e só enquanto essas linhas existirem:
+  uma senha nova, ou a expiração delas e o login seguinte, as apaga. Durante um rolling update, os pods da 4.0.0 ainda marcam algumas.
+- **Um cliente que manda senhas atuais erradas agora pode bloquear a conta.** Uma senha atual errada numa troca de senha
+  conta para o bloqueio, somada às senhas erradas no login.
+- **Voltando para a 4.0.0:** não há nada a desfazer no banco. Com Docker, `git checkout v4.0.0` e o mesmo comando; com Helm,
+  `helm rollback` para a revisão com a 4.0.0. Um número de 1.000.000 ou mais em `config`, passado com `-f`, impede a API do chart
+  da 4.0.0 de subir: escreva-o entre aspas.
 
 ## Da 3.x, com Docker
 
@@ -25,9 +49,12 @@ pode escolher a API em Go ou o MySQL, como em [Escolha a sua combinação](../RE
 - **Se o `migrate` parar** porque uma tabela está em uso, encerre a transação que alguém deixou aberta no banco e rode
   o comando de novo. Nada foi alterado.
 - **O que é novo para quem chama a API:** um corpo com mais de 16 KiB é recusado com um 413, e cabeçalhos com mais de uns
-  16 KiB, com um 400. Cada requisição não gera mais uma linha no log.
+  16 KiB, com um 400. Cada requisição não gera mais uma linha no log. Uma senha atual errada numa troca de senha conta
+  para o bloqueio.
 - **O servidor MCP** não faz mais login com e-mail e senha: crie um [token pessoal](api-reference.pt-BR.md#tokens-pessoais) e defina
   `DUM_API_TOKEN` na configuração do host.
+- **Alguns usuários podem ter que fazer login de novo, uma vez:** a 3.x marcava os refresh tokens que encerrava, como
+  [a 4.0.0 fazia](#da-400).
 - **Para voltar à 3.x:** se você mudou para o MySQL, volte antes para o PostgreSQL. A versão antiga não conhece as tabelas
   novas, então desfaça-as ainda com o código novo. Isso apaga os tokens pessoais e os convites. Um usuário sem senha fica com uma que ninguém
   conhece, até um admin definir outra:
@@ -47,7 +74,7 @@ Os seus values ficam como estão: sem nenhum dos novos, continua a API em Python
 
 ```bash
 helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
-  --version 4.0.0 --namespace dummy-user-manager --reset-then-reuse-values --wait
+  --version 4.0.1 --namespace dummy-user-manager --reset-then-reuse-values --wait
 ```
 
 Os usuários, as senhas, as sessões, os Secrets gerados e o volume do PostgreSQL continuam como estavam. Depois
@@ -101,7 +128,7 @@ A 3.0.0 troca o DuckDB pelo PostgreSQL. Nada migra sozinho:
 4. **Rede:** a 2.0.0 não tinha NetworkPolicy; o chart cria uma para a API e outra para o PostgreSQL.
    Só a porta 8000 da API recebe tráfego, e ela só alcança o banco, o DNS e o HTTPS público (a
    checagem de senhas vazadas).
-5. **Tags da imagem:** o CI não publica mais a `latest`; fixe uma versão (`:4.0.0`).
+5. **Tags da imagem:** o CI não publica mais a `latest`; fixe uma versão (`:4.0.1`).
 6. **Kubernetes:** os manifests do `k8s/` viraram um chart Helm; veja
    [Dos manifests puros](#dos-manifests-puros-k8s).
 

@@ -89,7 +89,7 @@ Desktop. Troque o caminho pela pasta onde você clonou o repositório:
 ```
 
 Com Docker, a máquina não precisa ter o `uv` nem o código. Use a imagem publicada
-(`ghcr.io/nielsencampos/dummy-user-manager-mcp:4.0.0`) ou gere a sua uma vez:
+(`ghcr.io/nielsencampos/dummy-user-manager-mcp:4.0.1`) ou gere a sua uma vez:
 
 ```bash
 docker build -f docker/Dockerfile --target mcp -t dummy-user-manager-mcp:local .

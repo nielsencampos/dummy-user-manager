@@ -164,7 +164,7 @@ grep ADMIN_PASSWORD api.env   # keep it: you log in with it
 kubectl -n dummy-user-manager create secret generic dum-api --from-env-file=api.env && rm api.env
 
 helm install dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
-  --version 4.0.0 --namespace dummy-user-manager --set auth.existingSecret=dum-api --wait
+  --version 4.0.1 --namespace dummy-user-manager --set auth.existingSecret=dum-api --wait
 
 # Open http://127.0.0.1:8000/docs and log in
 kubectl -n dummy-user-manager port-forward svc/dummy-user-manager 8000:80
@@ -197,7 +197,7 @@ stops the installation with a message.
 
 ```bash
 helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
-  --version 4.0.0 --namespace dummy-user-manager --wait \
+  --version 4.0.1 --namespace dummy-user-manager --wait \
   --reset-then-reuse-values --set api.implementation=go
 ```
 
@@ -238,7 +238,7 @@ kubectl -n dummy-user-manager create secret generic dum-database --from-env-file
 kubectl -n dummy-user-manager create secret generic dum-database-ca --from-file=ca.crt=./ca.pem
 
 helm install dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
-  --version 4.0.0 --namespace dummy-user-manager --set auth.existingSecret=dum-api --wait \
+  --version 4.0.1 --namespace dummy-user-manager --set auth.existingSecret=dum-api --wait \
   --set database.mode=external \
   --set database.engine=postgresql \
   --set externalDatabase.existingSecret=dum-database \
@@ -278,7 +278,7 @@ Those of the MCP server are [on its page](docs/mcp-server.md#configuration).
 
 ## Upgrading
 
-From 3.x to 4.0.0, your settings stay as they are: with none of the new ones, it is still the Python API on PostgreSQL, with the same users, passwords and sessions.
+From 3.x to 4.0.1, your settings stay as they are: with none of the new ones, it is still the Python API on PostgreSQL, with the same users, passwords and sessions.
 
 With Docker, the API is down for about 10 seconds:
 
@@ -291,9 +291,10 @@ With Helm, it takes about 35 seconds. It needs Helm 3.14, and never use `--reuse
 
 ```bash
 helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
-  --version 4.0.0 --namespace dummy-user-manager --reset-then-reuse-values --wait
+  --version 4.0.1 --namespace dummy-user-manager --reset-then-reuse-values --wait
 ```
 
+- **Coming from 4.0.0?** The same command, and nothing else changes. Some users may have to log in again, once.
 - **Do you use the MCP server?** It no longer logs in with an email and a password. Create a [personal token](docs/api-reference.md#personal-tokens) and set `DUM_API_TOKEN`.
 - **Going back to 3.x?** There is a step before it, to undo the new tables. Without it, the old version does not start.
 - **Coming from 2.x, or from the manifests in `k8s/`?** Those take more steps, and the data comes along.
@@ -333,7 +334,7 @@ With it, an AI assistant looks up the users and, if you let it, changes them. It
          "args": [
            "run", "-i", "--rm", "--add-host", "host.docker.internal:host-gateway",
            "-e", "DUM_API_URL", "-e", "DUM_API_ALLOW_PRIVATE_HTTP", "-e", "DUM_API_TOKEN",
-           "ghcr.io/nielsencampos/dummy-user-manager-mcp:4.0.0"
+           "ghcr.io/nielsencampos/dummy-user-manager-mcp:4.0.1"
          ],
          "env": {
            "DUM_API_URL": "http://host.docker.internal:8000",

@@ -21,7 +21,7 @@ La API queda detenida mientras tanto: alrededor de un minuto con pocos usuarios.
   alias k='kubectl --namespace dummy-user-manager'
   up() {
     helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
-      --version 4.0.0 --namespace dummy-user-manager --reset-then-reuse-values --wait --timeout 20m "$@"
+      --version 4.0.1 --namespace dummy-user-manager --reset-then-reuse-values --wait --timeout 20m "$@"
   }
   ```
 

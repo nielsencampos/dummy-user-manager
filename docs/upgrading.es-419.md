@@ -2,10 +2,34 @@
 
 [English](upgrading.md) · [Português (Brasil)](upgrading.pt-BR.md) · **Español (Latinoamérica)**
 
-Cómo traer una instalación anterior a la 4.0.0, con sus datos, y cómo volver. Haz antes un respaldo de la base de datos, como en cualquier actualización.
+Cómo traer una instalación anterior a la 4.0.1, con sus datos, y cómo volver. Haz antes un respaldo de la base de datos, como en cualquier actualización.
 
+- [Desde 4.0.0](#desde-400): el mismo comando, y nada que deshacer para volver
 - [Desde 3.x, con Docker](#desde-3x-con-docker) · [Desde 3.x, con Helm](#desde-3x-con-helm): un comando, y nada cambia en tu configuración
 - [Desde 2.x](#desde-2x) · [Desde los manifiestos sueltos (`k8s/`)](#desde-los-manifiestos-sueltos-k8s): algunos pasos más
+
+## Desde 4.0.0
+
+Nada cambia en tu configuración, en tus valores ni en el esquema: no hay migración. Con Docker, el mismo comando que
+[desde 3.x](#desde-3x-con-docker), y la API queda detenida unos 10 segundos. Con Helm, los pods de la API se reemplazan de a uno y
+nadie lo nota:
+
+```bash
+helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
+  --version 4.0.1 --namespace dummy-user-manager --reset-then-reuse-values --wait
+```
+
+- **Algunos usuarios quizás tengan que iniciar sesión otra vez, una sola vez.** La 4.0.0 marcaba un refresh token terminado por un
+  logout, una contraseña nueva, una inactivación o un refresh rechazado igual que uno que un refresh intercambió, y nada los distingue.
+  Así que cuando un dispositivo viejo envía uno de esos, en un refresh o en un logout, la 4.0.1 lo toma por una copia robada y borra
+  todos los refresh tokens de ese usuario. Pasa una vez por usuario, porque no queda nada con qué repetirlo, y solo mientras existan
+  esas filas: una contraseña nueva, o su vencimiento y el siguiente login, las borra. Durante una actualización gradual, los pods de la 4.0.0
+  todavía marcan algunas.
+- **Un cliente que envía contraseñas actuales equivocadas ahora puede bloquear la cuenta.** Una contraseña actual equivocada en
+  un cambio de contraseña cuenta para el bloqueo, junto con las contraseñas equivocadas en el login.
+- **Volver a la 4.0.0:** no hay nada que deshacer en la base de datos. Con Docker, `git checkout v4.0.0` y el mismo comando; con
+  Helm, `helm rollback` a la revisión con la 4.0.0. Un número de 1.000.000 o más en `config`, pasado con `-f`, impide que arranque la
+  API del chart de la 4.0.0: escríbelo entre comillas.
 
 ## Desde 3.x, con Docker
 
@@ -25,9 +49,12 @@ elegir la API en Go o MySQL, como en [Elige tu combinación](../README.es-419.md
 - **Si `migrate` se detiene** porque una tabla está en uso, termina la transacción que alguien dejó abierta en la base de
   datos y ejecuta el comando de nuevo. No se cambió nada.
 - **Qué hay de nuevo para quien llama a la API:** un cuerpo de más de 16 KiB se rechaza con un 413, y los encabezados de más
-  de unos 16 KiB, con un 400. El log ya no tiene una línea por cada solicitud.
+  de unos 16 KiB, con un 400. El log ya no tiene una línea por cada solicitud. Una contraseña actual equivocada en un
+  cambio de contraseña cuenta para el bloqueo.
 - **El servidor MCP** ya no inicia sesión con un email y una contraseña: crea un [token personal](api-reference.es-419.md#tokens-personales) y
   define `DUM_API_TOKEN` en la configuración del host.
+- **Algunos usuarios quizás tengan que iniciar sesión otra vez, una sola vez:** la 3.x marcaba los refresh tokens que
+  terminaba, como [lo hacía la 4.0.0](#desde-400).
 - **Para volver a 3.x:** si pasaste a MySQL, vuelve antes a PostgreSQL. La versión anterior no conoce las tablas nuevas, así
   que deshazlas todavía con el código nuevo. Esto borra los tokens personales y las invitaciones. Un usuario sin contraseña se queda con una que nadie
   conoce, hasta que un admin defina otra:
@@ -47,7 +74,7 @@ Tus values quedan como están: sin ninguno de los nuevos, sigue siendo la API en
 
 ```bash
 helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
-  --version 4.0.0 --namespace dummy-user-manager --reset-then-reuse-values --wait
+  --version 4.0.1 --namespace dummy-user-manager --reset-then-reuse-values --wait
 ```
 
 Los usuarios, las contraseñas, las sesiones, los Secrets generados y el volumen de PostgreSQL siguen como estaban. Después
@@ -101,7 +128,7 @@ La versión 3.0.0 reemplaza DuckDB por PostgreSQL. Nada se migra solo:
 4. **Red:** 2.0.0 no tenía ninguna NetworkPolicy; el chart crea una para la API y otra para
    PostgreSQL. Solo el puerto 8000 de la API recibe tráfico, y la API solo llega a la base de datos,
    al DNS y al HTTPS público (la verificación de contraseñas filtradas).
-5. **Tags de la imagen:** el CI ya no publica `latest`; fija una versión (`:4.0.0`).
+5. **Tags de la imagen:** el CI ya no publica `latest`; fija una versión (`:4.0.1`).
 6. **Kubernetes:** los manifiestos de `k8s/` se convirtieron en un chart de Helm; consulta
    [Desde los manifiestos sueltos](#desde-los-manifiestos-sueltos-k8s).
 

@@ -246,7 +246,7 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 <summary><b>qa/</b>: What the QA found in each version, as a picture.</summary>
 <blockquote>
 
-- [`qa-v1.0.0.png`](../docs/qa/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa/qa-v3.0.0.png), [`qa-v4.0.0.png`](../docs/qa/qa-v4.0.0.png): The report of the QA of a past version.
+- [`qa-v1.0.0.png`](../docs/qa/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa/qa-v3.0.0.png), [`qa-v4.0.0.png`](../docs/qa/qa-v4.0.0.png), [`qa-v4.0.1.png`](../docs/qa/qa-v4.0.1.png): The report of the QA of a past version.
 
 </blockquote>
 </details>
@@ -255,7 +255,7 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 <summary><b>releases/</b>: What changed in each version.</summary>
 <blockquote>
 
-- [`v2.0.0.md`](../docs/releases/v2.0.0.md), [`v3.0.0.md`](../docs/releases/v3.0.0.md), [`v4.0.0.md`](../docs/releases/v4.0.0.md): The notes of that version.
+- [`v2.0.0.md`](../docs/releases/v2.0.0.md), [`v3.0.0.md`](../docs/releases/v3.0.0.md), [`v4.0.0.md`](../docs/releases/v4.0.0.md), [`v4.0.1.md`](../docs/releases/v4.0.1.md): The notes of that version.
 
 </blockquote>
 </details>
