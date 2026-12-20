@@ -1,6 +1,6 @@
 [project]
 name = "dummy-user-manager"
-version = "4.0.0"
+version = "4.0.1"
 description = "Nobody needs another user manager. Until they see this one. Pick the API: Python or Go. Pick the database: PostgreSQL or MySQL, local or external. Every combination gives the same answers, and more than 1,400 recorded requests check it. Ready for Docker Compose and Kubernetes, with Helm and Terraform. Overkill on purpose."
 readme = "README.md"
 requires-python = ">=3.13"

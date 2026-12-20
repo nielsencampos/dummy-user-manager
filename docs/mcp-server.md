@@ -88,7 +88,7 @@ Code, the `.mcp.json` file at the root of a project; for Claude Desktop,
 ```
 
 With Docker, neither `uv` nor the code has to be on the machine. Use the published image
-(`ghcr.io/nielsencampos/dummy-user-manager-mcp:4.0.0`), or build it once:
+(`ghcr.io/nielsencampos/dummy-user-manager-mcp:4.0.1`), or build it once:
 
 ```bash
 docker build -f docker/Dockerfile --target mcp -t dummy-user-manager-mcp:local .

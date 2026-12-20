@@ -69,9 +69,9 @@ What it goes through:
 - **State:** an inactivation cuts access at once, even for a token from before; five wrong passwords block; the last admin cannot be removed nor blocked
 - **The `/docs` page:** the **Authorize** button logs in, in a real browser
 
-This is the report of 4.0.0, with the Python API on PostgreSQL. The other combinations go through the same. Those of [1.0.0](qa/qa-v1.0.0.png), [2.0.0](qa/qa-v2.0.0.png) and [3.0.0](qa/qa-v3.0.0.png) are here too.
+This is the report of 4.0.1, with the Python API on PostgreSQL. The other combinations go through the same. Those of [1.0.0](qa/qa-v1.0.0.png), [2.0.0](qa/qa-v2.0.0.png), [3.0.0](qa/qa-v3.0.0.png) and [4.0.0](qa/qa-v4.0.0.png) are here too.
 
-![Report of the QA of version 4.0.0](qa/qa-v4.0.0.png)
+![Report of the QA of version 4.0.1](qa/qa-v4.0.1.png)
 
 ## The docs
 

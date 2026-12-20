@@ -454,7 +454,7 @@ flowchart TB
 pod=$(kubectl -n dummy-user-manager get pod -o name \
   --selector app.kubernetes.io/component=api | head -n 1)
 kubectl -n dummy-user-manager debug --quiet "$pod" --container=way-1 --profile=restricted \
-  --image=ghcr.io/nielsencampos/dummy-user-manager:4.0.0 -- python -c "
+  --image=ghcr.io/nielsencampos/dummy-user-manager:4.0.1 -- python -c "
 import socket
 host, port = 'db.example.com', 5432
 for address in {found[4][0] for found in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)}:

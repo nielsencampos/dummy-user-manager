@@ -246,7 +246,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 <summary><b>qa/</b>: Lo que encontró el QA en cada versión, en una imagen.</summary>
 <blockquote>
 
-- [`qa-v1.0.0.png`](../docs/qa/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa/qa-v3.0.0.png), [`qa-v4.0.0.png`](../docs/qa/qa-v4.0.0.png): El informe de QA de una versión pasada.
+- [`qa-v1.0.0.png`](../docs/qa/qa-v1.0.0.png), [`qa-v2.0.0.png`](../docs/qa/qa-v2.0.0.png), [`qa-v3.0.0.png`](../docs/qa/qa-v3.0.0.png), [`qa-v4.0.0.png`](../docs/qa/qa-v4.0.0.png), [`qa-v4.0.1.png`](../docs/qa/qa-v4.0.1.png): El informe de QA de una versión pasada.
 
 </blockquote>
 </details>
@@ -255,7 +255,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 <summary><b>releases/</b>: Qué cambió en cada versión.</summary>
 <blockquote>
 
-- [`v2.0.0.md`](../docs/releases/v2.0.0.md), [`v3.0.0.es-419.md`](../docs/releases/v3.0.0.es-419.md), [`v4.0.0.es-419.md`](../docs/releases/v4.0.0.es-419.md): Las notas de esa versión.
+- [`v2.0.0.md`](../docs/releases/v2.0.0.md), [`v3.0.0.es-419.md`](../docs/releases/v3.0.0.es-419.md), [`v4.0.0.es-419.md`](../docs/releases/v4.0.0.es-419.md), [`v4.0.1.es-419.md`](../docs/releases/v4.0.1.es-419.md): Las notas de esa versión.
 
 </blockquote>
 </details>

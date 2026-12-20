@@ -69,9 +69,9 @@ Por dónde pasa:
 - **Estado:** una inactivación corta el acceso al instante, incluso de un token anterior; cinco contraseñas incorrectas bloquean; al último admin no se lo puede quitar ni bloquear
 - **La página `/docs`:** el botón **Authorize** inicia sesión, en un navegador real
 
-Este es el informe de la 4.0.0, con la API en Python y PostgreSQL. Las otras combinaciones pasan por lo mismo. Los de la [1.0.0](qa/qa-v1.0.0.png), la [2.0.0](qa/qa-v2.0.0.png) y la [3.0.0](qa/qa-v3.0.0.png) también están aquí.
+Este es el informe de la 4.0.1, con la API en Python y PostgreSQL. Las otras combinaciones pasan por lo mismo. Los de la [1.0.0](qa/qa-v1.0.0.png), la [2.0.0](qa/qa-v2.0.0.png), la [3.0.0](qa/qa-v3.0.0.png) y la [4.0.0](qa/qa-v4.0.0.png) también están aquí.
 
-![Informe de QA de la versión 4.0.0](qa/qa-v4.0.0.png)
+![Informe de QA de la versión 4.0.1](qa/qa-v4.0.1.png)
 
 ## La documentación
 

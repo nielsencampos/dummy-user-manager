@@ -2,10 +2,31 @@
 
 **English** · [Português (Brasil)](upgrading.pt-BR.md) · [Español (Latinoamérica)](upgrading.es-419.md)
 
-How to bring an old installation to 4.0.0, with its data, and how to go back. Back up the database first, as before any upgrade.
+How to bring an old installation to 4.0.1, with its data, and how to go back. Back up the database first, as before any upgrade.
 
+- [From 4.0.0](#from-400): the same command, and nothing to undo to go back
 - [From 3.x, with Docker](#from-3x-with-docker) · [From 3.x, with Helm](#from-3x-with-helm): one command, and nothing changes in your settings
 - [From 2.x](#from-2x) · [From the raw manifests (`k8s/`)](#from-the-raw-manifests-k8s): a few more steps
+
+## From 4.0.0
+
+Nothing changes in your settings, your values or the schema: there is no migration. With Docker, the same command as
+[from 3.x](#from-3x-with-docker), and the API is down for about 10 seconds. With Helm, the API's pods are replaced one at a time and
+nobody notices:
+
+```bash
+helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
+  --version 4.0.1 --namespace dummy-user-manager --reset-then-reuse-values --wait
+```
+
+- **Some users may have to log in again, once.** 4.0.0 marked a refresh token that a logout, a new password, an inactivation
+  or a refused refresh ended in the same way as one that a refresh exchanged, and nothing tells them apart. So when an old device
+  sends one of those, to a refresh or to a logout, 4.0.1 takes it for a stolen copy and deletes every refresh token of that user.
+  It happens once per user, since nothing is left to repeat it, and only while such rows exist: a new password, or their
+  expiration and the next login, deletes them. During a rolling update the pods of 4.0.0 still mark some.
+- **Going back to 4.0.0:** there is nothing to undo in the database. With Docker, `git checkout v4.0.0` and the same
+  command; with Helm, `helm rollback` to the revision with 4.0.0. A number of 1,000,000 or more in `config`, given with `-f`,
+  stops the API of the 4.0.0 chart: write it in quotes.
 
 ## From 3.x, with Docker
 
@@ -28,6 +49,8 @@ choose the Go API or MySQL, as in [Choose your combination](../README.md#choose-
   with a 400. The log no longer has a line for each request.
 - **The MCP server** no longer logs in with an email and a password: create a [personal token](api-reference.md#personal-tokens) and
   set `DUM_API_TOKEN` in the host's configuration.
+- **Some users may have to log in again, once:** 3.x marked the refresh tokens that it ended, as
+  [4.0.0 did](#from-400).
 - **Going back to 3.x:** if you moved to MySQL, move back to PostgreSQL first. The old version does not know the new tables, so
   undo them while the new code is still there. This deletes the personal tokens and the invites. A user without a password keeps one that nobody
   knows, until an admin sets another:
@@ -47,7 +70,7 @@ Your values stay as they are: with none of the new ones, it is still the Python 
 
 ```bash
 helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-manager \
-  --version 4.0.0 --namespace dummy-user-manager --reset-then-reuse-values --wait
+  --version 4.0.1 --namespace dummy-user-manager --reset-then-reuse-values --wait
 ```
 
 The users, the passwords, the sessions, the generated Secrets and the PostgreSQL volume go on as they were. After
@@ -100,7 +123,7 @@ that you can choose the Go API, MySQL or the MCP server, as in
 4. **Network:** 2.0.0 had no NetworkPolicy; the chart adds one to the API and one to PostgreSQL. Only
    port 8000 of the API accepts traffic, and it can reach only the database, DNS and public HTTPS
    (the breached password check).
-5. **Image tags:** CI no longer publishes `latest`; pin a version (`:4.0.0`).
+5. **Image tags:** CI no longer publishes `latest`; pin a version (`:4.0.1`).
 6. **Kubernetes:** the `k8s/` manifests became a Helm chart; see
    [From the raw manifests](#from-the-raw-manifests-k8s).
 
