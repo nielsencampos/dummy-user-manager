@@ -542,6 +542,7 @@ O que conhecemos, e ficou como está:
 - **Um banco só, sem failover e sem backup nosso.** No cluster, é um pod. Para qualquer coisa que importe, use um serviço gerenciado.
 - **Um logout não mata o access token**, que funciona até expirar, em no máximo 15 minutos. Bloquear ou inativar o usuário, sim, corta na hora.
 - **O último admin pode ser atacado por tentativa e erro**, já que nunca é bloqueado. O que atrasa o ataque é o bcrypt e o limite de requisições no ingress, que a API não tem e você precisa configurar.
+- **Quem rouba um access token pode tentar adivinhar a senha atual** em `PUT /users/me/password` sem ser bloqueado, porque só o login conta as senhas erradas. O prazo é a validade do token, 15 minutos por padrão, e só o bcrypt e o limite no ingress atrasam o ataque. Um token pessoal é recusado ali.
 - **Muitas requisições ao mesmo tempo podem encher a memória** de um pod pequeno, mesmo curtas e sem login. O limite para isso também fica no ingress.
 - **A API em Python espera para sempre por um cliente que nunca termina a requisição.** A de Go desiste depois de um minuto. O proxy na frente precisa desistir também.
 - **Uma senha vazada passa quando o Pwned Passwords não responde.**

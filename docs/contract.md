@@ -80,6 +80,12 @@ until every status a route declares, and a 422 for each field, has a case.
 - The HTML of `/docs` and `/redoc`, though both APIs serve the same files.
 - An access token signed with the right key whose claims neither API writes, such as an `exp` that is a text. Only
   whoever has the key can make one.
+- Half of a Unicode character (`"\ud800"` alone) in an email, a role or a scope. Both answer 422 for that field, with
+  another `type` and `msg`: Python says `value_error` for the email and `string_unicode` for the other two, and Go
+  `string_unicode` and `enum`.
+- A malformed multipart login. With no closing boundary, Python drops the last field without a word (a 422 when it was
+  the password) and Go answers 400. A field with an empty name is ignored by Python and a 400 in Go. Other broken parts,
+  such as an empty `filename`, may differ too.
 
 ## Order of the checks
 

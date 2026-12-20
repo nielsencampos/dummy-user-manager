@@ -542,6 +542,7 @@ What we know, and left as it is:
 - **One database, with no failover and no backup of ours.** In the cluster it is one pod. Use a managed service for anything that matters.
 - **A logout does not kill the access token**, which works until it expires, 15 minutes at most. Blocking or inactivating the user does cut it at once.
 - **The last admin can be attacked by guessing**, since they are never blocked. What slows it down is bcrypt and the limit of requests at the ingress, which the API does not have and you have to set.
+- **Whoever steals an access token can guess the current password** on `PUT /users/me/password` with no lockout, since only the login counts wrong passwords. They have until the token expires, 15 minutes by default, and only bcrypt and the limit at the ingress slow them down. A personal token is refused there.
 - **Many requests at once can exhaust the memory** of a small pod, even small ones and with no login. The limit for that is also at the ingress.
 - **The Python API waits forever for a client that never finishes its request.** The Go one gives up after a minute. The proxy in front has to.
 - **A leaked password gets through when Pwned Passwords does not answer.**

@@ -582,8 +582,8 @@ A personal token gets 403 on `PUT /users/me/password`, `POST /users/{user_id}/in
   letter takes 2 bytes, an emoji 4), with at least one uppercase letter, one lowercase letter,
   one digit and one special character, and no line feed, not even at the end (`\Z`, since `$` allows
   one). A password stored before that rule still logs in. It is stored as a bcrypt hash and never returned. A login
-  or current password over 72 bytes is a wrong password (counted toward the lockout), not an
-  error.
+  or current password over 72 bytes is a wrong password, not an error. Only a login counts toward the
+  lockout: a wrong current password on `PUT /users/me/password` never does.
 - `is_active` defaults to `true`, `is_blocked` to `false`.
 - `created_at` and `updated_at` are managed by the database (`DEFAULT now()`; the repository sets
   `updated_at = now()` on every update).
