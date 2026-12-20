@@ -503,5 +503,20 @@
     "name": "token name: U+2028 in the middle",
     "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "json": {"name": "a\u2028b"}},
     "response": {"status": 201, "body": {"id": "<uuid>", "name": "a\u2028b", "scope": "read", "created_at": "<time>", "expires_at": "<time>", "last_used_at": null, "token": "<personal token>"}}
+  },
+  {
+    "name": "role with half a character",
+    "request": {"method": "PUT", "path": "/users/00c0ffee-0000-4000-8000-00000000be02", "as": "admin", "headers": {"Content-Type": "application/json"}, "body": "{\"role\": \"admin\\ud800\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_unicode", "loc": ["body", "role"], "msg": "Input should be a valid string, unable to parse raw data as a unicode string"}]}}
+  },
+  {
+    "name": "scope with half a character",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A program\", \"scope\": \"\\ud800\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_unicode", "loc": ["body", "scope"], "msg": "Input should be a valid string, unable to parse raw data as a unicode string"}]}}
+  },
+  {
+    "name": "token name with half a character",
+    "request": {"method": "POST", "path": "/users/me/tokens", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"A \\ud800 program\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_unicode", "loc": ["body", "name"], "msg": "Input should be a valid string, unable to parse raw data as a unicode string"}]}}
   }
 ]
