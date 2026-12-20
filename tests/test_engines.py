@@ -430,10 +430,15 @@ class TestDeadlocks:
         def lock_active_admins() -> set[str]:
             """
             Lock the admins and then, the first time, let the rival take the user and wait for them.
+            The second time the rival ends first: PostgreSQL only wakes it up, so we could take the
+            admins again before it did, and have another deadlock.
 
             Returns:
                 set[str]: The admins.
             """
+            if locks:
+                assert rival.finish() == "ok"
+
             locks.append(real_lock())
 
             if len(locks) == 1:
