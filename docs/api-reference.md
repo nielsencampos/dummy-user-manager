@@ -73,7 +73,7 @@ access token stays valid until it expires, so keep its lifetime short.
 - Reusing a refresh token that was already exchanged revokes every refresh token of that user:
   it means the token leaked.
 - Changing a password, inactivating and deleting a user revoke their refresh tokens.
-- A refresh token that ended in one of those ways, by a logout, or by a refresh while the user was blocked, is only refused when it shows up again: the
+- A refresh token that a logout, a new password, an inactivation or a refresh by a blocked user ended is only refused when it shows up again: the
   sessions opened since then go on.
 - Logging in deletes the user's expired refresh tokens from the database.
 - Every request reads the user again, so a blocked, inactive or deleted user loses access at once,

@@ -50,7 +50,7 @@ any other table: the API checks their signature.
 | `token_hash` | `TEXT` | `VARCHAR(64)` | No | - | SHA-256 of the token. The token itself is never stored. Primary key: a token is always looked up by its hash. |
 | `user_id` | `UUID` | `BINARY(16)` | No | - | Who logged in; deleting the user deletes the token. |
 | `expires_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | - | The token stops working at this moment; stored in UTC. `REFRESH_TOKEN_EXPIRE_DAYS` after it was created. |
-| `revoked_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Yes: not used nor cancelled | - | When the token was used or cancelled, empty if neither happened; stored in UTC. Only a renewal fills it now. A logout, a new password, an inactivation and a renewal by a blocked user delete the row, and so does somebody using an old token again; a row that an older version cancelled stays until it expires. |
+| `revoked_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Yes: not used nor cancelled | - | When the token was used or cancelled, empty if neither happened; stored in UTC. Only a renewal fills it now. A logout, a new password, an inactivation and a renewal by a blocked user delete the row; using an old token again does too; a row that an older version cancelled stays until it expires. |
 | `created_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | When the token was created; stored in UTC. |
 
 ## `personal_access_tokens`
