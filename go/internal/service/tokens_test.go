@@ -87,7 +87,8 @@ func TestExpiredRefreshToken(t *testing.T) {
 	})
 }
 
-// A user who may not log in gets no new pair, and the token that was sent stays revoked.
+// A user who may not log in gets no new pair, and the token that was sent is deleted. Sent again once they may, it
+// is no reuse: the session that they opened meanwhile goes on.
 func TestRefreshOfWhoCannotLogIn(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
 		w := newWorld(t, server)
@@ -104,7 +105,49 @@ func TestRefreshOfWhoCannotLogIn(t *testing.T) {
 			_, err := w.Refresh(t.Context(), token)
 			require.Error(t, err)
 			assert.Equal(t, expected.Error(), err.Error())
-			assert.Zero(t, w.liveTokens(t))
+			assert.Zero(t, w.count(t, "refresh_tokens"))
+
+			w.change(t, user.ID, "is_blocked = FALSE, is_active = TRUE")
+			later := w.login(t, userEmail).RefreshToken
+
+			_, err = w.Refresh(t.Context(), token)
+			assertInvalidToken(t, err)
+
+			_, err = w.Refresh(t.Context(), later)
+			require.NoError(t, err)
+
+			_, err = w.database.Execute(t.Context(), "DELETE FROM refresh_tokens")
+			require.NoError(t, err)
+		}
+	})
+}
+
+// A block deletes nothing by itself: a copy of a token that was exchanged before it still ends every session after
+// the unblock, the newer ones included.
+func TestTokenExchangedBeforeABlock(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		user := w.create(t, userEmail, RoleUser)
+		stolen := w.login(t, userEmail).RefreshToken
+
+		next, err := w.Refresh(t.Context(), stolen)
+		require.NoError(t, err)
+
+		w.change(t, user.ID, "is_blocked = TRUE")
+
+		var blocked *UserBlockedError
+
+		_, err = w.Refresh(t.Context(), next.RefreshToken)
+		require.ErrorAs(t, err, &blocked)
+
+		_, err = w.users.UnblockUser(t.Context(), user.ID)
+		require.NoError(t, err)
+
+		later := w.login(t, userEmail).RefreshToken
+
+		for _, token := range []string{stolen, later} {
+			_, err = w.Refresh(t.Context(), token)
+			assertInvalidToken(t, err)
 		}
 	})
 }

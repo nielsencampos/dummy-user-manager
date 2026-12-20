@@ -73,7 +73,7 @@ access token sigue siendo válido hasta que vence, así que dale una duración c
 - Reutilizar un refresh token que ya se cambió revoca todos los refresh tokens de ese usuario:
   significa que el token se filtró.
 - Cambiar una contraseña, inactivar y eliminar un usuario revocan sus refresh tokens.
-- Un refresh token que terminó de una de esas formas, o por un logout, solo se rechaza si aparece de nuevo: las
+- Un refresh token que terminó de una de esas formas, por un logout o por un refresh con el usuario bloqueado, solo se rechaza si aparece de nuevo: las
   sesiones abiertas desde entonces siguen.
 - El login elimina de la base de datos los refresh tokens vencidos del usuario.
 - Cada solicitud vuelve a leer el usuario, así que un usuario bloqueado, inactivo o eliminado pierde

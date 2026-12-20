@@ -24,7 +24,7 @@ A API ainda lê o usuário em toda requisição, então o JWT poupa a busca de u
 ## O que custa e o que dá
 
 - **Um refresh token roubado se denuncia** na segunda vez em que é usado.
-- **Só uma troca deixa um token gasto para trás.** Um logout, uma senha nova e uma inativação apagam os seus, e o fim de todas as sessões depois de uma cópia também. Um aparelho antigo que volta é recusado, e as sessões abertas desde então continuam.
+- **Só uma troca deixa um token gasto para trás.** Um logout, uma senha nova, uma inativação e um refresh de usuário bloqueado apagam os seus, e o fim de todas as sessões depois de uma cópia também. Um aparelho antigo que volta é recusado, e as sessões abertas desde então continuam.
 - **Um logout encerra o refresh token**, e o access token continua por até 15 minutos. Uma lista de tokens recusados resolveria, e seria a sessão guardada que evitamos.
 - **Um cliente que perde a resposta de um refresh precisa fazer login de novo.** Tentar com o mesmo token parece um roubo.
 - **Uma chave de assinatura para todas as cópias da API.** Quem a tem pode ser qualquer um. Trocá-la acaba com os access tokens, mas as sessões sobrevivem, pelos refresh tokens.

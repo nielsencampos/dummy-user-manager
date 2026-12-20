@@ -4,8 +4,8 @@ Refresh Token Repository
 Data access layer for the refresh_tokens table. Only SHA-256 hashes of the tokens are stored.
 
 A token that a refresh exchanged is marked as revoked and stays, so that a second use of it is
-recognized. A token that ends in any other way (a logout, a new password, an inactivation) is
-deleted: presented later, it is unknown.
+recognized. A token that ends in any other way (a logout, a new password, an inactivation, a
+refresh by a user who may not log in) is deleted: presented later, it is unknown.
 
 Every write that must not interleave with a rotation of the same user's tokens (consuming one,
 deleting one or all of them) first locks that user's row in `users`. The lock lasts until the
@@ -170,6 +170,16 @@ class RefreshTokenRepository:
             return stored["user_id"] if revoked == 1 else None
 
         return self.database.run(revoke_if_usable)
+
+    def delete(self, token_hash: str) -> None:
+        """
+        Delete one refresh token, whatever its state. Call it under the lock of its owner's row,
+        which `consume()` takes.
+
+        Args:
+            token_hash (str): SHA-256 hex digest of the token.
+        """
+        self.database.execute("DELETE FROM refresh_tokens WHERE token_hash = %s", [token_hash])
 
     def delete_unused(self, token_hash: str) -> None:
         """

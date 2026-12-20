@@ -218,7 +218,7 @@ func TestRotationThatWaitedSeesTheBlock(t *testing.T) {
 		var blocked *UserBlockedError
 
 		assert.ErrorAs(t, rotation.end(), &blocked)
-		assert.Zero(t, w.liveTokens(t), "the old token stays revoked, and there is no new one")
+		assert.Zero(t, w.liveTokens(t), "the old token is gone, and there is no new one")
 	})
 }
 

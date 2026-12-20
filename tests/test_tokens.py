@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from hashlib import sha256
 from threading import Barrier, Thread
 from typing import Any, Final
 
@@ -743,43 +742,69 @@ class TestRefreshToken:
 
             assert rotation.finish() == "UserBlockedError"
 
-    def test_refused_user_keeps_the_token_revoked(
-        self, token_service: TokenService, user: UserResponse
+    @mark.parametrize("state", ["blocked", "inactive"])
+    def test_refused_refresh_leaves_later_sessions_alone(
+        self, auth_service: AuthService, service: UserService, user: UserResponse, state: str
     ) -> None:
         """
-        When load_user refuses the user, no pair is issued and the consumed token stays revoked
-        (the refusal is raised after the commit, not inside the transaction).
+        A refresh by a user who may not log in gives no pair and ends the token (the refusal is
+        raised after the commit, not inside the transaction). Sent again once they may, it is only
+        refused: it was exchanged for nothing, so it is no reuse, and the session that they opened
+        meanwhile goes on.
 
         Args:
-            token_service (TokenService): Token service fixture with the movable clock.
+            auth_service (AuthService): Auth service fixture.
+            service (UserService): User service fixture.
+            user (UserResponse): An active user with the user role.
+            state (str): Why the user is refused.
+        """
+        token: str = auth_service.login(user.email, USER_PASSWORD).refresh_token
+
+        # Straight in the repository: the service would end the tokens of an inactive user.
+        if state == "blocked":
+            service.repository.block(user.id)
+        else:
+            service.repository.inactivate(user.id)
+
+        with raises(UserBlockedError if state == "blocked" else UserInactiveError):
+            auth_service.refresh(token)
+
+        assert auth_service.tokens.repository.get(hash_token(token)) is None
+
+        service.reactivate_user(user.id)
+        later: str = auth_service.login(user.email, USER_PASSWORD).refresh_token
+
+        with raises(InvalidTokenError):
+            auth_service.refresh(token)
+
+        assert auth_service.refresh(later).refresh_token
+
+    def test_token_exchanged_before_a_block_is_still_a_reuse(
+        self, auth_service: AuthService, service: UserService, user: UserResponse
+    ) -> None:
+        """
+        A block deletes nothing by itself: a copy of a token that was exchanged before it still ends
+        every session after the unblock, the newer ones included.
+
+        Args:
+            auth_service (AuthService): Auth service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
         """
-        pair: TokenResponse = token_service.issue_pair(user)
+        stolen: str = auth_service.login(user.email, USER_PASSWORD).refresh_token
+        successor: str = auth_service.refresh(stolen).refresh_token
 
-        def refuse(user_id: str) -> UserResponse:
-            """
-            Refuse every user, as a blocked one would be.
-
-            Args:
-                user_id (str): The token's user.
-
-            Returns:
-                UserResponse: Never.
-
-            Raises:
-                UserBlockedError: Always.
-            """
-            raise UserBlockedError(user_id)
+        service.repository.block(user.id)
 
         with raises(UserBlockedError):
-            token_service.rotate_refresh_token(pair.refresh_token, refuse)
+            auth_service.refresh(successor)
 
-        stored: dict[str, Any] | None = token_service.repository.get(
-            sha256(pair.refresh_token.encode()).hexdigest()
-        )
+        service.unblock_user(user.id)
+        later: str = auth_service.login(user.email, USER_PASSWORD).refresh_token
 
-        assert stored is not None
-        assert stored["revoked_at"] is not None
+        for token in (stolen, later):
+            with raises(InvalidTokenError):
+                auth_service.refresh(token)
 
 
 class TestAuthService:
