@@ -301,8 +301,10 @@ class PasswordChange(BaseModel):
     Payload for a user changing their own password.
     """
 
+    # Any text, of any length, as at login. min_length=0 refuses nothing, but a constraint makes
+    # Pydantic check the text: a lone surrogate gets its 422 instead of reaching bcrypt.
     current_password: str = Field(
-        description="The user's current password", examples=["Secret@123"]
+        description="The user's current password", min_length=0, examples=["Secret@123"]
     )
     new_password: str = Field(
         description=PASSWORD_DESCRIPTION, min_length=8, max_length=32, examples=["NewSecret@456"]

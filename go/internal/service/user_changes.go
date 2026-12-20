@@ -133,6 +133,10 @@ func endAccess(ctx context.Context, tx *repository.Database, userID uuid.UUID) e
 // ChangePassword changes a user's own password, and revokes their refresh tokens. It returns
 // ErrIncorrectPassword when the current one is wrong, or ErrBreachedPassword.
 //
+// A wrong current password counts toward the lockout exactly as a wrong password at login does, so a stolen
+// access token cannot guess it with no limit; the attempt that blocks still gets ErrIncorrectPassword. A change
+// that succeeds resets the count, as a login does.
+//
 // The checks hold no connection, so the user may change meanwhile. The row is then locked and compared with what
 // was checked: a password that changed in between makes the current one wrong, and a user who lost access gets a
 // *UserBlockedError or a *UserInactiveError.
@@ -143,6 +147,10 @@ func (s *UserService) ChangePassword(ctx context.Context, userID uuid.UUID, curr
 	}
 
 	if !s.hasher.matches(current.Reveal(), checked.PasswordHash) {
+		if err := s.countFailedLogin(ctx, checked); err != nil {
+			return err
+		}
+
 		return ErrIncorrectPassword
 	}
 
@@ -163,6 +171,13 @@ func (s *UserService) ChangePassword(ctx context.Context, userID uuid.UUID, curr
 
 		if err := ensureCanLogIn(locked); err != nil {
 			return err
+		}
+
+		// Read under the lock, so a wrong password counted meanwhile is cleared too; most changes have none.
+		if locked.FailedLoginAttempts > 0 {
+			if err := tx.Users().ResetFailedAttempts(ctx, userID); err != nil {
+				return err
+			}
 		}
 
 		_, err = writeUser(ctx, tx, userID, repository.UserChanges{PasswordHash: hash})

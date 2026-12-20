@@ -1046,6 +1046,7 @@ components:
       properties:
         current_password:
           type: string
+          minLength: 0
           title: Current Password
           description: The user's current password
           examples:

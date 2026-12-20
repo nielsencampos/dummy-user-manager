@@ -110,7 +110,7 @@ class Row:
 @dataclass
 class Attempts:
     """
-    A run of login attempts shown as boxes, as in the lockout section.
+    A run of attempts shown as boxes, as in the lockout sections.
     """
 
     statuses: list[int]
@@ -171,7 +171,8 @@ class QaReport:
 
     def attempts(self, statuses: list[int], expected: list[int]) -> None:
         """
-        Record a run of login attempts, then fail the test if any status is unexpected.
+        Record a run of attempts (logins or password changes), then fail the test if any status
+        is unexpected.
 
         Args:
             statuses (list[int]): The status of each attempt, in order.
@@ -182,12 +183,12 @@ class QaReport:
         """
         self.sections[-1].items.append(Attempts(statuses, expected))
 
-        assert statuses == expected, f"login attempts: expected {expected}, got {statuses}"
+        assert statuses == expected, f"attempts: expected {expected}, got {statuses}"
 
     @property
     def total(self) -> int:
         """
-        Count the checks, each login attempt included.
+        Count the checks, each attempt included.
 
         Returns:
             int: The number of checks.
@@ -225,7 +226,7 @@ class QaReport:
     @staticmethod
     def _attempts_html(attempts: Attempts) -> str:
         """
-        Render a run of login attempts as boxes.
+        Render a run of attempts as boxes.
 
         Args:
             attempts (Attempts): The attempts.

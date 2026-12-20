@@ -368,7 +368,7 @@ not see it: a removal of the other admin waits for an invite being accepted.
 whoever writes locks the row and compares first.
 
 - **Email uniqueness:** the unique index on `lower(email)`, not a check before the insert.
-- **Failed logins:** `increment_failed_attempts()` is an `UPDATE`, which locks the row, and a read of the
+- **Failed logins** (and wrong current passwords): `increment_failed_attempts()` is an `UPDATE`, which locks the row, and a read of the
   new count in the same transaction. The block that may
   follow is its own transaction: `_lock_user()`, then the state and the count read again, so a user
   unblocked meanwhile stays unblocked.
@@ -584,8 +584,11 @@ A personal token gets 403 on `PUT /users/me/password`, `POST /users/{user_id}/in
   letter takes 2 bytes, an emoji 4), with at least one uppercase letter, one lowercase letter,
   one digit and one special character, and no line feed, not even at the end (`\Z`, since `$` allows
   one). A password stored before that rule still logs in. It is stored as a bcrypt hash and never returned. A login
-  or current password over 72 bytes is a wrong password, not an error. Only a login counts toward the
-  lockout: a wrong current password on `PUT /users/me/password` never does.
+  or current password over 72 bytes is a wrong password, not an error. A wrong current password on
+  `PUT /users/me/password` counts toward the lockout exactly as a wrong login does
+  (`_count_failed_login()`, `countFailedLogin()`): the one that blocks still gets 400, the next
+  request 403, and a change that succeeds clears the count. A block keeps the refresh tokens, as at
+  login.
 - `is_active` defaults to `true`, `is_blocked` to `false`.
 - `created_at` and `updated_at` are managed by the database (`DEFAULT now()`; the repository sets
   `updated_at = now()` on every update).
@@ -838,7 +841,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   the network (Docker pulls the image once).
 - `test_schemas.py` covers validators, `test_repository.py` the SQL layer (and the row locks, with a
   second connection), `test_service.py` the business rules (lockout, precedence, recovery),
-  `test_service_roles.py` roles, the last admin (and two removed at once) and token revocation,
+  `test_service_roles.py` roles, the last admin (and two removed at once), token revocation and the
+  lockout by wrong current passwords,
   `test_tokens.py` the token and auth services (with threads racing the same refresh token, and a
   reuse landing mid-rotation), `test_personal_tokens.py` personal tokens and what each scope may do
   on every route (a new route fails it until it is classified there), `test_invites.py` pending users,

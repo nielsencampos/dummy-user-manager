@@ -13,6 +13,7 @@ from __future__ import annotations
 
 from collections.abc import Callable, Iterator
 from threading import Thread
+from time import sleep
 from typing import Any, Final
 from uuid import UUID
 
@@ -408,6 +409,82 @@ class TestPasswordChangeRaces:
 
         assert change.finish() == "IncorrectPasswordError"
         assert service.repository.get_by_id(user.id)["password"] == "another-hash"
+
+    def test_wrong_current_passwords_at_once(
+        self,
+        database_url: str,
+        service: UserService,
+        user: UserResponse,
+        monkeypatch: MonkeyPatch,
+    ) -> None:
+        """
+        Five wrong current passwords at once, with a limit of 3, end with a count of 5 and one
+        block: each count is made in its own UPDATE, and the block reads the state again under the
+        user's lock, held here a moment before blocking. Without the lock or the transaction, the
+        three that reached the limit would each block, and log it.
+        """
+        monkeypatch.setenv("MAX_LOGIN_ATTEMPTS", "3")
+        real_block: Callable[[UserRepository, str], None] = UserRepository.block
+
+        def slow_block(repository: UserRepository, user_id: str) -> None:
+            """
+            Wait, so that the other attempts reach the block meanwhile, then block.
+
+            Args:
+                repository (UserRepository): The repository.
+                user_id (str): The UUID of the user.
+            """
+            sleep(WAIT_SECONDS / 3)
+            real_block(repository, user_id)
+
+        monkeypatch.setattr(UserRepository, "block", slow_block)
+        connections: list[Connection] = [open_connection(database_url) for _ in range(5)]
+        messages: list[str] = []
+        sink: int = logger.add(messages.append, level="WARNING", format="{message}")
+
+        try:
+            services: list[UserService] = []
+
+            for connection in connections:
+                limit_lock_wait(connection)
+                database: Database = database_on(connection)
+                services.append(
+                    UserService(
+                        UserRepository(database),
+                        RefreshTokenRepository(database),
+                        InviteRepository(database),
+                    )
+                )
+
+            with service.repository.transaction():
+                service.repository.lock(user.id)
+
+                attempts: list[Attempt] = [
+                    Attempt(
+                        lambda each=each: each.change_password(
+                            user.id,
+                            PasswordChange(
+                                current_password="Wrong@1234", new_password=NEW_PASSWORD
+                            ),
+                        )
+                    )
+                    for each in services
+                ]
+
+                assert attempts[-1].is_waiting()
+
+            outcomes: list[str] = [attempt.finish() for attempt in attempts]
+        finally:
+            logger.remove(sink)
+
+            for connection in connections:
+                connection.close()
+
+        stored: dict[str, Any] = service.repository.get_by_id(user.id)
+
+        assert outcomes == ["IncorrectPasswordError"] * 5
+        assert (stored["failed_login_attempts"], stored["is_blocked"]) == (5, True)
+        assert sum("User blocked after" in message for message in messages) == 1
 
     @mark.parametrize(
         ("change", "status_code"), [("inactivate", 403), ("block", 403), ("delete", 401)]

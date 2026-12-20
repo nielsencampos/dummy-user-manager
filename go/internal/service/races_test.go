@@ -441,6 +441,45 @@ func TestWrongPasswordsAtOnce(t *testing.T) {
 	})
 }
 
+// Wrong current passwords at the same moment all count, and one request blocks the user, as at login.
+func TestWrongCurrentPasswordsAtOnce(t *testing.T) {
+	const guesses = 8
+
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		w.create(t, adminEmail, RoleAdmin)
+		user := w.create(t, userEmail, RoleUser)
+
+		// Every guess finds the user still free: the check of the password ends for all of them first.
+		var checked sync.WaitGroup
+
+		checked.Add(guesses)
+
+		w.users.hasher.compare = func([]byte, []byte) error {
+			checked.Done()
+			checked.Wait()
+
+			return errors.New("wrong")
+		}
+
+		var group sync.WaitGroup
+
+		for range guesses {
+			group.Go(func() {
+				err := w.users.ChangePassword(t.Context(), user.ID, badPassword, newPassword)
+				assert.ErrorIs(t, err, ErrIncorrectPassword)
+			})
+		}
+
+		group.Wait()
+
+		stored := w.read(t, user.ID)
+		assert.Equal(t, guesses, stored.FailedLoginAttempts)
+		assert.True(t, stored.IsBlocked)
+		assert.Equal(t, 1, w.log.Count("User blocked after failed login attempts"))
+	})
+}
+
 // While one request blocks an admin (the admins locked, nothing committed), the one about to block the other
 // admin waits, and then finds that this is the last one and leaves them alone.
 func TestTwoAdminsAttackedAtOnce(t *testing.T) {
