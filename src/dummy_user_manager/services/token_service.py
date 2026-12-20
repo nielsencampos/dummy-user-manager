@@ -236,7 +236,8 @@ class TokenService:
         the new one too: a copied token can never leave a live successor behind.
 
         load_user runs inside the transaction. When it refuses the user (blocked, inactive,
-        gone), the consumed token stays revoked and no pair is issued.
+        gone), no pair is issued and the token is deleted: it was exchanged for nothing, so using it
+        again is no reuse, and must not end the sessions from after an unblock.
 
         Args:
             token (str): The refresh token.
@@ -257,7 +258,7 @@ class TokenService:
 
         def rotate() -> tuple[str, TokenResponse | Exception] | None:
             """
-            Revoke the token and store the next one.
+            Revoke the token and store the next one, or delete it when its user is refused.
 
             Returns:
                 tuple[str, TokenResponse | Exception] | None: The user's UUID, with the new pair or
@@ -271,7 +272,9 @@ class TokenService:
             try:
                 user: UserResponse = load_user(user_id)
             except (InvalidTokenError, UserBlockedError, UserInactiveError) as exception:
-                return user_id, exception  # raised after the commit, which keeps the revocation
+                self.repository.delete(token_hash)
+
+                return user_id, exception  # raised after the commit, which keeps the deletion
 
             return user_id, self.issue_pair(user)
 

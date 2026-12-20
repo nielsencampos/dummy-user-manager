@@ -10,7 +10,6 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from datetime import datetime, timedelta
-from hashlib import sha256
 from threading import Barrier, Thread
 from typing import Any, Final
 
@@ -743,43 +742,42 @@ class TestRefreshToken:
 
             assert rotation.finish() == "UserBlockedError"
 
-    def test_refused_user_keeps_the_token_revoked(
-        self, token_service: TokenService, user: UserResponse
+    @mark.parametrize("state", ["blocked", "inactive"])
+    def test_refused_refresh_leaves_later_sessions_alone(
+        self, auth_service: AuthService, service: UserService, user: UserResponse, state: str
     ) -> None:
         """
-        When load_user refuses the user, no pair is issued and the consumed token stays revoked
-        (the refusal is raised after the commit, not inside the transaction).
+        A refresh by a user who may not log in gives no pair and ends the token (the refusal is
+        raised after the commit, not inside the transaction). Sent again once they may, it is only
+        refused: it was exchanged for nothing, so it is no reuse, and the session that they opened
+        meanwhile goes on.
 
         Args:
-            token_service (TokenService): Token service fixture with the movable clock.
+            auth_service (AuthService): Auth service fixture.
+            service (UserService): User service fixture.
             user (UserResponse): An active user with the user role.
+            state (str): Why the user is refused.
         """
-        pair: TokenResponse = token_service.issue_pair(user)
+        token: str = auth_service.login(user.email, USER_PASSWORD).refresh_token
 
-        def refuse(user_id: str) -> UserResponse:
-            """
-            Refuse every user, as a blocked one would be.
+        # Straight in the repository: the service would end the tokens of an inactive user.
+        if state == "blocked":
+            service.repository.block(user.id)
+        else:
+            service.repository.inactivate(user.id)
 
-            Args:
-                user_id (str): The token's user.
+        with raises(UserBlockedError if state == "blocked" else UserInactiveError):
+            auth_service.refresh(token)
 
-            Returns:
-                UserResponse: Never.
+        assert auth_service.tokens.repository.get(hash_token(token)) is None
 
-            Raises:
-                UserBlockedError: Always.
-            """
-            raise UserBlockedError(user_id)
+        service.reactivate_user(user.id)
+        later: str = auth_service.login(user.email, USER_PASSWORD).refresh_token
 
-        with raises(UserBlockedError):
-            token_service.rotate_refresh_token(pair.refresh_token, refuse)
+        with raises(InvalidTokenError):
+            auth_service.refresh(token)
 
-        stored: dict[str, Any] | None = token_service.repository.get(
-            sha256(pair.refresh_token.encode()).hexdigest()
-        )
-
-        assert stored is not None
-        assert stored["revoked_at"] is not None
+        assert auth_service.refresh(later).refresh_token
 
 
 class TestAuthService:
