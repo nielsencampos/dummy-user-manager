@@ -22,9 +22,10 @@ Antes de escribir código, ubícate en el proyecto `dummy-user-manager`. No camb
 3. Revisa el estado real y no confíes más en la memoria ni en este prompt que en él:
    - `git status`, el branch actual y `git log origin/main -5`
    - los pull requests abiertos y su CI, incluidos los de Dependabot: `gh pr list`
-   - si las pruebas pasan: `uv sync && uv run pytest` (Docker debe estar en ejecución: las pruebas
-     levantan un contenedor de PostgreSQL y uno de MySQL)
-   - si la API arranca: PostgreSQL activo
+   - en una subsesión (mira "Cómo trabajamos"), si las pruebas pasan:
+     `uv sync && uv run pytest` (Docker debe estar en ejecución: las pruebas levantan un contenedor
+     de PostgreSQL y uno de MySQL)
+   - también en una subsesión, si la API arranca: PostgreSQL activo
      (`docker compose --env-file .env -f docker/docker-compose.yml up -d postgres`),
      `uv run --env-file .env migrate`, `uv run serve` y luego `curl localhost:8000/health`
 
@@ -32,6 +33,11 @@ Antes de escribir código, ubícate en el proyecto `dummy-user-manager`. No camb
    pedí. Si el trabajo es más que una corrección pequeña, espera mi aprobación antes de empezar.
 
 Cómo trabajamos:
+- Esta sesión es la que administra y planifica: conversa conmigo, arma el plan y le da seguimiento al
+  trabajo. Cada tarea y cada validación se hace en su propia subsesión, que devuelve un informe de
+  pocas líneas. Dale instrucciones completas, con las reglas de abajo que correspondan, en lugar de
+  este prompt. Si tu herramienta no tiene subsesiones, usa subagentes, o escribe las instrucciones y
+  pídeme que abra una sesión nueva con ellas.
 - Cuando yo esté pensando en voz alta, primero conversemos. Una pregunta como "¿qué opinas?" no es
   un pedido de implementación. Si no tienes claro cuál de los dos es, pregunta.
 - Haz commit, push, merge, un tag o un release, o abre un PR, solo cuando yo lo pida. Deja `.env`,
@@ -40,7 +46,7 @@ Cómo trabajamos:
 - Commits pequeños, en un branch nuevo a partir de main actualizado, un PR por cada trabajo.
 - No consultes el CI en bucle.
 - Cuida el costo: lo que más cuesta es el tamaño de esta conversación. No leas lo que no necesitas
-  y sugiere una sesión nueva cuando termine una tarea.
+  y sugiere una sesión nueva cuando esta se haga larga.
 - Informa con honestidad: qué se probó, qué no y cualquier error tuyo.
 
 Pruebas:

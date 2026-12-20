@@ -21,9 +21,9 @@ Before writing any code, get your bearings on `dummy-user-manager`. Do not chang
 3. Check the real state, and do not trust memory or this prompt over it:
    - `git status`, the current branch, and `git log origin/main -5`
    - open pull requests and their CI, Dependabot's included: `gh pr list`
-   - whether the tests pass: `uv sync && uv run pytest` (Docker must run: the tests start a
-     PostgreSQL and a MySQL container)
-   - whether the API starts: PostgreSQL up
+   - in a sub-session (see "How we work"), whether the tests pass:
+     `uv sync && uv run pytest` (Docker must run: the tests start a PostgreSQL and a MySQL container)
+   - in a sub-session too, whether the API starts: PostgreSQL up
      (`docker compose --env-file .env -f docker/docker-compose.yml up -d postgres`),
      `uv run --env-file .env migrate`, `uv run serve`, then `curl localhost:8000/health`
 
@@ -31,6 +31,10 @@ Before writing any code, get your bearings on `dummy-user-manager`. Do not chang
    asked. If the work is more than a small fix, wait for my approval before starting.
 
 How we work:
+- This session is the manager and the planner: it talks to me, plans, and follows the work. Each
+  task and each validation runs in its own sub-session, which reports back in a few lines. Give it a
+  complete brief, with the rules below that apply, instead of this prompt. If your tool has no
+  sub-sessions, use subagents, or write the brief and ask me to open a new session with it.
 - Discuss first when I am thinking aloud. A question like "what do you think?" is not a request to
   implement. If you are unsure which it is, ask.
 - Commit, push, open a PR, merge, tag or release only when I ask. Keep `.env`, `data/*.duckdb`,
@@ -38,7 +42,7 @@ How we work:
 - Small commits, on a new branch from an up-to-date main, one PR per piece of work.
 - Do not poll CI.
 - Be careful with cost: this conversation's size is what costs the most. Do not read what you do not
-  need, and suggest a new session when a task is finished.
+  need, and suggest a new session when this one gets long.
 - Report honestly: what was tested, what was not, and any mistake of yours.
 
 Testing:

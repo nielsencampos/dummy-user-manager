@@ -22,9 +22,10 @@ Antes de escrever qualquer código, se situe no projeto `dummy-user-manager`. N�
 3. Verifique o estado real, sem confiar em memória nem neste prompt:
    - `git status`, a branch atual e `git log origin/main -5`
    - os pull requests abertos e o CI de cada um, incluindo os do Dependabot: `gh pr list`
-   - se os testes passam: `uv sync && uv run pytest` (o Docker precisa estar rodando: os testes
-     sobem um contêiner do PostgreSQL e um do MySQL)
-   - se a API sobe: PostgreSQL no ar
+   - numa subsessão (veja "Como trabalhamos"), se os testes passam:
+     `uv sync && uv run pytest` (o Docker precisa estar rodando: os testes sobem um contêiner do
+     PostgreSQL e um do MySQL)
+   - também numa subsessão, se a API sobe: PostgreSQL no ar
      (`docker compose --env-file .env -f docker/docker-compose.yml up -d postgres`),
      `uv run --env-file .env migrate`, `uv run serve` e depois `curl localhost:8000/health`
 
@@ -33,6 +34,11 @@ Antes de escrever qualquer código, se situe no projeto `dummy-user-manager`. N�
    começar.
 
 Como trabalhamos:
+- Esta sessão é a gerente e planejadora: conversa comigo, planeja e acompanha o trabalho. Cada
+  tarefa e cada validação roda na sua própria subsessão, que devolve um relato de poucas linhas.
+  Passe a ela instruções completas, com as regras abaixo que se aplicam, em vez deste prompt. Se a
+  sua ferramenta não tiver subsessões, use subagentes ou escreva as instruções e me peça para abrir
+  uma sessão nova com elas.
 - Quando eu estiver pensando alto, discuta primeiro. Uma pergunta como "o que você acha?" não é
   pedido para implementar. Se não tiver certeza de qual é o caso, pergunte.
 - Commit, push, abrir PR, merge, tag ou release só quando eu pedir. Deixe `.env`,
@@ -41,7 +47,7 @@ Como trabalhamos:
 - Commits pequenos, numa branch nova a partir da main atualizada, um PR por trabalho.
 - Não fique consultando o CI em loop.
 - Cuidado com o custo: o tamanho desta conversa é o que mais pesa. Não leia o que não precisa e
-  sugira uma sessão nova quando uma tarefa terminar.
+  sugira uma sessão nova quando ela ficar longa.
 - Seja honesto no relato: o que foi testado, o que não foi e qualquer erro seu.
 
 Testes:

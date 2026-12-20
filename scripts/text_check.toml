@@ -119,8 +119,12 @@ pt-BR = [
     "Security", "Report", "vulnerability",
     # Kilobytes, as in the API's own message.
     "KB",
+    # A session started from another one (docs/SESSION_PROMPT.pt-BR.md).
+    "subsessão", "subsessões",
 ]
 es-419 = [
+    # A session started from another one (docs/SESSION_PROMPT.es-419.md).
+    "subsesión", "subsesiones",
     # The database's own word.
     "trigger",
     # Git and GitHub.
