@@ -542,6 +542,7 @@ Lo que conocemos, y se quedó como está:
 - **Una sola base de datos, sin failover y sin respaldos nuestros.** En el clúster es un pod. Para cualquier cosa que importe, usa un servicio administrado.
 - **Un logout no mata el access token**, que funciona hasta que expira, en 15 minutos como máximo. Bloquear o inactivar al usuario sí lo corta al instante.
 - **Al último admin se lo puede atacar adivinando**, porque nunca se bloquea. Lo que frena el ataque es bcrypt y el límite de solicitudes en el ingress, que la API no tiene y tú debes configurar.
+- **Quien roba un access token puede intentar adivinar la contraseña actual** en `PUT /users/me/password` sin que se bloquee la cuenta, porque solo el login cuenta las contraseñas incorrectas. Tiene hasta que el token expire, 15 minutos por defecto, y solo bcrypt y el límite en el ingress lo frenan. Ahí se rechaza un token personal.
 - **Muchas solicitudes a la vez pueden llenar la memoria** de un pod pequeño, aunque sean cortas y sin login. El límite para eso también está en el ingress.
 - **La API en Python espera para siempre a un cliente que nunca termina su solicitud.** La de Go se rinde después de un minuto. El proxy de adelante tiene que hacerlo.
 - **Una contraseña filtrada pasa cuando Pwned Passwords no responde.**
