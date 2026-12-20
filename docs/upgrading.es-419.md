@@ -25,6 +25,8 @@ helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-ma
   todos los refresh tokens de ese usuario. Pasa una vez por usuario, porque no queda nada con qué repetirlo, y solo mientras existan
   esas filas: una contraseña nueva, o su vencimiento y el siguiente login, las borra. Durante una actualización gradual, los pods de la 4.0.0
   todavía marcan algunas.
+- **Un cliente que envía contraseñas actuales equivocadas ahora puede bloquear la cuenta.** Una contraseña actual equivocada en
+  un cambio de contraseña cuenta para el bloqueo, junto con las contraseñas equivocadas en el login.
 - **Volver a la 4.0.0:** no hay nada que deshacer en la base de datos. Con Docker, `git checkout v4.0.0` y el mismo comando; con
   Helm, `helm rollback` a la revisión con la 4.0.0. Un número de 1.000.000 o más en `config`, pasado con `-f`, impide que arranque la
   API del chart de la 4.0.0: escríbelo entre comillas.
@@ -47,7 +49,8 @@ elegir la API en Go o MySQL, como en [Elige tu combinación](../README.es-419.md
 - **Si `migrate` se detiene** porque una tabla está en uso, termina la transacción que alguien dejó abierta en la base de
   datos y ejecuta el comando de nuevo. No se cambió nada.
 - **Qué hay de nuevo para quien llama a la API:** un cuerpo de más de 16 KiB se rechaza con un 413, y los encabezados de más
-  de unos 16 KiB, con un 400. El log ya no tiene una línea por cada solicitud.
+  de unos 16 KiB, con un 400. El log ya no tiene una línea por cada solicitud. Una contraseña actual equivocada en un
+  cambio de contraseña cuenta para el bloqueo.
 - **El servidor MCP** ya no inicia sesión con un email y una contraseña: crea un [token personal](api-reference.es-419.md#tokens-personales) y
   define `DUM_API_TOKEN` en la configuración del host.
 - **Algunos usuarios quizás tengan que iniciar sesión otra vez, una sola vez:** la 3.x marcaba los refresh tokens que

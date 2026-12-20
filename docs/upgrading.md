@@ -24,6 +24,8 @@ helm upgrade dummy-user-manager oci://ghcr.io/nielsencampos/charts/dummy-user-ma
   sends one of those, to a refresh or to a logout, 4.0.1 takes it for a stolen copy and deletes every refresh token of that user.
   It happens once per user, since nothing is left to repeat it, and only while such rows exist: a new password, or their
   expiration and the next login, deletes them. During a rolling update the pods of 4.0.0 still mark some.
+- **A client that sends wrong current passwords can now block the account.** A wrong current password on a change of
+  password counts toward the lockout, with the wrong passwords at login.
 - **Going back to 4.0.0:** there is nothing to undo in the database. With Docker, `git checkout v4.0.0` and the same
   command; with Helm, `helm rollback` to the revision with 4.0.0. A number of 1,000,000 or more in `config`, given with `-f`,
   stops the API of the 4.0.0 chart: write it in quotes.
@@ -46,7 +48,7 @@ choose the Go API or MySQL, as in [Choose your combination](../README.md#choose-
 - **If `migrate` stops** because a table is in use, end the transaction that somebody left open on the database and run
   the command again. Nothing was changed.
 - **What is new for whoever calls the API:** a body over 16 KiB is refused with a 413, and headers over about 16 KiB
-  with a 400. The log no longer has a line for each request.
+  with a 400. The log no longer has a line for each request. A wrong current password on a change of password counts toward the lockout.
 - **The MCP server** no longer logs in with an email and a password: create a [personal token](api-reference.md#personal-tokens) and
   set `DUM_API_TOKEN` in the host's configuration.
 - **Some users may have to log in again, once:** 3.x marked the refresh tokens that it ended, as
