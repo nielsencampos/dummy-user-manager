@@ -162,8 +162,8 @@ type LoadUser func(ctx context.Context, database *repository.Database, userID uu
 // every session of the user, waits and then ends the new one too: a copied token never leaves a live one
 // behind.
 //
-// When loadUser refuses the user, the transaction still commits: the old token stays revoked, and the error
-// comes after that.
+// When loadUser refuses the user, the token is deleted: it was exchanged for nothing, so using it again is no reuse,
+// and must not end the sessions from after an unblock. The transaction still commits, and the error comes after that.
 func (s *TokenService) RotateRefreshToken(ctx context.Context, token string, loadUser LoadUser) (TokenPair, error) {
 	var (
 		hash    = hashToken(token)
@@ -191,7 +191,7 @@ func (s *TokenService) RotateRefreshToken(ctx context.Context, token string, loa
 
 			return err
 		case isRefusal(refusal):
-			return nil
+			return tx.RefreshTokens().Delete(ctx, hash)
 		default:
 			return refusal
 		}

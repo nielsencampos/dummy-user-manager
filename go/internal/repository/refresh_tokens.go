@@ -22,8 +22,8 @@ type RefreshToken struct {
 // RefreshTokenRepository has the queries of the refresh_tokens table. It only sees SHA-256 hashes.
 //
 // A token that a refresh exchanged is marked as revoked and stays, so that a second use of it is recognized. A
-// token that ends in any other way (a logout, a new password, an inactivation) is deleted: presented later, it is
-// unknown.
+// token that ends in any other way (a logout, a new password, an inactivation, a refresh by a user who may not log
+// in) is deleted: presented later, it is unknown.
 //
 // Whatever must not mix with a rotation of the same user's tokens first locks that user's row. The lock
 // lasts until the transaction ends, so a rotation that consumes a token and stores the next one is never
@@ -117,6 +117,13 @@ func (r RefreshTokenRepository) Consume(ctx context.Context, hash string, now ti
 	})
 
 	return owner, err
+}
+
+// Delete deletes one token, whatever its state. Call it under the lock of its owner's row, which Consume takes.
+func (r RefreshTokenRepository) Delete(ctx context.Context, hash string) error {
+	_, err := r.database.Execute(ctx, "DELETE FROM refresh_tokens WHERE token_hash = ?", hash)
+
+	return err
 }
 
 // DeleteUnused deletes one token, unless a refresh already exchanged it: that one stays, or its next use would

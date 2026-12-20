@@ -87,7 +87,8 @@ func TestExpiredRefreshToken(t *testing.T) {
 	})
 }
 
-// A user who may not log in gets no new pair, and the token that was sent stays revoked.
+// A user who may not log in gets no new pair, and the token that was sent is deleted. Sent again once they may, it
+// is no reuse: the session that they opened meanwhile goes on.
 func TestRefreshOfWhoCannotLogIn(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
 		w := newWorld(t, server)
@@ -104,7 +105,19 @@ func TestRefreshOfWhoCannotLogIn(t *testing.T) {
 			_, err := w.Refresh(t.Context(), token)
 			require.Error(t, err)
 			assert.Equal(t, expected.Error(), err.Error())
-			assert.Zero(t, w.liveTokens(t))
+			assert.Zero(t, w.count(t, "refresh_tokens"))
+
+			w.change(t, user.ID, "is_blocked = FALSE, is_active = TRUE")
+			later := w.login(t, userEmail).RefreshToken
+
+			_, err = w.Refresh(t.Context(), token)
+			assertInvalidToken(t, err)
+
+			_, err = w.Refresh(t.Context(), later)
+			require.NoError(t, err)
+
+			_, err = w.database.Execute(t.Context(), "DELETE FROM refresh_tokens")
+			require.NoError(t, err)
 		}
 	})
 }
