@@ -379,8 +379,10 @@ whoever writes locks the row and compares first.
 - **Refresh rotation:** `RefreshTokenRepository.consume()` locks the owner's row in `users`
   in the same way, then revokes the token with a conditional `UPDATE`, whose row count says who won.
   `TokenService.rotate_refresh_token()` runs it and stores the successor in one transaction, so the
-  lock covers the whole rotation. `revoke_all_for_user()` takes the same lock, so a reuse (or a
-  password change) that lands during a rotation waits for it and then revokes the successor too.
+  lock covers the whole rotation. `delete_all_for_user()` takes the same lock, so a reuse (or a
+  password change) that lands during a rotation waits for it and then deletes the successor too. A reuse
+  is decided on what `get_locked()` reads after the wait, in the transaction that deletes: a password change that
+  came first took the token with it, and the sessions after it are not touched. A logout takes the lock too.
   When the user is refused (blocked, inactive, gone) the transaction still commits (the old token
   stays revoked) and the error is raised after it.
 - **Personal token limit:** `PersonalTokenService.create()` locks the owner's row
@@ -482,7 +484,7 @@ the same Python values back. `users`:
 | `token_hash` | TEXT PRIMARY KEY | SHA-256 hex of the token; the token itself is never stored |
 | `user_id` | UUID NOT NULL REFERENCES users (id) ON DELETE CASCADE | indexed |
 | `expires_at` | TIMESTAMPTZ NOT NULL | |
-| `revoked_at` | TIMESTAMPTZ | `NULL` while the token is usable |
+| `revoked_at` | TIMESTAMPTZ | when a refresh exchanged it; a token that ended in another way is deleted |
 | `created_at` | TIMESTAMPTZ NOT NULL DEFAULT now() | |
 
 `personal_access_tokens` (revision 0002):
@@ -620,7 +622,10 @@ A personal token gets 403 on `PUT /users/me/password`, `POST /users/{user_id}/in
   so blocking, inactivating or deleting a user cuts access at once.
 - Refresh tokens are random (`secrets.token_urlsafe`), stored as SHA-256 hashes, valid for
   `REFRESH_TOKEN_EXPIRE_DAYS` (default 7), and work once: refresh revokes the old one and issues
-  a new pair. Reusing a revoked refresh token revokes every refresh token of that user.
+  a new pair. Reusing an exchanged refresh token ends every session of that user.
+- Only an exchanged token stays, marked as revoked. A logout, a new password, an inactivation and a reuse
+  delete tokens (all but the logout, the exchanged ones too), so an old one sent later is unknown: a 401, and the
+  newer sessions go on. A logout never deletes an exchanged one, which would hide a theft.
 - Personal tokens (GitHub style, for programs): `dum_pat_` and `secrets.token_urlsafe(32)`, shown
   once and stored as a SHA-256 hash. Scope `read` (default) or `read:write`, `expires_in_days` 1 to
   365 (default 90), a `name` of 1 to 100 characters without control characters, at most 20 usable

@@ -617,7 +617,7 @@ func TestNoChangeIsLeftHalfway(t *testing.T) {
 		w.change(t, user.ID, "is_pending = TRUE")
 		invite, before := w.invite(t, user.ID), w.read(t, user.ID)
 
-		onWrite(t, w, server, "refresh_tokens", "UPDATE",
+		onWrite(t, w, server, "refresh_tokens", "DELETE",
 			"RAISE EXCEPTION 'staged';", "SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'staged';")
 
 		_, inactivateErr := w.users.InactivateUser(t.Context(), user.ID)

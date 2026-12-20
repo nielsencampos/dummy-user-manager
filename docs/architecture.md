@@ -178,12 +178,12 @@ sequenceDiagram
     Note over S,D: the second request waits for the lock
     S->>D: store token 2, commit
     S-->>C: 200, token 2
-    S->>D: token 1 was already used:<br/>revoke every token of this user
+    S->>D: token 1 was already used:<br/>delete every token of this user
     S-->>T: 401
     Note over C,T: token 2 stopped working too. Both have to log in,<br/>and only one of them knows the password
 ```
 
-The lock lasts until token 2 is stored. Without it, the thief's request could revoke everything a moment *before* token 2 existed, and
+The lock lasts until token 2 is stored. Without it, the thief's request could delete everything a moment *before* token 2 existed, and
 token 2 would survive. See [decision 6](adr/0006-short-access-tokens-and-stored-refresh-tokens.md).
 
 ### A password change
@@ -204,12 +204,13 @@ sequenceDiagram
     Note over S: look for the rest here,<br/>then hash the new password
     S->>D: begin, and lock the user's row
     Note over S: still the same old hash?<br/>not blocked, not inactive?
-    S->>D: store the hash, revoke the refresh tokens, commit
+    S->>D: store the hash, delete the refresh tokens, commit
     S-->>C: 204
 ```
 
 - **The password never leaves.** Only 5 characters of its SHA-1 do, which many thousands of passwords share.
 - **All or nothing.** The new hash and the end of the old sessions are one transaction. A new password with the old sessions still alive would be a false sense of security.
+- **Deleted, not marked as used.** A phone that comes back with a token from before the change is only refused. If that looked like a copy, it would end the new session too.
 - **If Pwned Passwords does not answer**, the password is accepted, with a warning in the log ([decision 10](adr/0010-the-breach-check-fails-open.md)).
 
 ### An MCP tool call

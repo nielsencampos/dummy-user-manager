@@ -62,7 +62,7 @@ El CI lo ejecuta para cada API en cada base de datos, con y sin TLS, y una vez m
 Por dónde pasa:
 
 - **Login:** una contraseña incorrecta y un correo desconocido reciben la misma respuesta
-- **Tokens:** la renovación, un refresh token ya gastado que termina todas las sesiones, el logout, y tokens ausentes, alterados o de otro tipo
+- **Tokens:** la renovación, un refresh token ya gastado que termina todas las sesiones, uno terminado por un logout o una contraseña nueva que no termina ninguna otra, y tokens ausentes, alterados o de otro tipo
 - **Roles:** un usuario recibe un 403 en cada ruta de admin
 - **Perfil propio:** se ignora un rol enviado ahí, y una contraseña nueva termina las sesiones anteriores
 - **Tokens personales e invitaciones:** lo que puede cada uno, y lo que no

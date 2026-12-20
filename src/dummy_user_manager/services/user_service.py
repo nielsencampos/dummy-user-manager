@@ -46,8 +46,6 @@ from dummy_user_manager.schemas import (
     stored_email,
 )
 
-from .token_service import utc_now
-
 
 def _hash_password(plain: str) -> str:
     """
@@ -307,7 +305,8 @@ class UserService:
 
     def _revoke_tokens(self, user_id: str) -> None:
         """
-        Revoke every refresh token of a user, so their sessions cannot be refreshed.
+        Revoke every refresh token of a user, so their sessions cannot be refreshed. They are
+        deleted, so that an old one cannot pass for a reuse and end the sessions that come later.
 
         Call it inside `self.repository.run()` (both repositories share the Database),
         together with the write that calls for it: both happen or neither does.
@@ -315,7 +314,7 @@ class UserService:
         Args:
             user_id (str): The UUID of the user.
         """
-        self.tokens.revoke_all_for_user(user_id, utc_now())
+        self.tokens.delete_all_for_user(user_id)
 
     def _count_failed_login(self, user_id: str) -> None:
         """

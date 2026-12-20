@@ -188,11 +188,23 @@ def test_tokens(api: APIRequestContext, server: Server, report: QaReport) -> Non
     )
 
     session: dict[str, Any] = login(api, server.admin_email, server.admin_password).json()
+    other: dict[str, Any] = login(api, server.admin_email, server.admin_password).json()
     logout: APIResponse = api.post("/auth/logout", data={"refresh_token": session["refresh_token"]})
     report.check("POST", "/auth/logout", logout.status, 204)
 
     after: APIResponse = api.post("/auth/refresh", data={"refresh_token": session["refresh_token"]})
     report.check("POST", "/auth/refresh after logout", after.status, 401)
+
+    untouched: APIResponse = api.post(
+        "/auth/refresh", data={"refresh_token": other["refresh_token"]}
+    )
+    report.check(
+        "POST",
+        "/auth/refresh in the other session",
+        untouched.status,
+        200,
+        "a logged out token is no reuse",
+    )
 
 
 def test_bad_bearer_tokens(api: APIRequestContext, server: Server, report: QaReport) -> None:
@@ -493,6 +505,7 @@ def test_me(api: APIRequestContext, report: QaReport) -> None:
     )
     report.check("PUT", "/users/me/password", changed.status, 204)
 
+    later: dict[str, Any] = login(api, alice["email"], "Alice@456").json()
     old_refresh: APIResponse = api.post(
         "/auth/refresh", data={"refresh_token": session["refresh_token"]}
     )
@@ -502,6 +515,17 @@ def test_me(api: APIRequestContext, report: QaReport) -> None:
         old_refresh.status,
         401,
         "sessions revoked",
+    )
+
+    new_refresh: APIResponse = api.post(
+        "/auth/refresh", data={"refresh_token": later["refresh_token"]}
+    )
+    report.check(
+        "POST",
+        "/auth/refresh in a session from after it",
+        new_refresh.status,
+        200,
+        "the old token did not end it",
     )
 
     old_password: APIResponse = login(api, alice["email"], alice["password"])

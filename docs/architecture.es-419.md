@@ -178,12 +178,12 @@ sequenceDiagram
     Note over S,D: la segunda solicitud espera el bloqueo
     S->>D: guarda el token 2, commit
     S-->>C: 200, token 2
-    S->>D: el token 1 ya se usó:<br/>revoca todos los de este usuario
+    S->>D: el token 1 ya se usó:<br/>borra todos los de este usuario
     S-->>T: 401
     Note over C,T: el token 2 tampoco funciona ya. Los dos tienen que hacer login,<br/>y solo uno de ellos sabe la contraseña
 ```
 
-El bloqueo dura hasta que el token 2 está guardado. Sin él, la solicitud del ladrón podría revocar todo un instante *antes* de que el token 2 existiera, y
+El bloqueo dura hasta que el token 2 está guardado. Sin él, la solicitud del ladrón podría borrar todo un instante *antes* de que el token 2 existiera, y
 ese token sobreviviría. Consulta la [decisión 6](adr/0006-short-access-tokens-and-stored-refresh-tokens.es-419.md).
 
 ### Un cambio de contraseña
@@ -204,12 +204,13 @@ sequenceDiagram
     Note over S: busca el resto aquí,<br/>después hace el hash de la nueva
     S->>D: abre la transacción y bloquea la fila del usuario
     Note over S: ¿sigue el mismo hash de antes?<br/>¿ni bloqueado ni inactivo?
-    S->>D: guarda el hash, revoca los refresh tokens, commit
+    S->>D: guarda el hash, borra los refresh tokens, commit
     S-->>C: 204
 ```
 
 - **La contraseña nunca sale de aquí.** Solo salen 5 caracteres de su SHA-1, que miles y miles de contraseñas tienen en común.
 - **Todo o nada.** El hash nuevo y el fin de las sesiones anteriores son una sola transacción. Una contraseña nueva con las sesiones viejas todavía vivas sería una falsa sensación de seguridad.
+- **Borrados, y no marcados como usados.** Un celular que vuelve con un token de antes del cambio solo recibe un rechazo. Si eso pareciera una copia, la sesión nueva también terminaría.
 - **Si Pwned Passwords no responde**, la contraseña se acepta, con una advertencia en el log ([decisión 10](adr/0010-the-breach-check-fails-open.es-419.md)).
 
 ### Una llamada a una tool de MCP

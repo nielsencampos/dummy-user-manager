@@ -298,7 +298,7 @@ class TestLoginRaces:
         """
         with service.repository.transaction():
             service.repository.update(user.id, {"password": "another-hash"})
-            service.tokens.revoke_all_for_user(user.id, Clock()())
+            service.tokens.delete_all_for_user(user.id)
 
             login: Attempt = Attempt(lambda: other.login(user.email, USER_PASSWORD))
 

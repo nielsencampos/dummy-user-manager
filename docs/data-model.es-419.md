@@ -52,7 +52,7 @@ tokens no están aquí ni en ninguna otra tabla: la API comprueba su firma.
 | `token_hash` | `TEXT` | `VARCHAR(64)` | No | - | SHA-256 del token. El token en sí nunca se guarda. Clave primaria: un token siempre se busca por su hash. |
 | `user_id` | `UUID` | `BINARY(16)` | No | - | Quién inició sesión; eliminar al usuario elimina el token. |
 | `expires_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | - | El token deja de funcionar en este momento; se guarda en UTC. Son `REFRESH_TOKEN_EXPIRE_DAYS` días después de su creación. |
-| `revoked_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Sí: ni usado ni cancelado | - | Cuándo se usó o se canceló el token, vacío si no pasó ninguna de las dos cosas; se guarda en UTC. Lo cancelan un cierre de sesión, una contraseña nueva y una inactivación, y también que alguien vuelva a usar un token viejo. |
+| `revoked_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Sí: ni usado ni cancelado | - | Cuándo se usó o se canceló el token, vacío si no pasó ninguna de las dos cosas; se guarda en UTC. Hoy solo lo llena una renovación. Un cierre de sesión, una contraseña nueva y una inactivación borran la fila, y también que alguien vuelva a usar un token viejo; una fila que canceló una versión anterior se queda hasta que vence. |
 | `created_at` | `TIMESTAMPTZ` | `DATETIME(6)` | No | `now()` | Cuándo se creó el token; se guarda en UTC. |
 
 ## `personal_access_tokens`

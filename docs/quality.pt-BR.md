@@ -62,7 +62,7 @@ O CI o roda para cada API em cada banco, com e sem TLS, e mais uma vez nas image
 Por onde ele passa:
 
 - **Login:** uma senha errada e um e-mail desconhecido recebem a mesma resposta
-- **Tokens:** a renovação, um refresh token já gasto que encerra todas as sessões, o logout, e tokens ausentes, adulterados ou de outro tipo
+- **Tokens:** a renovação, um refresh token já gasto que encerra todas as sessões, um encerrado por logout ou senha nova que não encerra nenhuma outra, e tokens ausentes, adulterados ou de outro tipo
 - **Papéis:** um usuário recebe 403 em toda rota de admin
 - **O próprio perfil:** um papel enviado ali é ignorado, e uma senha nova encerra as sessões antigas
 - **Tokens pessoais e convites:** o que cada um pode, e o que não pode

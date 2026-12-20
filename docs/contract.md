@@ -164,10 +164,17 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
   checked, but before the scope is, at most every 5 minutes.
 - **Rotation:** lock the owner's row, revoke the token only if it is still usable, store the next one, commit.
   If the owner may not log in, the old token stays revoked and the error comes after the commit.
-- **Reuse:** a known token that could not be consumed revokes every refresh token of its owner, under the
-  same lock, unless it had only expired. A login deletes the owner's expired ones.
-- A new password and an inactivation revoke the refresh tokens in the same transaction. Neither touches
-  the personal ones.
+- **Reuse:** a known token that could not be consumed ends every session of its owner, unless it had only
+  expired. Under the same lock it is read again, then every refresh token of the owner is deleted, the spent
+  ones too: the same copy sent again is unknown, and does not end the sessions of a later login. A login
+  deletes the owner's expired ones.
+- A new password and an inactivation delete every refresh token of the owner, the spent ones too, in the same
+  transaction. A logout deletes the one it gets, under the same lock, but leaves a spent one alone: without it
+  the reuse would go unnoticed. So only a refresh sets `revoked_at`, and a token that ended in any other way is
+  unknown. None of them touches the personal ones.
+- A database that 4.0.0 used may still have tokens that it marked on a logout, a new password or an
+  inactivation. Nothing tells them from the spent ones, so the first use of one still ends every session, once:
+  it deletes them all. A new password or their expiration and the next login also do.
 
 See `TokenService`, `PersonalTokenService` and `InviteService`, with `tests/test_tokens.py`,
 `test_personal_tokens.py` and `test_invites.py`.

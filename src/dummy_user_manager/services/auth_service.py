@@ -129,7 +129,7 @@ class AuthService:
 
     def logout(self, refresh_token: str) -> None:
         """
-        Revoke a refresh token. Unknown or already revoked tokens are ignored.
+        Revoke a refresh token. Unknown or already exchanged tokens are ignored.
 
         Args:
             refresh_token (str): The refresh token.

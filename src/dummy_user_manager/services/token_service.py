@@ -179,12 +179,15 @@ class TokenService:
 
     def _reject_unusable(self, token_hash: str, now: datetime) -> NoReturn:
         """
-        Explain why a token could not be consumed, revoking every token of its user on reuse.
+        Explain why a token could not be consumed, ending every session of its user on reuse.
 
-        Any use of a known, unexpired token that was not the one that consumed it means the token
-        was copied: every token of that user is revoked, so whoever holds the copies must log in
-        again. The revoke-all waits for a rotation of the same user in progress, so the token that
-        rotation stores is revoked too.
+        Only a refresh leaves a revoked token behind, so any use of one means the token was copied:
+        every token of that user is deleted, so whoever holds the copies must log in again. Deleted
+        and not revoked, or the same copy would also end the sessions that come after that login.
+
+        The token is read again under the lock on the user's row, in the transaction that deletes.
+        So a rotation in progress ends first, and the token it stores is deleted too; and a new
+        password that came first took this token with it, so the sessions after it are left alone.
 
         Args:
             token_hash (str): SHA-256 hex digest of the token.
@@ -193,21 +196,34 @@ class TokenService:
         Raises:
             InvalidTokenError: Always: the token is unknown, expired or reused.
         """
-        stored: dict[str, Any] | None = self.repository.get(token_hash)
 
-        if stored is None:
-            raise InvalidTokenError("unknown refresh token")
+        def end_sessions_on_reuse() -> tuple[str, str | None]:
+            """
+            Decide what is wrong with the token, and delete every token of the user on a reuse.
 
-        if stored["revoked_at"] is None and stored["expires_at"] <= now:
-            raise InvalidTokenError("expired refresh token")
+            Returns:
+                tuple[str, str | None]: The reason, and the user's UUID when it was a reuse.
+            """
+            stored: dict[str, Any] | None = self.repository.get_locked(token_hash)
 
-        self.repository.revoke_all_for_user(stored["user_id"], now)
+            if stored is None:
+                return "unknown refresh token", None
 
-        logger.warning(
-            "Revoked refresh token reused; all tokens revoked — id='{}'.", stored["user_id"]
-        )
+            if stored["revoked_at"] is None and stored["expires_at"] <= now:
+                return "expired refresh token", None
 
-        raise InvalidTokenError("reused refresh token")
+            self.repository.delete_all_for_user(stored["user_id"])
+
+            return "reused refresh token", stored["user_id"]
+
+        reason, reused_from = self.repository.run(end_sessions_on_reuse)
+
+        if reused_from is not None:
+            logger.warning(
+                "Revoked refresh token reused; all tokens revoked — id='{}'.", reused_from
+            )
+
+        raise InvalidTokenError(reason)
 
     def rotate_refresh_token(
         self, token: str, load_user: Callable[[str], UserResponse]
@@ -216,7 +232,7 @@ class TokenService:
         Consume a refresh token and issue the next pair, in one transaction.
 
         Consuming locks the user's row until the new refresh token is stored, so a concurrent
-        reuse of the old token, which revokes every token of the user, waits and then revokes
+        reuse of the old token, which ends every session of the user, waits and then ends
         the new one too: a copied token can never leave a live successor behind.
 
         load_user runs inside the transaction. When it refuses the user (blocked, inactive,
@@ -275,9 +291,10 @@ class TokenService:
 
     def revoke_refresh_token(self, token: str) -> None:
         """
-        Revoke one refresh token. Unknown or already revoked tokens are ignored.
+        End one refresh token, for a logout. One that is unknown, or that a refresh already
+        exchanged, is left alone.
 
         Args:
             token (str): The refresh token.
         """
-        self.repository.revoke(hash_token(token), self.now())
+        self.repository.delete_unused(hash_token(token))

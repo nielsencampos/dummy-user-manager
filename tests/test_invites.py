@@ -394,9 +394,7 @@ class TestInvites:
         auth_service.tokens.issue_pair(pending)
         invite_service.accept(accepting(invite_service.create(pending.id).invite))
 
-        assert db.execute("SELECT revoked_at IS NOT NULL FROM refresh_tokens").fetchall() == [
-            (True,)
-        ]
+        assert db.execute("SELECT COUNT(1) FROM refresh_tokens").fetchone() == (0,)
 
 
 class TestRaces:

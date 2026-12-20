@@ -449,3 +449,49 @@ def test_one_refresh(
         "POST", "/auth/refresh", refresh_token=early.json()["refresh_token"]
     )
     report.check("POST", "The new one is revoked too", after.status_code, 401)
+
+
+@mark.parametrize(("first", "second"), ORDERS)
+def test_ended_sessions(apis: Apis, report: QaReport, first: str, second: str) -> None:
+    """
+    A session that one API ended is only refused by the other, which leaves the next session alone;
+    a token that one exchanged is still a reuse in the other.
+
+    Args:
+        apis (Apis): The two APIs.
+        report (QaReport): The QA report.
+        first (str): The API that ends the session, and exchanges the token.
+        second (str): The one that gets the old tokens.
+    """
+    report.section(f"Sessions ended by {first}, old tokens in {second}")
+
+    here: Api = apis[first]
+    there: Api = apis[second]
+    email: str = f"ended.{first.lower()}@example.com"
+    new_password: str = "Novo@12345"
+
+    create(here, here.admin(), email, password=PASSWORD)
+    old: dict[str, Any] = here.login(email, PASSWORD).json()
+    changed: Response = here.call(
+        "PUT",
+        "/users/me/password",
+        old["access_token"],
+        current_password=PASSWORD,
+        new_password=new_password,
+    )
+    report.check("PUT", f"{first}: /users/me/password", changed.status_code, 204)
+
+    spent: str = here.login(email, new_password).json()["refresh_token"]
+    late: Response = there.call("POST", "/auth/refresh", refresh_token=old["refresh_token"])
+    report.check("POST", f"{second}: a token from before it", late.status_code, 401)
+
+    renewed: Response = here.call("POST", "/auth/refresh", refresh_token=spent)
+    report.check("POST", "The session from after it goes on", renewed.status_code, 200)
+
+    reuse: Response = there.call("POST", "/auth/refresh", refresh_token=spent)
+    report.check("POST", f"{second}: the exchanged token again", reuse.status_code, 401)
+
+    after: Response = here.call(
+        "POST", "/auth/refresh", refresh_token=renewed.json()["refresh_token"]
+    )
+    report.check("POST", "That one ended the session", after.status_code, 401)
