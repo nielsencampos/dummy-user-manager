@@ -73,6 +73,8 @@ token continua válido até expirar, por isso a vida dele é curta.
 - Reusar um refresh token que já foi trocado revoga todos os refresh tokens daquele usuário: é
   sinal de que o token vazou.
 - Trocar a senha, inativar ou excluir um usuário revoga os refresh tokens dele.
+- Um refresh token encerrado de um desses jeitos, ou por um logout, só é recusado se aparecer de novo: as
+  sessões abertas depois disso continuam.
 - O login apaga do banco os refresh tokens expirados do usuário.
 - Toda requisição lê o usuário de novo, então um usuário bloqueado, inativo ou excluído perde o
   acesso na hora, mesmo com um access token válido.

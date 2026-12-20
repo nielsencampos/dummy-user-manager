@@ -62,7 +62,7 @@ CI runs it for each API on each database, with and without TLS, and once more on
 What it goes through:
 
 - **Login:** a wrong password and an unknown email get the same answer
-- **Tokens:** the renewal, a spent refresh token that ends every session, the logout, and tokens that are missing, altered or of another kind
+- **Tokens:** the renewal, a spent refresh token that ends every session, one ended by a logout or a new password that ends no other, and tokens that are missing, altered or of another kind
 - **Roles:** a user gets a 403 on every admin route
 - **Own profile:** a role sent there is ignored, and a new password ends the old sessions
 - **Personal tokens and invites:** what each one may do, and what it may not

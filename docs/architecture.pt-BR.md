@@ -178,12 +178,12 @@ sequenceDiagram
     Note over S,D: a segunda requisição espera a trava
     S->>D: guarda o token 2, commit
     S-->>C: 200, token 2
-    S->>D: o token 1 já foi usado:<br/>revoga todos os deste usuário
+    S->>D: o token 1 já foi usado:<br/>apaga todos os deste usuário
     S-->>T: 401
     Note over C,T: o token 2 também parou de funcionar. Os dois precisam fazer login,<br/>e só um deles sabe a senha
 ```
 
-A trava dura até o token 2 estar guardado. Sem ela, a requisição do ladrão poderia revogar tudo um instante *antes* de o token 2 existir, e
+A trava dura até o token 2 estar guardado. Sem ela, a requisição do ladrão poderia apagar tudo um instante *antes* de o token 2 existir, e
 ele sobreviveria. Veja a [decisão 6](adr/0006-short-access-tokens-and-stored-refresh-tokens.pt-BR.md).
 
 ### Uma troca de senha
@@ -204,12 +204,13 @@ sequenceDiagram
     Note over S: procura o resto aqui,<br/>depois faz o hash da nova
     S->>D: abre a transação e trava a linha do usuário
     Note over S: ainda é o mesmo hash antigo?<br/>nem bloqueado, nem inativo?
-    S->>D: guarda o hash, revoga os refresh tokens, commit
+    S->>D: guarda o hash, apaga os refresh tokens, commit
     S-->>C: 204
 ```
 
 - **A senha nunca sai daqui.** Saem só 5 caracteres do SHA-1 dela, que milhares e milhares de senhas têm em comum.
 - **Ou tudo, ou nada.** O novo hash e o fim das sessões antigas são uma transação só. Senha nova com as sessões antigas ainda vivas seria uma falsa sensação de segurança.
+- **Apagados, e não marcados como usados.** Um celular que volta com um token de antes da troca só é recusado. Se aquilo parecesse uma cópia, a sessão nova também acabaria.
 - **Se o Pwned Passwords não responder**, a senha é aceita, com um aviso no log ([decisão 10](adr/0010-the-breach-check-fails-open.pt-BR.md)).
 
 ### Uma chamada de tool do MCP
