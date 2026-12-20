@@ -6,6 +6,7 @@ metadata:
     {{- include "dum.api.labels" . | nindent 4 }}
 data:
   LOGS_PATH: "/app/logs"
+  {{- /* Helm reads the numbers of a values file as floats, which toString would write as 1e+06. */}}
   {{- range $name, $value := .Values.config }}
-  {{ $name }}: {{ $value | toString | quote }}
+  {{ $name }}: {{ kindIs "string" $value | ternary $value (toJson $value) | quote }}
   {{- end }}

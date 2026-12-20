@@ -57,7 +57,7 @@ CHOICES: Final[list[tuple[str, ...]]] = [
 type Object = dict[str, Any]
 
 
-def helm(command: str, *values: str, server: str = "") -> CompletedProcess[str]:
+def helm(command: str, *values: str, server: str = "", file: str = "") -> CompletedProcess[str]:
     """
     Run a Helm command on the chart.
 
@@ -65,6 +65,7 @@ def helm(command: str, *values: str, server: str = "") -> CompletedProcess[str]:
         command (str): `template` or `lint --strict`.
         *values (str): The `--set` values, on top of the image.
         server (str): The address of a cluster for `lookup`, or none.
+        file (str): The path of a values file, or none.
 
     Returns:
         CompletedProcess[str]: The result.
@@ -77,6 +78,9 @@ def helm(command: str, *values: str, server: str = "") -> CompletedProcess[str]:
         for argument in ("--set", value)
     ]
 
+    if file:
+        options += ["--values", file]
+
     if server:
         options += ["--dry-run=server", "--disable-openapi-validation", "--kube-apiserver", server]
 
@@ -88,17 +92,18 @@ def helm(command: str, *values: str, server: str = "") -> CompletedProcess[str]:
     )
 
 
-def render(*values: str) -> dict[tuple[str, str], Object]:
+def render(*values: str, file: str = "") -> dict[tuple[str, str], Object]:
     """
     Render the chart.
 
     Args:
         *values (str): The `--set` values.
+        file (str): The path of a values file, or none.
 
     Returns:
         dict[tuple[str, str], Object]: The objects, by kind and name without the release's.
     """
-    result: CompletedProcess[str] = helm("template", *values)
+    result: CompletedProcess[str] = helm("template", *values, file=file)
 
     assert result.returncode == 0, result.stderr
 
@@ -425,6 +430,38 @@ def test_mcp_settings() -> None:
     assert "envFrom" not in container
     assert set(objects["Secret", "-mcp"]["data"]) == {"DUM_MCP_STATE_KEY"}
     assert ("Secret", "-mcp") not in render("mcp.enabled=true", "mcp.existingSecret=mine")
+
+
+def test_large_numbers_of_the_settings(tmp_path: Path) -> None:
+    """
+    The largest numbers that the API takes reach it digit by digit, from a values file (where Helm
+    reads them as floats) as from `--set`, and one with a fraction is refused, not cut.
+
+    Args:
+        tmp_path (Path): Where the values file goes.
+    """
+    largest: dict[str, int] = {
+        "MAX_LOGIN_ATTEMPTS": 2_147_483_647,
+        "ACCESS_TOKEN_EXPIRE_MINUTES": 52_560_000,
+        "REFRESH_TOKEN_EXPIRE_DAYS": 36_500,
+    }
+    file: Path = tmp_path / "values.yaml"
+    file.write_text(dumps({"config": largest}))
+
+    for objects in (
+        render(file=str(file)),
+        render(*(f"config.{name}={number}" for name, number in largest.items())),
+    ):
+        assert objects["ConfigMap", ""]["data"] == {
+            "LOGS_PATH": "/app/logs",
+            "LOG_LEVEL": "INFO",
+            "BREACHED_PASSWORD_CHECK": "enforce",
+            **{name: str(number) for name, number in largest.items()},
+        }
+
+    file.write_text(dumps({"config": {"MAX_LOGIN_ATTEMPTS": 1_000_000.5}}))
+
+    assert "config/MAX_LOGIN_ATTEMPTS" in helm("template", file=str(file)).stderr
 
 
 def test_service_account() -> None:
