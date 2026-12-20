@@ -372,7 +372,8 @@ class TestTokenRevocation:
         """
         A token that was ended, sent again by the device that still has it, is only refused: it is
         not a reuse, and the session that the user opened since then goes on. The same holds for a
-        token that was exchanged before the change, except on a logout, which ends one token only.
+        token that was exchanged before the change. A logout gets a live token here, and ends that
+        one only: an exchanged one would be a reuse.
 
         Args:
             db (Connection): The test database connection fixture.

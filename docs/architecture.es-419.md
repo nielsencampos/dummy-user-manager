@@ -186,6 +186,9 @@ sequenceDiagram
 El bloqueo dura hasta que el token 2 está guardado. Sin él, la solicitud del ladrón podría borrar todo un instante *antes* de que el token 2 existiera, y
 ese token sobreviviría. Consulta la [decisión 6](adr/0006-short-access-tokens-and-stored-refresh-tokens.es-419.md).
 
+Un logout con el token 1, una vez que se cambió, también es una reutilización, bajo el mismo lock. Si no, el ladrón cambiaría la copia
+primero, el cliente haría logout con el token 1 y lo olvidaría, y el token 2 seguiría para siempre, sin que nadie se diera cuenta.
+
 ### Un cambio de contraseña
 
 ```mermaid

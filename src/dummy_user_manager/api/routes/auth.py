@@ -94,8 +94,8 @@ def login(
     response_model=TokenResponse,
     summary="Refresh tokens",
     description=(
-        "Exchange a refresh token for a new pair. Each refresh token works once: using it again "
-        "revokes every refresh token of the user."
+        "Exchange a refresh token for a new pair. Each refresh token works once: using it again, "
+        "here or at a logout, deletes every refresh token of the user."
     ),
     responses=error_responses(
         {
@@ -145,14 +145,16 @@ def refresh(payload: RefreshTokenRequest, auth: AuthServiceDep) -> TokenResponse
     status_code=status.HTTP_204_NO_CONTENT,
     summary="Logout",
     description=(
-        "Revoke a refresh token. The answer is the same whether or not the token was valid. The "
-        "access token keeps working until it expires."
+        "End a refresh token. One that a refresh already exchanged is a reuse, which deletes every "
+        "refresh token of the user. The answer is the same whether or not the token was valid. "
+        "The access token keeps working until it expires."
     ),
     responses=error_responses({status.HTTP_422_UNPROCESSABLE_CONTENT: INVALID_REQUEST}),
 )
 def logout(payload: RefreshTokenRequest, auth: AuthServiceDep) -> None:
     """
-    Revoke a refresh token. Always answers 204, whether or not the token was valid.
+    End a refresh token, or all of the user's on a reuse. Always answers 204, whether or not the
+    token was valid.
 
     Args:
         payload (RefreshTokenRequest): Body with the refresh token.

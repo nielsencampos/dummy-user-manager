@@ -65,16 +65,17 @@ curl -X POST http://localhost:8000/auth/refresh \
   -H "Content-Type: application/json" -d "{\"refresh_token\": \"$REFRESH_TOKEN\"}"
 ```
 
-O logout revoga o refresh token (`POST /auth/logout` com o mesmo corpo, responde `204`). O access
+O logout encerra o refresh token (`POST /auth/logout` com o mesmo corpo, responde `204`). O access
 token continua válido até expirar, por isso a vida dele é curta.
 
 - Os refresh tokens são strings aleatórias guardadas só como hash SHA-256 e expiram depois de
   `REFRESH_TOKEN_EXPIRE_DAYS`.
-- Reusar um refresh token que já foi trocado revoga todos os refresh tokens daquele usuário: é
-  sinal de que o token vazou.
+- Mandar de novo um refresh token que já foi trocado, num refresh ou num logout, apaga todos os
+  refresh tokens daquele usuário: é sinal de que o token vazou. Por isso, faça logout com o mais novo.
 - Trocar a senha, inativar ou excluir um usuário revoga os refresh tokens dele.
-- Um refresh token encerrado por um logout, uma senha nova, uma inativação ou um refresh de usuário bloqueado só é recusado se aparecer de novo: as
-  sessões abertas depois disso continuam.
+- Um refresh token que terminou sem ser trocado (um logout, uma senha nova, uma inativação, um
+  refresh de usuário bloqueado ou inativo) só é recusado se aparecer de novo: as sessões
+  abertas depois disso continuam.
 - O login apaga do banco os refresh tokens expirados do usuário.
 - Toda requisição lê o usuário de novo, então um usuário bloqueado, inativo ou excluído perde o
   acesso na hora, mesmo com um access token válido.

@@ -186,6 +186,9 @@ sequenceDiagram
 A trava dura até o token 2 estar guardado. Sem ela, a requisição do ladrão poderia apagar tudo um instante *antes* de o token 2 existir, e
 ele sobreviveria. Veja a [decisão 6](adr/0006-short-access-tokens-and-stored-refresh-tokens.pt-BR.md).
 
+Um logout com o token 1, depois que ele foi trocado, também é um reuso, sob o mesmo lock. Senão, o ladrão trocaria a cópia primeiro, o
+cliente faria logout com o token 1 e o esqueceria, e o token 2 seguiria para sempre, sem ninguém perceber.
+
 ### Uma troca de senha
 
 ```mermaid

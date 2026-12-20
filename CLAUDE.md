@@ -325,7 +325,7 @@ Rules:
 - **A write of a user** gets its line in `TestColumnsThatEachWriteChanges`, compared with the Python repository column
   by column, `updated_at` included: no case of the contract sees a wrong one.
 - **Tests:** `dbtest.Each` runs a test on both databases. `TestContract` runs every case. Never change a case for Go.
-  The race tests are in `service/races_test.go` (login and refresh) and `changes_races_test.go` (the rest), and follow
+  The race tests are in `service/races_test.go` (login, refresh and logout) and `changes_races_test.go` (the rest), and follow
   the rule of the Python ones: each fails when its lock is removed. `crossover_test.go` crosses passwords, tokens and
   invites with the Python services.
 
@@ -382,7 +382,8 @@ whoever writes locks the row and compares first.
   lock covers the whole rotation. `delete_all_for_user()` takes the same lock, so a reuse (or a
   password change) that lands during a rotation waits for it and then deletes the successor too. A reuse
   is decided on what `get_locked()` reads after the wait, in the transaction that deletes: a password change that
-  came first took the token with it, and the sessions after it are not touched. A logout takes the lock too.
+  came first took the token with it, and the sessions after it are not touched. A logout takes the lock too,
+  and decides in the same way: a token that was exchanged is a reuse, and a rotation in progress ends first.
   When the user is refused (blocked, inactive, gone) the transaction still commits (the old token
   is deleted: it was exchanged for nothing) and the error is raised after it.
 - **Personal token limit:** `PersonalTokenService.create()` locks the owner's row
@@ -542,7 +543,8 @@ Public:
 - `POST /auth/token`: OAuth2 password form (`username` is the email); returns an access and a
   refresh token
 - `POST /auth/refresh`: exchange a refresh token for a new pair (rotation)
-- `POST /auth/logout`: revoke a refresh token; always 204
+- `POST /auth/logout`: delete a refresh token, or all of the user's when it was already exchanged (a
+  reuse); always 204
 - `POST /auth/accept-invite`: set a password with an invite; 204, with no login. Every invite that
   does not work is the same 400
 
@@ -622,10 +624,15 @@ A personal token gets 403 on `PUT /users/me/password`, `POST /users/{user_id}/in
   so blocking, inactivating or deleting a user cuts access at once.
 - Refresh tokens are random (`secrets.token_urlsafe`), stored as SHA-256 hashes, valid for
   `REFRESH_TOKEN_EXPIRE_DAYS` (default 7), and work once: refresh revokes the old one and issues
-  a new pair. Reusing an exchanged refresh token ends every session of that user.
-- Only an exchanged token stays, marked as revoked. A logout, a refresh that was refused (a blocked
-  user), a new password, an inactivation and a reuse delete tokens (the last three, the exchanged ones too), so an old one sent later is unknown: a 401, and the
-  newer sessions go on. A logout never deletes an exchanged one, which would hide a theft.
+  a new pair. Sending an exchanged refresh token again, to a refresh or to a logout, is a reuse: it
+  ends every session of that user.
+- Only an exchanged token stays, marked as revoked. Every other way a token ends deletes it: a logout,
+  a refresh refused because the user is blocked or inactive, a new password, an inactivation and a
+  reuse (the last three also delete the exchanged ones). So an old token sent later is unknown: a
+  401, and the newer sessions go on.
+- A logout with an exchanged token is a reuse and not a no-op, or a thief who exchanged a copy first
+  would keep the new token. The price: a client that refreshes and then logs out with the old token
+  ends every session of its user. `docs/contract.md` has the reasons.
 - Personal tokens (GitHub style, for programs): `dum_pat_` and `secrets.token_urlsafe(32)`, shown
   once and stored as a SHA-256 hash. Scope `read` (default) or `read:write`, `expires_in_days` 1 to
   365 (default 90), a `name` of 1 to 100 characters without control characters, at most 20 usable

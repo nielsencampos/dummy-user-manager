@@ -224,9 +224,9 @@ func isRefusal(err error) bool {
 
 // rejectUnusable says why a token could not be consumed, and ends every session of its user on a reuse.
 //
-// Only a refresh leaves a revoked token behind, so any use of one means that the token was copied. Every token of
-// that user is deleted, so whoever has a copy must log in again. Deleted and not revoked, or the same copy would
-// also end the sessions that come after that login.
+// Only a refresh leaves a revoked token behind, so any use of one, here or at a logout, means that the token was
+// copied. Every token of that user is deleted, so whoever has a copy must log in again. Deleted and not revoked, or
+// the same copy would also end the sessions that come after that login.
 //
 // The token is read again under the lock of the user's row, in the transaction that deletes. So a rotation in
 // progress ends first, and the token it stores is deleted too; and a new password that came first took this token
@@ -265,14 +265,56 @@ func (s *TokenService) rejectUnusable(ctx context.Context, hash string, now time
 	}
 
 	if isReuse {
-		s.log.Warn("Revoked refresh token reused; all tokens revoked", "id", owner)
+		s.logReuse(owner)
 	}
 
 	return refusal
 }
 
-// RevokeRefreshToken ends one token, for a logout. One that is unknown, or that a refresh already exchanged, is
-// left alone.
+// RevokeRefreshToken ends one token, for a logout. One that is unknown is left alone. One that a refresh already
+// exchanged is a reuse, as at a refresh: the device that logs out had a copy that somebody else exchanged, so every
+// token of the user is deleted.
+//
+// The token is read under the lock of the user's row, in the transaction that deletes, so a rotation of the same
+// token in progress ends first: then the token is an exchanged one, and the one that the rotation stored is deleted
+// too.
 func (s *TokenService) RevokeRefreshToken(ctx context.Context, token string) error {
-	return s.database.RefreshTokens().DeleteUnused(ctx, hashToken(token))
+	var (
+		hash    = hashToken(token)
+		owner   uuid.UUID
+		isReuse bool
+	)
+
+	err := s.database.Run(ctx, func(tx *repository.Database) error {
+		isReuse = false // a deadlock runs this again
+
+		stored, err := tx.RefreshTokens().GetLocked(ctx, hash)
+
+		switch {
+		case errors.Is(err, repository.ErrRefreshTokenNotFound):
+			return nil
+		case err != nil:
+			return err
+		case stored.RevokedAt == nil:
+			return tx.RefreshTokens().Delete(ctx, hash)
+		}
+
+		owner, isReuse = stored.UserID, true
+
+		return tx.RefreshTokens().DeleteAllForUser(ctx, owner)
+	})
+	if err != nil {
+		return fmt.Errorf("end a refresh token: %w", err)
+	}
+
+	if isReuse {
+		s.logReuse(owner)
+	}
+
+	return nil
+}
+
+// logReuse is the warning of a reuse, at a refresh or a logout.
+func (s *TokenService) logReuse(owner uuid.UUID) {
+	s.log.Warn("Revoked refresh token reused; all tokens revoked", "id", owner)
 }

@@ -186,6 +186,9 @@ sequenceDiagram
 The lock lasts until token 2 is stored. Without it, the thief's request could delete everything a moment *before* token 2 existed, and
 token 2 would survive. See [decision 6](adr/0006-short-access-tokens-and-stored-refresh-tokens.md).
 
+A logout with token 1, once it was exchanged, is a reuse too, under the same lock. Otherwise, the thief would exchange the copy first, the
+client would log out with token 1 and forget it, and token 2 would go on for good, with nobody noticing.
+
 ### A password change
 
 ```mermaid

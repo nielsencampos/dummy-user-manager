@@ -3,9 +3,10 @@ Refresh Token Repository
 
 Data access layer for the refresh_tokens table. Only SHA-256 hashes of the tokens are stored.
 
-A token that a refresh exchanged is marked as revoked and stays, so that a second use of it is
-recognized. A token that ends in any other way (a logout, a new password, an inactivation, a
-refresh by a user who may not log in) is deleted: presented later, it is unknown.
+A token that a refresh exchanged is marked as revoked and stays, so that a second use of it, at a
+refresh or a logout, is recognized. A token that ends in any other way (a logout, a new password,
+an inactivation, a refresh by a user who may not log in) is deleted: presented later, it is
+unknown.
 
 Every write that must not interleave with a rotation of the same user's tokens (consuming one,
 deleting one or all of them) first locks that user's row in `users`. The lock lasts until the
@@ -174,35 +175,12 @@ class RefreshTokenRepository:
     def delete(self, token_hash: str) -> None:
         """
         Delete one refresh token, whatever its state. Call it under the lock of its owner's row,
-        which `consume()` takes.
+        which `consume()` and `get_locked()` take.
 
         Args:
             token_hash (str): SHA-256 hex digest of the token.
         """
         self.database.execute("DELETE FROM refresh_tokens WHERE token_hash = %s", [token_hash])
-
-    def delete_unused(self, token_hash: str) -> None:
-        """
-        Delete one refresh token, unless a refresh already exchanged it: that one stays, or its
-        next use would go unnoticed.
-
-        The owner's row is locked first, so a rotation in progress ends before this looks.
-
-        Args:
-            token_hash (str): SHA-256 hex digest of the token.
-        """
-
-        def delete() -> None:
-            """
-            Lock the owner, then delete the token if it is still there and was not exchanged.
-            """
-            if self.get_locked(token_hash) is not None:
-                self.database.execute(
-                    "DELETE FROM refresh_tokens WHERE token_hash = %s AND revoked_at IS NULL",
-                    [token_hash],
-                )
-
-        self.database.run(delete)
 
     def delete_all_for_user(self, user_id: str) -> None:
         """

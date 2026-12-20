@@ -175,13 +175,26 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
   expired. Under the same lock it is read again, then every refresh token of the owner is deleted, the spent
   ones too: the same copy sent again is unknown, and does not end the sessions of a later login. A login
   deletes the owner's expired ones.
+- **Logout:** lock the owner's row and read the token again, in one transaction. An unknown one changes
+  nothing. One that was not exchanged, live or expired, is deleted alone. A spent one is a reuse, as at a
+  refresh: every refresh token of the owner is deleted in the same transaction, with the same warning. The
+  answer is `204` in every case. Leaving a spent one alone would hide a theft: the thief exchanges a copy, the
+  client logs out with the old token and throws it away, and the new one is renewed for good. The logout takes
+  only the owner's row, never the admins.
+- **A logout and a rotation of the same token** wait for each other on the owner's row. A rotation first leaves
+  the token spent, and the logout then ends every session, the new token included. A logout first deletes the
+  token, and the rotation then finds it unknown: it answers `401`, with no reuse. So a client that refreshes
+  and then logs out with the old token (a bug, or a logout sent while its refresh was still on the way) ends
+  every session of the user, as two refreshes with one token already do. Accepted: the server cannot tell that client
+  from a thief, and the mistake costs a login, where the other answer costs a session that a thief keeps.
 - A new password and an inactivation delete every refresh token of the owner, the spent ones too, in the same
-  transaction. A logout deletes the one it gets, under the same lock, but leaves a spent one alone: without it
-  the reuse would go unnoticed. So only a refresh that gave new tokens leaves `revoked_at` set, and a token
-  that ended in any other way is unknown. None of them touches the personal ones.
+  transaction. So only a refresh that gave new tokens leaves `revoked_at` set, and a token that ended in any
+  other way is unknown. None of them touches the personal ones.
 - A database that 4.0.0 used may still have tokens that it marked on a logout, a new password, an
-  inactivation or a refused refresh. Nothing tells them from the spent ones, so the first use of one still
-  ends every session, once: it deletes them all. A new password or their expiration and the next login also do.
+  inactivation or a refused refresh. Nothing tells them from the spent ones, so the first use of one, at a
+  refresh or at a logout, still ends every session, once: it deletes them all. So does a logout that 4.0.0
+  marked, sent again by a client. It lasts while such rows do: a new password, or their expiration and the
+  next login, deletes them, and during a rolling update from 4.0.0 its pods still mark some.
 
 See `TokenService`, `PersonalTokenService` and `InviteService`, with `tests/test_tokens.py`,
 `test_personal_tokens.py` and `test_invites.py`.

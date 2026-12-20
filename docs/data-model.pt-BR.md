@@ -51,7 +51,7 @@ nenhuma outra tabela: a API confere a assinatura deles.
 | `token_hash` | `TEXT` | `VARCHAR(64)` | Não | - | SHA-256 do token. O token em si nunca é gravado. Chave primária: um token é sempre procurado pelo hash. |
 | `user_id` | `UUID` | `BINARY(16)` | Não | - | Quem fez login; excluir o usuário apaga o token. |
 | `expires_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Não | - | O token para de funcionar neste momento; gravado em UTC. São `REFRESH_TOKEN_EXPIRE_DAYS` dias depois da criação. |
-| `revoked_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Sim: nem usado, nem cancelado | - | Quando o token foi usado ou cancelado, vazio se nada disso aconteceu; gravado em UTC. Hoje, só uma renovação preenche. Um logout, uma senha nova, uma inativação e uma renovação de usuário bloqueado apagam a linha; usar de novo um token antigo também a apaga; uma linha que uma versão mais antiga cancelou fica até expirar. |
+| `revoked_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Sim: nem usado, nem cancelado | - | Quando o token foi usado ou cancelado, vazio se nada disso aconteceu; gravado em UTC. Hoje, só uma renovação preenche. Um logout, uma senha nova, uma inativação e uma renovação de usuário bloqueado ou inativo apagam a linha; usar de novo um token renovado, numa renovação ou num logout, apaga todas as linhas do usuário dele; uma linha que uma versão mais antiga cancelou fica até expirar. |
 | `created_at` | `TIMESTAMPTZ` | `DATETIME(6)` | Não | `now()` | Quando o token foi criado; gravado em UTC. |
 
 ## `personal_access_tokens`

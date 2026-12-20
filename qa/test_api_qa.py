@@ -206,6 +206,22 @@ def test_tokens(api: APIRequestContext, server: Server, report: QaReport) -> Non
         "a logged out token is no reuse",
     )
 
+    spent_logout: APIResponse = api.post(
+        "/auth/logout", data={"refresh_token": other["refresh_token"]}
+    )
+    report.check("POST", "/auth/logout with the spent token (reuse)", spent_logout.status, 204)
+
+    successor: APIResponse = api.post(
+        "/auth/refresh", data={"refresh_token": untouched.json()["refresh_token"]}
+    )
+    report.check(
+        "POST",
+        "/auth/refresh with the token rotated before that logout",
+        successor.status,
+        401,
+        "a logout with a spent token ends every session",
+    )
+
 
 def test_bad_bearer_tokens(api: APIRequestContext, server: Server, report: QaReport) -> None:
     """

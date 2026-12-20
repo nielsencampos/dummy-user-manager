@@ -2,6 +2,7 @@ package service
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
@@ -168,29 +169,73 @@ func TestLogout(t *testing.T) {
 	})
 }
 
-// A logout with a token that was already exchanged deletes nothing. Otherwise a thief could exchange a copy, log out
-// with it, and keep the new token with nobody noticing.
+// A logout with a token that was already exchanged is a reuse: the device that logs out had a copy that somebody else
+// exchanged. Every token of the user is deleted, once, with the warning of a reuse, and the logout still succeeds.
+// Leaving the token alone would let a thief who exchanged a copy keep the new token, with nobody noticing.
 func TestLogoutWithAnExchangedToken(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
 		w := newWorld(t, server)
 		w.create(t, userEmail, RoleUser)
 
 		stolen := w.login(t, userEmail).RefreshToken
+		other := w.login(t, userEmail).RefreshToken
 
 		next, err := w.Refresh(t.Context(), stolen)
 		require.NoError(t, err)
 		require.NoError(t, w.Logout(t.Context(), stolen))
+		require.NoError(t, w.Logout(t.Context(), stolen)) // gone now: unknown, and no second warning
 
-		for _, token := range []string{stolen, next.RefreshToken} {
+		for _, token := range []string{next.RefreshToken, other, stolen} {
 			_, err = w.Refresh(t.Context(), token)
 			assertInvalidToken(t, err)
+		}
+
+		assert.Equal(t, 1, w.log.Count("Revoked refresh token reused"))
+		assert.Zero(t, w.count(t, "refresh_tokens"))
+
+		_, err = w.Refresh(t.Context(), w.login(t, userEmail).RefreshToken)
+		assert.NoError(t, err)
+	})
+}
+
+// A logout with an expired token deletes it alone, as it does a live one: it was never exchanged, so it is no reuse.
+// One that was exchanged, and expired since, is still a reuse, as at a refresh.
+func TestLogoutWithAnExpiredToken(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		for _, isExchanged := range []bool{false, true} {
+			t.Run(fmt.Sprintf("exchanged=%t", isExchanged), func(t *testing.T) {
+				w := newWorld(t, server)
+				w.create(t, userEmail, RoleUser)
+
+				expired := w.login(t, userEmail).RefreshToken
+
+				if isExchanged {
+					_, err := w.Refresh(t.Context(), expired)
+					require.NoError(t, err)
+				}
+
+				w.clock.advance(testAuth().RefreshTokenDays - 3)
+				other := w.login(t, userEmail).RefreshToken
+				w.clock.advance(4)
+
+				require.NoError(t, w.Logout(t.Context(), expired))
+
+				_, err := w.Refresh(t.Context(), other)
+				if isExchanged {
+					assertInvalidToken(t, err)
+					assert.Equal(t, 1, w.log.Count("Revoked refresh token reused"))
+				} else {
+					require.NoError(t, err)
+					assert.Zero(t, w.log.Count("Revoked refresh token reused"))
+				}
+			})
 		}
 	})
 }
 
 // A token that was ended, sent again by the device that still has it, is only refused: it is not a reuse, and the
-// session that the user opened since then goes on. The same holds for a token that was exchanged before the change,
-// except on a logout, which ends one token only.
+// session that the user opened since then goes on. The same holds for a token that was exchanged before the change.
+// A logout gets a live token here, and ends that one only: an exchanged one would be a reuse.
 func TestEndedTokenLeavesLaterSessionsAlone(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
 		for name, test := range map[string]struct {

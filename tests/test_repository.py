@@ -681,14 +681,14 @@ class TestRefreshTokenConsume:
 
 class TestRefreshTokenDelete:
     """
-    Tests for RefreshTokenRepository.delete_unused and delete_all_for_user.
+    Tests for RefreshTokenRepository.delete and delete_all_for_user.
     """
 
-    def test_deletes_only_a_token_that_was_not_exchanged(
+    def test_deletes_one_token_whatever_its_state(
         self, token_repository: RefreshTokenRepository, owner: str
     ) -> None:
         """
-        A live token goes. One that a refresh exchanged stays, and so do the others.
+        One token goes, live or exchanged; the others stay, and an unknown hash changes nothing.
 
         Args:
             token_repository (RefreshTokenRepository): Token repository fixture.
@@ -700,13 +700,11 @@ class TestRefreshTokenDelete:
         token_repository.consume("exchanged", NOW)
 
         for token_hash in ("live", "exchanged", "never-stored"):
-            token_repository.delete_unused(token_hash)
-
-        exchanged: dict[str, Any] | None = token_repository.get("exchanged")
+            token_repository.delete(token_hash)
 
         assert token_repository.get("live") is None
+        assert token_repository.get("exchanged") is None
         assert token_repository.get("another") is not None
-        assert exchanged is not None and exchanged["revoked_at"] == NOW
 
     def test_deletes_all_of_that_user_only(
         self, repository: UserRepository, token_repository: RefreshTokenRepository, owner: str

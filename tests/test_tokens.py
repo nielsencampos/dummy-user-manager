@@ -8,13 +8,14 @@ movable clock.
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from datetime import datetime, timedelta
 from threading import Barrier, Thread
 from typing import Any, Final
 
 from jwt import encode
-from pytest import MonkeyPatch, mark, raises
+from loguru import logger
+from pytest import MonkeyPatch, fixture, mark, raises
 
 from dummy_user_manager.core import (
     InvalidCredentialsError,
@@ -31,8 +32,38 @@ from dummy_user_manager.services.token_service import hash_token
 from .conftest import TEST_SETTINGS, USER_PASSWORD, Clock, database_on, open_connection
 from .test_concurrency import Attempt
 
+REUSE_WARNING: Final[str] = "Revoked refresh token reused"
 RACE_ROUNDS: Final[int] = 50
 RACERS: Final[int] = 4
+
+
+@fixture
+def warnings() -> Iterator[list[str]]:
+    """
+    Collect the warnings logged during the test.
+
+    Yields:
+        list[str]: The message of each warning, in order.
+    """
+    messages: list[str] = []
+    sink: int = logger.add(messages.append, level="WARNING", format="{message}")
+
+    yield messages
+
+    logger.remove(sink)
+
+
+def reuses(warnings: list[str]) -> int:
+    """
+    Count the warnings of a reused refresh token.
+
+    Args:
+        warnings (list[str]): The warnings, from the fixture.
+
+    Returns:
+        int: How many there are.
+    """
+    return sum(REUSE_WARNING in message for message in warnings)
 
 
 class InterleavingRepository(RefreshTokenRepository):
@@ -369,27 +400,75 @@ class TestRefreshToken:
 
         assert refresh(token_service, later.refresh_token, user).refresh_token
 
-    def test_logout_with_an_exchanged_token_keeps_the_evidence(
-        self, token_service: TokenService, user: UserResponse
+    def test_logout_with_an_exchanged_token_is_a_reuse(
+        self, db: Connection, token_service: TokenService, user: UserResponse, warnings: list[str]
     ) -> None:
         """
-        A logout with a token that was already exchanged deletes nothing. Otherwise a thief could
-        exchange a copy, log out with it, and keep the new token with nobody noticing.
+        A logout with a token that was already exchanged is a reuse: the device that logs out had
+        a copy that somebody else exchanged. Every token of the user is deleted, once, with the
+        warning of a reuse. Leaving it alone would let a thief who exchanged a copy keep the new
+        token, with nobody noticing.
+
+        Args:
+            db (Connection): The test database connection fixture.
+            token_service (TokenService): Token service fixture with the movable clock.
+            user (UserResponse): An active user with the user role.
+            warnings (list[str]): The warnings logged.
+        """
+        stolen: TokenResponse = token_service.issue_pair(user)
+        other: TokenResponse = token_service.issue_pair(user)
+        successor: TokenResponse = refresh(token_service, stolen.refresh_token, user)
+
+        token_service.revoke_refresh_token(stolen.refresh_token)
+        token_service.revoke_refresh_token(stolen.refresh_token)  # gone now: no second warning
+
+        for pair in (successor, other, stolen):
+            with raises(InvalidTokenError):
+                refresh(token_service, pair.refresh_token, user)
+
+        assert reuses(warnings) == 1
+        assert db.execute("SELECT COUNT(1) FROM refresh_tokens").fetchone() == (0,)
+        assert refresh(token_service, token_service.issue_pair(user).refresh_token, user)
+
+    @mark.parametrize("exchanged", [False, True])
+    def test_logout_with_an_expired_token(
+        self,
+        token_service: TokenService,
+        user: UserResponse,
+        clock: Clock,
+        warnings: list[str],
+        exchanged: bool,
+    ) -> None:
+        """
+        A logout with an expired token deletes it alone, as it does a live one: it was never
+        exchanged, so it is no reuse. One that was exchanged, and expired since, is still a reuse,
+        as at a refresh.
 
         Args:
             token_service (TokenService): Token service fixture with the movable clock.
             user (UserResponse): An active user with the user role.
+            clock (Clock): The movable clock fixture.
+            warnings (list[str]): The warnings logged.
+            exchanged (bool): Whether a refresh exchanged the token before it expired.
         """
-        stolen: TokenResponse = token_service.issue_pair(user)
-        successor: TokenResponse = refresh(token_service, stolen.refresh_token, user)
+        expired: str = token_service.issue_pair(user).refresh_token
 
-        token_service.revoke_refresh_token(stolen.refresh_token)
+        if exchanged:
+            refresh(token_service, expired, user)
 
-        with raises(InvalidTokenError):
-            refresh(token_service, stolen.refresh_token, user)
+        clock.advance(days=TEST_SETTINGS.refresh_token_days - 3)
+        other: str = token_service.issue_pair(user).refresh_token
+        clock.advance(days=4)
 
-        with raises(InvalidTokenError):
-            refresh(token_service, successor.refresh_token, user)
+        token_service.revoke_refresh_token(expired)
+
+        if exchanged:
+            with raises(InvalidTokenError):
+                refresh(token_service, other, user)
+        else:
+            assert refresh(token_service, other, user)
+
+        assert reuses(warnings) == (1 if exchanged else 0)
 
     def test_expired_refresh_token_is_rejected(
         self, token_service: TokenService, user: UserResponse, clock: Clock
@@ -628,7 +707,7 @@ class TestRefreshToken:
         with raises(InvalidTokenError):
             refresh(winner, successor.refresh_token, user)
 
-    @mark.parametrize("method", ["consume", "delete_unused", "delete_all_for_user"])
+    @mark.parametrize("method", ["consume", "logout", "delete_all_for_user"])
     def test_tokens_wait_for_the_users_row(
         self,
         database_url: str,
@@ -639,7 +718,7 @@ class TestRefreshToken:
         method: str,
     ) -> None:
         """
-        Consuming a token, deleting it and deleting them all each wait for whoever holds the user's
+        Consuming a token, a logout and deleting them all each wait for whoever holds the user's
         row, even when no token is locked.
 
         Args:
@@ -648,38 +727,48 @@ class TestRefreshToken:
             token_service (TokenService): Token service fixture with the movable clock.
             user (UserResponse): An active user with the user role.
             clock (Clock): The movable clock fixture.
-            method (str): The repository's method.
+            method (str): What is called.
         """
         token: str = token_service.issue_pair(user).refresh_token
-        arguments: dict[str, list[Any]] = {
-            "consume": [hash_token(token), clock()],
-            "delete_unused": [hash_token(token)],
-            "delete_all_for_user": [user.id],
-        }
 
         with open_connection(database_url) as connection:
             tokens: RefreshTokenRepository = RefreshTokenRepository(database_on(connection))
+            calls: dict[str, Callable[[], Any]] = {
+                "consume": lambda: tokens.consume(hash_token(token), clock()),
+                "logout": lambda: TokenService(TEST_SETTINGS, tokens, clock).revoke_refresh_token(
+                    token
+                ),
+                "delete_all_for_user": lambda: tokens.delete_all_for_user(user.id),
+            }
 
             with repository.transaction():
                 repository.lock(user.id)
-                call: Attempt = Attempt(lambda: getattr(tokens, method)(*arguments[method]))
+                call: Attempt = Attempt(calls[method])
 
                 assert call.is_waiting()
 
             assert call.finish() == "ok"
 
+    @mark.parametrize("way", ["refresh", "logout"])
     def test_login_waits_for_the_end_of_a_reuse(
-        self, database_url: str, auth_service: AuthService, user: UserResponse
+        self,
+        database_url: str,
+        auth_service: AuthService,
+        user: UserResponse,
+        warnings: list[str],
+        way: str,
     ) -> None:
         """
-        A reuse is decided and its tokens deleted under one lock: a login that lands in between
-        waits, and its session stays. With the lock let go in the middle, the reuse would end a
-        session that came after the decision.
+        A reuse, at a refresh or a logout, is decided and its tokens deleted under one lock: a
+        login that lands in between waits, and its session stays. With the lock let go in the
+        middle, the reuse would end a session that came after the decision.
 
         Args:
             database_url (str): The session's database URL, for the reuse's connection.
             auth_service (AuthService): Auth service fixture, what the login uses.
             user (UserResponse): An active user with the user role.
+            warnings (list[str]): The warnings logged.
+            way (str): Where the exchanged token is sent again.
         """
         stolen: str = auth_service.login(user.email, USER_PASSWORD).refresh_token
         auth_service.refresh(stolen)
@@ -709,12 +798,101 @@ class TestRefreshToken:
             with MonkeyPatch.context() as patch:
                 patch.setattr(tokens, "delete_all_for_user", delete_after_a_login)
 
-                with raises(InvalidTokenError):
-                    refresh(reuser, stolen, user)
+                if way == "logout":
+                    reuser.revoke_refresh_token(stolen)
+                else:
+                    with raises(InvalidTokenError):
+                        refresh(reuser, stolen, user)
 
             assert logins[0].finish() == "ok"
 
+        assert reuses(warnings) == 1
         assert auth_service.refresh(pairs[0].refresh_token).refresh_token
+
+    def test_logout_during_rotation(
+        self,
+        db: Connection,
+        database_url: str,
+        user: UserResponse,
+        clock: Clock,
+        warnings: list[str],
+    ) -> None:
+        """
+        A logout that lands in the middle of a rotation of the same token waits for it, and then
+        finds the token exchanged: a reuse, which deletes the token that the rotation stored.
+        Without the lock it would delete the old token alone, and leave the new one live.
+
+        Args:
+            db (Connection): The test database connection fixture (the rotation's).
+            database_url (str): The session's database URL, for the logout's connection.
+            user (UserResponse): An active user with the user role.
+            clock (Clock): The movable clock fixture.
+            warnings (list[str]): The warnings logged.
+        """
+        rotating: TokenService = TokenService(
+            TEST_SETTINGS, InterleavingRepository(database_on(db)), clock
+        )
+        token: str = rotating.issue_pair(user).refresh_token
+        logouts: list[Attempt] = []
+
+        with open_connection(database_url) as connection:
+            other: TokenService = TokenService(
+                TEST_SETTINGS, RefreshTokenRepository(database_on(connection)), clock
+            )
+
+            def start_logout() -> None:
+                """
+                Start the logout while the rotation holds the lock.
+                """
+                logouts.append(Attempt(lambda: other.revoke_refresh_token(token)))
+
+                assert logouts[0].is_waiting()
+
+            assert isinstance(rotating.repository, InterleavingRepository)
+            rotating.repository.between = start_logout
+            successor: TokenResponse = refresh(rotating, token, user)
+
+            assert logouts[0].finish() == "ok"
+
+        with raises(InvalidTokenError):
+            refresh(rotating, successor.refresh_token, user)
+
+        assert reuses(warnings) == 1
+        assert db.execute("SELECT COUNT(1) FROM refresh_tokens").fetchone() == (0,)
+
+    def test_rotation_after_a_logout_in_progress(
+        self,
+        database_url: str,
+        token_service: TokenService,
+        user: UserResponse,
+        warnings: list[str],
+    ) -> None:
+        """
+        A rotation that lands while a logout of the same token holds the lock waits for it, then
+        finds nothing to exchange: the token is unknown, which is no reuse.
+
+        Args:
+            database_url (str): The session's database URL, for the rotation's connection.
+            token_service (TokenService): Token service fixture with the movable clock.
+            user (UserResponse): An active user with the user role.
+            warnings (list[str]): The warnings logged.
+        """
+        token: str = token_service.issue_pair(user).refresh_token
+
+        with open_connection(database_url) as connection:
+            other: TokenService = TokenService(
+                TEST_SETTINGS, RefreshTokenRepository(database_on(connection)), token_service.now
+            )
+
+            with token_service.repository.transaction():
+                token_service.revoke_refresh_token(token)
+                rotation: Attempt = Attempt(lambda: refresh(other, token, user))
+
+                assert rotation.is_waiting()
+
+            assert rotation.finish() == "InvalidTokenError"
+
+        assert reuses(warnings) == 0
 
     def test_rotation_that_waited_sees_the_block(
         self, database_url: str, auth_service: AuthService, user: UserResponse
