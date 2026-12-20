@@ -74,7 +74,7 @@
           "Auth"
         ],
         "summary": "Refresh tokens",
-        "description": "Exchange a refresh token for a new pair. Each refresh token works once: using it again revokes every refresh token of the user.",
+        "description": "Exchange a refresh token for a new pair. Each refresh token works once: using it again, here or at a logout, deletes every refresh token of the user.",
         "operationId": "refresh_auth_refresh_post",
         "requestBody": {
           "content": {
@@ -136,7 +136,7 @@
           "Auth"
         ],
         "summary": "Logout",
-        "description": "Revoke a refresh token. The answer is the same whether or not the token was valid. The access token keeps working until it expires.",
+        "description": "End a refresh token. One that a refresh already exchanged is a reuse, which deletes every refresh token of the user. The answer is the same whether or not the token was valid. The access token keeps working until it expires.",
         "operationId": "logout_auth_logout_post",
         "requestBody": {
           "content": {

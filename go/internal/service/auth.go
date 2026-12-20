@@ -53,7 +53,7 @@ func (s *AuthService) Refresh(ctx context.Context, refreshToken string) (TokenPa
 	return s.tokens.RotateRefreshToken(ctx, refreshToken, s.allowedUser)
 }
 
-// Logout revokes a refresh token, if there is one to revoke.
+// Logout ends a refresh token, if there is one to end, or every one of the user's on a reuse.
 func (s *AuthService) Logout(ctx context.Context, refreshToken string) error {
 	return s.tokens.RevokeRefreshToken(ctx, refreshToken)
 }

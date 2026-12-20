@@ -124,7 +124,7 @@ func TestReuseDuringRotation(t *testing.T) {
 	})
 }
 
-// Consuming a token, deleting it and deleting them all wait for whoever holds the user's row, even with no token
+// Consuming a token, a logout and deleting them all wait for whoever holds the user's row, even with no token
 // locked.
 func TestTokensWaitForTheUsersRow(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
@@ -132,24 +132,24 @@ func TestTokensWaitForTheUsersRow(t *testing.T) {
 		user := w.create(t, userEmail, RoleUser)
 		tokens := w.database.RefreshTokens()
 
-		for name, call := range map[string]func(hash string) error{
-			"consume": func(hash string) error {
-				_, err := tokens.Consume(t.Context(), hash, w.clock.now())
+		for name, call := range map[string]func(token string) error{
+			"consume": func(token string) error {
+				_, err := tokens.Consume(t.Context(), hashToken(token), w.clock.now())
 
 				return err
 			},
-			"delete one": func(hash string) error { return tokens.DeleteUnused(t.Context(), hash) },
+			"logout":     func(token string) error { return w.Logout(t.Context(), token) },
 			"delete all": func(string) error { return tokens.DeleteAllForUser(t.Context(), user.ID) },
 		} {
 			var waiting *attempt
 
-			hash := hashToken(w.login(t, userEmail).RefreshToken)
+			token := w.login(t, userEmail).RefreshToken
 
 			w.inTransaction(t, func(ctx context.Context, tx *repository.Database) {
 				_, err := tx.Users().Lock(ctx, user.ID)
 				require.NoError(t, err)
 
-				waiting = start(func() error { return call(hash) })
+				waiting = start(func() error { return call(token) })
 				assert.True(t, waiting.isWaiting(), name)
 			})
 
@@ -191,6 +191,127 @@ func TestReuseDuringAPasswordChange(t *testing.T) {
 
 		_, err = w.Refresh(t.Context(), later.RefreshToken)
 		assert.NoError(t, err)
+	})
+}
+
+// A reuse, at a refresh or a logout, is decided and its tokens deleted under one lock: a login that comes after the
+// decision waits, and its session stays. With the lock let go in between, the reuse would end a session that came
+// after it.
+//
+// The lock's own queue stages it. The user's row is held while the reuse, and then the login, line up for it: the
+// reuse decides first, and the login is next. With the lock let go after the decision, the login gets in before the
+// deletion, a new request that comes after it in the queue, and that deletion ends the login's session.
+func TestLoginWaitsForTheEndOfAReuse(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		for name, reuse := range map[string]func(w *world, stolen string) error{
+			// The second half of a refresh, on its own: the first one, which consumes, lets the lock go when it finds
+			// the token spent, and a login that waited would get in there, before the decision.
+			"refresh": func(w *world, stolen string) error {
+				return w.tokens.rejectUnusable(t.Context(), hashToken(stolen), w.clock.now())
+			},
+			"logout": func(w *world, stolen string) error { return w.Logout(t.Context(), stolen) },
+		} {
+			t.Run(name, func(t *testing.T) {
+				w := newWorld(t, server)
+				user := w.create(t, userEmail, RoleUser)
+				stolen := w.login(t, userEmail).RefreshToken
+
+				_, err := w.Refresh(t.Context(), stolen)
+				require.NoError(t, err)
+
+				var (
+					reusing, login *attempt
+					later          TokenPair
+				)
+
+				w.inTransaction(t, func(ctx context.Context, tx *repository.Database) {
+					_, err := tx.Users().Lock(ctx, user.ID)
+					require.NoError(t, err)
+
+					reusing = start(func() error { return reuse(w, stolen) })
+					assert.True(t, reusing.isWaiting())
+
+					login = start(func() error {
+						var err error
+
+						later, err = w.Login(t.Context(), userEmail, goodPassword)
+
+						return err
+					})
+					assert.True(t, login.isWaiting())
+				})
+
+				if err := reusing.end(); name == "refresh" {
+					assertInvalidToken(t, err)
+				} else {
+					require.NoError(t, err)
+				}
+
+				require.NoError(t, login.end())
+				assert.Equal(t, 1, w.log.Count("Revoked refresh token reused"))
+
+				_, err = w.Refresh(t.Context(), later.RefreshToken)
+				require.NoError(t, err)
+				w.noDeadlock(t)
+			})
+		}
+	})
+}
+
+// A logout that lands in the middle of a rotation of the same token waits for it, and then finds the token exchanged:
+// a reuse, which deletes the token that the rotation stored. Without the lock it would delete the old token alone,
+// and leave the new one live. A logout that comes first deletes the token, and the rotation that waited for it finds
+// nothing to exchange, with no reuse.
+func TestLogoutDuringRotation(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		t.Run("rotation first", func(t *testing.T) {
+			w := newWorld(t, server)
+			w.create(t, userEmail, RoleUser)
+			token := w.login(t, userEmail).RefreshToken
+
+			var logout *attempt
+
+			next, err := w.tokens.RotateRefreshToken(t.Context(), token, func(
+				ctx context.Context, tx *repository.Database, userID uuid.UUID,
+			) (User, error) {
+				logout = start(func() error { return w.Logout(t.Context(), token) })
+				assert.True(t, logout.isWaiting())
+
+				return w.allowedUser(ctx, tx, userID)
+			})
+			require.NoError(t, err)
+			require.NoError(t, logout.end())
+
+			_, err = w.Refresh(t.Context(), next.RefreshToken)
+			assertInvalidToken(t, err)
+			assert.Zero(t, w.count(t, "refresh_tokens"))
+			assert.Equal(t, 1, w.log.Count("Revoked refresh token reused"))
+			w.noDeadlock(t)
+		})
+
+		t.Run("logout first", func(t *testing.T) {
+			w := newWorld(t, server)
+			w.create(t, userEmail, RoleUser)
+			token := w.login(t, userEmail).RefreshToken
+
+			var rotation *attempt
+
+			w.inTransaction(t, func(ctx context.Context, tx *repository.Database) {
+				require.NoError(t, w.within(tx).Logout(ctx, token))
+
+				rotation = start(func() error {
+					_, err := w.Refresh(t.Context(), token)
+
+					return err
+				})
+				assert.True(t, rotation.isWaiting())
+			})
+
+			assertInvalidToken(t, rotation.end())
+			assert.Zero(t, w.count(t, "refresh_tokens"))
+			assert.Zero(t, w.log.Count("Revoked refresh token reused"))
+			w.noDeadlock(t)
+		})
 	})
 }
 

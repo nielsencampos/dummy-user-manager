@@ -29,6 +29,7 @@ from dummy_user_manager.schemas import TokenResponse, UserResponse
 
 ALGORITHM: Final[str] = "HS256"
 ACCESS_TYPE: Final[str] = "access"
+REUSE_WARNING: Final[str] = "Revoked refresh token reused; all tokens revoked — id='{}'."
 
 
 def utc_now() -> datetime:
@@ -181,9 +182,10 @@ class TokenService:
         """
         Explain why a token could not be consumed, ending every session of its user on reuse.
 
-        Only a refresh leaves a revoked token behind, so any use of one means the token was copied:
-        every token of that user is deleted, so whoever holds the copies must log in again. Deleted
-        and not revoked, or the same copy would also end the sessions that come after that login.
+        Only a refresh leaves a revoked token behind, so any use of one (here or at a logout) means
+        the token was copied: every token of that user is deleted, so whoever holds the copies must
+        log in again. Deleted and not revoked, or the same copy would also end the sessions that
+        come after that login.
 
         The token is read again under the lock on the user's row, in the transaction that deletes.
         So a rotation in progress ends first, and the token it stores is deleted too; and a new
@@ -219,9 +221,7 @@ class TokenService:
         reason, reused_from = self.repository.run(end_sessions_on_reuse)
 
         if reused_from is not None:
-            logger.warning(
-                "Revoked refresh token reused; all tokens revoked — id='{}'.", reused_from
-            )
+            logger.warning(REUSE_WARNING, reused_from)
 
         raise InvalidTokenError(reason)
 
@@ -294,10 +294,41 @@ class TokenService:
 
     def revoke_refresh_token(self, token: str) -> None:
         """
-        End one refresh token, for a logout. One that is unknown, or that a refresh already
-        exchanged, is left alone.
+        End one refresh token, for a logout. One that is unknown is left alone. One that a refresh
+        already exchanged is a reuse, as at a refresh: the device that logs out had a copy that
+        somebody else exchanged, so every token of the user is deleted.
+
+        The token is read under the lock on the user's row, in the transaction that deletes, so a
+        rotation of the same token in progress ends first: then the token is an exchanged one, and
+        the one that the rotation stored is deleted too.
 
         Args:
             token (str): The refresh token.
         """
-        self.repository.delete_unused(hash_token(token))
+        token_hash: str = hash_token(token)
+
+        def end() -> str | None:
+            """
+            Delete the token, or every token of the user when it was already exchanged.
+
+            Returns:
+                str | None: The user's UUID when it was a reuse.
+            """
+            stored: dict[str, Any] | None = self.repository.get_locked(token_hash)
+
+            if stored is None:
+                return None
+
+            if stored["revoked_at"] is None:
+                self.repository.delete(token_hash)
+
+                return None
+
+            self.repository.delete_all_for_user(stored["user_id"])
+
+            return stored["user_id"]
+
+        reused_from: str | None = self.repository.run(end)
+
+        if reused_from is not None:
+            logger.warning(REUSE_WARNING, reused_from)

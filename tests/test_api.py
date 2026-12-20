@@ -444,6 +444,26 @@ class TestRefreshAndLogout:
         assert logout.status_code == 204
         assert after.status_code == 401
 
+    def test_logout_with_an_exchanged_token(self, client: TestClient, user: UserResponse) -> None:
+        """
+        A logout with a token that a refresh already exchanged still answers 204, and ends the
+        token that the refresh gave: it was a reuse.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            user (UserResponse): An active user with the user role.
+        """
+        stolen: str = login(client, "bia@example.com", USER_PASSWORD).json()["refresh_token"]
+        rotated: str = client.post("/auth/refresh", json={"refresh_token": stolen}).json()[
+            "refresh_token"
+        ]
+
+        logout: Response = client.post("/auth/logout", json={"refresh_token": stolen})
+        after: Response = client.post("/auth/refresh", json={"refresh_token": rotated})
+
+        assert logout.status_code == 204
+        assert after.status_code == 401
+
     def test_garbage_refresh_token(self, client: TestClient) -> None:
         """
         A refresh token that was never issued gets 401.

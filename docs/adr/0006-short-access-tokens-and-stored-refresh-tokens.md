@@ -24,7 +24,8 @@ The API still reads the user on every request, so the JWT saves the search for a
 ## What it costs, and what it gives
 
 - **A stolen refresh token gives itself away** the second time it is used.
-- **Only an exchange leaves a spent token behind.** A logout, a new password, an inactivation and a refresh by a blocked user delete theirs, and so does the end of every session after a copy. An old device that comes back is refused, and the sessions opened since then go on.
+- **Only an exchange leaves a spent token behind.** A logout, a new password, an inactivation and a refresh by a blocked or inactive user delete theirs, and so does the end of every session after a copy. An old device that comes back is refused, and the sessions opened since then go on.
 - **A logout ends the refresh token**, and the access token goes on for up to 15 minutes. A list of refused tokens would fix it, and would be the stored session that we avoided.
+- **A logout with a spent token is a copy too**, and ends every session. Otherwise, whoever exchanged the copy first would keep the new token, and the client that logged out would never send the old one again. A client that logs out with the token it has just exchanged pays the same price.
 - **A client that loses the answer to a refresh has to log in again.** Trying with the same token looks like a theft.
 - **One signing key for every copy of the API.** Whoever has it can be anybody. Changing it ends the access tokens, but the sessions survive, through the refresh tokens.

@@ -129,7 +129,8 @@ class AuthService:
 
     def logout(self, refresh_token: str) -> None:
         """
-        Revoke a refresh token. Unknown or already exchanged tokens are ignored.
+        End a refresh token. An unknown one is ignored; one that was already exchanged is a reuse,
+        which ends every session of its user.
 
         Args:
             refresh_token (str): The refresh token.

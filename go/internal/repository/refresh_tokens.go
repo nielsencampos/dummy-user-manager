@@ -21,8 +21,8 @@ type RefreshToken struct {
 
 // RefreshTokenRepository has the queries of the refresh_tokens table. It only sees SHA-256 hashes.
 //
-// A token that a refresh exchanged is marked as revoked and stays, so that a second use of it is recognized. A
-// token that ends in any other way (a logout, a new password, an inactivation, a refresh by a user who may not log
+// A token that a refresh exchanged is marked as revoked and stays, so that a second use of it, at a refresh or a
+// logout, is recognized. A token that ends in any other way (a logout, a new password, an inactivation, a refresh by a user who may not log
 // in) is deleted: presented later, it is unknown.
 //
 // Whatever must not mix with a rotation of the same user's tokens first locks that user's row. The lock
@@ -119,32 +119,12 @@ func (r RefreshTokenRepository) Consume(ctx context.Context, hash string, now ti
 	return owner, err
 }
 
-// Delete deletes one token, whatever its state. Call it under the lock of its owner's row, which Consume takes.
+// Delete deletes one token, whatever its state. Call it under the lock of its owner's row, which Consume and
+// GetLocked take.
 func (r RefreshTokenRepository) Delete(ctx context.Context, hash string) error {
 	_, err := r.database.Execute(ctx, "DELETE FROM refresh_tokens WHERE token_hash = ?", hash)
 
 	return err
-}
-
-// DeleteUnused deletes one token, unless a refresh already exchanged it: that one stays, or its next use would
-// go unnoticed. One that is unknown is left alone.
-//
-// The owner's row is locked first, so a rotation in progress ends before this looks.
-func (r RefreshTokenRepository) DeleteUnused(ctx context.Context, hash string) error {
-	return r.database.Run(ctx, func(tx *Database) error {
-		_, err := tx.RefreshTokens().GetLocked(ctx, hash)
-		if errors.Is(err, ErrRefreshTokenNotFound) {
-			return nil
-		}
-
-		if err != nil {
-			return err
-		}
-
-		_, err = tx.Execute(ctx, "DELETE FROM refresh_tokens WHERE token_hash = ? AND revoked_at IS NULL", hash)
-
-		return err
-	})
 }
 
 // DeleteAllForUser deletes every token of a user, the exchanged ones included: none of them can do anything to
