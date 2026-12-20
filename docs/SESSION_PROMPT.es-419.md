@@ -33,7 +33,7 @@ Antes de escribir código, ubícate en el proyecto `dummy-user-manager`. No camb
    pedí. Si el trabajo es más que una corrección pequeña, espera mi aprobación antes de empezar.
 
 Cómo trabajamos:
-- Esta sesión es la que administra y planifica: conversa conmigo, arma el plan y le da seguimiento al
+- Esta sesión es la que coordina y planifica: conversa conmigo, arma el plan y le da seguimiento al
   trabajo. Cada tarea y cada validación se hace en su propia subsesión, que devuelve un informe de
   pocas líneas. Dale instrucciones completas, con las reglas de abajo que correspondan, en lugar de
   este prompt. Si tu herramienta no tiene subsesiones, usa subagentes, o escribe las instrucciones y
