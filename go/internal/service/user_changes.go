@@ -2,7 +2,6 @@ package service
 
 import (
 	"context"
-	"time"
 	"uuid"
 
 	"dummy-user-manager/internal/config"
@@ -121,13 +120,14 @@ func writeUser(
 }
 
 // endAccess cancels a user's invite and revokes their refresh tokens. Call it inside Run, after the write of the
-// user that calls for it: that write locked their row, and both happen or neither does.
+// user that calls for it: that write locked their row, and both happen or neither does. The tokens are deleted, so
+// that an old one cannot pass for a reuse and end the sessions that come later.
 func endAccess(ctx context.Context, tx *repository.Database, userID uuid.UUID) error {
 	if err := tx.Invites().Delete(ctx, userID); err != nil {
 		return err
 	}
 
-	return tx.RefreshTokens().RevokeAllForUser(ctx, userID, time.Now())
+	return tx.RefreshTokens().DeleteAllForUser(ctx, userID)
 }
 
 // ChangePassword changes a user's own password, and revokes their refresh tokens. It returns

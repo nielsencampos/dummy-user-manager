@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"dummy-user-manager/internal/config"
 	"dummy-user-manager/internal/dbtest"
 	"dummy-user-manager/internal/repository"
 )
@@ -34,6 +35,33 @@ func TestRefreshGivesANewPairOnce(t *testing.T) {
 			_, err = w.Refresh(t.Context(), token)
 			assertInvalidToken(t, err) // a reuse revokes every token of the user
 		}
+	})
+}
+
+// After a reuse was noticed, the same copies sent again do nothing to a new login. Otherwise whoever has one would
+// end every session until it expires.
+func TestACopyEndsTheSessionsOnlyOnce(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		w.create(t, userEmail, RoleUser)
+
+		stolen := w.login(t, userEmail).RefreshToken
+
+		next, err := w.Refresh(t.Context(), stolen)
+		require.NoError(t, err)
+
+		_, err = w.Refresh(t.Context(), stolen)
+		assertInvalidToken(t, err)
+
+		later := w.login(t, userEmail).RefreshToken
+
+		for _, token := range []string{stolen, next.RefreshToken} {
+			_, err = w.Refresh(t.Context(), token)
+			assertInvalidToken(t, err)
+		}
+
+		_, err = w.Refresh(t.Context(), later)
+		assert.NoError(t, err)
 	})
 }
 
@@ -94,6 +122,90 @@ func TestLogout(t *testing.T) {
 
 		_, err := w.Refresh(t.Context(), token)
 		assertInvalidToken(t, err)
+	})
+}
+
+// A logout with a token that was already exchanged deletes nothing. Otherwise a thief could exchange a copy, log out
+// with it, and keep the new token with nobody noticing.
+func TestLogoutWithAnExchangedToken(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		w.create(t, userEmail, RoleUser)
+
+		stolen := w.login(t, userEmail).RefreshToken
+
+		next, err := w.Refresh(t.Context(), stolen)
+		require.NoError(t, err)
+		require.NoError(t, w.Logout(t.Context(), stolen))
+
+		for _, token := range []string{stolen, next.RefreshToken} {
+			_, err = w.Refresh(t.Context(), token)
+			assertInvalidToken(t, err)
+		}
+	})
+}
+
+// A token that was ended, sent again by the device that still has it, is only refused: it is not a reuse, and the
+// session that the user opened since then goes on. The same holds for a token that was exchanged before the change,
+// except on a logout, which ends one token only.
+func TestEndedTokenLeavesLaterSessionsAlone(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		for name, test := range map[string]struct {
+			end      func(w *world, userID uuid.UUID, token string) error
+			password config.Secret
+		}{
+			"own password": {func(w *world, userID uuid.UUID, _ string) error {
+				return w.users.ChangePassword(t.Context(), userID, goodPassword, newPassword)
+			}, newPassword},
+			"password by an admin": {func(w *world, userID uuid.UUID, _ string) error {
+				_, err := w.users.UpdateUser(t.Context(), userID, UserUpdate{Password: newPassword})
+
+				return err
+			}, newPassword},
+			"invite": {func(w *world, userID uuid.UUID, _ string) error {
+				w.change(t, userID, "is_pending = TRUE")
+
+				return w.invites.Accept(t.Context(), w.invite(t, userID), newPassword)
+			}, newPassword},
+			"inactivation": {func(w *world, userID uuid.UUID, _ string) error {
+				if _, err := w.users.InactivateUser(t.Context(), userID); err != nil {
+					return err
+				}
+
+				_, err := w.users.ReactivateUser(t.Context(), userID)
+
+				return err
+			}, goodPassword},
+			"logout": {func(w *world, _ uuid.UUID, token string) error {
+				return w.Logout(t.Context(), token)
+			}, goodPassword},
+		} {
+			t.Run(name, func(t *testing.T) {
+				w := newWorld(t, server)
+				user := w.create(t, userEmail, RoleUser)
+				ended := []string{w.login(t, userEmail).RefreshToken}
+
+				if name != "logout" {
+					ended = append(ended, w.login(t, userEmail).RefreshToken)
+
+					_, err := w.Refresh(t.Context(), ended[1])
+					require.NoError(t, err)
+				}
+
+				require.NoError(t, test.end(w, user.ID, ended[0]))
+
+				later, err := w.Login(t.Context(), userEmail, test.password.Reveal())
+				require.NoError(t, err)
+
+				for _, token := range ended {
+					_, err = w.Refresh(t.Context(), token)
+					assertInvalidToken(t, err)
+				}
+
+				_, err = w.Refresh(t.Context(), later.RefreshToken)
+				assert.NoError(t, err)
+			})
+		}
 	})
 }
 

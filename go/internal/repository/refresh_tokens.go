@@ -16,14 +16,18 @@ var ErrRefreshTokenNotFound = errors.New("refresh token not found")
 type RefreshToken struct {
 	UserID    uuid.UUID
 	ExpiresAt time.Time
-	RevokedAt *time.Time // nil while not revoked
+	RevokedAt *time.Time // when a refresh exchanged it; nil while that did not happen
 }
 
 // RefreshTokenRepository has the queries of the refresh_tokens table. It only sees SHA-256 hashes.
 //
+// A token that a refresh exchanged is marked as revoked and stays, so that a second use of it is recognized. A
+// token that ends in any other way (a logout, a new password, an inactivation) is deleted: presented later, it is
+// unknown.
+//
 // Whatever must not mix with a rotation of the same user's tokens first locks that user's row. The lock
 // lasts until the transaction ends, so a rotation that consumes a token and stores the next one is never
-// split by another request that revokes them all.
+// split by another request that deletes them all.
 type RefreshTokenRepository struct{ database *Database }
 
 // lockUser locks a user's row until the transaction ends. A user who is gone has no tokens left.
@@ -60,6 +64,21 @@ func (r RefreshTokenRepository) Get(ctx context.Context, hash string) (RefreshTo
 	}
 
 	return token, err
+}
+
+// GetLocked locks the row of a token's owner until the transaction ends, and returns the token as it is after
+// that: whoever held the lock may have consumed or deleted it. Call it inside Run.
+func (r RefreshTokenRepository) GetLocked(ctx context.Context, hash string) (RefreshToken, error) {
+	token, err := r.Get(ctx, hash)
+	if err != nil {
+		return RefreshToken{}, err
+	}
+
+	if err := r.lockUser(ctx, token.UserID); err != nil {
+		return RefreshToken{}, err
+	}
+
+	return r.Get(ctx, hash)
 }
 
 // Consume revokes a token only if it is still usable, and returns its user. Otherwise it returns
@@ -100,28 +119,37 @@ func (r RefreshTokenRepository) Consume(ctx context.Context, hash string, now ti
 	return owner, err
 }
 
-// Revoke revokes one token. One that is unknown or already revoked is left alone.
-func (r RefreshTokenRepository) Revoke(ctx context.Context, hash string, now time.Time) error {
-	_, err := r.database.Execute(
-		ctx,
-		"UPDATE refresh_tokens SET revoked_at = ? WHERE token_hash = ? AND revoked_at IS NULL", now, hash,
-	)
+// DeleteUnused deletes one token, unless a refresh already exchanged it: that one stays, or its next use would
+// go unnoticed. One that is unknown is left alone.
+//
+// The owner's row is locked first, so a rotation in progress ends before this looks.
+func (r RefreshTokenRepository) DeleteUnused(ctx context.Context, hash string) error {
+	return r.database.Run(ctx, func(tx *Database) error {
+		_, err := tx.RefreshTokens().GetLocked(ctx, hash)
+		if errors.Is(err, ErrRefreshTokenNotFound) {
+			return nil
+		}
 
-	return err
+		if err != nil {
+			return err
+		}
+
+		_, err = tx.Execute(ctx, "DELETE FROM refresh_tokens WHERE token_hash = ? AND revoked_at IS NULL", hash)
+
+		return err
+	})
 }
 
-// RevokeAllForUser revokes every token of a user. It locks the user's row first, so a rotation in progress
-// ends, and the token it stored is revoked too.
-func (r RefreshTokenRepository) RevokeAllForUser(ctx context.Context, userID uuid.UUID, now time.Time) error {
+// DeleteAllForUser deletes every token of a user, the exchanged ones included: none of them can do anything to
+// the sessions that come later. It locks the user's row first, so a rotation in progress ends, and the token it
+// stored is deleted too.
+func (r RefreshTokenRepository) DeleteAllForUser(ctx context.Context, userID uuid.UUID) error {
 	return r.database.Run(ctx, func(tx *Database) error {
 		if err := tx.RefreshTokens().lockUser(ctx, userID); err != nil {
 			return err
 		}
 
-		_, err := tx.Execute(
-			ctx,
-			"UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL", now, userID,
-		)
+		_, err := tx.Execute(ctx, "DELETE FROM refresh_tokens WHERE user_id = ?", userID)
 
 		return err
 	})

@@ -124,37 +124,73 @@ func TestReuseDuringRotation(t *testing.T) {
 	})
 }
 
-// Consuming a token and revoking them all wait for whoever holds the user's row, even with no token locked.
+// Consuming a token, deleting it and deleting them all wait for whoever holds the user's row, even with no token
+// locked.
 func TestTokensWaitForTheUsersRow(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
 		w := newWorld(t, server)
 		user := w.create(t, userEmail, RoleUser)
-		hash := hashToken(w.login(t, userEmail).RefreshToken)
 		tokens := w.database.RefreshTokens()
 
-		for name, call := range map[string]func() error{
-			"consume": func() error {
+		for name, call := range map[string]func(hash string) error{
+			"consume": func(hash string) error {
 				_, err := tokens.Consume(t.Context(), hash, w.clock.now())
 
 				return err
 			},
-			"revoke all": func() error { return tokens.RevokeAllForUser(t.Context(), user.ID, w.clock.now()) },
+			"delete one": func(hash string) error { return tokens.DeleteUnused(t.Context(), hash) },
+			"delete all": func(string) error { return tokens.DeleteAllForUser(t.Context(), user.ID) },
 		} {
 			var waiting *attempt
+
+			hash := hashToken(w.login(t, userEmail).RefreshToken)
 
 			w.inTransaction(t, func(ctx context.Context, tx *repository.Database) {
 				_, err := tx.Users().Lock(ctx, user.ID)
 				require.NoError(t, err)
 
-				waiting = start(call)
+				waiting = start(func() error { return call(hash) })
 				assert.True(t, waiting.isWaiting(), name)
 			})
 
-			// Both run, in any order: the one that comes second finds the token revoked.
-			if err := waiting.end(); err != nil {
-				assert.ErrorIs(t, err, repository.ErrRefreshTokenNotFound)
-			}
+			assert.NoError(t, waiting.end(), name)
 		}
+	})
+}
+
+// A reuse that waits for a new password finds the copied token gone after it, and leaves the session that came with
+// that password alone. With what it read before the wait, it would end that one too.
+func TestReuseDuringAPasswordChange(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		user := w.create(t, userEmail, RoleUser)
+		stolen := w.login(t, userEmail).RefreshToken
+
+		_, err := w.Refresh(t.Context(), stolen)
+		require.NoError(t, err)
+
+		var (
+			reuse *attempt
+			later TokenPair
+		)
+
+		w.inTransaction(t, func(ctx context.Context, tx *repository.Database) {
+			require.NoError(t, tx.RefreshTokens().DeleteAllForUser(ctx, user.ID))
+
+			// The second half of a refresh: the first one, which consumes, already found the token spent.
+			reuse = start(func() error {
+				return w.tokens.rejectUnusable(t.Context(), hashToken(stolen), w.clock.now())
+			})
+			assert.True(t, reuse.isWaiting())
+
+			later, err = w.tokens.StartSession(ctx, tx, user)
+			require.NoError(t, err)
+		})
+
+		assertInvalidToken(t, reuse.end())
+
+		_, err = w.Refresh(t.Context(), later.RefreshToken)
+		assert.NoError(t, err)
 	})
 }
 
@@ -230,7 +266,7 @@ func TestLoginDuringAPasswordChange(t *testing.T) {
 		w.inTransaction(t, func(ctx context.Context, tx *repository.Database) {
 			_, err := tx.Execute(ctx, "UPDATE users SET password = 'another' WHERE id = ?", user.ID)
 			require.NoError(t, err)
-			require.NoError(t, tx.RefreshTokens().RevokeAllForUser(ctx, user.ID, w.clock.now()))
+			require.NoError(t, tx.RefreshTokens().DeleteAllForUser(ctx, user.ID))
 
 			login = start(func() error {
 				_, err := w.Login(t.Context(), userEmail, goodPassword)
