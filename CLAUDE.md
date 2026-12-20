@@ -384,7 +384,7 @@ whoever writes locks the row and compares first.
   is decided on what `get_locked()` reads after the wait, in the transaction that deletes: a password change that
   came first took the token with it, and the sessions after it are not touched. A logout takes the lock too.
   When the user is refused (blocked, inactive, gone) the transaction still commits (the old token
-  stays revoked) and the error is raised after it.
+  is deleted: it was exchanged for nothing) and the error is raised after it.
 - **Personal token limit:** `PersonalTokenService.create()` locks the owner's row
   (`UserRepository.lock()`), deletes their expired and revoked tokens, counts and inserts, in one
   transaction. Using a token takes no lock on that row: the last use is a conditional `UPDATE` of
@@ -623,8 +623,8 @@ A personal token gets 403 on `PUT /users/me/password`, `POST /users/{user_id}/in
 - Refresh tokens are random (`secrets.token_urlsafe`), stored as SHA-256 hashes, valid for
   `REFRESH_TOKEN_EXPIRE_DAYS` (default 7), and work once: refresh revokes the old one and issues
   a new pair. Reusing an exchanged refresh token ends every session of that user.
-- Only an exchanged token stays, marked as revoked. A logout, a new password, an inactivation and a reuse
-  delete tokens (all but the logout, the exchanged ones too), so an old one sent later is unknown: a 401, and the
+- Only an exchanged token stays, marked as revoked. A logout, a refresh that was refused (a blocked
+  user), a new password, an inactivation and a reuse delete tokens (the last three, the exchanged ones too), so an old one sent later is unknown: a 401, and the
   newer sessions go on. A logout never deletes an exchanged one, which would hide a theft.
 - Personal tokens (GitHub style, for programs): `dum_pat_` and `secrets.token_urlsafe(32)`, shown
   once and stored as a SHA-256 hash. Scope `read` (default) or `read:write`, `expires_in_days` 1 to
