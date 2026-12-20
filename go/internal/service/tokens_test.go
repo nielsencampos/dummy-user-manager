@@ -122,6 +122,36 @@ func TestRefreshOfWhoCannotLogIn(t *testing.T) {
 	})
 }
 
+// A block deletes nothing by itself: a copy of a token that was exchanged before it still ends every session after
+// the unblock, the newer ones included.
+func TestTokenExchangedBeforeABlock(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		user := w.create(t, userEmail, RoleUser)
+		stolen := w.login(t, userEmail).RefreshToken
+
+		next, err := w.Refresh(t.Context(), stolen)
+		require.NoError(t, err)
+
+		w.change(t, user.ID, "is_blocked = TRUE")
+
+		var blocked *UserBlockedError
+
+		_, err = w.Refresh(t.Context(), next.RefreshToken)
+		require.ErrorAs(t, err, &blocked)
+
+		_, err = w.users.UnblockUser(t.Context(), user.ID)
+		require.NoError(t, err)
+
+		later := w.login(t, userEmail).RefreshToken
+
+		for _, token := range []string{stolen, later} {
+			_, err = w.Refresh(t.Context(), token)
+			assertInvalidToken(t, err)
+		}
+	})
+}
+
 func TestLogout(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
 		w := newWorld(t, server)

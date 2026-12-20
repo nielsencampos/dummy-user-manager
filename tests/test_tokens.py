@@ -779,6 +779,33 @@ class TestRefreshToken:
 
         assert auth_service.refresh(later).refresh_token
 
+    def test_token_exchanged_before_a_block_is_still_a_reuse(
+        self, auth_service: AuthService, service: UserService, user: UserResponse
+    ) -> None:
+        """
+        A block deletes nothing by itself: a copy of a token that was exchanged before it still ends
+        every session after the unblock, the newer ones included.
+
+        Args:
+            auth_service (AuthService): Auth service fixture.
+            service (UserService): User service fixture.
+            user (UserResponse): An active user with the user role.
+        """
+        stolen: str = auth_service.login(user.email, USER_PASSWORD).refresh_token
+        successor: str = auth_service.refresh(stolen).refresh_token
+
+        service.repository.block(user.id)
+
+        with raises(UserBlockedError):
+            auth_service.refresh(successor)
+
+        service.unblock_user(user.id)
+        later: str = auth_service.login(user.email, USER_PASSWORD).refresh_token
+
+        for token in (stolen, later):
+            with raises(InvalidTokenError):
+                auth_service.refresh(token)
+
 
 class TestAuthService:
     """
