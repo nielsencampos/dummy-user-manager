@@ -5,6 +5,7 @@ import (
 	"math"
 	"math/big"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf16"
@@ -86,20 +87,21 @@ func valueError(message string) *refusal { return &refusal{"value_error", "Value
 // readText takes a text that a Go string can hold.
 func readText(value any) (jsonText, *refusal) {
 	text, isText := value.(jsonText)
-	if !isText {
+
+	switch {
+	case !isText:
 		return nil, &refusal{"string_type", "Input should be a valid string"}
-	}
-
-	for _, r := range text {
-		if utf16.IsSurrogate(r) {
-			return nil, &refusal{
-				"string_unicode", "Input should be a valid string, unable to parse raw data as a unicode string",
-			}
+	case hasHalfCharacter(text):
+		return nil, &refusal{
+			"string_unicode", "Input should be a valid string, unable to parse raw data as a unicode string",
 		}
+	default:
+		return text, nil
 	}
-
-	return text, nil
 }
+
+// hasHalfCharacter finds a lone surrogate, such as "\ud800" in JSON, which only a text of JSON can have.
+func hasHalfCharacter(text jsonText) bool { return slices.ContainsFunc(text, utf16.IsSurrogate) }
 
 // checkLength counts characters, not bytes. A maximum of 0 is none.
 func checkLength(text jsonText, least, most int) *refusal {
@@ -149,10 +151,21 @@ func nameRule(text string) (string, *refusal) {
 func emailRule(text string) (string, *refusal) {
 	email, ok := service.NormalizeEmail(text)
 	if !ok {
-		return "", valueError("Email must be a valid email address.")
+		return "", invalidEmail()
 	}
 
 	return email, nil
+}
+
+func invalidEmail() *refusal { return valueError("Email must be a valid email address.") }
+
+// emailField takes an email. Python's EmailStr refuses half a character as any other address it does not take.
+func emailField(value any) (any, *refusal) {
+	if text, isText := value.(jsonText); isText && hasHalfCharacter(text) {
+		return "", invalidEmail()
+	}
+
+	return textField(0, 0, emailRule)(value)
 }
 
 func passwordRule(text string) (string, *refusal) {
@@ -194,10 +207,15 @@ func tokenName(value any) (any, *refusal) {
 	return name, nil
 }
 
-// oneOf takes exactly one of these texts.
+// oneOf takes exactly one of these texts. Half a character is refused before the choice, as in Pydantic.
 func oneOf(allowed ...string) check {
 	return func(value any) (any, *refusal) {
-		text, _ := value.(jsonText)
+		text, isText := value.(jsonText)
+		if isText && hasHalfCharacter(text) {
+			_, refused := readText(text)
+
+			return "", refused
+		}
 
 		for _, option := range allowed {
 			if string(text) == option {

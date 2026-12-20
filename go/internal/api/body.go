@@ -1,11 +1,8 @@
 package api
 
 import (
-	"bytes"
 	"errors"
 	"io"
-	"mime"
-	"mime/multipart"
 	"net/http"
 	"net/url"
 	"strings"
@@ -152,24 +149,37 @@ func validateQuery(r *http.Request, fields []field) (values, error) {
 	return accepted, nil
 }
 
-// readForm reads the body of the login and checks its fields. A field sent empty was not sent.
+// readForm reads the body of the login and checks its fields. A field sent empty was not sent, and neither was a
+// file input with no file chosen. Of two fields with one name the last one counts.
 func readForm(r *http.Request, fields []field) (values, error) {
-	var (
-		input map[string]any
-		err   error
-	)
+	input := map[string]any{}
 
-	contentType, parameters, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	contentType, parameters := parseOptionsHeader(r.Header.Get("Content-Type"))
 
 	switch contentType {
 	case "application/x-www-form-urlencoded":
-		input, err = readURLEncoded(r.Body)
-	case "multipart/form-data":
-		input, err = readMultipart(r.Body, parameters["boundary"])
-	}
+		pairs, err := readURLEncoded(r.Body)
+		if err != nil {
+			return nil, err
+		}
 
-	if err != nil {
-		return nil, err
+		input = pairs
+	case "multipart/form-data":
+		parts, err := readMultipartBody(r.Body, parameters)
+		if err != nil {
+			return nil, err
+		}
+
+		for _, part := range parts {
+			switch {
+			case part.isEmptyFile:
+				input[string(part.name)] = jsonText{}
+			case part.isFile:
+				input[string(part.name)] = uploadedFile{}
+			default:
+				input[string(part.name)] = part.value
+			}
+		}
 	}
 
 	for name, value := range input {
@@ -275,9 +285,11 @@ func pathText(r *http.Request, name string) string { return replaceInvalid(r.Pat
 // uploadedFile is in place of the content of a file: no field of the login takes one.
 type uploadedFile struct{}
 
-func readMultipart(content io.Reader, boundary string) (map[string]any, error) {
-	if boundary == "" {
-		return nil, badRequest("Missing boundary in multipart.")
+// readMultipartBody checks the boundary, then reads the body and its parts. Python refuses a missing or long
+// boundary before it reads the body.
+func readMultipartBody(content io.Reader, parameters map[string]string) ([]formPart, error) {
+	if err := checkBoundary(parameters); err != nil {
+		return nil, err
 	}
 
 	text, err := readBody(content)
@@ -285,37 +297,5 @@ func readMultipart(content io.Reader, boundary string) (map[string]any, error) {
 		return nil, err
 	}
 
-	// Go skips what comes before the first boundary, and Starlette refuses it.
-	if len(text) > 0 && !bytes.HasPrefix(bytes.TrimLeft(text, "\r\n"), []byte("--"+boundary)) {
-		return nil, badRequest("Invalid multipart data.")
-	}
-
-	input := map[string]any{}
-	parts := multipart.NewReader(bytes.NewReader(text), boundary)
-
-	for {
-		part, err := parts.NextRawPart()
-
-		switch {
-		case errors.Is(err, io.EOF):
-			return input, nil
-		case err != nil:
-			return nil, badRequest("Invalid multipart data.")
-		case part.FormName() == "":
-			return nil, badRequest(`The Content-Disposition header field "name" must be provided.`)
-		}
-
-		if part.FileName() != "" {
-			input[part.FormName()] = uploadedFile{}
-
-			continue
-		}
-
-		value, err := io.ReadAll(part)
-		if err != nil {
-			return nil, badRequest("Invalid multipart data.")
-		}
-
-		input[part.FormName()] = jsonText(string(value))
-	}
+	return readMultipart(text, parameters)
 }
