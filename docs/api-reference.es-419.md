@@ -83,6 +83,11 @@ access token sigue siendo válido hasta que vence, así que dale una duración c
 - Una contraseña incorrecta recibe el mismo `401` tanto si el email es desconocido como si el usuario
   está bloqueado o inactivo; el `403` para un usuario bloqueado o inactivo solo llega con la
   contraseña correcta. Así, la API no revela qué cuentas existen ni en qué estado están.
+- Una contraseña actual incorrecta en `PUT /users/me/password` cuenta como una contraseña incorrecta
+  en el login, para el mismo `MAX_LOGIN_ATTEMPTS`. La que bloquea la cuenta todavía recibe `400`, y
+  cada solicitud siguiente, incluso con el mismo token, recibe `403`. Un cambio que funciona pone la
+  cuenta en cero. El bloqueo no termina los refresh tokens, pero un usuario bloqueado no puede hacer
+  refresh.
 
 ## Tokens personales
 

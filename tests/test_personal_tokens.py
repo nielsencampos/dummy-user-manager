@@ -826,6 +826,27 @@ class TestScopes:
         assert login(client, admin.email, ADMIN_PASSWORD)
         assert login(client, user.email, USER_PASSWORD)
 
+    def test_token_never_guesses_the_current_password(
+        self, client: TestClient, user: UserResponse, live: PersonalTokenService
+    ) -> None:
+        """
+        A personal token is refused before the current password is checked, so a wrong one is not
+        counted, and a right one changes nothing.
+        """
+        token: str = make(live, user, TokenScope.READ_WRITE).token
+
+        for current in ("Wrong@1234", USER_PASSWORD):
+            response: Response = client.put(
+                "/users/me/password",
+                json={"current_password": current, "new_password": "Novo@12345"},
+                headers=bearer(token),
+            )
+
+            assert response.status_code == 403
+
+        assert live.users.get_by_id(user.id)["failed_login_attempts"] == 0
+        assert login(client, user.email, USER_PASSWORD)
+
     def test_scope_does_not_give_a_role(
         self, client: TestClient, user: UserResponse, live: PersonalTokenService
     ) -> None:

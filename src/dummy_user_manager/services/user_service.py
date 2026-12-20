@@ -316,25 +316,28 @@ class UserService:
         """
         self.tokens.delete_all_for_user(user_id)
 
-    def _count_failed_login(self, user_id: str) -> None:
+    def _count_failed_login(self, data: dict[str, Any]) -> None:
         """
-        Count a wrong password and block the user once MAX_LOGIN_ATTEMPTS is reached, unless that
-        would leave the system without a usable admin: then it only logs a warning.
+        Count a wrong password, at login or as the current one of a password change, and block the
+        user once MAX_LOGIN_ATTEMPTS is reached, unless that would leave the system without a usable
+        admin: then it only logs a warning.
+
+        A user already blocked or inactive is left as they are, and so is a pending one: there is
+        no password to guess, and whoever knows the email could otherwise block them before they
+        accept the invite. A user deleted meanwhile has nothing to count.
 
         The count commits first, on its own: the admins must be locked before the user's row, and
         most failures never need them. So the state is read again under the locks, and a user who
         logged in or was unblocked in the meantime is not blocked.
 
         Args:
-            user_id (str): The UUID of the active, unblocked user.
-
-        Raises:
-            UserNotFoundError: If the user was deleted in the meantime.
+            data (dict[str, Any]): The user as read before the password was checked.
         """
-        max_attempts: int = load_max_login_attempts()
-
-        if self.repository.increment_failed_attempts(user_id) < max_attempts:
+        if not data["is_active"] or data["is_blocked"] or data["is_pending"]:
             return
+
+        user_id: str = data["id"]
+        max_attempts: int = load_max_login_attempts()
 
         def block_unless_last_admin() -> tuple[int, bool] | None:
             """
@@ -344,12 +347,12 @@ class UserService:
                 tuple[int, bool] | None: The failed attempts and whether the user is the last
                     usable admin, who is not blocked; None when there is nothing to do.
             """
-            data: dict[str, Any]
+            current: dict[str, Any]
             is_last_admin: bool
-            data, is_last_admin = self._lock_user(user_id)
-            attempts: int = data["failed_login_attempts"]
+            current, is_last_admin = self._lock_user(user_id)
+            attempts: int = current["failed_login_attempts"]
 
-            if data["is_blocked"] or not data["is_active"] or attempts < max_attempts:
+            if current["is_blocked"] or not current["is_active"] or attempts < max_attempts:
                 return None
 
             if not is_last_admin:
@@ -357,7 +360,13 @@ class UserService:
 
             return attempts, is_last_admin
 
-        outcome: tuple[int, bool] | None = self.repository.run(block_unless_last_admin)
+        try:
+            if self.repository.increment_failed_attempts(user_id) < max_attempts:
+                return
+
+            outcome: tuple[int, bool] | None = self.repository.run(block_unless_last_admin)
+        except UserNotFoundError:
+            return
 
         if outcome is None:
             return
@@ -594,6 +603,11 @@ class UserService:
         Change a user's own password after checking the current one, and revoke their refresh
         tokens.
 
+        A wrong current password counts toward the lockout exactly as a wrong password at login
+        does (see _count_failed_login), so a stolen access token cannot guess it with no limit; the
+        attempt that blocks still gets IncorrectPasswordError. A change that succeeds resets the
+        count, as a login does.
+
         The checks run without a connection, so the user may change meanwhile: before writing, the
         row is locked and compared with what was checked. A password changed in between makes the
         current one wrong.
@@ -612,6 +626,8 @@ class UserService:
         data: dict[str, Any] = self.repository.get_by_id(user_id)
 
         if not _verify_password(payload.current_password, data["password"].encode()):
+            self._count_failed_login(data)
+
             raise IncorrectPasswordError()
 
         hashed: str = self.hash_new_password(payload.new_password)
@@ -626,6 +642,10 @@ class UserService:
                 raise IncorrectPasswordError()
 
             ensure_can_log_in(current)
+
+            # Read under the lock, so a wrong password counted meanwhile is cleared too.
+            if current["failed_login_attempts"]:
+                self.repository.reset_failed_attempts(user_id)
 
             self.store_password(user_id, hashed)
 
@@ -786,8 +806,7 @@ class UserService:
 
         try:
             if not _verify_password(password, data["password"].encode()):
-                if data["is_active"] and not data["is_blocked"] and not data["is_pending"]:
-                    self._count_failed_login(data["id"])
+                self._count_failed_login(data)
 
                 raise InvalidCredentialsError()
 

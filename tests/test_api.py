@@ -1022,6 +1022,82 @@ class TestMe:
 
         assert response.status_code == 400
 
+    def test_wrong_current_passwords_lock_out(self, client: TestClient, user: UserResponse) -> None:
+        """
+        Wrong current passwords count as wrong logins: after 5 the user is blocked, each attempt
+        still gets the same 400, and the same token then gets 403, the right password included.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            user (UserResponse): An active user with the user role.
+        """
+        headers: dict[str, str] = bearer(client, "bia@example.com", USER_PASSWORD)
+        wrong: list[Response] = [
+            client.put(
+                "/users/me/password",
+                json={"current_password": "Wrong@1234", "new_password": "Novo@12345"},
+                headers=headers,
+            )
+            for _ in range(5)
+        ]
+
+        assert [response.status_code for response in wrong] == [400] * 5
+        assert all(
+            response.json() == {"detail": "Current password is incorrect."} for response in wrong
+        )
+
+        right: Response = client.put(
+            "/users/me/password",
+            json={"current_password": USER_PASSWORD, "new_password": "Novo@12345"},
+            headers=headers,
+        )
+
+        assert right.status_code == 403
+        assert right.json() == {"detail": "User is blocked."}
+        assert login(client, "bia@example.com", USER_PASSWORD).status_code == 403
+
+    def test_current_password_with_a_lone_surrogate(
+        self, client: TestClient, user: UserResponse, service: UserService
+    ) -> None:
+        """
+        A current password with half of a character (a lone surrogate) is a 422 of the schema, as
+        in the Go API, and not a 500 from bcrypt: it is not counted as a wrong password, and
+        neither the answer nor the log quotes it.
+
+        Args:
+            client (TestClient): Test client fixture on the test database.
+            user (UserResponse): An active user with the user role.
+            service (UserService): User service fixture.
+        """
+        messages: list[str] = []
+        sink: int = logger.add(messages.append, level="DEBUG", format="{message}")
+
+        try:
+            response: Response = client.put(
+                "/users/me/password",
+                content='{"current_password": "Hidden@12\\ud800", "new_password": "Novo@12345"}',
+                headers={
+                    **bearer(client, "bia@example.com", USER_PASSWORD),
+                    "Content-Type": "application/json",
+                },
+            )
+        finally:
+            logger.remove(sink)
+
+        assert response.status_code == 422
+        assert response.json() == {
+            "detail": [
+                {
+                    "type": "string_unicode",
+                    "loc": ["body", "current_password"],
+                    "msg": "Input should be a valid string, unable to parse raw data as a unicode "
+                    "string",
+                }
+            ]
+        }
+        assert service.repository.get_by_id(user.id)["failed_login_attempts"] == 0
+        assert not any("Hidden" in message for message in messages)
+
     def test_change_password_weak_new(self, client: TestClient, user: UserResponse) -> None:
         """
         A new password that breaks the rules gets 422.

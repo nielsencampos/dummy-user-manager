@@ -80,8 +80,6 @@ until every status a route declares, and a 422 for each field, has a case.
 - The HTML of `/docs` and `/redoc`, though both APIs serve the same files.
 - An access token signed with the right key whose claims neither API writes, such as an `exp` that is a text. Only
   whoever has the key can make one.
-- Half of a Unicode character (`"\ud800"` alone) in `current_password`. Python takes it, and bcrypt raises on it: a
-  500, a known bug. Go refuses it with the `string_unicode` of every other field.
 - A multipart body whose `charset` names an encoding other than UTF-8, ASCII or Latin-1. Python decodes it with that
   encoding, and Go as Latin-1. Python 3.13 does not know the name `csutf8`, which 3.15 takes for UTF-8.
 - A form over the size limit that does not declare its size and is also broken. Python reads it in pieces and may
@@ -115,11 +113,21 @@ See `get_identity()` and the dependencies after it in `api/dependencies.py`.
 - **More than 72 bytes is a wrong password, whatever bcrypt says.** Go's bcrypt refuses to hash more,
   but compares only the first 72 bytes: without the check of the length, a longer password logs in. The first
   72 bytes are compared all the same, for the time it takes: see the unknown email below.
+- `current_password`, like every text of a body, refuses a lone surrogate (half of a UTF-16 pair, such as `"\ud800"`)
+  with the `422` `string_unicode` of the field, never quoted. It is refused before the route, so it is not counted
+  as a wrong password, like any other `422`.
 - A new password cannot have a line feed, not even at the end. One stored before 4.0 may end in one: the
   login and `current_password` take any text, so it still works.
 - An unknown email costs one bcrypt comparison with a fixed hash of the same cost, so the time of bcrypt does not
   tell which emails exist. Counting a wrong password adds 3 to 5 ms to about 200: whoever can
   measure that, over many logins, still learns it. The rate limit of the ingress is what stops them. A pending user has the hash of a secret nobody keeps.
+- **A wrong current password on `PUT /users/me/password` counts as a wrong login**, toward the same
+  `MAX_LOGIN_ATTEMPTS`, with the same rules: a user who is blocked, inactive or pending is not counted, the last
+  usable admin is never blocked, and the attempt that blocks still gets the same `400`. The next request gets
+  `403` from the token's check, before the route. A block keeps the refresh tokens, as at login: a blocked user
+  cannot refresh, and a refresh refused that way deletes its token. A change that succeeds clears the count in its
+  transaction; one refused for a breached new password does not, since nothing was written. The personal token's
+  `403` and the order of the checks are unchanged, so the breach check still runs only after the right password.
 - Neither a connection nor a transaction stays open during bcrypt or the breach check. What was read before is
   compared again under the row's lock. See `UserService.login()` and `change_password()`, and
   `tests/test_concurrency.py`.
@@ -214,11 +222,11 @@ See `TokenService`, `PersonalTokenService` and `InviteService`, with `tests/test
 - An admin is usable when active, not blocked and not pending. The last one is never blocked, inactivated,
   deleted or demoted. The check compares IDs, not a count, and reads the user after both locks: see
   `UserService._lock_user()`.
-- A failed login counts in a statement of its own, which commits whatever happens next. The block that may
+- A failed login, or a wrong current password, counts in a statement of its own, which commits whatever happens next. The block that may
   follow is another transaction, which reads the state and the count again.
 - **`updated_at` moves with every write of a user but one:** a wrong password, which only counts. If it did,
   anybody who knows an email could change a date that `GET /users` shows. The block that may follow moves it, and so
-  does a login, which clears the count. The cases about `updated_at` in `routes.json` prove it.
+  does a login or a password change, which clears the count. The cases about `updated_at` in `routes.json` prove it.
 - The unique index decides who gets an email, not a query before the insert.
 - Every connection is in `READ COMMITTED`: what is read after waiting for a lock is what is there now.
 - A deadlock runs the whole transaction again, up to 3 attempts, and only the outermost one: a nested one is
@@ -293,7 +301,7 @@ The levels and what each event carries are part of the contract; the layout of a
 |---|---|
 | `DEBUG` | Users listed (total, limit, offset); a user read (`id`); a transaction run again after a deadlock (attempt) |
 | `INFO` | Start, stop and pool open. A user created (`id`, email, role, pending), updated (`id`, names of the fields), inactivated, reactivated, unblocked or deleted. Login, refresh and password changed (`id`). An invite created or accepted (`id`). A personal token created (`id`, token `id`, scope) or revoked (`id`, token `id`). The first admin created |
-| `WARNING` | Anything refused: a token, an invite or a refresh token (the reason), a login (the email), the state, the role or the scope (`id`), not found, conflicts, a breached password. A block after failed logins, and the last admin not blocked (count, `id`). A reused refresh token (`id`). A breach check with no answer, or a breached password allowed. The `options` of a PostgreSQL URL ignored. Not ready (the kind of error) |
+| `WARNING` | Anything refused: a token, an invite or a refresh token (the reason), a login (the email), the state, the role or the scope (`id`), not found, conflicts, a breached password. A wrong current password (`id`). A block after wrong passwords, at login or as the current one, and the last admin not blocked (count, `id`). A reused refresh token (`id`). A breach check with no answer, or a breached password allowed. The `options` of a PostgreSQL URL ignored. Not ready (the kind of error) |
 
 - Never a password, a hash, a token, an invite or the first characters of the SHA-1 digest.
 - A user is an `id`. The email appears only where it is the subject: a creation, a duplicate, a failed login.
