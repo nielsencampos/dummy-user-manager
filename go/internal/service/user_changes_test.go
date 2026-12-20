@@ -190,21 +190,80 @@ func TestDeleteTakesEverythingAlong(t *testing.T) {
 	})
 }
 
-// A wrong current password changes nothing and sends nothing to Pwned Passwords. One over the limit of
-// bcrypt is only wrong.
+// A wrong current password sends nothing to Pwned Passwords and counts as a wrong login, nothing else: one over
+// the limit of bcrypt too. At MAX_LOGIN_ATTEMPTS it blocks the user, and still gets the same answer.
 func TestWrongCurrentPassword(t *testing.T) {
 	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
 		w := newWorld(t, server)
+		w.create(t, adminEmail, RoleAdmin)
 		user := w.create(t, userEmail, RoleUser)
+		before := w.read(t, user.ID)
 		w.beforeHash(func() { assert.Fail(t, "the breach check ran") })
 
-		for _, current := range []string{badPassword, strings.Repeat("x", 100)} {
+		// The right password and more than 72 bytes is wrong too.
+		for _, current := range []string{badPassword, goodPassword + strings.Repeat("x", 72)} {
 			err := w.users.ChangePassword(t.Context(), user.ID, config.Secret(current), newPassword)
 			require.ErrorIs(t, err, ErrIncorrectPassword)
 		}
 
-		assert.Zero(t, w.read(t, user.ID).FailedLoginAttempts, "only a login counts")
-		w.login(t, userEmail)
+		stored := w.read(t, user.ID)
+		assert.Equal(t, 2, stored.FailedLoginAttempts)
+		assert.False(t, stored.IsBlocked)
+		assert.Equal(t, before.UpdatedAt, stored.UpdatedAt, "a wrong password only counts")
+		assert.Equal(t, before.PasswordHash, stored.PasswordHash)
+
+		err := w.users.ChangePassword(t.Context(), user.ID, badPassword, newPassword)
+		require.ErrorIs(t, err, ErrIncorrectPassword, "the attempt that blocks gets the same answer")
+		assert.True(t, w.read(t, user.ID).IsBlocked)
+		assert.Equal(t, 1, w.log.Count(`level=WARN msg="User blocked after failed login attempts" attempts=3`))
+
+		var blocked *UserBlockedError
+
+		_, err = w.Login(t.Context(), userEmail, goodPassword)
+		require.ErrorAs(t, err, &blocked)
+	})
+}
+
+// Wrong passwords at login and as the current one add up, and a change that succeeds resets the count.
+func TestPasswordChangeSharesTheCount(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		w.create(t, adminEmail, RoleAdmin)
+		user := w.create(t, userEmail, RoleUser)
+
+		_, err := w.Login(t.Context(), userEmail, badPassword)
+		require.ErrorIs(t, err, ErrInvalidCredentials)
+		require.ErrorIs(t, w.users.ChangePassword(t.Context(), user.ID, badPassword, newPassword), ErrIncorrectPassword)
+		assert.Equal(t, 2, w.read(t, user.ID).FailedLoginAttempts)
+
+		require.NoError(t, w.users.ChangePassword(t.Context(), user.ID, goodPassword, newPassword))
+		assert.Zero(t, w.read(t, user.ID).FailedLoginAttempts)
+	})
+}
+
+// The last usable admin is counted but never blocked by wrong current passwords, as at login; a user who lost
+// access after their token was checked is left as they are.
+func TestWrongCurrentPasswordOfWhoIsNotBlocked(t *testing.T) {
+	dbtest.Each(t, func(t *testing.T, server dbtest.Server) {
+		w := newWorld(t, server)
+		admin, user := w.create(t, adminEmail, RoleAdmin), w.create(t, userEmail, RoleUser)
+
+		for range 4 {
+			require.ErrorIs(t, w.users.ChangePassword(t.Context(), admin.ID, badPassword, newPassword), ErrIncorrectPassword)
+		}
+
+		stored := w.read(t, admin.ID)
+		assert.Equal(t, 4, stored.FailedLoginAttempts)
+		assert.False(t, stored.IsBlocked)
+		assert.Equal(t, 2, w.log.Count(`level=WARN msg="Last usable admin not blocked after failed login attempts"`))
+
+		for _, state := range []string{"is_blocked = TRUE", "is_active = FALSE"} {
+			w.change(t, user.ID, "is_blocked = FALSE, is_active = TRUE")
+			w.change(t, user.ID, state)
+
+			require.ErrorIs(t, w.users.ChangePassword(t.Context(), user.ID, badPassword, newPassword), ErrIncorrectPassword)
+			assert.Zero(t, w.read(t, user.ID).FailedLoginAttempts, state)
+		}
 	})
 }
 

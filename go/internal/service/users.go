@@ -283,8 +283,9 @@ func sameHash(one, other string) bool {
 	return subtle.ConstantTimeCompare([]byte(one), []byte(other)) == 1
 }
 
-// countFailedLogin counts a wrong password, and blocks the user at MAX_LOGIN_ATTEMPTS, unless that would
-// leave the system without a usable admin: then it only logs a warning.
+// countFailedLogin counts a wrong password, at login or as the current one of a password change, and blocks
+// the user at MAX_LOGIN_ATTEMPTS, unless that would leave the system without a usable admin: then it only logs
+// a warning.
 //
 // Someone already blocked or inactive is left as they are. So is a pending user: there is no password to
 // guess, and whoever knows the email could block them before they accept the invite.

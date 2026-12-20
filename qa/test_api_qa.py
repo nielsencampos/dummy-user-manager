@@ -882,6 +882,61 @@ def test_lockout(api: APIRequestContext, server: Server, report: QaReport) -> No
     report.check("POST", "Login after unblock", back.status, 200, "access restored")
 
 
+def test_lockout_by_password_change(
+    api: APIRequestContext, server: Server, report: QaReport
+) -> None:
+    """
+    Wrong current passwords on a password change count as wrong logins: five block the user (each
+    one gets 400), the same access token then gets 403, and an admin unblocks them.
+
+    Args:
+        api (APIRequestContext): The HTTP client.
+        server (Server): The running API.
+        report (QaReport): The QA report.
+    """
+    report.section("Auto-lockout through wrong current passwords — carol@example.com (max = 5)")
+    carol: dict[str, str] = PEOPLE["carol"]
+    headers: dict[str, str] = bearer(
+        login(api, carol["email"], carol["password"]).json()["access_token"]
+    )
+    statuses: list[int] = [
+        api.put(
+            "/users/me/password",
+            data={"current_password": "Wrong@1234", "new_password": "Carol@456"},
+            headers=headers,
+        ).status
+        for _ in range(5)
+    ]
+
+    report.attempts(statuses, [400, 400, 400, 400, 400])
+
+    token_after: APIResponse = api.get("/users/me", headers=headers)
+    report.check(
+        "GET",
+        "/users/me with the same token, user is now blocked",
+        token_after.status,
+        403,
+        detail(token_after),
+    )
+
+    blocked: APIResponse = login(api, carol["email"], carol["password"])
+    report.check("POST", "Login with the right password, user is now blocked", blocked.status, 403)
+
+    unblocked: APIResponse = api.patch(
+        f"/users/{STATE['carol']}/unblock", headers=admin(api, server)
+    )
+    report.check(
+        "PATCH",
+        "/users/{id}/unblock",
+        unblocked.status,
+        200,
+        f"is_blocked: {str(unblocked.json().get('is_blocked')).lower()}",
+    )
+
+    back: APIResponse = login(api, carol["email"], carol["password"])
+    report.check("POST", "Login after unblock", back.status, 200, "access restored")
+
+
 def test_last_admin(api: APIRequestContext, server: Server, report: QaReport) -> None:
     """
     With two admins one can go; the last usable admin cannot be removed, nor locked out by wrong

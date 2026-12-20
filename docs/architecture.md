@@ -202,14 +202,22 @@ sequenceDiagram
     C->>S: PUT /users/me/password (current, new)
     S->>D: who is behind the access token?
     Note over S: compare the current<br/>password with bcrypt
-    S->>P: first 5 characters<br/>of the new one's SHA-1
-    P-->>S: every leaked hash that starts like that
-    Note over S: look for the rest here,<br/>then hash the new password
-    S->>D: begin, and lock the user's row
-    Note over S: still the same old hash?<br/>not blocked, not inactive?
-    S->>D: store the hash, delete the refresh tokens, commit
-    S-->>C: 204
+    alt wrong current password
+        S->>D: count the failure, and block at the limit, as at a login
+        S-->>C: 400, always the same
+    else right current password
+        S->>P: first 5 characters<br/>of the new one's SHA-1
+        P-->>S: every leaked hash that starts like that
+        Note over S: look for the rest here,<br/>then hash the new password
+        S->>D: begin, and lock the user's row
+        Note over S: still the same old hash?<br/>not blocked, not inactive?
+        S->>D: clear the count, store the hash,<br/>delete the refresh tokens, commit
+        S-->>C: 204
+    end
 ```
+
+- **A wrong current password counts as a wrong login.** Otherwise, whoever stole an access token could guess the password until the token expired. The
+  request that blocks still gets the `400`, and the next one, with the same token, gets `403`.
 
 - **The password never leaves.** Only 5 characters of its SHA-1 do, which many thousands of passwords share.
 - **All or nothing.** The new hash and the end of the old sessions are one transaction. A new password with the old sessions still alive would be a false sense of security.
@@ -545,7 +553,6 @@ What we know, and left as it is:
 - **One database, with no failover and no backup of ours.** In the cluster it is one pod. Use a managed service for anything that matters.
 - **A logout does not kill the access token**, which works until it expires, 15 minutes at most. Blocking or inactivating the user does cut it at once.
 - **The last admin can be attacked by guessing**, since they are never blocked. What slows it down is bcrypt and the limit of requests at the ingress, which the API does not have and you have to set.
-- **Whoever steals an access token can guess the current password** on `PUT /users/me/password` with no lockout, since only the login counts wrong passwords. They have until the token expires, 15 minutes by default, and only bcrypt and the limit at the ingress slow them down. A personal token is refused there.
 - **Many requests at once can exhaust the memory** of a small pod, even small ones and with no login. The limit for that is also at the ingress.
 - **The Python API waits forever for a client that never finishes its request.** The Go one gives up after a minute. The proxy in front has to.
 - **A leaked password gets through when Pwned Passwords does not answer.**

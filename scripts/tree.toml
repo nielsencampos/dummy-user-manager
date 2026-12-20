@@ -720,6 +720,11 @@ en = "What goes around every request: headers, errors, and finishing what was st
 pt-BR = "O que envolve toda requisição: cabeçalhos, erros, e terminar o que começou."
 es-419 = "Lo que rodea a cada solicitud: encabezados, errores, y terminar lo que empezó."
 
+[files."go/internal/api/multipart.go"]
+en = "The login in `multipart`, read as `python-multipart` reads it in the Python API, broken bodies included."
+pt-BR = "O login em `multipart`, lido como o `python-multipart` lê na API em Python, corpos quebrados inclusive."
+es-419 = "El login en `multipart`, leído como lo lee `python-multipart` en la API en Python, cuerpos rotos incluidos."
+
 [files."go/internal/api/openapi.json"]
 en = "A copy of the contract, inside the program. Written by a script."
 pt-BR = "Uma cópia do contrato, dentro do programa. Quem escreve é um script."
@@ -1664,6 +1669,11 @@ es-419 = "La configuración y el log."
 en = "Every recorded request, and how to record them again."
 pt-BR = "Toda requisição gravada, e como gravá-las de novo."
 es-419 = "Cada solicitud grabada, y cómo grabarlas otra vez."
+
+[files."tests/test_go_matches_python.py"]
+en = "The Go API against the Python one, on random broken requests that no case could list. Only with `--api go`."
+pt-BR = "A API em Go contra a em Python, em requisições quebradas aleatórias que nenhum caso conseguiria listar. Só com `--api go`."
+es-419 = "La API en Go contra la de Python, en solicitudes rotas aleatorias que ningún caso podría listar. Solo con `--api go`."
 
 [files."tests/test_data_dictionary.py"]
 en = "The data model page against the real database."

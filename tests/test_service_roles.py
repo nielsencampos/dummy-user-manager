@@ -8,16 +8,19 @@ profile and password changes, and the refresh tokens revoked along the way.
 from __future__ import annotations
 
 from threading import Thread
-from typing import Any
+from typing import Any, Final
 
+from loguru import logger
 from psycopg import OperationalError
 from pytest import MonkeyPatch, mark, raises
 
 from dummy_user_manager.core import (
     EmailAlreadyExistsError,
     IncorrectPasswordError,
+    InvalidCredentialsError,
     InvalidTokenError,
     LastAdminError,
+    UserBlockedError,
 )
 from dummy_user_manager.db import Connection, Database
 from dummy_user_manager.repositories import InviteRepository, RefreshTokenRepository, UserRepository
@@ -285,7 +288,7 @@ class TestProfileAndPassword:
     ) -> None:
         """
         A current password longer than bcrypt's 72 bytes is just wrong: IncorrectPasswordError, not
-        a crash.
+        a crash, and it counts toward the lockout like any wrong password.
 
         Args:
             service (UserService): User service fixture.
@@ -293,8 +296,170 @@ class TestProfileAndPassword:
         """
         with raises(IncorrectPasswordError):
             service.change_password(
-                user.id, PasswordChange(current_password="A" * 100, new_password="Novo@12345")
+                user.id,
+                PasswordChange(
+                    current_password=USER_PASSWORD + "A" * 72, new_password="Novo@12345"
+                ),
             )
+
+        assert service.repository.get_by_id(user.id)["failed_login_attempts"] == 1
+
+
+class TestWrongCurrentPassword:
+    """
+    Tests for a wrong current password on a password change, which counts toward the lockout as a
+    wrong password at login does.
+    """
+
+    WRONG: Final[PasswordChange] = PasswordChange(
+        current_password="Wrong@1234", new_password="Novo@12345"
+    )
+
+    def fail(self, service: UserService, user_id: str) -> None:
+        """
+        Try a password change with a wrong current password.
+
+        Args:
+            service (UserService): User service fixture.
+            user_id (str): The UUID of the user.
+        """
+        with raises(IncorrectPasswordError):
+            service.change_password(user_id, self.WRONG)
+
+    def test_counts_without_touching_the_user(
+        self, service: UserService, user: UserResponse
+    ) -> None:
+        """
+        Each wrong current password adds one to the count, and changes nothing else: not the
+        password, not `updated_at`.
+
+        Args:
+            service (UserService): User service fixture.
+            user (UserResponse): An active user with the user role.
+        """
+        before: dict[str, Any] = service.repository.get_by_id(user.id)
+
+        self.fail(service, user.id)
+        self.fail(service, user.id)
+
+        after: dict[str, Any] = service.repository.get_by_id(user.id)
+
+        assert after == {**before, "failed_login_attempts": 2}
+
+    def test_blocks_at_the_limit(
+        self, service: UserService, user: UserResponse, monkeypatch: MonkeyPatch
+    ) -> None:
+        """
+        At MAX_LOGIN_ATTEMPTS the user is blocked, with the warning of a login; the attempt that
+        blocks still gets IncorrectPasswordError, and the right password then logs in no more.
+
+        Args:
+            service (UserService): User service fixture.
+            user (UserResponse): An active user with the user role.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        """
+        monkeypatch.setenv("MAX_LOGIN_ATTEMPTS", "3")
+        messages: list[str] = []
+        sink: int = logger.add(messages.append, level="WARNING", format="{message}")
+
+        try:
+            for _ in range(3):
+                self.fail(service, user.id)
+        finally:
+            logger.remove(sink)
+
+        stored: dict[str, Any] = service.repository.get_by_id(user.id)
+
+        assert (stored["failed_login_attempts"], stored["is_blocked"]) == (3, True)
+        assert messages == [f"User blocked after 3 failed login attempts — id='{user.id}'.\n"]
+
+        with raises(UserBlockedError):
+            service.login(user.email, USER_PASSWORD, same)
+
+    def test_login_and_change_share_the_count(
+        self, service: UserService, user: UserResponse, monkeypatch: MonkeyPatch
+    ) -> None:
+        """
+        Wrong passwords at login and as the current one add up to the same limit.
+
+        Args:
+            service (UserService): User service fixture.
+            user (UserResponse): An active user with the user role.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        """
+        monkeypatch.setenv("MAX_LOGIN_ATTEMPTS", "2")
+
+        with raises(InvalidCredentialsError):
+            service.login(user.email, "Wrong@1234", same)
+
+        self.fail(service, user.id)
+
+        assert service.get_user(user.id).is_blocked
+
+    def test_the_last_usable_admin_is_never_blocked(
+        self, service: UserService, admin: UserResponse, monkeypatch: MonkeyPatch
+    ) -> None:
+        """
+        The last usable admin is counted but never blocked, with the warning of a login.
+
+        Args:
+            service (UserService): User service fixture.
+            admin (UserResponse): The only admin.
+            monkeypatch (MonkeyPatch): Pytest's monkeypatch fixture.
+        """
+        monkeypatch.setenv("MAX_LOGIN_ATTEMPTS", "1")
+        messages: list[str] = []
+        sink: int = logger.add(messages.append, level="WARNING", format="{message}")
+
+        try:
+            self.fail(service, admin.id)
+            self.fail(service, admin.id)
+        finally:
+            logger.remove(sink)
+
+        stored: dict[str, Any] = service.repository.get_by_id(admin.id)
+
+        assert (stored["failed_login_attempts"], stored["is_blocked"]) == (2, False)
+        assert messages == [
+            f"Last usable admin not blocked after {count} failed login attempts — "
+            f"id='{admin.id}'.\n"
+            for count in (1, 2)
+        ]
+
+    def test_a_change_resets_the_count(self, service: UserService, user: UserResponse) -> None:
+        """
+        A password change that succeeds resets the count, as a login does.
+
+        Args:
+            service (UserService): User service fixture.
+            user (UserResponse): An active user with the user role.
+        """
+        service.repository.increment_failed_attempts(user.id)
+        service.repository.increment_failed_attempts(user.id)
+
+        service.change_password(
+            user.id, PasswordChange(current_password=USER_PASSWORD, new_password="Novo@12345")
+        )
+
+        assert service.repository.get_by_id(user.id)["failed_login_attempts"] == 0
+
+    @mark.parametrize("state", ["block", "inactivate"])
+    def test_a_user_without_access_is_not_counted(
+        self, service: UserService, user: UserResponse, state: str
+    ) -> None:
+        """
+        A user blocked or inactivated after their token was checked is left as they are.
+
+        Args:
+            service (UserService): User service fixture.
+            user (UserResponse): An active user with the user role.
+            state (str): The repository method that takes their access.
+        """
+        getattr(service.repository, state)(user.id)
+
+        self.fail(service, user.id)
+
+        assert service.repository.get_by_id(user.id)["failed_login_attempts"] == 0
 
 
 class TestTokenRevocation:

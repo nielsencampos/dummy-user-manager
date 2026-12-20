@@ -322,5 +322,55 @@
     "name": "login: an email that is not valid",
     "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded"}, "body": "username=bia%40%40example.com&password=Secret%40123"},
     "response": {"status": 401, "headers": {"www-authenticate": "Bearer"}, "body": {"detail": "Invalid credentials."}}
+  },
+  {
+    "name": "login: multipart with a part whose name is empty",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data; boundary=XX"}, "body": "--XX\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\nbia@example.com\r\n--XX\r\nContent-Disposition: form-data; name=\"\"\r\n\r\nx\r\n--XX\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nUser@12345\r\n--XX--\r\n"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: multipart with attachment as the disposition",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data; boundary=XX"}, "body": "--XX\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\nbia@example.com\r\n--XX\r\nContent-Disposition: attachment; name=\"password\"\r\n\r\nUser@12345\r\n--XX--\r\n"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: multipart password as a file with an empty filename",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data; boundary=XX"}, "body": "--XX\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\nbia@example.com\r\n--XX\r\nContent-Disposition: form-data; name=\"password\"; filename=\"\"\r\n\r\nUser@12345\r\n--XX--\r\n"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_type", "loc": ["body", "password"], "msg": "Input should be a valid string"}]}}
+  },
+  {
+    "name": "login: multipart password as a file input with no file chosen",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data; boundary=XX"}, "body": "--XX\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\nbia@example.com\r\n--XX\r\nContent-Disposition: form-data; name=\"password\"; filename=\"\"\r\n\r\n\r\n--XX--\r\n"},
+    "response": {"status": 422, "body": {"detail": [{"type": "missing", "loc": ["body", "password"], "msg": "Field required"}]}}
+  },
+  {
+    "name": "login: multipart part with no headers",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data; boundary=XX"}, "body": "--XX\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\nbia@example.com\r\n--XX\r\n\r\nx\r\n--XX\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nUser@12345\r\n--XX--\r\n"},
+    "response": {"status": 400, "body": {"detail": "The Content-Disposition header field \"name\" must be provided."}}
+  },
+  {
+    "name": "login: multipart with the password twice, the last one right",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data; boundary=XX"}, "body": "--XX\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\nbia@example.com\r\n--XX\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nWrong@1234\r\n--XX\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nUser@12345\r\n--XX--\r\n"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: multipart with spaces after a boundary",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data; boundary=XX"}, "body": "--XX\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\nbia@example.com\r\n--XX \t\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nUser@12345\r\n--XX--\r\n"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
+  },
+  {
+    "name": "login: multipart with nine headers in a part",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data; boundary=XX"}, "body": "--XX\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\nbia@example.com\r\n--XX\r\nX-Other: 1\r\nX-Other: 1\r\nX-Other: 1\r\nX-Other: 1\r\nX-Other: 1\r\nX-Other: 1\r\nX-Other: 1\r\nX-Other: 1\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nUser@12345\r\n--XX--\r\n"},
+    "response": {"status": 400, "body": {"detail": "Invalid multipart data."}}
+  },
+  {
+    "name": "login: multipart with a boundary of 257 characters",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "multipart/form-data; boundary=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"}, "body": "--xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\nContent-Disposition: form-data; name=\"username\"\r\n\r\nbia@example.com\r\n--xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\r\nContent-Disposition: form-data; name=\"password\"\r\n\r\nUser@12345\r\n--xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx--\r\n"},
+    "response": {"status": 400, "body": {"detail": "Invalid multipart data."}}
+  },
+  {
+    "name": "login: urlencoded with a parameter with no value in the Content-Type",
+    "request": {"method": "POST", "path": "/auth/token", "headers": {"Content-Type": "application/x-www-form-urlencoded; x"}, "body": "username=bia%40example.com&password=User%4012345"},
+    "response": {"status": 200, "body": {"access_token": "<jwt>", "refresh_token": "<refresh token>", "token_type": "bearer", "expires_in": 900}}
   }
 ]

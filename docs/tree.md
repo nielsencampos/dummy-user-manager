@@ -299,7 +299,7 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 <blockquote>
 
 - [`api.go`](../go/internal/api/api.go): The checks that every request passes, in order, before its handler.
-- [`api_test.go`](../go/internal/api/api_test.go), [`json_test.go`](../go/internal/api/json_test.go), [`users_test.go`](../go/internal/api/users_test.go): Tests of the file with the same name.
+- [`api_test.go`](../go/internal/api/api_test.go), [`json_test.go`](../go/internal/api/json_test.go), [`multipart_test.go`](../go/internal/api/multipart_test.go), [`users_test.go`](../go/internal/api/users_test.go): Tests of the file with the same name.
 - [`auth.go`](../go/internal/api/auth.go): Login, refresh and logout.
 - [`body.go`](../go/internal/api/body.go): Reads the body, with its limit of size, and the form of the login.
 - [`contract_test.go`](../go/internal/api/contract_test.go): Sends every recorded request and compares the whole answer.
@@ -309,6 +309,7 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 - [`invites.go`](../go/internal/api/invites.go): The routes of invites.
 - [`json.go`](../go/internal/api/json.go): A JSON reader that gives the same errors as Python's. [Why](adr/0009-go-with-the-standard-library.md).
 - [`middleware.go`](../go/internal/api/middleware.go): What goes around every request: headers, errors, and finishing what was started.
+- [`multipart.go`](../go/internal/api/multipart.go): The login in `multipart`, read as `python-multipart` reads it in the Python API, broken bodies included.
 - [`openapi.json`](../go/internal/api/openapi.json): A copy of the contract, inside the program. Written by a script.
 - [`personal_tokens.go`](../go/internal/api/personal_tokens.go): The routes of personal tokens.
 - [`responses.go`](../go/internal/api/responses.go): Writes the answers, and turns errors into them.
@@ -780,6 +781,7 @@ Click on a folder to open it. A doc in three languages appears once, and the lin
 - [`test_database.py`](../tests/test_database.py): `DATABASE_URL`, and starting with a real database.
 - [`test_engines.py`](../tests/test_engines.py): What each database does in its own way, with deadlocks and dead servers.
 - [`test_errors.py`](../tests/test_errors.py): The bodies of the errors, and the readiness check.
+- [`test_go_matches_python.py`](../tests/test_go_matches_python.py): The Go API against the Python one, on random broken requests that no case could list. Only with `--api go`.
 - [`test_invites.py`](../tests/test_invites.py): Users without a password, and invites.
 - [`test_mcp_http.py`](../tests/test_mcp_http.py): The MCP server as a service, with several people at once.
 - [`test_mcp_server.py`](../tests/test_mcp_server.py): The MCP tools that read.

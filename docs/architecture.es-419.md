@@ -202,14 +202,22 @@ sequenceDiagram
     C->>S: PUT /users/me/password (actual, nueva)
     S->>D: ¿de quién es el access token?
     Note over S: compara la contraseña<br/>actual con bcrypt
-    S->>P: primeros 5 caracteres<br/>del SHA-1 de la nueva
-    P-->>S: cada hash filtrado que empieza así
-    Note over S: busca el resto aquí,<br/>después hace el hash de la nueva
-    S->>D: abre la transacción y bloquea la fila del usuario
-    Note over S: ¿sigue el mismo hash de antes?<br/>¿ni bloqueado ni inactivo?
-    S->>D: guarda el hash, borra los refresh tokens, commit
-    S-->>C: 204
+    alt contraseña actual incorrecta
+        S->>D: cuenta el fallo y cierra el acceso en el límite, como en el login
+        S-->>C: 400, siempre igual
+    else contraseña actual correcta
+        S->>P: primeros 5 caracteres<br/>del SHA-1 de la nueva
+        P-->>S: cada hash filtrado que empieza así
+        Note over S: busca el resto aquí,<br/>después hace el hash de la nueva
+        S->>D: abre la transacción y bloquea la fila del usuario
+        Note over S: ¿sigue el mismo hash de antes?<br/>¿ni bloqueado ni inactivo?
+        S->>D: pone la cuenta en cero, guarda el hash,<br/>borra los refresh tokens, commit
+        S-->>C: 204
+    end
 ```
+
+- **Una contraseña actual incorrecta cuenta como un login fallido.** Si no, quien robara un access token podría adivinar la contraseña hasta que el
+  token expirara. La solicitud que bloquea la cuenta todavía recibe el `400`, y la siguiente, con el mismo token, recibe `403`.
 
 - **La contraseña nunca sale de aquí.** Solo salen 5 caracteres de su SHA-1, que miles y miles de contraseñas tienen en común.
 - **Todo o nada.** El hash nuevo y el fin de las sesiones anteriores son una sola transacción. Una contraseña nueva con las sesiones viejas todavía vivas sería una falsa sensación de seguridad.
@@ -545,7 +553,6 @@ Lo que conocemos, y se quedó como está:
 - **Una sola base de datos, sin failover y sin respaldos nuestros.** En el clúster es un pod. Para cualquier cosa que importe, usa un servicio administrado.
 - **Un logout no mata el access token**, que funciona hasta que expira, en 15 minutos como máximo. Bloquear o inactivar al usuario sí lo corta al instante.
 - **Al último admin se lo puede atacar adivinando**, porque nunca se bloquea. Lo que frena el ataque es bcrypt y el límite de solicitudes en el ingress, que la API no tiene y tú debes configurar.
-- **Quien roba un access token puede intentar adivinar la contraseña actual** en `PUT /users/me/password` sin que se bloquee la cuenta, porque solo el login cuenta las contraseñas incorrectas. Tiene hasta que el token expire, 15 minutos por defecto, y solo bcrypt y el límite en el ingress lo frenan. Ahí se rechaza un token personal.
 - **Muchas solicitudes a la vez pueden llenar la memoria** de un pod pequeño, aunque sean cortas y sin login. El límite para eso también está en el ingress.
 - **La API en Python espera para siempre a un cliente que nunca termina su solicitud.** La de Go se rinde después de un minuto. El proxy de adelante tiene que hacerlo.
 - **Una contraseña filtrada pasa cuando Pwned Passwords no responde.**

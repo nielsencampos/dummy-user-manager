@@ -323,6 +323,10 @@ jobs:
       - name: Run the MCP server's tests against the Go API
         run: uv run pytest tests/test_mcp_server.py tests/test_mcp_write_tools.py tests/test_mcp_http.py --api go
 
+      # Random broken requests to both APIs at once, which must answer alike: what no case can list.
+      - name: Compare the Go API with the Python one
+        run: uv run pytest tests/test_go_matches_python.py --api go
+
   # The release QA (Playwright) on the four combinations of API and database: as it is, then with the database
   # over TLS, and then both APIs at once on one database. The database is a container from the pinned image,
   # and the Go API is built and started with no image.

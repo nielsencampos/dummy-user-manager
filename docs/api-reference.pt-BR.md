@@ -82,6 +82,10 @@ token continua válido até expirar, por isso a vida dele é curta.
 - Uma senha errada recebe o mesmo `401`, seja o e-mail desconhecido, seja o usuário bloqueado ou
   inativo; o `403` de usuário bloqueado ou inativo só vem com a senha certa. Assim, a API não
   revela quais contas existem nem o estado delas.
+- Uma senha atual errada em `PUT /users/me/password` conta como uma senha errada no login, para o
+  mesmo `MAX_LOGIN_ATTEMPTS`. A que bloqueia ainda recebe `400`, e toda requisição seguinte, mesmo
+  com o mesmo token, recebe `403`. Uma troca que dá certo zera a contagem. O bloqueio não acaba com
+  os refresh tokens, mas um usuário bloqueado não consegue fazer refresh.
 
 ## Tokens pessoais
 

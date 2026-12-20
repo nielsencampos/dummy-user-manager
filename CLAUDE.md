@@ -39,6 +39,7 @@ uv run pytest qa --api both         # both APIs at once on one database, and not
 uv run pytest qa --image dummy-user-manager:local   # on the images (also -go and -mcp, same tag)
 uv run pytest qa --url http://...   # on an API that already runs, such as one in a cluster
 uv run pytest tests/test_mcp_server.py tests/test_mcp_write_tools.py tests/test_mcp_http.py --api go
+uv run pytest tests/test_go_matches_python.py --api go   # both APIs on random broken requests
 uv run python scripts/export_openapi.py   # write api/openapi.yaml and Go's copy again, after a route changes
 uv run pytest tests/test_contract.py --record-cases   # write the answers in api/cases/ again
 uv run pytest tests/test_chart.py   # what the chart renders for each choice (needs Helm, no cluster)
@@ -75,7 +76,7 @@ workflow. `test` has `postgres` and `mysql` service containers (the pinned image
 `TEST_DATABASE_URL` and `TEST_MYSQL_DATABASE_URL` to them: one run covers both engines, and so does the
 coverage. `go-lint` (golangci-lint, `go vet`, `go mod tidy -diff`, govulncheck, all by exact version) and
 `go-test` (`scripts/go_test.sh`, with the same two service containers and uv for the migrations, then the MCP
-server's tests with `--api go`) check the Go API. `qa` runs the QA for each API on each database (a matrix of four),
+server's tests and `tests/test_go_matches_python.py` with `--api go`) check the Go API. `qa` runs the QA for each API on each database (a matrix of four),
 with and without `--tls`, and `--api both` in the Go ones; it keeps the report of a run that failed. `images`
 builds the three images, never pushed, and runs the QA with `--image` on the four combinations. A `helm` job (Helm and kubeconform pinned by version and checksum)
 runs `tests/test_chart.py` (`helm lint --strict` and `helm template` on every choice; the `test` job leaves it out) and
@@ -303,7 +304,8 @@ cmd/api → internal/api → internal/service → internal/repository → Postgr
   refused. `api.go` runs the checks in the contract's order, and refuses a `password` sent with a personal token on
   any route. `onUser()` (`users.go`) makes the handler of a route about the user in its path. `router.go` gives
   Starlette's 404, 405, `Allow` and 307 over `http.ServeMux`; `json.go` is a scanner of our own and `validation.go` has Pydantic's errors, both compared
-  with Python on random input. `openapi.json` and `pages/` are written by `scripts/export_openapi.py`, never by hand.
+  with Python on random input. `multipart.go` is python-multipart's parser, ported, since Go's refuses what it takes and the other way round;
+  `tests/test_go_matches_python.py` sends random broken requests to both APIs. `openapi.json` and `pages/` are written by `scripts/export_openapi.py`, never by hand.
 - **`internal/service`**: business rules. No HTTP, no SQL. A refusal is a typed error, and any other error is a 500.
 - **`internal/repository`**: the SQL, once for both databases, with `?` as the placeholder. What differs is behind
   the `engine` interface (`postgresql.go`, `mysql.go`). It never creates nor changes a table: `SchemaRevision`
@@ -368,7 +370,7 @@ not see it: a removal of the other admin waits for an invite being accepted.
 whoever writes locks the row and compares first.
 
 - **Email uniqueness:** the unique index on `lower(email)`, not a check before the insert.
-- **Failed logins:** `increment_failed_attempts()` is an `UPDATE`, which locks the row, and a read of the
+- **Failed logins** (and wrong current passwords): `increment_failed_attempts()` is an `UPDATE`, which locks the row, and a read of the
   new count in the same transaction. The block that may
   follow is its own transaction: `_lock_user()`, then the state and the count read again, so a user
   unblocked meanwhile stays unblocked.
@@ -584,8 +586,11 @@ A personal token gets 403 on `PUT /users/me/password`, `POST /users/{user_id}/in
   letter takes 2 bytes, an emoji 4), with at least one uppercase letter, one lowercase letter,
   one digit and one special character, and no line feed, not even at the end (`\Z`, since `$` allows
   one). A password stored before that rule still logs in. It is stored as a bcrypt hash and never returned. A login
-  or current password over 72 bytes is a wrong password, not an error. Only a login counts toward the
-  lockout: a wrong current password on `PUT /users/me/password` never does.
+  or current password over 72 bytes is a wrong password, not an error. A wrong current password on
+  `PUT /users/me/password` counts toward the lockout exactly as a wrong login does
+  (`_count_failed_login()`, `countFailedLogin()`): the one that blocks still gets 400, the next
+  request 403, and a change that succeeds clears the count. A block keeps the refresh tokens, as at
+  login.
 - `is_active` defaults to `true`, `is_blocked` to `false`.
 - `created_at` and `updated_at` are managed by the database (`DEFAULT now()`; the repository sets
   `updated_at = now()` on every update).
@@ -838,7 +843,8 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   the network (Docker pulls the image once).
 - `test_schemas.py` covers validators, `test_repository.py` the SQL layer (and the row locks, with a
   second connection), `test_service.py` the business rules (lockout, precedence, recovery),
-  `test_service_roles.py` roles, the last admin (and two removed at once) and token revocation,
+  `test_service_roles.py` roles, the last admin (and two removed at once), token revocation and the
+  lockout by wrong current passwords,
   `test_tokens.py` the token and auth services (with threads racing the same refresh token, and a
   reuse landing mid-rotation), `test_personal_tokens.py` personal tokens and what each scope may do
   on every route (a new route fails it until it is classified there), `test_invites.py` pending users,
@@ -852,7 +858,9 @@ constants in `db/engines/base.py`, not settings. Docker Compose also reads `DUM_
   HTTP calls sent to the app with an ASGI transport (no network), `test_mcp_write_tools.py` its tools
   that change users, with a client that answers the confirmation, in both protocols, `test_mcp_http.py` the
   MCP service (callers at the same time, an answer used for something else, two replicas, the checks at the
-  door and the real process; these three also run against the Go API, with `--api go`), `test_database.py` `DATABASE_URL`
+  door and the real process; these three also run against the Go API, with `--api go`), `test_go_matches_python.py` both
+  APIs at once on random broken requests (half a character in every JSON text, filters that are not UTF-8, broken login forms; only
+  with `--api go`), `test_database.py` `DATABASE_URL`
   and the lifespan on a real pool, `test_engines.py` what each engine needs its own code for (filters,
   sizes, deadlocks and their retry on every write of the API, dead and slow servers) and what is only
   MySQL's (its URL, its session, TLS on a server of its own, migrations that stop halfway), `test_migrations.py` the Alembic round trip, concurrent `migrate`

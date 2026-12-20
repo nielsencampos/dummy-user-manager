@@ -24,7 +24,7 @@ from typing import Any, Final
 from uuid import UUID
 
 from fastapi.testclient import TestClient
-from httpx2 import MockTransport, Response
+from httpx2 import Client, MockTransport, Response
 from pytest import FixtureRequest, fixture, mark
 from yaml import safe_load
 
@@ -187,12 +187,12 @@ def answer(response: Response) -> dict[str, Any]:
     return described
 
 
-def send(client: TestClient, request: dict[str, Any]) -> Response:
+def send(client: Client, request: dict[str, Any]) -> Response:
     """
     Send the request of a case, exactly as it is written.
 
     Args:
-        client (TestClient): The client.
+        client (Client): The client: the app's, or one of the Go API (test_go_matches_python.py).
         request (dict[str, Any]): The request.
 
     Returns:

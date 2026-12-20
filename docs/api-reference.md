@@ -82,6 +82,10 @@ access token stays valid until it expires, so keep its lifetime short.
 - A wrong password gets the same `401` whether the email is unknown or the user is blocked or
   inactive; the `403` for a blocked or inactive user only comes with the right password. So the
   API does not reveal which accounts exist, nor their state.
+- A wrong current password on `PUT /users/me/password` counts as a wrong password at login, toward
+  the same `MAX_LOGIN_ATTEMPTS`. The one that blocks still gets `400`, and every later request,
+  with the same token too, gets `403`. A change that works clears the count. A block does not end
+  the refresh tokens, but a blocked user cannot refresh.
 
 ## Personal tokens
 
