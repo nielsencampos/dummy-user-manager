@@ -279,6 +279,7 @@ class TestDeadlocks:
         nested unit of work.
         """
         both_hold_one: Barrier = Barrier(2)
+        one_is_done: Event = Event()
         attempts: list[str] = []
 
         def rename(database: Database, first: str, second: str) -> None:
@@ -297,9 +298,15 @@ class TestDeadlocks:
                 Lock and write, with the other side holding its first lock on the first attempt.
                 """
                 attempts.append(first)
+
+                # Started again at once, it could lock its first user before the other side wakes
+                # up, and the two would end in a second deadlock.
+                if attempts.count(first) > 1:
+                    assert one_is_done.wait(5)
+
                 users.increment_failed_attempts(first)
 
-                if len(attempts) <= 2:
+                if attempts.count(first) == 1:
                     both_hold_one.wait(5)
 
                 users.increment_failed_attempts(second)
@@ -311,6 +318,7 @@ class TestDeadlocks:
                 database.run(work)
 
             database.run(outer if is_nested else work)
+            one_is_done.set()
 
         with open_connection(database_url) as one, open_connection(database_url) as two:
             for connection in (one, two):
