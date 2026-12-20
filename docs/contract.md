@@ -80,8 +80,6 @@ until every status a route declares, and a 422 for each field, has a case.
 - The HTML of `/docs` and `/redoc`, though both APIs serve the same files.
 - An access token signed with the right key whose claims neither API writes, such as an `exp` that is a text. Only
   whoever has the key can make one.
-- Half of a Unicode character (`"\ud800"` alone) in `current_password`. Python takes it, and bcrypt raises on it: a
-  500, a known bug. Go refuses it with the `string_unicode` of every other field.
 - A multipart body whose `charset` names an encoding other than UTF-8, ASCII or Latin-1. Python decodes it with that
   encoding, and Go as Latin-1. Python 3.13 does not know the name `csutf8`, which 3.15 takes for UTF-8.
 - A form over the size limit that does not declare its size and is also broken. Python reads it in pieces and may

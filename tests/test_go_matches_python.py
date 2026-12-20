@@ -26,7 +26,7 @@ from fastapi.testclient import TestClient
 from httpx2 import Client
 from hypothesis import given
 from hypothesis import strategies as st
-from pytest import FixtureRequest, fixture, mark, skip
+from pytest import FixtureRequest, fixture, skip
 from yaml import safe_load
 
 from dummy_user_manager.db import Connection
@@ -38,8 +38,6 @@ ROOT: Final[Path] = Path(__file__).parents[1]
 OPENAPI: Final[dict[str, Any]] = safe_load((ROOT / "api" / "openapi.yaml").read_text())
 SETUP: Final[dict[str, Any]] = test_contract.SETUP
 BIA: Final[dict[str, Any]] = next(u for u in SETUP["users"] if u["email"] == "bia@example.com")
-# Python's answer is a 500 (see test_half_a_character_in_the_current_password).
-SKIPPED_FIELDS: Final[set[str]] = {"current_password"}
 
 connection = test_contract.connection
 contract_client = test_contract.contract_client
@@ -192,18 +190,14 @@ def json_requests(draw: st.DrawFn) -> dict[str, Any]:
         dict[str, Any]: The request, as a case writes it.
     """
     method, path, properties = draw(st.sampled_from(JSON_BODIES))
-    texts: list[str] = [
-        name
-        for name, schema in properties.items()
-        if takes_text(schema) and name not in SKIPPED_FIELDS
-    ]
+    texts: list[str] = [name for name, schema in properties.items() if takes_text(schema)]
     broken: list[str] = draw(st.lists(st.sampled_from(texts), min_size=1, unique=True))
     body: dict[str, Any] = {}
 
     for name, schema in properties.items():
         if name in broken:
             body[name] = draw(texts_with_half_a_character())
-        elif name not in SKIPPED_FIELDS:
+        else:
             value: Any = draw(
                 st.sampled_from(["<absent>", *schema.get("examples", [])])
                 | st.none()
@@ -234,13 +228,6 @@ def test_half_a_character_in_json(
     both_answer(connection, contract_client, go_client, request)
 
 
-@mark.xfail(
-    strict=True,
-    reason=(
-        "Known bug, reported: the Python API takes half a character in current_password, and "
-        "bcrypt raises on it (a 500); the Go API refuses it with a 422."
-    ),
-)
 def test_half_a_character_in_the_current_password(
     connection: Connection, contract_client: TestClient, go_client: Client
 ) -> None:
