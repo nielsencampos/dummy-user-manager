@@ -15,7 +15,7 @@ from threading import Barrier, Thread
 from typing import Any, Final
 
 from jwt import encode
-from pytest import mark, raises
+from pytest import MonkeyPatch, mark, raises
 
 from dummy_user_manager.core import (
     InvalidCredentialsError,
@@ -345,6 +345,53 @@ class TestRefreshToken:
         with raises(InvalidTokenError):
             refresh(token_service, other_session.refresh_token, user)
 
+    def test_copy_ends_the_sessions_only_once(
+        self, token_service: TokenService, user: UserResponse
+    ) -> None:
+        """
+        After a reuse was noticed, the same copies sent again do nothing to a new login: without
+        this, whoever has one would end every session until it expires.
+
+        Args:
+            token_service (TokenService): Token service fixture with the movable clock.
+            user (UserResponse): An active user with the user role.
+        """
+        stolen: TokenResponse = token_service.issue_pair(user)
+        successor: TokenResponse = refresh(token_service, stolen.refresh_token, user)
+
+        with raises(InvalidTokenError):
+            refresh(token_service, stolen.refresh_token, user)
+
+        later: TokenResponse = token_service.issue_pair(user)
+
+        for pair in (stolen, successor):
+            with raises(InvalidTokenError):
+                refresh(token_service, pair.refresh_token, user)
+
+        assert refresh(token_service, later.refresh_token, user).refresh_token
+
+    def test_logout_with_an_exchanged_token_keeps_the_evidence(
+        self, token_service: TokenService, user: UserResponse
+    ) -> None:
+        """
+        A logout with a token that was already exchanged deletes nothing. Otherwise a thief could
+        exchange a copy, log out with it, and keep the new token with nobody noticing.
+
+        Args:
+            token_service (TokenService): Token service fixture with the movable clock.
+            user (UserResponse): An active user with the user role.
+        """
+        stolen: TokenResponse = token_service.issue_pair(user)
+        successor: TokenResponse = refresh(token_service, stolen.refresh_token, user)
+
+        token_service.revoke_refresh_token(stolen.refresh_token)
+
+        with raises(InvalidTokenError):
+            refresh(token_service, stolen.refresh_token, user)
+
+        with raises(InvalidTokenError):
+            refresh(token_service, successor.refresh_token, user)
+
     def test_expired_refresh_token_is_rejected(
         self, token_service: TokenService, user: UserResponse, clock: Clock
     ) -> None:
@@ -582,7 +629,7 @@ class TestRefreshToken:
         with raises(InvalidTokenError):
             refresh(winner, successor.refresh_token, user)
 
-    @mark.parametrize("method", ["consume", "revoke_all_for_user"])
+    @mark.parametrize("method", ["consume", "delete_unused", "delete_all_for_user"])
     def test_tokens_wait_for_the_users_row(
         self,
         database_url: str,
@@ -593,8 +640,8 @@ class TestRefreshToken:
         method: str,
     ) -> None:
         """
-        Consuming a token and revoking them all each wait for whoever holds the user's row, even
-        when no token is locked.
+        Consuming a token, deleting it and deleting them all each wait for whoever holds the user's
+        row, even when no token is locked.
 
         Args:
             database_url (str): The session's database URL, for the other connection.
@@ -605,18 +652,70 @@ class TestRefreshToken:
             method (str): The repository's method.
         """
         token: str = token_service.issue_pair(user).refresh_token
-        argument: str = hash_token(token) if method == "consume" else user.id
+        arguments: dict[str, list[Any]] = {
+            "consume": [hash_token(token), clock()],
+            "delete_unused": [hash_token(token)],
+            "delete_all_for_user": [user.id],
+        }
 
         with open_connection(database_url) as connection:
             tokens: RefreshTokenRepository = RefreshTokenRepository(database_on(connection))
 
             with repository.transaction():
                 repository.lock(user.id)
-                call: Attempt = Attempt(lambda: getattr(tokens, method)(argument, clock()))
+                call: Attempt = Attempt(lambda: getattr(tokens, method)(*arguments[method]))
 
                 assert call.is_waiting()
 
             assert call.finish() == "ok"
+
+    def test_login_waits_for_the_end_of_a_reuse(
+        self, database_url: str, auth_service: AuthService, user: UserResponse
+    ) -> None:
+        """
+        A reuse is decided and its tokens deleted under one lock: a login that lands in between
+        waits, and its session stays. With the lock let go in the middle, the reuse would end a
+        session that came after the decision.
+
+        Args:
+            database_url (str): The session's database URL, for the reuse's connection.
+            auth_service (AuthService): Auth service fixture, what the login uses.
+            user (UserResponse): An active user with the user role.
+        """
+        stolen: str = auth_service.login(user.email, USER_PASSWORD).refresh_token
+        auth_service.refresh(stolen)
+        logins: list[Attempt] = []
+        pairs: list[TokenResponse] = []
+
+        with open_connection(database_url) as connection:
+            tokens: RefreshTokenRepository = RefreshTokenRepository(database_on(connection))
+            reuser: TokenService = TokenService(TEST_SETTINGS, tokens, auth_service.tokens.now)
+            delete_all: Callable[[str], None] = tokens.delete_all_for_user
+
+            def delete_after_a_login(user_id: str) -> None:
+                """
+                Let a login try to get in, then delete.
+
+                Args:
+                    user_id (str): The user.
+                """
+                logins.append(
+                    Attempt(lambda: pairs.append(auth_service.login(user.email, USER_PASSWORD)))
+                )
+
+                assert logins[0].is_waiting()
+
+                delete_all(user_id)
+
+            with MonkeyPatch.context() as patch:
+                patch.setattr(tokens, "delete_all_for_user", delete_after_a_login)
+
+                with raises(InvalidTokenError):
+                    refresh(reuser, stolen, user)
+
+            assert logins[0].finish() == "ok"
+
+        assert auth_service.refresh(pairs[0].refresh_token).refresh_token
 
     def test_rotation_that_waited_sees_the_block(
         self, database_url: str, auth_service: AuthService, user: UserResponse

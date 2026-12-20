@@ -22,6 +22,7 @@ from dummy_user_manager.core import (
 from dummy_user_manager.db import Connection, Database
 from dummy_user_manager.repositories import InviteRepository, RefreshTokenRepository, UserRepository
 from dummy_user_manager.schemas import (
+    InviteAccept,
     PasswordChange,
     ProfileUpdate,
     Role,
@@ -30,7 +31,7 @@ from dummy_user_manager.schemas import (
     UserResponse,
     UserUpdate,
 )
-from dummy_user_manager.services import AuthService, TokenService, UserService
+from dummy_user_manager.services import AuthService, InviteService, TokenService, UserService
 
 from .conftest import ADMIN_PASSWORD, USER_PASSWORD, database_on, open_connection, same
 
@@ -358,6 +359,61 @@ class TestTokenRevocation:
         with raises(InvalidTokenError):
             auth_service.refresh(pair.refresh_token)
 
+    @mark.parametrize("way", ["own password", "by an admin", "invite", "inactivation", "logout"])
+    def test_ended_token_leaves_later_sessions_alone(
+        self,
+        db: Connection,
+        auth_service: AuthService,
+        service: UserService,
+        invite_service: InviteService,
+        user: UserResponse,
+        way: str,
+    ) -> None:
+        """
+        A token that was ended, sent again by the device that still has it, is only refused: it is
+        not a reuse, and the session that the user opened since then goes on. The same holds for a
+        token that was exchanged before the change, except on a logout, which ends one token only.
+
+        Args:
+            db (Connection): The test database connection fixture.
+            auth_service (AuthService): Auth service fixture.
+            service (UserService): User service fixture.
+            invite_service (InviteService): Invite service fixture.
+            user (UserResponse): An active user with the user role.
+            way (str): What ends the token.
+        """
+        ended: list[str] = [auth_service.login(user.email, USER_PASSWORD).refresh_token]
+        password: str = USER_PASSWORD if way in ("inactivation", "logout") else "Novo@12345"
+
+        if way != "logout":
+            ended.append(auth_service.login(user.email, USER_PASSWORD).refresh_token)
+            auth_service.refresh(ended[1])
+
+        match way:
+            case "own password":
+                service.change_password(
+                    user.id, PasswordChange(current_password=USER_PASSWORD, new_password=password)
+                )
+            case "by an admin":
+                service.update_user(user.id, UserUpdate(password=password))
+            case "invite":
+                db.execute("UPDATE users SET is_pending = TRUE")
+                invite: str = invite_service.create(user.id).invite
+                invite_service.accept(InviteAccept(invite=invite, password=password))
+            case "inactivation":
+                service.inactivate_user(user.id)
+                service.reactivate_user(user.id)
+            case _:
+                auth_service.logout(ended[0])
+
+        later: str = auth_service.login(user.email, password).refresh_token
+
+        for token in ended:
+            with raises(InvalidTokenError):
+                auth_service.refresh(token)
+
+        assert auth_service.refresh(later).refresh_token
+
     @mark.parametrize("action", ["change_password", "update_user", "inactivate_user"])
     def test_revocation_and_change_are_one_transaction(
         self, service: UserService, user: UserResponse, monkeypatch: MonkeyPatch, action: str
@@ -393,7 +449,7 @@ class TestTokenRevocation:
             """
             raise OperationalError("connection lost")
 
-        monkeypatch.setattr(service.tokens, "revoke_all_for_user", failing_revoke)
+        monkeypatch.setattr(service.tokens, "delete_all_for_user", failing_revoke)
 
         with raises(OperationalError):
             getattr(service, action)(user.id, *arguments[action])

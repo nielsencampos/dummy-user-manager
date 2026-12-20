@@ -623,12 +623,12 @@ class TestRefreshTokenConsume:
 
         assert second.finish() is None
 
-    def test_revoke_all_waits_and_revokes_the_successor(
+    def test_delete_all_waits_and_deletes_the_successor(
         self, token_repository: RefreshTokenRepository, second_db: Connection, owner: str
     ) -> None:
         """
-        A revoke-all that starts during a rotation runs after it, so the token the rotation
-        stores is revoked too: a reused token never leaves a live successor.
+        A delete-all that starts during a rotation runs after it, so the token the rotation
+        stores is deleted too: a reused token never leaves a live successor.
 
         Args:
             token_repository (RefreshTokenRepository): Token repository fixture.
@@ -642,31 +642,77 @@ class TestRefreshTokenConsume:
         with token_repository.transaction():
             token_repository.consume("hash", NOW)
 
-            revoke_all: Background = Background(lambda: other.revoke_all_for_user(owner, NOW))
+            delete_all: Background = Background(lambda: other.delete_all_for_user(owner))
 
-            assert revoke_all.waiting()
+            assert delete_all.waiting()
 
             token_repository.create("next", owner, LATER)
 
-        revoke_all.finish()
+        delete_all.finish()
 
-        successor: dict[str, Any] | None = token_repository.get("next")
+        assert token_repository.get("next") is None
 
-        assert successor is not None
-        assert successor["revoked_at"] == NOW
+    def test_get_locked_reads_again_after_the_wait(
+        self, token_repository: RefreshTokenRepository, second_db: Connection, owner: str
+    ) -> None:
+        """
+        Whoever decides on a token waits for the change of its owner in progress, then sees the
+        token as that change left it: here, gone. With what it read before the wait, a token from
+        before a new password would still pass for a reuse.
+
+        Args:
+            token_repository (RefreshTokenRepository): Token repository fixture.
+            second_db (Connection): Another request's connection.
+            owner (str): The ID of the token's owner.
+        """
+        other: RefreshTokenRepository = RefreshTokenRepository(database_on(second_db))
+
+        token_repository.create("hash", owner, LATER)
+
+        with token_repository.transaction():
+            token_repository.delete_all_for_user(owner)
+
+            reading: Background = Background(lambda: other.run(lambda: other.get_locked("hash")))
+
+            assert reading.waiting()
+
+        assert reading.finish() is None
 
 
-class TestRefreshTokenRevokeAll:
+class TestRefreshTokenDelete:
     """
-    Tests for RefreshTokenRepository.revoke_all_for_user.
+    Tests for RefreshTokenRepository.delete_unused and delete_all_for_user.
     """
 
-    def test_revokes_only_that_users_live_tokens(
+    def test_deletes_only_a_token_that_was_not_exchanged(
+        self, token_repository: RefreshTokenRepository, owner: str
+    ) -> None:
+        """
+        A live token goes. One that a refresh exchanged stays, and so do the others.
+
+        Args:
+            token_repository (RefreshTokenRepository): Token repository fixture.
+            owner (str): The ID of the tokens' owner.
+        """
+        for token_hash in ("live", "exchanged", "another"):
+            token_repository.create(token_hash, owner, LATER)
+
+        token_repository.consume("exchanged", NOW)
+
+        for token_hash in ("live", "exchanged", "never-stored"):
+            token_repository.delete_unused(token_hash)
+
+        exchanged: dict[str, Any] | None = token_repository.get("exchanged")
+
+        assert token_repository.get("live") is None
+        assert token_repository.get("another") is not None
+        assert exchanged is not None and exchanged["revoked_at"] == NOW
+
+    def test_deletes_all_of_that_user_only(
         self, repository: UserRepository, token_repository: RefreshTokenRepository, owner: str
     ) -> None:
         """
-        Every unrevoked token of the user is revoked; another user's tokens and the user's
-        already revoked ones keep their state.
+        Every token of the user goes, the exchanged ones included; another user's tokens stay.
 
         Args:
             repository (UserRepository): Repository fixture.
@@ -674,19 +720,14 @@ class TestRefreshTokenRevokeAll:
             owner (str): The ID of the tokens' owner.
         """
         someone_else: str = repository.create("Sara Lopes", "sara@example.com", "pw")["id"]
-        earlier: datetime = NOW - timedelta(hours=1)
 
         token_repository.create("live", owner, LATER)
-        token_repository.create("old", owner, LATER)
-        token_repository.revoke("old", earlier)
+        token_repository.create("exchanged", owner, LATER)
+        token_repository.consume("exchanged", NOW)
         token_repository.create("theirs", someone_else, LATER)
 
-        token_repository.revoke_all_for_user(owner, NOW)
+        token_repository.delete_all_for_user(owner)
 
-        live: dict[str, Any] | None = token_repository.get("live")
-        old: dict[str, Any] | None = token_repository.get("old")
-        theirs: dict[str, Any] | None = token_repository.get("theirs")
-
-        assert live is not None and live["revoked_at"] == NOW
-        assert old is not None and old["revoked_at"] == earlier
-        assert theirs is not None and theirs["revoked_at"] is None
+        assert token_repository.get("live") is None
+        assert token_repository.get("exchanged") is None
+        assert token_repository.get("theirs") is not None
