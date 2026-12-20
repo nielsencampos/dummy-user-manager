@@ -80,12 +80,17 @@ until every status a route declares, and a 422 for each field, has a case.
 - The HTML of `/docs` and `/redoc`, though both APIs serve the same files.
 - An access token signed with the right key whose claims neither API writes, such as an `exp` that is a text. Only
   whoever has the key can make one.
-- Half of a Unicode character (`"\ud800"` alone) in an email, a role or a scope. Both answer 422 for that field, with
-  another `type` and `msg`: Python says `value_error` for the email and `string_unicode` for the other two, and Go
-  `string_unicode` and `enum`.
-- A malformed multipart login. With no closing boundary, Python drops the last field without a word (a 422 when it was
-  the password) and Go answers 400. A field with an empty name is ignored by Python and a 400 in Go. Other broken parts,
-  such as an empty `filename`, may differ too.
+- Half of a Unicode character (`"\ud800"` alone) in `current_password`. Python takes it, and bcrypt raises on it: a
+  500, a known bug. Go refuses it with the `string_unicode` of every other field.
+- A multipart body whose `charset` names an encoding other than UTF-8, ASCII or Latin-1. Python decodes it with that
+  encoding, and Go as Latin-1. Python 3.13 does not know the name `csutf8`, which 3.15 takes for UTF-8.
+- A form over the size limit that does not declare its size and is also broken. Python reads it in pieces and may
+  find the error before the 413; Go reads it whole before it parses it, and answers 413.
+
+Broken multipart bodies are read as python-multipart reads them, and only the cases in `login.json` freeze the
+answers. Some of the rest is what that library may change, such as dropping the last part of a body that has no
+closing boundary. `tests/test_go_matches_python.py`, which CI runs, sends random broken bodies, and half a character
+in every text of every JSON body, to both APIs at once, and fails when an answer differs.
 
 ## Order of the checks
 

@@ -377,12 +377,8 @@ func TestNothingSecretIsLogged(t *testing.T) {
 
 // What breaks a form in the middle, which no case has.
 func TestBrokenForms(t *testing.T) {
-	_, err := readMultipart(strings.NewReader("--XX\r\nContent-Disposition: form-data; name=\"a\"\r\n\r\nnever"), "XX")
-
-	var refused *httpError
-
-	require.ErrorAs(t, err, &refused)
-	assert.Equal(t, "Invalid multipart data.", refused.detail)
+	_, err := readMultipartBody(errorReader{}, map[string]string{"boundary": "XX"})
+	assert.Error(t, err)
 
 	_, err = readURLEncoded(errorReader{})
 	assert.Error(t, err)

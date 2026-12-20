@@ -299,7 +299,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 <blockquote>
 
 - [`api.go`](../go/internal/api/api.go): Las verificaciones por las que pasa cada solicitud, en orden, antes de su handler.
-- [`api_test.go`](../go/internal/api/api_test.go), [`json_test.go`](../go/internal/api/json_test.go), [`users_test.go`](../go/internal/api/users_test.go): Pruebas del archivo del mismo nombre.
+- [`api_test.go`](../go/internal/api/api_test.go), [`json_test.go`](../go/internal/api/json_test.go), [`multipart_test.go`](../go/internal/api/multipart_test.go), [`users_test.go`](../go/internal/api/users_test.go): Pruebas del archivo del mismo nombre.
 - [`auth.go`](../go/internal/api/auth.go): Login, refresh y logout.
 - [`body.go`](../go/internal/api/body.go): Lee el cuerpo, con su límite de tamaño, y el formulario del login.
 - [`contract_test.go`](../go/internal/api/contract_test.go): Envía cada solicitud grabada y compara la respuesta entera.
@@ -309,6 +309,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 - [`invites.go`](../go/internal/api/invites.go): Las rutas de las invitaciones.
 - [`json.go`](../go/internal/api/json.go): Un lector de JSON que da los mismos errores que el de Python. [Por qué](adr/0009-go-with-the-standard-library.es-419.md).
 - [`middleware.go`](../go/internal/api/middleware.go): Lo que rodea a cada solicitud: encabezados, errores, y terminar lo que empezó.
+- [`multipart.go`](../go/internal/api/multipart.go): El login en `multipart`, leído como lo lee `python-multipart` en la API en Python, cuerpos rotos incluidos.
 - [`openapi.json`](../go/internal/api/openapi.json): Una copia del contrato, dentro del programa. La escribe un script.
 - [`personal_tokens.go`](../go/internal/api/personal_tokens.go): Las rutas de los tokens personales.
 - [`responses.go`](../go/internal/api/responses.go): Escribe las respuestas, y convierte los errores en ellas.
@@ -780,6 +781,7 @@ Haz clic en una carpeta para abrirla. Un documento en tres idiomas aparece una v
 - [`test_database.py`](../tests/test_database.py): `DATABASE_URL`, y el arranque con una base de datos real.
 - [`test_engines.py`](../tests/test_engines.py): Lo que cada base de datos hace a su manera, con deadlocks y servidores muertos.
 - [`test_errors.py`](../tests/test_errors.py): Los cuerpos de los errores, y la verificación de readiness.
+- [`test_go_matches_python.py`](../tests/test_go_matches_python.py): La API en Go contra la de Python, en solicitudes rotas aleatorias que ningún caso podría listar. Solo con `--api go`.
 - [`test_invites.py`](../tests/test_invites.py): Usuarios sin contraseña, e invitaciones.
 - [`test_mcp_http.py`](../tests/test_mcp_http.py): El servidor MCP como servicio, con varias personas a la vez.
 - [`test_mcp_server.py`](../tests/test_mcp_server.py): Las tools de MCP que leen.

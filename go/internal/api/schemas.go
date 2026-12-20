@@ -28,14 +28,14 @@ var (
 
 	userCreate = []field{
 		{name: "name", required: true, check: textField(1, 255, nameRule)},
-		{name: "email", required: true, check: textField(0, 0, emailRule)},
+		{name: "email", required: true, check: emailField},
 		{name: "password", nullable: true, check: newPassword},
 		{name: "role", check: role},
 	}
 
 	profileUpdate = []field{
 		{name: "name", nullable: true, check: textField(1, 255, nameRule)},
-		{name: "email", nullable: true, check: textField(0, 0, emailRule)},
+		{name: "email", nullable: true, check: emailField},
 	}
 
 	userUpdate = append(

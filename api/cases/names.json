@@ -243,5 +243,10 @@
     "name": "name \"<b>Ana</b> Lima\"",
     "request": {"method": "PUT", "path": "/users/me", "as": "user", "json": {"name": "<b>Ana</b> Lima"}},
     "response": {"status": 422, "body": {"detail": [{"type": "value_error", "loc": ["body", "name"], "msg": "Value error, Name must contain at least a first and last name, using letters only."}]}}
+  },
+  {
+    "name": "name with half a character",
+    "request": {"method": "PUT", "path": "/users/me", "as": "user", "headers": {"Content-Type": "application/json"}, "body": "{\"name\": \"Bia\\udc00 Souza\"}"},
+    "response": {"status": 422, "body": {"detail": [{"type": "string_unicode", "loc": ["body", "name"], "msg": "Input should be a valid string, unable to parse raw data as a unicode string"}]}}
   }
 ]
