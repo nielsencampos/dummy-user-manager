@@ -12,8 +12,8 @@
     "preview": "astro preview"
   },
   "dependencies": {
-    "@astrojs/starlight": "0.43.3",
-    "astro": "7.5.2",
+    "@astrojs/starlight": "0.43.4",
+    "astro": "7.5.3",
     "mermaid": "13.0.0"
   },
   "overrides": {
